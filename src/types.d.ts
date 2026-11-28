@@ -1053,6 +1053,9 @@ interface Window {
     // Added to the game's code by the injector (26d1, the lobby's mode tiles): starts the battle mode whose game name is in names with
     // the game's own action, given to the game's store; false when it could not.
     __kaspModeStart?: (names: readonly string[]) => boolean;
+    // Added to the game's code by the injector (battle-files): starts the game's one-time opening of its battle files, which it
+    // otherwise does at the first search; called by hangar_files.ts during the loading screen.
+    __kaspStartBattleFiles?: () => void;
     __kaspLobbyPass?: KaspLobbyPassApi;
     // The one lobby look list (lobby_looks.ts), in the page's world only; missing if that file did not run.
     __kaspLobbyLooks?: typeof KASP_LOBBY_LOOKS;

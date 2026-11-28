@@ -665,6 +665,34 @@
         return code.replace(tail, (_whole, value: string) => `this.${property}=${value},window.__kaspSendUserId(this,"${property}")}`);
     }
 
+    // The battle's files (about 680: its screen icons, pictures, fonts and small models) are opened by the game only when a search
+    // or a battle starts, which kept the page busy for about 1.8 s at the first search (owner's trace 2026-11-28: all from the disk
+    // cache, so nothing is downloaded, the time is the opening). The game keeps that load behind a one-time start, and one of its
+    // two callers is the step for Fight(battleId=..., battleTeam=...), where the file's name for the load is read:
+    //   t instanceof Vtt?(Fx().kep(),i=n)          and at the file's top          Fx=g.$_$.zj
+    // That top line becomes Fx=(window.__kaspStartBattleFiles=function(){Fx().kep()},g.$_$.zj), which hangar_files.ts calls while
+    // the game loads its hangar (the loading screen), so the first search finds them open. A second start does nothing, so the
+    // game's own starts stay as they are.
+    const FIGHT_TEXT = /\(([\w$]+)\)\.toString=function\(\)\{return"Fight\(battleId="/g;
+
+    function patchBattleFiles(code: string): string | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the ${what} in this bundle, battle-files hook skipped (the first search loads them)`);
+            return null;
+        };
+        const fight = exactlyOne(code, FIGHT_TEXT);
+        if (fight === null) return skip('Fight action');
+        const start = exactlyOne(code, new RegExp(`instanceof ${asPattern(fight[1])}\\?\\(([\\w$]+)\\(\\)\\.([\\w$]+)\\(\\),`, 'g'));
+        if (start === null) return skip('battle files start');
+        const [, getter, method] = start;
+        const declaration = new RegExp(`(?<=[,;\\s])${asPattern(getter)}=([\\w$]+\\.\\$_\\$\\.[\\w$]+)(?=[,;])`, 'g');
+        const tops = [...code.slice(0, start.index).matchAll(declaration)];
+        const top = tops[tops.length - 1];
+        if (top === undefined) return skip('battle files name');
+        const text = `${getter}=(window.__kaspStartBattleFiles=function(){${getter}().${method}()},${top[1]})`;
+        return applyEdits(code, [{ at: top.index, length: top[0].length, text }]);
+    }
+
     // The extension's own tab in the game's settings screen (build-plan 17, see blueprint/context/settings-tab.md). The game
     // builds that screen from three fixed tables: the list of tabs, the place of the yellow bar for each tab, and the panel for
     // each tab. Four edits put our tab in all three, so the game draws it, selects it, slides its own bar to it and remembers it
@@ -2152,6 +2180,11 @@
         if (userId !== null) {
             result = userId;
             hooked.push('user-id');
+        }
+        const battleFiles = patchBattleFiles(result);
+        if (battleFiles !== null) {
+            result = battleFiles;
+            hooked.push('battle-files');
         }
         const settingsTab = patchSettingsTab(result);
         if (settingsTab !== null) {

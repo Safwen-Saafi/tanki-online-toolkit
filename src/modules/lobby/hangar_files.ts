@@ -99,6 +99,12 @@
         } catch {
             // read at the first lobby picture instead
         }
+        // and the game opens its battle files now too, not at the first search, where they made the lift's fade stutter
+        try {
+            window.__kaspStartBattleFiles?.();
+        } catch {
+            // the first search opens them, as the game does
+        }
         return real;
     }
 
