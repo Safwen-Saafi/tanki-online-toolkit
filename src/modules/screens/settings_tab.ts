@@ -43,10 +43,9 @@
         live: boolean;
         // What it does, shown in the preview beside the list while the mouse is on it (owner 2026-11-28: some switches were vague).
         hint: Record<KaspLanguageCode, string>;
-        // The unclear ones (owner's pick): what their short clip shows. The clip box stays empty until the owner records them.
+        // What its clip shows, read out as the clip's description.
         clip?: Record<KaspLanguageCode, string>;
-        // Its recorded clip or picture, a file in extension/hints/ (a .webm is a video, anything else a picture); the clip box shows
-        // while there is none.
+        // Its recorded clip, a .webm in extension/hints/.
         media?: string;
         // A sound file of the extension's that the preview's player plays, at the volume its module plays it (owner 2026-11-28: the
         // end of battle music, then one sound of each sound switch, can be heard before a battle).
@@ -695,8 +694,6 @@
         | 'off'
         | 'afterReloadTag'
         | 'needs'
-        | 'clipSoon'
-        | 'clipLoop'
         | 'colourHint'
         | 'pictureHint'
         | 'enlarge'
@@ -711,8 +708,6 @@
         off: { EN: 'Off', RU: 'Выкл.' },
         afterReloadTag: { EN: '↻ After a reload', RU: '↻ После перезагрузки' },
         needs: { EN: 'Needs', RU: 'Нужно' },
-        clipSoon: { EN: 'Video coming', RU: 'Видео скоро' },
-        clipLoop: { EN: 'short looping video, no sound', RU: 'короткое видео по кругу, без звука' },
         enlarge: { EN: 'Click to enlarge', RU: 'Нажмите, чтобы увеличить' },
         closeZoom: { EN: 'Click anywhere or press Esc to close', RU: 'Нажмите в любом месте или Esc, чтобы закрыть' },
         play: { EN: 'Play', RU: 'Играть' },
@@ -1112,9 +1107,9 @@
         readonly reload?: boolean;
         // the name of the switch it works only with
         readonly needs?: string;
-        // what its clip shows (the box stays empty until the owner records it)
+        // what its clip shows, the clip's description
         readonly clip?: string;
-        // its recorded clip or picture in extension/hints/
+        // its recorded clip in extension/hints/
         readonly media?: string;
         // a sound file of the extension's, played by the player under the text
         readonly track?: Track;
@@ -1133,8 +1128,8 @@
     const SEEN = 'kasp-seen';
 
     // The preview beside the list (owner 2026-11-28, layout B of prototypes/settings-hints.html): while the mouse or the keyboard is on a
-    // switch, a dropdown or a row, it shows that part's section and name, its state, its ↻ and the switch it needs, what it does, and
-    // the clip box of the unclear ones. It stays on the last one when the mouse leaves, and it sticks to the top of the scrolling panel,
+    // switch, a dropdown or a row, it shows that part's section and name, its state, its ↻ and the switch it needs, what it does, its
+    // clip and its sound. It stays on the last one when the mouse leaves, and it sticks to the top of the scrolling panel,
     // so it is always in view and never covers a switch.
     function makePreview(language: KaspLanguageCode): Preview {
         const node = element('aside', 'kasp-preview');
@@ -1178,15 +1173,8 @@
             if (hint.media !== undefined) {
                 if (media?.file !== hint.media) media = { file: hint.media, node: makeMedia(hint.media, hint.clip ?? hint.title, language) };
                 card.appendChild(media.node);
-                return;
-            }
-            media = null;
-            if (hint.clip !== undefined) {
-                const clip = element('div', 'kasp-clip');
-                const what = element('div', 'kasp-clip-what');
-                what.append(element('b', '', TEXT.clipSoon[language]), element('span', '', hint.clip));
-                clip.append(element('span', 'kasp-clip-loop', TEXT.clipLoop[language]), what);
-                card.appendChild(clip);
+            } else {
+                media = null;
             }
         };
 
@@ -1215,19 +1203,15 @@
         return { node, add: (target, hint) => hints.set(target, hint), watch, refresh: draw };
     }
 
-    // A recorded clip (looping, no sound, no buttons, like a GIF) or a picture, made only when its hint shows, so nothing is loaded
-    // before the mouse is on its switch.
-    // Either can be clicked to be shown big (openZoom). A picture has two files: <name>.webp fitted to the card's frame, and
-    // <name>_full.webp, the whole screenshot as it was taken, shown big (owner 2026-11-28: the big view showed the fitted, cut one).
+    // A recorded clip (looping, no sound, no buttons, like a GIF), made only when its hint shows, so nothing is loaded before the
+    // mouse is on its switch. A click shows it big (openZoom).
     function makeMedia(file: string, description: string, language: KaspLanguageCode): HTMLElement {
         const box = element('div', 'kasp-media kasp-media-zoom');
-        const address = (name: string): string => chrome.runtime.getURL(`hints/${name}`);
-        const video = file.endsWith('.webm');
+        const address = chrome.runtime.getURL(`hints/${file}`);
         box.setAttribute('role', 'button');
         box.setAttribute('aria-label', `${TEXT.enlarge[language]}: ${description}`);
-        box.append(video ? makeVideo(address(file)) : makeShot(address(file), description), element('span', 'kasp-media-badge', `⤢ ${TEXT.enlarge[language]}`));
-        const big = (): HTMLElement => (video ? makeVideo(address(file)) : makeShot(address(file.replace(/\.webp$/, '_full.webp')), description));
-        onPress(box, () => openZoom(big(), description, language));
+        box.append(makeVideo(address), element('span', 'kasp-media-badge', `⤢ ${TEXT.enlarge[language]}`));
+        onPress(box, () => openZoom(makeVideo(address), description, language));
         return box;
     }
 
@@ -1295,13 +1279,6 @@
         return box;
     }
 
-    function makeShot(address: string, description: string): HTMLImageElement {
-        const picture = document.createElement('img');
-        picture.alt = description;
-        picture.src = address;
-        return picture;
-    }
-
     // A clip that plays like a GIF: looping, no sound, no buttons.
     function makeVideo(address: string): HTMLVideoElement {
         const video = document.createElement('video');
@@ -1313,9 +1290,8 @@
         return video;
     }
 
-    // A clip or a picture shown big (owner 2026-11-28: in the card's 320 pixels a 720p clip's text is about 4 pixels tall, so it
-    // reads blurry; then the pictures too): a click on it shows it in the middle of the screen at up to 1280 pixels wide, over a dark
-    // veil, until a click anywhere or Escape. Its clicks and keys stop here, so the game behind (Escape closes its settings) never
+    // A clip shown big (owner 2026-11-28: in the card's 320 pixels a 720p clip's text is about 4 pixels tall, so it reads blurry): a
+    // click on it shows it in the middle of the screen at up to 1280 pixels wide, over a dark veil, until a click anywhere or Escape. Its clicks and keys stop here, so the game behind (Escape closes its settings) never
     // gets them.
     let zoomed: { readonly veil: HTMLElement; readonly onKey: (event: KeyboardEvent) => void } | null = null;
 
