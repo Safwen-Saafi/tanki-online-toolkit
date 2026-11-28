@@ -1226,14 +1226,21 @@
     }
 
     // A recorded clip (looping, no sound, no buttons, like a GIF), made only when its hint shows, so nothing is loaded before the
-    // mouse is on its switch. A click shows it big (openZoom).
+    // mouse is on its switch. A click shows it big (openZoom); the small one waits, paused, while the big one plays, so only one
+    // clip plays at a time.
     function makeMedia(file: string, description: string, language: KaspLanguageCode): HTMLElement {
         const box = element('div', 'kasp-media kasp-media-zoom');
         const address = chrome.runtime.getURL(`hints/${file}`);
+        const small = makeVideo(address);
         box.setAttribute('role', 'button');
         box.setAttribute('aria-label', `${TEXT.enlarge[language]}: ${description}`);
-        box.append(makeVideo(address), element('span', 'kasp-media-badge', `⤢ ${TEXT.enlarge[language]}`));
-        onPress(box, () => openZoom(makeVideo(address), description, language));
+        box.append(small, element('span', 'kasp-media-badge', `⤢ ${TEXT.enlarge[language]}`));
+        onPress(box, () => {
+            small.pause();
+            openZoom(makeVideo(address), description, language, () => {
+                if (small.isConnected) small.play().catch(() => undefined);
+            });
+        });
         return box;
     }
 
@@ -1315,9 +1322,9 @@
     // A clip shown big (owner 2026-11-28: in the card's 320 pixels a 720p clip's text is about 4 pixels tall, so it reads blurry): a
     // click on it shows it in the middle of the screen at up to 1280 pixels wide, over a dark veil, until a click anywhere or Escape. Its clicks and keys stop here, so the game behind (Escape closes its settings) never
     // gets them.
-    let zoomed: { readonly veil: HTMLElement; readonly onKey: (event: KeyboardEvent) => void } | null = null;
+    let zoomed: { readonly veil: HTMLElement; readonly onKey: (event: KeyboardEvent) => void; readonly closed: () => void } | null = null;
 
-    function openZoom(shown: HTMLElement, description: string, language: KaspLanguageCode): void {
+    function openZoom(shown: HTMLElement, description: string, language: KaspLanguageCode, closed: () => void): void {
         closeZoom();
         const veil = element('div', 'kasp-zoom');
         veil.setAttribute('role', 'dialog');
@@ -1337,15 +1344,17 @@
             if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') closeZoom();
         };
         window.addEventListener('keydown', onKey, true);
-        zoomed = { veil, onKey };
+        zoomed = { veil, onKey, closed };
         document.body.appendChild(veil);
     }
 
     function closeZoom(): void {
         if (zoomed === null) return;
-        window.removeEventListener('keydown', zoomed.onKey, true);
-        zoomed.veil.remove();
+        const { veil, onKey, closed } = zoomed;
         zoomed = null;
+        window.removeEventListener('keydown', onKey, true);
+        veil.remove();
+        closed();
     }
 
     // The name of a switch, for the preview's "Needs" tag.

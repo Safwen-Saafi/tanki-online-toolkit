@@ -476,6 +476,8 @@
     right: 1.5em;
     z-index: 1000;
     max-width: 26em;
+    /* a new hint re-measures and redraws only the card, never the rest of the page (owner 2026-11-28, after a trace of the list) */
+    contain: layout paint;
 }
 
 /* a browser without anchor positioning shows no preview, rather than one in the wrong place */
