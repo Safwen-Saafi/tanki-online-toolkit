@@ -94,7 +94,8 @@
         "icons/*",
         "showroom/*",
         "hangars/*",
-        "lobby/*"
+        "lobby/*",
+        "hints/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"

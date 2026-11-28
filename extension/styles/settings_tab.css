@@ -458,3 +458,372 @@
     font-family: BaseFontRegular, FallbackFontRegular;
     font-size: 0.875em;
 }
+
+/* The hints (owner 2026-11-28, layout B of prototypes/settings-hints.html): a preview in the free space right of the game's box,
+   as in the mockup. It is in the page's body (settings_tab.ts showPreview), out of every box of the game's, and pinned to our panel
+   with anchor positioning: its top at the panel's top, its left just after the panel's right edge, as wide as 26em or the space left
+   before the screen's edge, so it follows the box at any window size. It shows the part under the mouse or the keyboard: its section
+   and name, its state, its ↻ and the switch it needs, what it does, and the clip box of the unclear ones (empty until the clips are
+   recorded). The part it is about has a faint light behind it, drawn round it so nothing moves. */
+.kasp-panel {
+    anchor-name: --kasp-panel;
+}
+
+.kasp-preview {
+    position: fixed;
+    position-anchor: --kasp-panel;
+    top: anchor(top);
+    left: calc(anchor(right) + 2.5em);
+    right: 1.5em;
+    z-index: 1000;
+    max-width: 26em;
+}
+
+/* a browser without anchor positioning shows no preview, rather than one in the wrong place */
+@supports not (anchor-name: --kasp-panel) {
+    .kasp-preview {
+        display: none;
+    }
+}
+
+.kasp-preview-card {
+    padding: 1.4em 1.4em 1.6em;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0.75em;
+    background: hsl(from rgb(0, 25, 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / 0.55);
+    font-family: BaseFontRegular, FallbackFontRegular;
+}
+
+.kasp-preview-empty {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.5);
+}
+
+.kasp-preview-group {
+    margin-bottom: 0.3em;
+    color: #bfd5ff;
+    font-size: 0.85em;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.kasp-preview-title {
+    margin: 0 0 0.75em;
+    color: #fff;
+    font-family: BaseFontBold, FallbackFontBold;
+    font-size: 1.35em;
+    font-weight: 500;
+}
+
+.kasp-preview-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45em;
+    margin-bottom: 0.9em;
+}
+
+.kasp-tag {
+    padding: 0.15em 0.6em;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 99px;
+    color: rgba(255, 255, 255, 0.8);
+    font-size: 0.85em;
+}
+
+/* the green of a switch that is on */
+.kasp-tag-on {
+    border-color: rgba(118, 255, 51, 0.6);
+    color: #76ff33;
+}
+
+.kasp-tag-off {
+    color: rgba(255, 255, 255, 0.55);
+}
+
+/* the yellow of the game's tab bar */
+.kasp-tag-reload {
+    border-color: rgba(255, 204, 0, 0.6);
+    color: #ffcc00;
+}
+
+.kasp-tag-needs {
+    border-color: rgba(254, 102, 102, 0.55);
+    color: #ffb3b3;
+}
+
+.kasp-preview-text {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.88);
+    line-height: 1.4;
+}
+
+/* The clip box: 16 by 9, a slow light moving over it, and what its clip will show. */
+.kasp-clip {
+    position: relative;
+    aspect-ratio: 16 / 9;
+    margin-top: 1.1em;
+    overflow: hidden;
+    border: 1px solid rgba(191, 213, 255, 0.25);
+    border-radius: 0.6em;
+    background: linear-gradient(110deg, #06283a 0%, #0e4a68 40%, #06283a 80%) 0 0 / 250% 100%;
+    animation: kasp-clip-wait 2.6s linear infinite;
+}
+
+@keyframes kasp-clip-wait {
+    from {
+        background-position: 100% 0;
+    }
+    to {
+        background-position: -150% 0;
+    }
+}
+
+.kasp-clip-loop {
+    position: absolute;
+    top: 0.6em;
+    right: 0.8em;
+    color: rgba(255, 255, 255, 0.6);
+    font-size: 0.8em;
+}
+
+.kasp-clip-what {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 0.8em 0.9em;
+    background: linear-gradient(transparent 40%, rgba(0, 0, 0, 0.55));
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 0.9em;
+}
+
+.kasp-clip-what b {
+    color: #ffd84a;
+    font-size: 0.85em;
+    font-weight: 500;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+}
+
+/* The small video sign after the name of a switch with a clip; it takes the label's colour. */
+.kasp-clip-mark {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: 1.3em;
+    height: 1em;
+    margin-left: 0.6em;
+    border: 1px solid currentColor;
+    border-radius: 0.2em;
+    vertical-align: -0.12em;
+    opacity: 0.7;
+}
+
+.kasp-clip-mark::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-top: 0.25em solid transparent;
+    border-bottom: 0.25em solid transparent;
+    border-left: 0.42em solid currentColor;
+    transform: translate(-35%, -50%);
+}
+
+/* The part the preview is about. */
+.kasp-seen {
+    border-radius: 0.4em;
+    background: rgba(191, 213, 255, 0.07);
+    box-shadow: 0 0 0 0.4em rgba(191, 213, 255, 0.07);
+}
+
+/* A recorded clip or picture in place of the clip box: the clip fills the width at 16 by 9; every picture fills one frame of the same
+   size (owner 2026-11-28: the Coloured modules screenshot's, 395 by 264, the width of the card), a picture of another shape zoomed
+   in from its middle until it fills the frame. */
+.kasp-media {
+    margin-top: 1.1em;
+}
+
+.kasp-media video {
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.6em;
+    background: #000;
+}
+
+.kasp-media img {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    aspect-ratio: 395 / 264;
+    object-fit: cover;
+    object-position: center;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 0.6em;
+}
+
+/* A clip in the preview can be clicked to play big (settings_tab.ts openZoom): the hand that zooms, and a small sign in its corner. */
+.kasp-media-zoom {
+    position: relative;
+    cursor: zoom-in;
+}
+
+.kasp-media-zoom:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: 2px;
+    border-radius: 0.6em;
+}
+
+.kasp-media-badge {
+    position: absolute;
+    right: 0.5em;
+    bottom: 0.5em;
+    padding: 0.15em 0.55em;
+    border-radius: 99px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-family: BaseFontRegular, FallbackFontRegular;
+    font-size: 0.8em;
+    pointer-events: none;
+}
+
+/* The clip played big: over a dark veil in the middle of the screen, at up to its own 1280 by 720, a line under it saying how to
+   close it. It is in the page's body, above the game and the preview. */
+.kasp-zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: rgba(0, 0, 0, 0.78);
+    cursor: zoom-out;
+}
+
+.kasp-zoom video {
+    display: block;
+    width: min(90vw, 1280px, calc(85vh * 16 / 9));
+    aspect-ratio: 16 / 9;
+    border-radius: 10px;
+    background: #000;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+
+.kasp-zoom-close {
+    color: rgba(255, 255, 255, 0.7);
+    font-family: BaseFontRegular, FallbackFontRegular, sans-serif;
+    font-size: 14px;
+}
+
+/* A picture shown big: the whole screenshot, uncut, in its own shape, at up to 1280 pixels wide and 85% of the screen's height. */
+.kasp-zoom img {
+    display: block;
+    width: min(90vw, 1280px);
+    height: auto;
+    max-height: 85vh;
+    object-fit: contain;
+}
+
+/* The music note after the name of a switch with a track to listen to; it takes the label's colour. */
+.kasp-track-mark {
+    margin-left: 0.5em;
+    font-size: 1.05em;
+    line-height: 1;
+    opacity: 0.7;
+}
+
+/* The track's player under the hint's text (settings_tab.ts makeTrack): a round button in the game's green, a bar to jump in the
+   track filled up to where it plays, and the time. */
+.kasp-track {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    margin-top: 1.1em;
+    padding: 0.6em 0.8em;
+    border: 1px solid rgba(191, 213, 255, 0.25);
+    border-radius: 0.6em;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.kasp-track audio {
+    display: none;
+}
+
+.kasp-track-button {
+    position: relative;
+    flex: none;
+    width: 2.4em;
+    height: 2.4em;
+    border-radius: 50%;
+    background: #76ff33;
+    cursor: pointer;
+    transition: filter 0.15s;
+}
+
+.kasp-track-button:hover {
+    filter: brightness(1.12);
+}
+
+.kasp-track-button:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.7);
+    outline-offset: 2px;
+}
+
+/* play: a triangle */
+.kasp-track-button::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    border-top: 0.45em solid transparent;
+    border-bottom: 0.45em solid transparent;
+    border-left: 0.72em solid #10200a;
+    transform: translate(-35%, -50%);
+}
+
+/* pause: two bars */
+.kasp-track-playing .kasp-track-button::before {
+    width: 0.22em;
+    height: 0.8em;
+    border: 0 solid #10200a;
+    border-width: 0 0.22em;
+    transform: translate(-50%, -50%);
+    box-sizing: content-box;
+    padding: 0 0.12em;
+}
+
+.kasp-track-bar {
+    flex: 1;
+    min-width: 0;
+    height: 0.35em;
+    margin: 0;
+    border-radius: 99px;
+    background: linear-gradient(to right, #76ff33 var(--kasp-track-done, 0%), rgba(255, 255, 255, 0.2) var(--kasp-track-done, 0%));
+    cursor: pointer;
+    appearance: none;
+}
+
+.kasp-track-bar::-webkit-slider-thumb {
+    width: 0.9em;
+    height: 0.9em;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0.3em rgba(0, 0, 0, 0.5);
+    appearance: none;
+}
+
+.kasp-track-bar:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: 4px;
+}
+
+.kasp-track-time {
+    flex: none;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 0.85em;
+    font-variant-numeric: tabular-nums;
+}

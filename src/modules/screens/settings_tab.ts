@@ -29,6 +29,11 @@
 
     type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'colour' | 'tabColours' | 'loading';
 
+    interface Track {
+        readonly file: string;
+        readonly volume: number;
+    }
+
     interface SwitchEntry {
         // The localStorage key the feature's module reads.
         key: string;
@@ -36,6 +41,18 @@
         group: SwitchGroup;
         // True when the module applies a change at once; false when it applies after a reload.
         live: boolean;
+        // What it does, shown in the preview beside the list while the mouse is on it (owner 2026-11-28: some switches were vague).
+        hint: Record<KaspLanguageCode, string>;
+        // The unclear ones (owner's pick): what their short clip shows. The clip box stays empty until the owner records them.
+        clip?: Record<KaspLanguageCode, string>;
+        // Its recorded clip or picture, a file in extension/hints/ (a .webm is a video, anything else a picture); the clip box shows
+        // while there is none.
+        media?: string;
+        // A sound file of the extension's that the preview's player plays, at the volume its module plays it (owner 2026-11-28: the
+        // end of battle music, then one sound of each sound switch, can be heard before a battle).
+        track?: Track;
+        // The switch it works only with.
+        needs?: string;
     }
 
     const GROUPS: ReadonlyArray<{ id: SwitchGroup; heading: Record<KaspLanguageCode, string> }> = [
@@ -60,60 +77,383 @@
 
     // Shown in this order inside each group.
     const SWITCHES: readonly SwitchEntry[] = [
-        { key: 'kasp_killsounds', group: 'kills', live: true, label: { EN: 'Kill streaks and multi-kills', RU: 'Серии и мультиубийства' } },
-        { key: 'kasp_deathsounds', group: 'kills', live: true, label: { EN: 'Death taunts', RU: 'Насмешки при смерти' } },
-        { key: 'kasp_grenadesounds', group: 'grenade', live: true, label: { EN: 'Grenade throw', RU: 'Бросок гранаты' } },
-        { key: 'kasp_grenadekillsound', group: 'grenade', live: true, label: { EN: 'Grenade kill', RU: 'Убийство гранатой' } },
+        {
+            key: 'kasp_killsounds',
+            // the first streak's, of the sounds in data/killsounds.json
+            track: { file: 'sounds/KillingSpree.mp3', volume: 0.8 },
+            group: 'kills',
+            live: true,
+            label: { EN: 'Kill streaks and multi-kills', RU: 'Серии и мультиубийства' },
+            hint: {
+                EN: 'Plays a sound when you destroy several tanks in a row without dying (a streak), or several within a few seconds (double kill, triple kill and so on).',
+                RU: 'Играет звук, когда вы уничтожаете несколько танков подряд, не погибая (серия), или несколько за пару секунд (двойное, тройное убийство и так далее).',
+            },
+        },
+        {
+            key: 'kasp_deathsounds',
+            // one of the taunts in data/killsounds.json
+            track: { file: 'sounds/death-1a.mp3', volume: 0.8 },
+            group: 'kills',
+            live: true,
+            label: { EN: 'Death taunts', RU: 'Насмешки при смерти' },
+            hint: { EN: 'Plays a short funny sound when your tank is destroyed.', RU: 'Играет короткий смешной звук, когда ваш танк уничтожен.' },
+        },
+        {
+            key: 'kasp_grenadesounds',
+            // grenade_sounds.ts's
+            track: { file: 'sounds/grenade-throw.mp3', volume: 0.8 },
+            group: 'grenade',
+            live: true,
+            label: { EN: 'Grenade throw', RU: 'Бросок гранаты' },
+            hint: { EN: 'Plays a sound each time you throw your grenade.', RU: 'Играет звук каждый раз, когда вы бросаете гранату.' },
+        },
+        {
+            key: 'kasp_grenadekillsound',
+            // the grenade one in data/killsounds.json
+            track: { file: 'sounds/grenade-kill.mp3', volume: 0.8 },
+            group: 'grenade',
+            live: true,
+            label: { EN: 'Grenade kill', RU: 'Убийство гранатой' },
+            hint: { EN: 'Plays a special sound when your grenade destroys an enemy.', RU: 'Играет особый звук, когда ваша граната уничтожает врага.' },
+        },
         // One per weapon in extension/data/weapon_sounds.json; the key ends with the group's "weapon".
-        { key: 'kasp_weaponsounds_magnum', group: 'weapons', live: false, label: { EN: 'Magnum', RU: 'Магнум' } },
-        { key: 'kasp_weaponsounds_striker', group: 'weapons', live: false, label: { EN: 'Striker', RU: 'Страйкер' } },
-        { key: 'kasp_weaponsounds_gauss', group: 'weapons', live: false, label: { EN: 'Gauss', RU: 'Гаусс' } },
-        { key: 'kasp_battlemusic', group: 'music', live: true, label: { EN: 'End of battle music', RU: 'Музыка в конце битвы' } },
-        { key: 'kasp_protectioncolours', group: 'battle', live: true, label: { EN: 'Coloured modules', RU: 'Цветные модули' } },
-        { key: 'kasp_turretcolours', group: 'battle', live: true, label: { EN: 'Coloured turret icons', RU: 'Цветные значки пушек' } },
-        { key: 'kasp_battleaugments', group: 'battle', live: true, label: { EN: 'Augment info', RU: 'Описания устройств' } },
-        { key: 'kasp_chattranslate', group: 'chat', live: true, label: { EN: 'Translate chat', RU: 'Переводить чат' } },
-        { key: 'kasp_chatbuttons', group: 'chat', live: true, label: { EN: 'Translation buttons in my chat', RU: 'Кнопки перевода в моём чате' } },
+        {
+            key: 'kasp_weaponsounds_magnum',
+            // its shot in data/weapon_sounds.json (the game plays these at its own volume)
+            track: { file: 'sounds/magnum-shot.mp3', volume: 0.8 },
+            group: 'weapons',
+            live: false,
+            label: { EN: 'Magnum', RU: 'Магнум' },
+            hint: { EN: "Replaces the game's own Magnum sounds with new ones.", RU: 'Заменяет звуки Магнума в игре на новые.' },
+        },
+        {
+            key: 'kasp_weaponsounds_striker',
+            // its first shot in data/weapon_sounds.json
+            track: { file: 'sounds/striker-shot-1.mp3', volume: 0.8 },
+            group: 'weapons',
+            live: false,
+            label: { EN: 'Striker', RU: 'Страйкер' },
+            hint: { EN: "Replaces the game's own Striker sounds with new ones.", RU: 'Заменяет звуки Страйкера в игре на новые.' },
+        },
+        {
+            key: 'kasp_weaponsounds_gauss',
+            // its shot in data/weapon_sounds.json
+            track: { file: 'sounds/gauss-shot.mp3', volume: 0.8 },
+            group: 'weapons',
+            live: false,
+            label: { EN: 'Gauss', RU: 'Гаусс' },
+            hint: { EN: "Replaces the game's own Gauss shot sound with a new one.", RU: 'Заменяет звук выстрела Гаусса в игре на новый.' },
+        },
+        {
+            key: 'kasp_battlemusic',
+            group: 'music',
+            live: true,
+            label: { EN: 'End of battle music', RU: 'Музыка в конце битвы' },
+            hint: { EN: 'Plays music during the last 50 seconds of a battle.', RU: 'Играет музыку в последние 50 секунд боя.' },
+            // the same file battle_music.ts plays, at its volume
+            track: { file: 'sounds/battle-end.flac', volume: 0.7 },
+        },
+        {
+            key: 'kasp_protectioncolours',
+            group: 'battle',
+            live: true,
+            label: { EN: 'Coloured modules', RU: 'Цветные модули' },
+            hint: {
+                EN: "In the battle tab (hold Tab in a battle), each player's protection module icons take the colour of the turret they protect against. A red square marks an enemy's protection against your turret, and a teammate's shows its percent in white.",
+                RU: 'В таблице боя (зажмите Tab в бою) значки модулей защиты окрашены в цвет пушки, от которой они защищают. Красный квадрат показывает защиту врага от вашей пушки, а у союзника процент показан белым.',
+            },
+            clip: { EN: 'Holding Tab in a battle, then the coloured module icons and a red square', RU: 'Tab в бою, затем цветные значки модулей и красный квадрат' },
+            media: 'battle_coloured_modules.webm',
+        },
+        {
+            key: 'kasp_turretcolours',
+            group: 'battle',
+            live: true,
+            label: { EN: 'Coloured turret icons', RU: 'Цветные значки пушек' },
+            hint: {
+                EN: "In the battle tab, each player's turret icon gets its own colour, so you can tell the turrets apart at a glance.",
+                RU: 'В таблице боя значок пушки каждого игрока получает свой цвет, чтобы пушки различались с первого взгляда.',
+            },
+            clip: { EN: 'The battle tab with the coloured turret icons, switch off and on', RU: 'Таблица боя с цветными значками пушек, выкл. и вкл.' },
+            media: 'battle_turret_colours.webm',
+        },
+        {
+            key: 'kasp_battleaugments',
+            group: 'battle',
+            live: true,
+            label: { EN: 'Augment info', RU: 'Описания устройств' },
+            hint: {
+                EN: "In the battle tab, point at a player's turret icon to see which augment they use and what it does.",
+                RU: 'В таблице боя наведите на значок пушки игрока, чтобы увидеть, какое устройство у него стоит и что оно делает.',
+            },
+            clip: { EN: 'Pointing at turret icons in the battle tab and the info box opening', RU: 'Наведение на значки пушек в таблице боя и окно описания' },
+            media: 'battle_augment_info.webm',
+        },
+        {
+            key: 'kasp_chattranslate',
+            media: 'chat_translate.webm',
+            group: 'chat',
+            live: true,
+            label: { EN: 'Translate chat', RU: 'Переводить чат' },
+            hint: {
+                EN: "Other players' messages in the battle chat are translated into the language you pick below, right inside the game's chat. Press the ` key (left of 1) to switch between the translation and the original.",
+                RU: 'Сообщения других игроков в чате боя переводятся на язык, выбранный ниже, прямо в чате игры. Клавиша ` (слева от 1) переключает между переводом и оригиналом.',
+            },
+            clip: {
+                EN: 'Messages in another language turning into yours, then the ` key showing the original',
+                RU: 'Сообщения на другом языке становятся вашими, затем клавиша ` показывает оригинал',
+            },
+        },
+        {
+            key: 'kasp_chatbuttons',
+            media: 'chat_translate_mine.webm',
+            group: 'chat',
+            live: true,
+            label: { EN: 'Translation buttons in my chat', RU: 'Кнопки перевода в моём чате' },
+            hint: {
+                EN: 'While you type in the battle chat, three buttons appear beside the box. Each one translates your message into its language before you send it (or press Alt+1, Alt+2, Alt+3).',
+                RU: 'Пока вы пишете в чате боя, рядом с полем появляются три кнопки. Каждая переводит ваше сообщение на свой язык перед отправкой (или Alt+1, Alt+2, Alt+3).',
+            },
+            clip: { EN: 'Typing a message, clicking a flag button, the message changing language', RU: 'Набор сообщения, нажатие кнопки с флагом, сообщение на другом языке' },
+        },
         {
             key: 'kasp_augments',
+            media: 'garage_augment_info.webm',
             group: 'garage',
             live: false,
             label: { EN: 'Augment info', RU: 'Описания устройств' },
+            hint: {
+                EN: 'In the garage and on the Containers screen, shows what each augment does, with its numbers, on its card and in the item title.',
+                RU: 'В гараже и на экране контейнеров показывает, что делает каждое устройство, с его цифрами, на карточке и в названии.',
+            },
+            clip: { EN: 'The Augments tab with the info on the cards', RU: 'Вкладка устройств с описаниями на карточках' },
         },
-        { key: 'kasp_hiddencards', group: 'garage', live: false, label: { EN: 'Hidden cards', RU: 'Скрытые карточки' } },
-        { key: 'kasp_old_pictures', group: 'garage', live: false, label: { EN: 'Old augment pictures', RU: 'Старые картинки устройств' } },
-        { key: 'kasp_garageskins', group: 'garage', live: true, label: { EN: 'Equipped skins in the garage', RU: 'Надетые скины в гараже' } },
+        {
+            key: 'kasp_hiddencards',
+            media: 'garage_hidden_cards.webm',
+            group: 'garage',
+            live: false,
+            label: { EN: 'Hidden cards', RU: 'Скрытые карточки' },
+            hint: {
+                EN: 'Shows the augment, skin and shot colour cards that the game hides from its garage lists.',
+                RU: 'Показывает карточки устройств, скинов и цветов выстрела, которые игра прячет из списков гаража.',
+            },
+            clip: { EN: 'The same list with the switch off, then on: the extra cards appearing', RU: 'Один и тот же список выкл., затем вкл.: появляются лишние карточки' },
+        },
+        {
+            key: 'kasp_old_pictures',
+            media: 'garage_old_pictures.webm',
+            group: 'garage',
+            live: false,
+            label: { EN: 'Old augment pictures', RU: 'Старые картинки устройств' },
+            hint: {
+                EN: 'Brings back the augment pictures in the style the game used before it changed them.',
+                RU: 'Возвращает картинки устройств в стиле, который был в игре до их замены.',
+            },
+        },
+        {
+            key: 'kasp_garageskins',
+            media: 'garage_equipped_skins.webm',
+            group: 'garage',
+            live: true,
+            label: { EN: 'Equipped skins in the garage', RU: 'Надетые скины в гараже' },
+            hint: {
+                EN: 'The garage keeps showing your tank with the skins you have chosen, instead of going back to the plain look.',
+                RU: 'Гараж продолжает показывать танк с выбранными скинами, а не возвращает обычный вид.',
+            },
+            clip: { EN: 'Moving between garage screens with the skins staying on the tank', RU: 'Переход между экранами гаража, скины остаются на танке' },
+        },
         // Read by the injector when the game starts: the website's camera, light, drone place and floor in the garage (a change needs a reload).
-        { key: 'kasp_showroom', group: 'garage', live: false, label: { EN: 'Showroom garage', RU: 'Гараж-витрина' } },
+        {
+            key: 'kasp_showroom',
+            media: 'garage_showroom.webm',
+            group: 'garage',
+            live: false,
+            label: { EN: 'Showroom garage', RU: 'Гараж-витрина' },
+            hint: {
+                EN: "The garage's 3D in the look of the official skins preview page: its camera, floor and light, frosted glass panels, and the item lists in rows that scroll sideways. Pick the room behind the tank below.",
+                RU: 'Трёхмерный гараж в стиле официальной страницы просмотра скинов: её камера, пол и свет, панели из матового стекла и списки в рядах с прокруткой вбок. Фон за танком выбирается ниже.',
+            },
+            clip: { EN: 'A walk through the garage: main screen, Turrets, a list scrolling sideways', RU: 'Проход по гаражу: главный экран, Пушки, прокрутка списка вбок' },
+        },
         // Read by the injector when the game starts: the lobby's camera and the hangar's light (build-plan 26a, a change needs a reload).
-        { key: 'kasp_lobby', group: 'lobby', live: false, label: { EN: 'Lobby camera and look', RU: 'Камера и вид лобби' } },
+        {
+            key: 'kasp_lobby',
+            media: 'lobby_look.webm',
+            group: 'lobby',
+            live: false,
+            label: { EN: 'Lobby camera and look', RU: 'Камера и вид лобби' },
+            hint: {
+                EN: "The lobby's 3D hangar with the tank closer and on the left, and a look you pick below: day, sunny day, night, rain, fog, snow, Halloween or Christmas.",
+                RU: 'Трёхмерный ангар лобби с танком ближе и слева, и вид, выбранный ниже: день, солнечный день, ночь, дождь, туман, снег, Хэллоуин или Рождество.',
+            },
+            clip: { EN: 'The lobby in a few looks one after another (day, night, rain)', RU: 'Лобби в нескольких видах подряд (день, ночь, дождь)' },
+        },
         // Read by the injector when the game starts: the drone's flight round the tank (26c); works only with the switch above.
-        { key: 'kasp_lobbydrone', group: 'lobby', live: false, label: { EN: 'Drone flight', RU: 'Полёт дрона' } },
+        {
+            key: 'kasp_lobbydrone',
+            media: 'lobby_drone_flight.webm',
+            group: 'lobby',
+            live: false,
+            label: { EN: 'Drone flight', RU: 'Полёт дрона' },
+            hint: {
+                EN: 'Your drone flies round the tank like an FPV drone, and now and then comes up to the screen to say hello.',
+                RU: 'Ваш дрон летает вокруг танка, как FPV-дрон, и иногда подлетает к экрану поздороваться.',
+            },
+            clip: { EN: 'The drone circling the tank and coming to the screen', RU: 'Дрон облетает танк и подлетает к экрану' },
+            needs: 'kasp_lobby',
+        },
         // Read by lobby.ts at each hello (26d step 11): the drone's comic bubble with a roast line at hello spots 1 and 2; works only
         // with "Drone flight".
-        { key: 'kasp_droneroast', group: 'lobby', live: true, label: { EN: 'Drone roasts', RU: 'Подколки дрона' } },
+        {
+            key: 'kasp_droneroast',
+            media: 'lobby_drone_roasts.webm',
+            group: 'lobby',
+            live: true,
+            label: { EN: 'Drone roasts', RU: 'Подколки дрона' },
+            hint: {
+                EN: 'When the drone comes to say hello, it shows a comic bubble with a funny roast line.',
+                RU: 'Когда дрон подлетает поздороваться, он показывает комикс-пузырь со смешной подколкой.',
+            },
+            clip: { EN: 'The drone at the screen with its bubble', RU: 'Дрон у экрана с пузырём' },
+            needs: 'kasp_lobbydrone',
+        },
         // Read by hangar_files.ts when the game starts: the Birthday hangar's wall banners in the lobby (26e); off unless turned on.
-        { key: 'kasp_lobbybanners', group: 'lobby', live: false, label: { EN: 'Birthday banners', RU: 'Праздничные флажки' } },
+        {
+            key: 'kasp_lobbybanners',
+            media: 'lobby_banners.webm',
+            group: 'lobby',
+            live: false,
+            label: { EN: 'Birthday banners', RU: 'Праздничные флажки' },
+            hint: {
+                EN: "Hangs the Birthday hangar's banners on the lobby walls. Off unless you turn it on.",
+                RU: 'Вешает флажки праздничного ангара на стены лобби. Выключено, пока вы не включите.',
+            },
+            needs: 'kasp_lobby',
+        },
         // Read by lobby_ui.ts when the game starts: the lobby's parts on the right in glass, the 8 mode tiles and the glass top bar of the lobby and every other screen (26d1,
         // 26d2, a change needs a reload).
-        { key: 'kasp_lobbyui', group: 'lobby', live: false, label: { EN: 'Lobby buttons', RU: 'Кнопки лобби' } },
+        {
+            key: 'kasp_lobbyui',
+            media: 'lobby_buttons.webm',
+            group: 'lobby',
+            live: false,
+            label: { EN: 'Lobby buttons', RU: 'Кнопки лобби' },
+            hint: {
+                EN: "The lobby's buttons in one glass column on the right: PLAY with 8 battle mode tiles that start a search in one click, the menu tiles, and news, chat and friends in one dock at the bottom left.",
+                RU: 'Кнопки лобби в одной стеклянной колонке справа: ИГРАТЬ с 8 плитками режимов, которые начинают поиск одним нажатием, плитки меню, а новости, чат и друзья в одной панели слева внизу.',
+            },
+            clip: { EN: 'The lobby screen, clicking a mode tile, opening the chat dock', RU: 'Экран лобби, нажатие плитки режима, открытие панели чата' },
+        },
         // Read by lobby_search.ts at each search start (26d step 9): the camera, drone and light need "Lobby camera and look" (and the
         // drone "Drone flight"), the sonar's pings with the radar "Lobby buttons" (the radar is on its PLAY card).
-        { key: 'kasp_searchcamera', group: 'search', live: true, label: { EN: 'Ready camera', RU: 'Камера готовности' } },
+        {
+            key: 'kasp_searchcamera',
+            media: 'search_ready_camera.webm',
+            group: 'search',
+            live: true,
+            label: { EN: 'Ready camera', RU: 'Камера готовности' },
+            hint: {
+                EN: 'When you search for a battle, the camera moves closer and the tank turns to face you.',
+                RU: 'Когда вы ищете бой, камера подъезжает ближе, а танк поворачивается к вам.',
+            },
+            clip: { EN: 'Clicking a mode tile: the camera gliding in, the tank turning', RU: 'Нажатие плитки режима: камера подъезжает, танк поворачивается' },
+            needs: 'kasp_lobby',
+        },
         // the one sound picked in its dropdown below (owner 2026-11-24: a sonar and an alarm never together)
-        { key: 'kasp_searchsound', group: 'search', live: true, label: { EN: 'Search sound', RU: 'Звук поиска' } },
-        { key: 'kasp_searchdrone', group: 'search', live: true, label: { EN: 'Drone escort', RU: 'Дрон рядом с танком' } },
+        {
+            key: 'kasp_searchsound',
+            group: 'search',
+            live: true,
+            label: { EN: 'Search sound', RU: 'Звук поиска' },
+            hint: {
+                EN: 'Plays a looping sound while the game searches for a battle. Pick the sound below.',
+                RU: 'Играет звук по кругу, пока игра ищет бой. Звук выбирается ниже.',
+            },
+        },
+        {
+            key: 'kasp_searchdrone',
+            media: 'search_drone_escort.webm',
+            group: 'search',
+            live: true,
+            label: { EN: 'Drone escort', RU: 'Дрон рядом с танком' },
+            hint: { EN: 'While the game searches, the drone flies to your tank and waits beside it.', RU: 'Пока идёт поиск, дрон подлетает к танку и ждёт рядом.' },
+            clip: { EN: 'The drone flying in beside the tank as the search starts', RU: 'Дрон подлетает к танку в начале поиска' },
+            needs: 'kasp_lobbydrone',
+        },
         // a new key (owner 2026-11-24: no sirens seen; the old "Hangar on alert" switch may have been left off from the green try)
-        { key: 'kasp_searchsiren', group: 'search', live: true, label: { EN: 'Emergency lights', RU: 'Аварийные огни' } },
+        {
+            key: 'kasp_searchsiren',
+            media: 'search_emergency_lights.webm',
+            group: 'search',
+            live: true,
+            label: { EN: 'Emergency lights', RU: 'Аварийные огни' },
+            hint: {
+                EN: 'While the game searches, red warning lights sweep the hangar: on the dark looks, and in the waiting room on every look.',
+                RU: 'Пока идёт поиск, красные аварийные огни бегают по ангару: в тёмных видах, а в комнате ожидания в любом виде.',
+            },
+            clip: { EN: 'The red beam sweeping over the tank during a search at night', RU: 'Красный луч бежит по танку во время поиска ночью' },
+            needs: 'kasp_lobby',
+        },
         // 26d step 10: the hangar fades out to the waiting room round the tank while searching (needs "Lobby camera and look")
-        { key: 'kasp_searchroom', group: 'search', live: true, label: { EN: 'Waiting room', RU: 'Комната ожидания' } },
+        {
+            key: 'kasp_searchroom',
+            media: 'search_waiting_room.webm',
+            group: 'search',
+            live: true,
+            label: { EN: 'Waiting room', RU: 'Комната ожидания' },
+            hint: {
+                EN: 'While the game searches, the hangar fades into a lift that rises round your tank, and comes back when you cancel.',
+                RU: 'Пока идёт поиск, ангар сменяется лифтом, который поднимается вокруг танка, и возвращается при отмене.',
+            },
+            clip: { EN: 'The hangar fading into the rising lift, then a cancel', RU: 'Ангар сменяется поднимающимся лифтом, затем отмена' },
+            needs: 'kasp_lobby',
+        },
         // Read by the injector when the game starts: the daily offer's click buys without the success dialog (a change needs a reload).
-        { key: 'kasp_shopquickbuy', group: 'shop', live: false, label: { EN: 'Daily offer quick buying', RU: 'Быстрая покупка ежедневного предложения' } },
-        { key: 'kasp_debugline', group: 'interface', live: true, label: { EN: 'Hide debug info line', RU: 'Скрыть строку отладки' } },
+        {
+            key: 'kasp_shopquickbuy',
+            media: 'shop_quick_buy.webm',
+            group: 'shop',
+            live: false,
+            label: { EN: 'Daily offer quick buying', RU: 'Быстрая покупка ежедневного предложения' },
+            hint: {
+                EN: 'In the shop, one click on a daily offer card buys it at once, with no confirm window, and a Buy all button buys them all. Careful: without the window there is no second chance to change your mind.',
+                RU: 'В магазине один клик по карточке ежедневного предложения сразу покупает её, без окна подтверждения, а кнопка «Купить всё» покупает все. Осторожно: без окна нет второго шанса передумать.',
+            },
+            clip: { EN: 'Clicking a daily offer card and it being bought, then Buy all', RU: 'Клик по карточке предложения и покупка, затем «Купить всё»' },
+        },
+        {
+            key: 'kasp_debugline',
+            group: 'interface',
+            live: true,
+            label: { EN: 'Hide debug info line', RU: 'Скрыть строку отладки' },
+            hint: {
+                EN: 'Hides the small line of game info in the screen corner (your ID, the version, the server and the battery).',
+                RU: 'Прячет маленькую строку с данными игры в углу экрана (ваш ID, версия, сервер и батарея).',
+            },
+        },
         // Read by the injector when the game starts, so a change applies at the next start, with no reload when settings close.
-        { key: 'kasp_skipstart', group: 'interface', live: true, label: { EN: 'Skip the start screen', RU: 'Пропускать стартовый экран' } },
+        {
+            key: 'kasp_skipstart',
+            group: 'interface',
+            live: true,
+            label: { EN: 'Skip the start screen', RU: 'Пропускать стартовый экран' },
+            hint: {
+                EN: 'Skips the "Press any button" screen, so the game opens straight into the lobby. Takes effect the next time the game starts.',
+                RU: 'Пропускает экран «Нажмите любую кнопку», и игра сразу открывает лобби. Работает со следующего запуска игры.',
+            },
+        },
         // On: the battle tab takes the four colours below, whatever the game colour (battle_tab.ts, styles/battle_tab.css).
-        { key: 'kasp_tabcolours', group: 'tabColours', live: true, label: { EN: 'Own colours', RU: 'Свои цвета' } },
+        {
+            key: 'kasp_tabcolours',
+            group: 'tabColours',
+            live: true,
+            label: { EN: 'Own colours', RU: 'Свои цвета' },
+            hint: {
+                EN: "The battle tab uses the four colours below instead of the game's, whatever the game colour.",
+                RU: 'Таблица боя использует четыре цвета ниже вместо цветов игры, какой бы ни был цвет игры.',
+            },
+        },
     ];
 
     interface ChoiceOption {
@@ -130,6 +470,8 @@
         key: string;
         after: string;
         title: Record<KaspLanguageCode, string>;
+        // What it picks, shown in the preview beside the list.
+        hint: Record<KaspLanguageCode, string>;
         // The value shown when nothing is saved; choosing it removes the key.
         fallback: string;
         options: readonly ChoiceOption[];
@@ -167,12 +509,23 @@
     // The fallbacks are also written in chat_translation.ts (DEFAULT_TARGET and BUTTON_DEFAULTS), whose copy decides what happens
     // when nothing is saved. Change both together.
     const CHOICES: readonly ChoiceEntry[] = [
-        { key: 'kasp_chatlanguage', after: 'kasp_chattranslate', title: { EN: 'Translate to', RU: 'Переводить на' }, fallback: 'en', options: CHAT_LANGUAGES },
+        {
+            key: 'kasp_chatlanguage',
+            after: 'kasp_chattranslate',
+            title: { EN: 'Translate to', RU: 'Переводить на' },
+            hint: { EN: "The language other players' chat messages are translated into.", RU: 'Язык, на который переводятся сообщения других игроков в чате.' },
+            fallback: 'en',
+            options: CHAT_LANGUAGES,
+        },
         // The three buttons shown beside the chat box while the player types (Alt+1, Alt+2, Alt+3).
         ...(['ru', 'en', 'pt'] as const).map((fallback, index) => ({
             key: `kasp_chatbutton${index + 1}`,
             after: 'kasp_chatbuttons',
             title: { EN: `Button ${index + 1} (Alt+${index + 1})`, RU: `Кнопка ${index + 1} (Alt+${index + 1})` },
+            hint: {
+                EN: `The language button ${index + 1} beside the chat box translates your message into (or press Alt+${index + 1}).`,
+                RU: `Язык, на который кнопка ${index + 1} рядом с полем чата переводит ваше сообщение (или Alt+${index + 1}).`,
+            },
             fallback,
             options: CHAT_LANGUAGES,
         })),
@@ -182,6 +535,10 @@
             key: 'kasp_showroom_look',
             after: 'kasp_showroom',
             title: { EN: 'Garage background', RU: 'Фон гаража' },
+            hint: {
+                EN: 'The room behind your tank in the showroom garage: Website (the floor alone), Studio, Showroom, or Stage with a moving light. Shows when you are back in the garage.',
+                RU: 'Комната за танком в гараже-витрине: Как на сайте (только пол), Студия, Витрина или Сцена с движущимся светом. Видно, когда вы вернётесь в гараж.',
+            },
             fallback: 'studio',
             options: [
                 { value: 'website', label: { EN: 'Website', RU: 'Как на сайте' } },
@@ -196,6 +553,10 @@
             key: 'kasp_searchsoundpick',
             after: 'kasp_searchsound',
             title: { EN: 'Sound', RU: 'Звук' },
+            hint: {
+                EN: 'Which sound plays during the search. The sonar pings along with the radar on the PLAY card.',
+                RU: 'Какой звук играет во время поиска. Сонар звучит вместе с радаром на карточке ИГРАТЬ.',
+            },
             fallback: 'sonar',
             options: [
                 { value: 'sonar', label: { EN: 'Sonar (with the radar)', RU: 'Сонар (с радаром)' } },
@@ -209,6 +570,7 @@
             key: 'kasp_lobby_look',
             after: 'kasp_lobby',
             title: { EN: 'Lobby look', RU: 'Вид лобби' },
+            hint: { EN: 'Which look the lobby hangar has.', RU: 'Какой вид у ангара лобби.' },
             get fallback(): string {
                 return pageLobbyLooks()[0]?.value ?? '';
             },
@@ -263,11 +625,31 @@
     // The battle tab's own colours (owner, 2026-11-11), each picked freely and saved as #rrggbb. The fallbacks are the game's own
     // colours, also written in styles/battle_tab.css; change both together. Choosing the fallback, or pressing the colour's Default
     // button (owner, 2026-11-12), removes the key.
-    const TAB_COLOURS: ReadonlyArray<{ key: string; fallback: string; label: Record<KaspLanguageCode, string> }> = [
-        { key: 'kasp_tabcolour_bg', fallback: '#001926', label: { EN: 'Background', RU: 'Фон' } },
-        { key: 'kasp_tabcolour_allies', fallback: '#00d4ff', label: { EN: "Allies' rows", RU: 'Строки союзников' } },
-        { key: 'kasp_tabcolour_enemies', fallback: '#fe6666', label: { EN: "Enemies' rows", RU: 'Строки противников' } },
-        { key: 'kasp_tabcolour_box', fallback: '#1d3650', label: { EN: 'Augment info box', RU: 'Окно описания устройства' } },
+    const TAB_COLOURS: ReadonlyArray<{ key: string; fallback: string; label: Record<KaspLanguageCode, string>; hint: Record<KaspLanguageCode, string> }> = [
+        {
+            key: 'kasp_tabcolour_bg',
+            fallback: '#001926',
+            label: { EN: 'Background', RU: 'Фон' },
+            hint: { EN: "The battle tab's background.", RU: 'Фон таблицы боя.' },
+        },
+        {
+            key: 'kasp_tabcolour_allies',
+            fallback: '#00d4ff',
+            label: { EN: "Allies' rows", RU: 'Строки союзников' },
+            hint: { EN: "Your team's rows in the battle tab.", RU: 'Строки вашей команды в таблице боя.' },
+        },
+        {
+            key: 'kasp_tabcolour_enemies',
+            fallback: '#fe6666',
+            label: { EN: "Enemies' rows", RU: 'Строки противников' },
+            hint: { EN: "The enemy team's rows in the battle tab.", RU: 'Строки команды противника в таблице боя.' },
+        },
+        {
+            key: 'kasp_tabcolour_box',
+            fallback: '#1d3650',
+            label: { EN: 'Augment info box', RU: 'Окно описания устройства' },
+            hint: { EN: 'The box that shows a player\'s augment in the battle tab.', RU: 'Окно с устройством игрока в таблице боя.' },
+        },
     ];
     const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
@@ -297,9 +679,53 @@
     const NOTICE_SHOWN = 'kasp-waiting';
 
     const TEXT: Record<
-        'reset' | 'defaultColour' | 'afterReload' | 'reloadsOnClose' | 'notice' | 'choosePicture' | 'gameOwn' | 'making' | 'notImage' | 'tooBig' | 'noRoom',
+        | 'reset'
+        | 'defaultColour'
+        | 'afterReload'
+        | 'reloadsOnClose'
+        | 'notice'
+        | 'choosePicture'
+        | 'gameOwn'
+        | 'making'
+        | 'notImage'
+        | 'tooBig'
+        | 'noRoom'
+        | 'pointAt'
+        | 'on'
+        | 'off'
+        | 'afterReloadTag'
+        | 'needs'
+        | 'clipSoon'
+        | 'clipLoop'
+        | 'colourHint'
+        | 'pictureHint'
+        | 'enlarge'
+        | 'closeZoom'
+        | 'play'
+        | 'pause'
+        | 'listen',
         Record<KaspLanguageCode, string>
     > = {
+        pointAt: { EN: 'Point at a switch to see what it does.', RU: 'Наведите на переключатель, чтобы узнать, что он делает.' },
+        on: { EN: 'On', RU: 'Вкл.' },
+        off: { EN: 'Off', RU: 'Выкл.' },
+        afterReloadTag: { EN: '↻ After a reload', RU: '↻ После перезагрузки' },
+        needs: { EN: 'Needs', RU: 'Нужно' },
+        clipSoon: { EN: 'Video coming', RU: 'Видео скоро' },
+        clipLoop: { EN: 'short looping video, no sound', RU: 'короткое видео по кругу, без звука' },
+        enlarge: { EN: 'Click to enlarge', RU: 'Нажмите, чтобы увеличить' },
+        closeZoom: { EN: 'Click anywhere or press Esc to close', RU: 'Нажмите в любом месте или Esc, чтобы закрыть' },
+        play: { EN: 'Play', RU: 'Играть' },
+        pause: { EN: 'Pause', RU: 'Пауза' },
+        listen: { EN: 'Listen', RU: 'Послушать' },
+        colourHint: {
+            EN: "Paints the game's blue look in the colour you pick.",
+            RU: 'Перекрашивает синий цвет игры в выбранный.',
+        },
+        pictureHint: {
+            EN: 'Choose a picture from your computer; Default gives the game\'s own back.',
+            RU: 'Выберите картинку с компьютера; «Сбросить» возвращает картинку игры.',
+        },
         reset: { EN: 'reset all', RU: 'сбросить всё' },
         defaultColour: { EN: 'Default', RU: 'Сбросить' },
         afterReload: { EN: 'Applies after a reload', RU: 'Применится после перезагрузки' },
@@ -398,6 +824,15 @@
         const labelBox = element('div', 'kasp-label-box');
         const label = element('span', 'kasp-label', entry.label[language]);
         if (!entry.live) label.appendChild(makeMark(TEXT.afterReload[language]));
+        // the small video sign of the ones with a clip or a picture in the preview, and the note of the ones with a sound to listen
+        // to; only drawn, never read out as part of the switch's name
+        const signs: HTMLElement[] = [];
+        if (entry.clip !== undefined || entry.media !== undefined) signs.push(element('span', 'kasp-clip-mark'));
+        if (entry.track !== undefined) signs.push(element('span', 'kasp-track-mark', '♪'));
+        for (const sign of signs) {
+            sign.setAttribute('aria-hidden', 'true');
+            label.appendChild(sign);
+        }
         labelBox.appendChild(label);
         row.append(box, labelBox);
         setSwitch(row, isOn(entry.key));
@@ -667,9 +1102,263 @@
         return { node, refresh };
     }
 
-    // Our panel, in the classes the game's own panels use inside the box: the legend, one section per group, the game's line
-    // between two sections and none above the first, then the notice and RESET ALL. It is made each time our tab opens, so it
-    // always shows what is saved.
+    // What the preview shows for one part of the panel.
+    interface Hint {
+        readonly group: string;
+        readonly title: string;
+        readonly text: string;
+        // a switch's state now
+        readonly on?: boolean;
+        readonly reload?: boolean;
+        // the name of the switch it works only with
+        readonly needs?: string;
+        // what its clip shows (the box stays empty until the owner records it)
+        readonly clip?: string;
+        // its recorded clip or picture in extension/hints/
+        readonly media?: string;
+        // a sound file of the extension's, played by the player under the text
+        readonly track?: Track;
+    }
+
+    interface Preview {
+        readonly node: HTMLElement;
+        // the part of the panel the hint is for (a switch's row, a dropdown, a row of colours or a picture)
+        readonly add: (target: HTMLElement, hint: () => Hint) => void;
+        // the mouse and the keyboard in the list
+        readonly watch: (list: HTMLElement) => void;
+        // draws the shown one again (a switch flipped, RESET ALL)
+        readonly refresh: () => void;
+    }
+
+    const SEEN = 'kasp-seen';
+
+    // The preview beside the list (owner 2026-11-28, layout B of prototypes/settings-hints.html): while the mouse or the keyboard is on a
+    // switch, a dropdown or a row, it shows that part's section and name, its state, its ↻ and the switch it needs, what it does, and
+    // the clip box of the unclear ones. It stays on the last one when the mouse leaves, and it sticks to the top of the scrolling panel,
+    // so it is always in view and never covers a switch.
+    function makePreview(language: KaspLanguageCode): Preview {
+        const node = element('aside', 'kasp-preview');
+        // not read out on its own: it changes with every row the mouse passes
+        const card = element('div', 'kasp-preview-card');
+        node.appendChild(card);
+        // Keys pressed in the preview (the player's button and bar) stay in it, so the game's own keys never get them; Escape still
+        // reaches the game, which closes its settings with it.
+        node.addEventListener('keydown', (event) => {
+            if (event.key !== 'Escape') event.stopPropagation();
+        });
+        const hints = new WeakMap<Element, () => Hint>();
+        let shown: HTMLElement | null = null;
+        // The player and the clip on the card now: drawn again for the same hint (its switch flipped, RESET ALL), each is put back
+        // as it is, so the music goes on and the clip does not start over; the card cleared for another hint takes them off the page,
+        // and the browser pauses a sound or a clip taken off the page.
+        let player: { readonly file: string; readonly node: HTMLElement } | null = null;
+        let media: { readonly file: string; readonly node: HTMLElement } | null = null;
+
+        const draw = (): void => {
+            card.textContent = '';
+            const get = shown === null ? undefined : hints.get(shown);
+            if (get === undefined) {
+                card.appendChild(element('p', 'kasp-preview-empty', TEXT.pointAt[language]));
+                return;
+            }
+            const hint = get();
+            card.append(element('div', 'kasp-preview-group', hint.group), element('h3', 'kasp-preview-title', hint.title));
+            const tags = element('div', 'kasp-preview-tags');
+            if (hint.on !== undefined) tags.appendChild(element('span', `kasp-tag ${hint.on ? 'kasp-tag-on' : 'kasp-tag-off'}`, hint.on ? TEXT.on[language] : TEXT.off[language]));
+            if (hint.reload === true) tags.appendChild(element('span', 'kasp-tag kasp-tag-reload', TEXT.afterReloadTag[language]));
+            if (hint.needs !== undefined) tags.appendChild(element('span', 'kasp-tag kasp-tag-needs', `${TEXT.needs[language]}: ${hint.needs}`));
+            if (tags.childElementCount > 0) card.appendChild(tags);
+            card.appendChild(element('p', 'kasp-preview-text', hint.text));
+            if (hint.track !== undefined) {
+                if (player?.file !== hint.track.file) player = { file: hint.track.file, node: makeTrack(hint.track, language) };
+                card.appendChild(player.node);
+            } else {
+                player = null;
+            }
+            if (hint.media !== undefined) {
+                if (media?.file !== hint.media) media = { file: hint.media, node: makeMedia(hint.media, hint.clip ?? hint.title, language) };
+                card.appendChild(media.node);
+                return;
+            }
+            media = null;
+            if (hint.clip !== undefined) {
+                const clip = element('div', 'kasp-clip');
+                const what = element('div', 'kasp-clip-what');
+                what.append(element('b', '', TEXT.clipSoon[language]), element('span', '', hint.clip));
+                clip.append(element('span', 'kasp-clip-loop', TEXT.clipLoop[language]), what);
+                card.appendChild(clip);
+            }
+        };
+
+        const show = (target: HTMLElement): void => {
+            if (shown === target) return;
+            shown?.classList.remove(SEEN);
+            shown = target;
+            target.classList.add(SEEN);
+            draw();
+        };
+
+        const watch = (list: HTMLElement): void => {
+            const find = (event: Event): void => {
+                for (let at = event.target instanceof HTMLElement ? event.target : null; at !== null && at !== list; at = at.parentElement) {
+                    if (hints.has(at)) {
+                        show(at);
+                        return;
+                    }
+                }
+            };
+            list.addEventListener('pointerover', find);
+            list.addEventListener('focusin', find);
+        };
+
+        draw();
+        return { node, add: (target, hint) => hints.set(target, hint), watch, refresh: draw };
+    }
+
+    // A recorded clip (looping, no sound, no buttons, like a GIF) or a picture, made only when its hint shows, so nothing is loaded
+    // before the mouse is on its switch.
+    // Either can be clicked to be shown big (openZoom). A picture has two files: <name>.webp fitted to the card's frame, and
+    // <name>_full.webp, the whole screenshot as it was taken, shown big (owner 2026-11-28: the big view showed the fitted, cut one).
+    function makeMedia(file: string, description: string, language: KaspLanguageCode): HTMLElement {
+        const box = element('div', 'kasp-media kasp-media-zoom');
+        const address = (name: string): string => chrome.runtime.getURL(`hints/${name}`);
+        const video = file.endsWith('.webm');
+        box.setAttribute('role', 'button');
+        box.setAttribute('aria-label', `${TEXT.enlarge[language]}: ${description}`);
+        box.append(video ? makeVideo(address(file)) : makeShot(address(file), description), element('span', 'kasp-media-badge', `⤢ ${TEXT.enlarge[language]}`));
+        const big = (): HTMLElement => (video ? makeVideo(address(file)) : makeShot(address(file.replace(/\.webp$/, '_full.webp')), description));
+        onPress(box, () => openZoom(big(), description, language));
+        return box;
+    }
+
+    // A small sound player (owner 2026-11-28): a round play and pause button, a bar to jump in the track, and the time. It plays the
+    // file once at the volume its module plays it, and goes back to the start at the end. Nothing is loaded before the first play but
+    // its length.
+    function makeTrack({ file, volume }: Track, language: KaspLanguageCode): HTMLElement {
+        const box = element('div', 'kasp-track');
+        const audio = document.createElement('audio');
+        audio.volume = volume;
+        audio.src = chrome.runtime.getURL(file);
+        const button = element('span', 'kasp-track-button');
+        button.setAttribute('role', 'button');
+        const bar = document.createElement('input');
+        bar.type = 'range';
+        bar.className = 'kasp-track-bar';
+        bar.min = '0';
+        bar.max = '0';
+        bar.step = 'any';
+        bar.value = '0';
+        bar.setAttribute('aria-label', TEXT.listen[language]);
+        const time = element('span', 'kasp-track-time');
+        const clock = (seconds: number): string => {
+            const whole = Number.isFinite(seconds) ? Math.floor(seconds) : 0;
+            return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
+        };
+        let dragging = false;
+        const paint = (): void => {
+            const playing = !audio.paused;
+            box.classList.toggle('kasp-track-playing', playing);
+            button.setAttribute('aria-label', playing ? TEXT.pause[language] : TEXT.play[language]);
+            const length = Number.isFinite(audio.duration) ? audio.duration : 0;
+            bar.max = String(length);
+            if (!dragging) bar.value = String(audio.currentTime);
+            bar.style.setProperty('--kasp-track-done', `${length > 0 ? (Number(bar.value) / length) * 100 : 0}%`);
+            time.textContent = `${clock(Number(bar.value))} / ${clock(length)}`;
+        };
+        onPress(button, () => {
+            if (audio.paused) {
+                audio.play().catch((error: unknown) => {
+                    console.warn(LOG, `could not play ${file}:`, error instanceof Error ? error.message : error);
+                });
+            } else {
+                audio.pause();
+            }
+        });
+        for (const kind of ['play', 'pause', 'timeupdate', 'loadedmetadata', 'durationchange']) audio.addEventListener(kind, paint);
+        audio.addEventListener('ended', () => {
+            audio.currentTime = 0;
+            paint();
+        });
+        // dragging moves the bar and the time; letting go jumps there (a jump on every move stutters)
+        bar.addEventListener('input', () => {
+            dragging = true;
+            paint();
+        });
+        bar.addEventListener('change', () => {
+            dragging = false;
+            audio.currentTime = Number(bar.value);
+            paint();
+        });
+        audio.preload = 'metadata';
+        box.append(button, bar, time, audio);
+        paint();
+        return box;
+    }
+
+    function makeShot(address: string, description: string): HTMLImageElement {
+        const picture = document.createElement('img');
+        picture.alt = description;
+        picture.src = address;
+        return picture;
+    }
+
+    // A clip that plays like a GIF: looping, no sound, no buttons.
+    function makeVideo(address: string): HTMLVideoElement {
+        const video = document.createElement('video');
+        video.muted = true;
+        video.loop = true;
+        video.autoplay = true;
+        video.playsInline = true;
+        video.src = address;
+        return video;
+    }
+
+    // A clip or a picture shown big (owner 2026-11-28: in the card's 320 pixels a 720p clip's text is about 4 pixels tall, so it
+    // reads blurry; then the pictures too): a click on it shows it in the middle of the screen at up to 1280 pixels wide, over a dark
+    // veil, until a click anywhere or Escape. Its clicks and keys stop here, so the game behind (Escape closes its settings) never
+    // gets them.
+    let zoomed: { readonly veil: HTMLElement; readonly onKey: (event: KeyboardEvent) => void } | null = null;
+
+    function openZoom(shown: HTMLElement, description: string, language: KaspLanguageCode): void {
+        closeZoom();
+        const veil = element('div', 'kasp-zoom');
+        veil.setAttribute('role', 'dialog');
+        veil.setAttribute('aria-label', description);
+        veil.append(shown, element('span', 'kasp-zoom-close', TEXT.closeZoom[language]));
+        const stop = (event: Event): void => {
+            event.stopPropagation();
+        };
+        for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) veil.addEventListener(kind, stop);
+        veil.addEventListener('click', (event) => {
+            event.stopPropagation();
+            closeZoom();
+        });
+        const onKey = (event: KeyboardEvent): void => {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') closeZoom();
+        };
+        window.addEventListener('keydown', onKey, true);
+        zoomed = { veil, onKey };
+        document.body.appendChild(veil);
+    }
+
+    function closeZoom(): void {
+        if (zoomed === null) return;
+        window.removeEventListener('keydown', zoomed.onKey, true);
+        zoomed.veil.remove();
+        zoomed = null;
+    }
+
+    // The name of a switch, for the preview's "Needs" tag.
+    const switchLabel = (key: string, language: KaspLanguageCode): string | undefined => SWITCHES.find((entry) => entry.key === key)?.label[language];
+
+    // The preview of the panel on the page now, or null.
+    let previewNode: HTMLElement | null = null;
+
+    // Our panel, in the classes the game's own panels use inside the box: the legend, one section per group, the game's line between
+    // two sections and none above the first, then the notice and RESET ALL. It is made each time our tab opens, so it always shows
+    // what is saved. Its preview (previewNode) is made with it.
     function makePanel(): HTMLElement {
         const language = window.kaspLanguage?.get() ?? 'EN';
         const panel = element('div', `${PANEL_MARK} SettingsComponentStyle-scrollingMenu SettingsComponentStyle-settingsBlockOptions`);
@@ -692,12 +1381,24 @@
         };
         refreshNotice();
 
+        // The preview goes on the page, not in the game's box (owner 2026-11-28: in the free space right of the box, as in the mockup):
+        // sync puts it there with the panel and takes it out with it.
+        const preview = makePreview(language);
+        previewNode = preview.node;
+        // a flip changes the notice and the preview's On or Off
+        const switched = (): void => {
+            refreshNotice();
+            preview.refresh();
+        };
+        preview.watch(panel);
+
         GROUPS.forEach((group, index) => {
             if (index > 0) {
                 const divider = element('div', DIVIDER_BLOCK_CLASS);
                 divider.appendChild(element('div', DIVIDER_CLASS));
                 panel.appendChild(divider);
             }
+            const groupName = group.heading[language];
             const section = document.createElement('div');
             const heading = element('p', HEADING_CLASS, group.heading[language]);
             // The game colour and the loading pictures apply after a restart, like the switches with the same mark.
@@ -708,8 +1409,19 @@
             let form: HTMLElement | null = null;
             for (const entry of SWITCHES) {
                 if (entry.group !== group.id) continue;
-                const row = makeSwitch(entry, language, refreshNotice);
+                const row = makeSwitch(entry, language, switched);
                 rows.push([entry, row]);
+                preview.add(row, () => ({
+                    group: groupName,
+                    title: entry.label[language],
+                    text: entry.hint[language],
+                    on: isOn(entry.key),
+                    reload: !entry.live,
+                    needs: entry.needs === undefined ? undefined : switchLabel(entry.needs, language),
+                    clip: entry.clip?.[language],
+                    media: entry.media,
+                    track: entry.track,
+                }));
                 if (form === null) {
                     form = element('div', FORM_CLASS);
                     section.appendChild(form);
@@ -719,6 +1431,12 @@
                     if (choiceEntry.after !== entry.key || choiceEntry.options.length === 0) continue;
                     const choice = makeChoice(choiceEntry, language, refreshNotice);
                     choices.push([choiceEntry, choice]);
+                    preview.add(choice.node, () => ({
+                        group: groupName,
+                        title: choiceEntry.title[language],
+                        text: choiceEntry.hint[language],
+                        reload: choiceEntry.atStart === true,
+                    }));
                     section.appendChild(choice.node);
                     form = null;
                 }
@@ -727,6 +1445,12 @@
                 for (const entry of TAB_COLOURS) {
                     const picker = makePicker(entry, language);
                     pickers.push([entry.key, picker]);
+                    preview.add(picker.node, () => ({
+                        group: groupName,
+                        title: entry.label[language],
+                        text: entry.hint[language],
+                        needs: switchLabel('kasp_tabcolours', language),
+                    }));
                     section.appendChild(picker.node);
                 }
             }
@@ -734,11 +1458,18 @@
                 for (const entry of LOADING_PICTURES) {
                     const picture = makeLoadingPicture(entry, language, refreshNotice);
                     loadings.push([entry.key, picture]);
+                    preview.add(picture.node, () => ({
+                        group: groupName,
+                        title: entry.label[language],
+                        text: `${entry.hint[language]}. ${TEXT.pictureHint[language]}`,
+                        reload: true,
+                    }));
                     section.appendChild(picture.node);
                 }
             }
             if (group.id === 'colour') {
-                palette = makePalette(group.heading[language], language, refreshNotice);
+                palette = makePalette(groupName, language, refreshNotice);
+                preview.add(palette.node, () => ({ group: groupName, title: groupName, text: TEXT.colourHint[language], reload: true }));
                 section.appendChild(palette.node);
             }
             panel.appendChild(section);
@@ -770,7 +1501,7 @@
                 window.kaspSwitches?.setChoice(key, null);
                 picture.refresh();
             }
-            refreshNotice();
+            switched();
         });
         resetBox.append(notice, reset);
 
@@ -794,21 +1525,50 @@
             // Settings just closed, in the garage or in a battle (a reload puts the player back in the same battle): every
             // change saved since the page started applies together, in one reload.
             if (settingsOpen && reloadWaiting()) window.location.reload();
+            dropPreview();
             setOpen(false);
             return;
         }
         setOpen(true);
         const box = Array.from(root.children).find((child) => child.classList.contains(BOX_CLASS));
-        if (box === undefined) return;
+        if (box === undefined) {
+            dropPreview();
+            return;
+        }
         const active = root.querySelector(ACTIVE_TAB_SELECTOR);
         const oursOpen = (active?.textContent ?? '').trim().toLowerCase() === TAB_LABEL;
         const panel = Array.from(box.children).find((child) => child.classList.contains(PANEL_MARK));
         if (oursOpen) {
-            // The game's box is empty for our tab; anything of the game's in it means it has not finished switching yet.
-            if (panel === undefined && box.children.length === 0) box.appendChild(makePanel());
-        } else if (panel !== undefined) {
-            panel.remove();
+            // The game's box is empty for our tab; anything of the game's in it means it has not finished switching yet. With no
+            // panel of ours in the box, no preview stays beside it.
+            if (panel === undefined) {
+                dropPreview();
+                if (box.children.length === 0) {
+                    const made = makePanel();
+                    box.appendChild(made);
+                    showPreview(made);
+                }
+            }
+        } else {
+            panel?.remove();
+            dropPreview();
         }
+    }
+
+    // The preview goes in the page's body, out of every box of the game's (their edges cut off what goes past them), and the
+    // stylesheet pins it beside our panel (anchor positioning): its top at the panel's top, its left just after the panel's right
+    // edge, so it follows the game's box at any window size. It takes the panel's text size, which the game's screen sets.
+    function showPreview(panel: HTMLElement): void {
+        const node = previewNode;
+        if (node === null) return;
+        node.style.fontSize = getComputedStyle(panel).fontSize;
+        document.body.appendChild(node);
+    }
+
+    function dropPreview(): void {
+        closeZoom();
+        previewNode?.remove();
+        previewNode = null;
     }
 
     function adds(record: MutationRecord, className: string): boolean {
@@ -840,6 +1600,9 @@
     // out, in the same frame as the game's change: nothing flashes. While settings are closed only what was added is looked at
     // (the settings screen opens by being added to the page).
     const observer = new MutationObserver((records) => {
+        // The preview's and the big clip's own changes (a new hint, a playing sound's time) are not the game's: nothing to do.
+        const ours = (record: MutationRecord): boolean => previewNode?.contains(record.target) === true || zoomed?.veil.contains(record.target) === true;
+        if (records.every(ours)) return;
         if (watchingPlaces) {
             // A battle started: its canvas's box is the second place.
             if (records.some((record) => adds(record, BATTLE_CANVAS_CLASS))) watch();
