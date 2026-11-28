@@ -382,6 +382,10 @@
 
     // While the game searches the tank turns to face the player head on and stays so (the drag cannot turn it then); after the
     // search it turns back to where it was. Its turn is the platform's, as the drag's.
+    // The turn back stops as soon as the player turns the tank (owner 2026-11-28: it pulled the tank back to where it was the whole
+    // time he dragged it after a cancel, like in the search, until he left it alone long enough to get there): the game's drag and
+    // its spin after a drag add to the platform's turn, so a turn that is not the one written here last frame is the player's.
+    let faceWrote: number | null = null;
     let faceSaved: number | null = null;
     function faceTank(s: Scene, n: KaspLobbyNames, dt: number): void {
         const S = window.__kaspSearch;
@@ -389,6 +393,11 @@
         if (!on && faceSaved === null) return;
         const rot = bag(bag(s.system, n.platform), n.rotation);
         const now = num(rot, n.z);
+        if (!on && faceWrote !== null && Math.abs(wrapAngle(now - faceWrote)) > 1e-5) {
+            faceSaved = null;
+            faceWrote = null;
+            return;
+        }
         let target: number;
         if (on) {
             if (faceSaved === null) faceSaved = now;
@@ -401,9 +410,11 @@
         if (!on && Math.abs(step) < 0.002) {
             rot[n.z] = target;
             faceSaved = null;
+            faceWrote = null;
             return;
         }
         rot[n.z] = now + step * (1 - Math.exp(-dt / SEARCH_FX.faceTime));
+        faceWrote = num(rot, n.z);
     }
 
     // on the dark looks, and in the lift on every look (the lift looks the same whatever the weather)
@@ -677,6 +688,7 @@
                 // the turn saved by the last lobby's search is that lobby's (owner 2026-11-28: a battle found left it, and the new lobby's
                 // tank swung to it right after it showed)
                 faceSaved = null;
+                faceWrote = null;
                 droneApi?.reset();
                 lastFrame = now;
                 fresh = true;
