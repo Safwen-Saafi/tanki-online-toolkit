@@ -1320,8 +1320,8 @@
     }
 
     // A clip shown big (owner 2026-11-28: in the card's 320 pixels a 720p clip's text is about 4 pixels tall, so it reads blurry): a
-    // click on it shows it in the middle of the screen at up to 1280 pixels wide, over a dark veil, until a click anywhere or Escape. Its clicks and keys stop here, so the game behind (Escape closes its settings) never
-    // gets them.
+    // click on it shows it in the middle of the screen at up to 1280 pixels wide, over a dark veil, until a click anywhere or Escape.
+    // Its clicks and keys stop here, so the game behind (Escape closes its settings) never gets them.
     let zoomed: { readonly veil: HTMLElement; readonly onKey: (event: KeyboardEvent) => void; readonly closed: () => void } | null = null;
 
     function openZoom(shown: HTMLElement, description: string, language: KaspLanguageCode, closed: () => void): void {
