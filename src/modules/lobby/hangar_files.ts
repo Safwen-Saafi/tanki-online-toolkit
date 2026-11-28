@@ -1003,7 +1003,6 @@
         return pending.then((a) => ('made' in a ? new Response(a.made, { status: 200, headers: { 'Content-Type': type } }) : a.real.clone()));
     }
 
-    // The two floor steps and the saved store, shared with lobby_pass.ts, which makes the night pictures with them (26f2).
     // The names of the hangar model's objects (its room, floor, town, sky, lamps, belts, platform...), read from the model the game
     // gets, made or saved: lobby.ts switches exactly these off while the battle search's lift is in, so only the tank and the drone
     // are left in the game's picture.
@@ -1026,6 +1025,7 @@
         walk(0, bytes.length);
     }
 
+    // The two floor steps and the saved store, shared with lobby_pass.ts, which makes the night pictures with them (26f2).
     // the wall picture's own changes, in the saved names of anything made from it
     const wallTag = `${christmas ? '-xmas' : ''}${banners ? '-banners' : ''}`;
     window.__kaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag, modelParts };

@@ -37,8 +37,7 @@
         cp: { data: ['CP_ONLY', 'CP'], titles: ['CONTROL POINTS', 'КОНТРОЛЬ ТОЧЕК'] },
         ctf: { data: ['CTF_ONLY', 'CTF'], titles: ['CAPTURE THE FLAG', 'ЗАХВАТ ФЛАГА'] },
         sge: { data: ['SGE_ONLY', 'SGE'], titles: ['SIEGE', 'ОСАДА'] },
-        // Solo Juggernaut (owner 2026-11-28: its search almost never finds a battle, so the lift can be watched as long as wanted)
-        jg: { data: ['JGR_ONLY', 'JGR'], titles: ['JUGGERNAUT', 'ДЖАГГЕРНАУТ'] },
+        jg: { data: ['TJR_ONLY', 'TJR'], titles: ['TEAM JUGGERNAUT', 'КОМАНДНЫЙ ДЖАГГЕРНАУТ'] },
         rgb: { data: ['RUGBY_ONLY', 'RUGBY'], titles: ['RUGBY', 'РЕГБИ'] },
         asl: { data: ['AS_ONLY', 'AS'], titles: ['ASSAULT', 'ШТУРМ'] },
     };
