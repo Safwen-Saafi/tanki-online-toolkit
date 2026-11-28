@@ -359,6 +359,9 @@
         searchFx.stillGo = go(searchFx.stillGo, on);
         searchFx.still = smooth01(searchFx.stillGo);
         searchFx.room = smooth01(searchFx.roomGo);
+        // all in, the hangar's own parts off (back on as soon as it starts to go); every frame, so a new lobby scene in a search
+        // gets them off too
+        liftParts(searchFx.room >= 1);
         const liftTo = on && S.room ? ROOM.speed : 0;
         searchFx.lift = snap ? liftTo : searchFx.lift + (liftTo - searchFx.lift) * Math.min(1, dt / ROOM.ease);
         // wrapped at 16000, a whole number of the walls' patterns (1600), so the slide never jumps and the shader's numbers stay small
@@ -379,6 +382,10 @@
 
     // While the game searches the tank turns to face the player head on and stays so (the drag cannot turn it then); after the
     // search it turns back to where it was. Its turn is the platform's, as the drag's.
+    // The turn back stops as soon as the player turns the tank (owner 2026-11-28: it pulled the tank back to where it was the whole
+    // time he dragged it after a cancel, like in the search, until he left it alone long enough to get there): the game's drag and
+    // its spin after a drag add to the platform's turn, so a turn that is not the one written here last frame is the player's.
+    let faceWrote: number | null = null;
     let faceSaved: number | null = null;
     function faceTank(s: Scene, n: KaspLobbyNames, dt: number): void {
         const S = window.__kaspSearch;
@@ -386,6 +393,11 @@
         if (!on && faceSaved === null) return;
         const rot = bag(bag(s.system, n.platform), n.rotation);
         const now = num(rot, n.z);
+        if (!on && faceWrote !== null && Math.abs(wrapAngle(now - faceWrote)) > 1e-5) {
+            faceSaved = null;
+            faceWrote = null;
+            return;
+        }
         let target: number;
         if (on) {
             if (faceSaved === null) faceSaved = now;
@@ -398,9 +410,11 @@
         if (!on && Math.abs(step) < 0.002) {
             rot[n.z] = target;
             faceSaved = null;
+            faceWrote = null;
             return;
         }
         rot[n.z] = now + step * (1 - Math.exp(-dt / SEARCH_FX.faceTime));
+        faceWrote = num(rot, n.z);
     }
 
     // on the dark looks, and in the lift on every look (the lift looks the same whatever the weather)
@@ -484,6 +498,7 @@
         return {
             face: [-Math.sin(turn), Math.cos(turn)],
             amount: searchFx.room,
+            exact: liftOff.length > 0,
             base: [B.x, B.y, B.z],
             radius: ROOM.radius,
             floor: B.z + ROOM.floorCut,
@@ -670,6 +685,10 @@
                 const next = bind(system, n);
                 if (next === null) return;
                 scene = next;
+                // the turn saved by the last lobby's search is that lobby's (owner 2026-11-28: a battle found left it, and the new lobby's
+                // tank swung to it right after it showed)
+                faceSaved = null;
+                faceWrote = null;
                 droneApi?.reset();
                 lastFrame = now;
                 fresh = true;
@@ -1000,7 +1019,41 @@
             // a frozen object keeps our wrapper, which then does nothing (passBroken)
         }
     }
+    // The hangar's own parts: every part whose name is in the hangar's model (hangar_files.ts reads the names from the model the game
+    // gets); off, the game's picture holds only the tank and the drone (they are their own objects, not the hangar's). Left out: the
+    // tank's base (the game's drag grab test reads it; it lies under the lift's floor cut) and the parts the look keeps off anyway.
+    // Empty without the pass or before the model's names are read (then the lift keeps the shapes all the way).
+    function hangarParts(): Part[] {
+        const ps = passScene;
+        const model = window.__kaspHangarPictures?.modelParts;
+        if (names?.pass === undefined || ps === null || passBroken || model === undefined || model.size === 0) return [];
+        return ps.parts.filter((q) => model.has(q.name) && q.name !== 'tnk_base' && !ps.hidden.includes(q));
+    }
+    // The hangar's parts off while the waiting room is all in (want), back on when it starts to go (owner 2026-11-28: once the
+    // room was in, the shapes the lift keeps round the tank, its gun and the drone let the hangar's pipe and a cloud round the drone
+    // through; with the parts off the lift keeps exactly what the game draws). Called in the hangar's update, before the game draws.
+    let liftOff: Part[] = [];
+    function liftParts(want: boolean): void {
+        const p = names?.pass;
+        if (want && liftOff.length === 0 && p !== undefined) {
+            liftOff = hangarParts();
+            for (const part of liftOff) setShown(part, p, false);
+        } else if (!want && liftOff.length > 0) {
+            const parts = liftOff;
+            liftOff = [];
+            if (p !== undefined) for (const part of parts) setShown(part, p, true);
+        }
+    }
+    function setShown(part: Part, p: KaspLobbyPassNames, shown: boolean): void {
+        try {
+            invoke(part.node, p.setShown, [shown]);
+        } catch {
+            // that part stays as it is
+        }
+    }
+
     function showHidden(): void {
+        liftParts(false);
         const p = names?.pass;
         const ps = passScene;
         if (p === undefined || ps === null) return;

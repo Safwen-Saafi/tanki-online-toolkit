@@ -607,6 +607,9 @@ interface KaspLobbySiren {
 // 0 without it, and its direction on the ground).
 interface KaspLobbyRoom {
     readonly amount: number;
+    // the hangar's parts are off (the room all in): the lift keeps exactly what the game drew, not the shapes round the tank,
+    // its gun and the drone
+    readonly exact: boolean;
     readonly base: readonly number[];
     readonly radius: number;
     readonly floor: number;
@@ -971,6 +974,8 @@ interface KaspHangarPictures {
     // What was changed on the wall picture the game gets ('' = nothing, '-xmas' = the Christmas screens' shadows cleaned off,
     // '-banners' = the Birthday banners), for the saved names of pictures made from it.
     readonly wallTag: string;
+    // The hangar model's object names, filled once the game has its model (empty until then).
+    readonly modelParts: ReadonlySet<string>;
 }
 
 // MAIN world, defined by src/modules/lobby.ts (build-plan 26a). The injector calls start once its lobby edit went in; the game's
@@ -1048,6 +1053,9 @@ interface Window {
     // Added to the game's code by the injector (26d1, the lobby's mode tiles): starts the battle mode whose game name is in names with
     // the game's own action, given to the game's store; false when it could not.
     __kaspModeStart?: (names: readonly string[]) => boolean;
+    // Added to the game's code by the injector (battle-files): starts the game's one-time opening of its battle files, which it
+    // otherwise does at the first search; called by hangar_files.ts during the loading screen.
+    __kaspStartBattleFiles?: () => void;
     __kaspLobbyPass?: KaspLobbyPassApi;
     // The one lobby look list (lobby_looks.ts), in the page's world only; missing if that file did not run.
     __kaspLobbyLooks?: typeof KASP_LOBBY_LOOKS;

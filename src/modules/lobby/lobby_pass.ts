@@ -174,7 +174,7 @@ void main(){
     // near).
     const ROOM_FS = `#version 300 es
 ${DEPTH_GLSL}
-uniform vec3 uBase,uBeamCol;uniform vec2 uBeamDir,uFace;uniform vec4 uDrone;uniform float uR,uFloor,uTop,uSoft,uAmt,uW,uRise,uRow,uDeck,uHasLogo;
+uniform vec3 uBase,uBeamCol;uniform vec2 uBeamDir,uFace;uniform vec4 uDrone;uniform float uR,uFloor,uTop,uSoft,uAmt,uExact,uW,uRise,uRow,uDeck,uHasLogo;
 uniform highp sampler2D uLogo;out vec4 o;
 const float FD=320.;const vec3 INK=vec3(.8,.76,.62);const float GUN_W=90.,GUN_Z=40.,GUN_L=750.;
 // the stand's thickness (owner 2026-11-25: its side as tall on screen as the striped band on its top looks; it was 40)
@@ -313,7 +313,10 @@ void main(){
   vec2 rel=x.p.xy-uBase.xy;
   float across=abs(rel.x*uFace.y-rel.y*uFace.x),along=dot(rel,uFace);
   keep=max(keep,(1.-smoothstep(GUN_W-uSoft,GUN_W,across))*step(0.,along)*(1.-smoothstep(GUN_L-uSoft,GUN_L,along))*smoothstep(uFloor+GUN_Z,uFloor+GUN_Z+uSoft*.4,x.p.z)*(1.-smoothstep(uTop-uSoft,uTop,x.p.z)));
-  if(uDrone.w>0.)keep=max(keep,1.-smoothstep(uDrone.w-20.,uDrone.w,distance(x.p,uDrone.xyz)));}
+  if(uDrone.w>0.)keep=max(keep,1.-smoothstep(uDrone.w-20.,uDrone.w,distance(x.p,uDrone.xyz)));
+  // all in, the hangar's parts are off (lobby.ts liftParts): the game drew only the tank, its gun and the drone, kept exactly
+  // (owner 2026-11-28: the shapes let the hangar's pipe and a cloud round the drone through once the room was in)
+  if(uExact>.5)keep=smoothstep(uFloor,uFloor+uSoft*.4,x.p.z);}
  float a=uAmt*(1.-keep);
  if(a<.002)discard;
  vec2 ax=normalize(uOut);vec2 ay=vec2(-ax.y,ax.x);
@@ -2132,7 +2135,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // The waiting room (26d step 10), made on its own the same way.
         let roomProg: Program | null = null;
         try {
-            roomProg = program(FULL_VS, ROOM_FS, [...DEPTH_U, 'uBase', 'uBeamCol', 'uBeamDir', 'uFace', 'uDrone', 'uR', 'uFloor', 'uTop', 'uSoft', 'uAmt', 'uW', 'uRise', 'uRow', 'uDeck', 'uLogo', 'uHasLogo']);
+            roomProg = program(FULL_VS, ROOM_FS, [...DEPTH_U, 'uBase', 'uBeamCol', 'uBeamDir', 'uFace', 'uDrone', 'uR', 'uFloor', 'uTop', 'uSoft', 'uAmt', 'uExact', 'uW', 'uRise', 'uRow', 'uDeck', 'uLogo', 'uHasLogo']);
         } catch {
             roomProg = null;
         }
@@ -3875,6 +3878,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.uniform1f(uni(pr, 'uTop'), Rm.top);
                     gl.uniform1f(uni(pr, 'uSoft'), Rm.soft);
                     gl.uniform1f(uni(pr, 'uAmt'), Rm.amount);
+                    gl.uniform1f(uni(pr, 'uExact'), Rm.exact ? 1 : 0);
                     if (Rm.logo !== null && Rm.logo !== logoPic) {
                         logoTex = uploadPicture(Rm.logo);
                         logoPic = Rm.logo;
