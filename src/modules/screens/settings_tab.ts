@@ -1138,6 +1138,8 @@
     }
 
     const SEEN = 'kasp-seen';
+    // How long after the list's last scroll a mouse move still leaves the hint as it is.
+    const SCROLL_QUIET_MS = 150;
 
     // The preview beside the list (owner 2026-11-28, layout B of prototypes/settings-hints.html): while the mouse or the keyboard is on a
     // switch, a dropdown or a row, it shows that part's section and name, its state, its ↻ and the switch it needs, what it does, its
@@ -1199,7 +1201,11 @@
             draw();
         };
 
+        // The hint follows the mouse only when the mouse itself moves (owner 2026-11-28, a trace of the list scrolling: every row that
+        // slid under a still mouse redrew the preview and opened its clip, up to 19 clips a second, and half the frames went out late).
+        // A move during a scroll, or just after one, changes nothing either; the next move after it shows the row under the mouse.
         const watch = (list: HTMLElement): void => {
+            let scrolledAt = -Infinity;
             const find = (event: Event): void => {
                 for (let at = event.target instanceof HTMLElement ? event.target : null; at !== null && at !== list; at = at.parentElement) {
                     if (hints.has(at)) {
@@ -1208,7 +1214,10 @@
                     }
                 }
             };
-            list.addEventListener('pointerover', find);
+            list.addEventListener('scroll', () => (scrolledAt = performance.now()), { capture: true, passive: true });
+            list.addEventListener('pointermove', (event) => {
+                if (performance.now() - scrolledAt > SCROLL_QUIET_MS) find(event);
+            });
             list.addEventListener('focusin', find);
         };
 
