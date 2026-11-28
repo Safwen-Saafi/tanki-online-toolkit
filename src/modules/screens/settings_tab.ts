@@ -20,6 +20,8 @@
     const PANEL_MARK = 'kasp-panel';
     const SWITCH_MARK = 'kasp-row';
     const SWITCH_ON = 'kasp-on';
+    // A switch, dropdown or colour square whose switch is off: greyed and locked (owner 2026-11-28).
+    const BLOCKED = 'kasp-blocked';
     const HEADING_CLASS = 'SettingsComponentStyle-textHeadlineOptions';
     const FORM_CLASS = 'GameSettingsStyle-containerFormOptions';
     // The game's own line between two sections of a panel. The game puts it alone in a block of its own, and the line gets its
@@ -623,7 +625,8 @@
 
     // The battle tab's own colours (owner, 2026-11-11), each picked freely and saved as #rrggbb. The fallbacks are the game's own
     // colours, also written in styles/battle_tab.css; change both together. Choosing the fallback, or pressing the colour's Default
-    // button (owner, 2026-11-12), removes the key.
+    // button (owner, 2026-11-12), removes the key. They are used only while their switch is on.
+    const TAB_COLOURS_SWITCH = 'kasp_tabcolours';
     const TAB_COLOURS: ReadonlyArray<{ key: string; fallback: string; label: Record<KaspLanguageCode, string>; hint: Record<KaspLanguageCode, string> }> = [
         {
             key: 'kasp_tabcolour_bg',
@@ -694,6 +697,7 @@
         | 'off'
         | 'afterReloadTag'
         | 'needs'
+        | 'turnOn'
         | 'colourHint'
         | 'pictureHint'
         | 'enlarge'
@@ -708,6 +712,7 @@
         off: { EN: 'Off', RU: 'Выкл.' },
         afterReloadTag: { EN: '↻ After a reload', RU: '↻ После перезагрузки' },
         needs: { EN: 'Needs', RU: 'Нужно' },
+        turnOn: { EN: 'Turn on first', RU: 'Сначала включите' },
         enlarge: { EN: 'Click to enlarge', RU: 'Нажмите, чтобы увеличить' },
         closeZoom: { EN: 'Click anywhere or press Esc to close', RU: 'Нажмите в любом месте или Esc, чтобы закрыть' },
         play: { EN: 'Play', RU: 'Играть' },
@@ -819,7 +824,7 @@
         const labelBox = element('div', 'kasp-label-box');
         const label = element('span', 'kasp-label', entry.label[language]);
         if (!entry.live) label.appendChild(makeMark(TEXT.afterReload[language]));
-        // the small video sign of the ones with a clip or a picture in the preview, and the note of the ones with a sound to listen
+        // the small video sign of the ones with a clip in the preview, and the note of the ones with a sound to listen
         // to; only drawn, never read out as part of the switch's name
         const signs: HTMLElement[] = [];
         if (entry.clip !== undefined || entry.media !== undefined) signs.push(element('span', 'kasp-clip-mark'));
@@ -832,6 +837,7 @@
         row.append(box, labelBox);
         setSwitch(row, isOn(entry.key));
         const flip = (): void => {
+            if (row.classList.contains(BLOCKED)) return;
             const on = !row.classList.contains(SWITCH_ON);
             if (!save(entry.key, on)) return;
             setSwitch(row, on);
@@ -934,7 +940,11 @@
             items.set(option.value, item);
             menu.appendChild(item);
         }
-        onPress(control, () => (menu.hidden ? open() : close()));
+        onPress(control, () => {
+            if (node.classList.contains(BLOCKED)) return;
+            if (menu.hidden) open();
+            else close();
+        });
         dropdown.addEventListener('keydown', (event) => {
             if (event.key !== 'Escape' || menu.hidden) return;
             event.preventDefault();
@@ -1013,7 +1023,7 @@
             showDefault(value);
         });
         onPress(back, () => {
-            if (input.value.toLowerCase() === entry.fallback) return;
+            if (node.classList.contains(BLOCKED) || input.value.toLowerCase() === entry.fallback) return;
             if (!(window.kaspSwitches?.setChoice(entry.key, null) ?? false)) return;
             refresh();
         });
@@ -1107,6 +1117,8 @@
         readonly reload?: boolean;
         // the name of the switch it works only with
         readonly needs?: string;
+        // the name of the switch to turn on first, while it is greyed
+        readonly turnOn?: string;
         // what its clip shows, the clip's description
         readonly clip?: string;
         // its recorded clip in extension/hints/
@@ -1161,7 +1173,8 @@
             const tags = element('div', 'kasp-preview-tags');
             if (hint.on !== undefined) tags.appendChild(element('span', `kasp-tag ${hint.on ? 'kasp-tag-on' : 'kasp-tag-off'}`, hint.on ? TEXT.on[language] : TEXT.off[language]));
             if (hint.reload === true) tags.appendChild(element('span', 'kasp-tag kasp-tag-reload', TEXT.afterReloadTag[language]));
-            if (hint.needs !== undefined) tags.appendChild(element('span', 'kasp-tag kasp-tag-needs', `${TEXT.needs[language]}: ${hint.needs}`));
+            if (hint.turnOn !== undefined) tags.appendChild(element('span', 'kasp-tag kasp-tag-needs kasp-tag-blocked', `${TEXT.turnOn[language]}: ${hint.turnOn}`));
+            else if (hint.needs !== undefined) tags.appendChild(element('span', 'kasp-tag kasp-tag-needs', `${TEXT.needs[language]}: ${hint.needs}`));
             if (tags.childElementCount > 0) card.appendChild(tags);
             card.appendChild(element('p', 'kasp-preview-text', hint.text));
             if (hint.track !== undefined) {
@@ -1329,6 +1342,15 @@
     // The name of a switch, for the preview's "Needs" tag.
     const switchLabel = (key: string, language: KaspLanguageCode): string | undefined => SWITCHES.find((entry) => entry.key === key)?.label[language];
 
+    // The first switch that is off in the chain a part depends on: the switch itself, then the one it needs, and so on (Drone roasts
+    // needs Drone flight, which needs Lobby camera and look). Undefined while the whole chain is on.
+    function firstOff(key: string): string | undefined {
+        for (let at: string | undefined = key; at !== undefined; at = SWITCHES.find((entry) => entry.key === at)?.needs) {
+            if (!isOn(at)) return at;
+        }
+        return undefined;
+    }
+
     // The preview of the panel on the page now, or null.
     let previewNode: HTMLElement | null = null;
 
@@ -1361,9 +1383,25 @@
         // sync puts it there with the panel and takes it out with it.
         const preview = makePreview(language);
         previewNode = preview.node;
-        // a flip changes the notice and the preview's On or Off
+        // The parts that work only with a switch on (a switch's `needs`, a dropdown under its switch, the battle tab's colours) and that
+        // switch: greyed and locked while it, or one it needs, is off. Their saved values stay as they are.
+        const dependents: Array<[HTMLElement, string]> = [];
+        const greyOut = (): void => {
+            for (const [node, key] of dependents) {
+                const blocked = firstOff(key) !== undefined;
+                node.classList.toggle(BLOCKED, blocked);
+                node.setAttribute('aria-disabled', String(blocked));
+                for (const input of node.getElementsByTagName('input')) input.disabled = blocked;
+            }
+        };
+        const turnOn = (key: string): string | undefined => {
+            const off = firstOff(key);
+            return off === undefined ? undefined : switchLabel(off, language);
+        };
+        // a flip changes the notice, the greyed parts and the preview's On or Off
         const switched = (): void => {
             refreshNotice();
+            greyOut();
             preview.refresh();
         };
         preview.watch(panel);
@@ -1387,13 +1425,16 @@
                 if (entry.group !== group.id) continue;
                 const row = makeSwitch(entry, language, switched);
                 rows.push([entry, row]);
+                const needs = entry.needs;
+                if (needs !== undefined) dependents.push([row, needs]);
                 preview.add(row, () => ({
                     group: groupName,
                     title: entry.label[language],
                     text: entry.hint[language],
                     on: isOn(entry.key),
                     reload: !entry.live,
-                    needs: entry.needs === undefined ? undefined : switchLabel(entry.needs, language),
+                    needs: needs === undefined ? undefined : switchLabel(needs, language),
+                    turnOn: needs === undefined ? undefined : turnOn(needs),
                     clip: entry.clip?.[language],
                     media: entry.media,
                     track: entry.track,
@@ -1407,11 +1448,13 @@
                     if (choiceEntry.after !== entry.key || choiceEntry.options.length === 0) continue;
                     const choice = makeChoice(choiceEntry, language, refreshNotice);
                     choices.push([choiceEntry, choice]);
+                    dependents.push([choice.node, choiceEntry.after]);
                     preview.add(choice.node, () => ({
                         group: groupName,
                         title: choiceEntry.title[language],
                         text: choiceEntry.hint[language],
                         reload: choiceEntry.atStart === true,
+                        turnOn: turnOn(choiceEntry.after),
                     }));
                     section.appendChild(choice.node);
                     form = null;
@@ -1421,11 +1464,13 @@
                 for (const entry of TAB_COLOURS) {
                     const picker = makePicker(entry, language);
                     pickers.push([entry.key, picker]);
+                    dependents.push([picker.node, TAB_COLOURS_SWITCH]);
                     preview.add(picker.node, () => ({
                         group: groupName,
                         title: entry.label[language],
                         text: entry.hint[language],
-                        needs: switchLabel('kasp_tabcolours', language),
+                        needs: switchLabel(TAB_COLOURS_SWITCH, language),
+                        turnOn: turnOn(TAB_COLOURS_SWITCH),
                     }));
                     section.appendChild(picker.node);
                 }
@@ -1482,6 +1527,7 @@
         resetBox.append(notice, reset);
 
         panel.appendChild(resetBox);
+        greyOut();
         return panel;
     }
 

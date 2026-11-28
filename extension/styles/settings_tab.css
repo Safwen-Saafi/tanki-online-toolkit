@@ -550,6 +550,23 @@
     color: #ffb3b3;
 }
 
+/* the switch to turn on first, while the part is greyed: filled, so it reads before the rest */
+.kasp-tag-blocked {
+    background: rgba(254, 102, 102, 0.18);
+    color: #fe6666;
+}
+
+/* A part whose switch is off (settings_tab.ts greyOut): faded, and the hand says it cannot be used; the mouse still shows its hint. */
+.kasp-blocked {
+    opacity: 0.35;
+    cursor: not-allowed;
+    transition: opacity 0.15s;
+}
+
+.kasp-blocked * {
+    cursor: not-allowed;
+}
+
 .kasp-preview-text {
     margin: 0;
     color: rgba(255, 255, 255, 0.88);
