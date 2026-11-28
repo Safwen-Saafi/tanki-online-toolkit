@@ -998,9 +998,31 @@
     }
 
     // The two floor steps and the saved store, shared with lobby_pass.ts, which makes the night pictures with them (26f2).
+    // The names of the hangar model's objects (its room, floor, town, sky, lamps, belts, platform...), read from the model the game
+    // gets, made or saved: lobby.ts switches exactly these off while the battle search's lift is in, so only the tank and the drone
+    // are left in the game's picture.
+    const modelParts = new Set<string>();
+    function noteModelParts(buffer: ArrayBuffer): void {
+        const view = new DataView(buffer), bytes = new Uint8Array(buffer);
+        const walk = (start: number, end: number): void => {
+            for (let at = start; at + 6 <= end;) {
+                const id = view.getUint16(at, true), length = view.getUint32(at + 2, true), body = at + 6;
+                if (length < 6 || at + length > end) return;
+                if (id === 0x4d4d || id === 0x3d3d) walk(body, at + length);
+                else if (id === 0x4000) {
+                    let nameEnd = body;
+                    while (nameEnd < at + length && bytes[nameEnd] !== 0) nameEnd++;
+                    modelParts.add(String.fromCharCode(...bytes.subarray(body, nameEnd)));
+                }
+                at += length;
+            }
+        };
+        walk(0, bytes.length);
+    }
+
     // the wall picture's own changes, in the saved names of anything made from it
     const wallTag = `${christmas ? '-xmas' : ''}${banners ? '-banners' : ''}`;
-    window.__kaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag };
+    window.__kaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag, modelParts };
 
     window.fetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
         try {
@@ -1016,7 +1038,14 @@
                 // saved under a name that says which pieces the look took out, so another look never gets this one's model
                 const removed = window.__kaspLobby?.removedTag() ?? '';
                 const name = `object-armless${christmas ? '-xmas' : ''}${removed !== '' ? '-' + removed : ''}.3ds`;
-                return answerMade('model', name, 'application/octet-stream', () => modelWithoutArm(address, init));
+                return answerMade('model', name, 'application/octet-stream', () => modelWithoutArm(address, init)).then((answer) => {
+                    answer
+                        .clone()
+                        .arrayBuffer()
+                        .then(noteModelParts)
+                        .catch(() => {});
+                    return answer;
+                });
             }
         } catch {
             // the game's own request goes out

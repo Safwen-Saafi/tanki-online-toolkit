@@ -155,8 +155,8 @@ void main(){
   float beam=hl>1.?pow(max(dot(h/hl,uDir[i]),0.),uBeam)*smoothstep(20.,140.,hl):0.;
   L+=(uRot[i]*(beam*fr)+uStb[i]*nr)*face;}
  o=vec4(L*(1.-x.k),1.);}`;
-    // 26d step 10: the waiting room, the launch lift. Every pixel that is not the tank (a cylinder round the tank base over the floor,
-    // from the game's depth, and a band from it along the way its front points, for a long gun) or the drone (a ball round it) shows, as far as the room has faded in, what the pixel's own line of
+    // 26d step 10: the waiting room, the launch lift. Every pixel the game did not draw (the hangar's parts are off, so it drew only
+    // the tank and the drone) or drew under the floor cut (the tank's base) shows what the pixel's own line of
     // sight from the camera meets first in our lift: the tall square shaft (along the hangar's two ways, uW from the tank each way),
     // the lift's floor filling it from wall to wall 320 under the tank, and on it the tank's stand (uDeck from the tank each way, ST
     // deep) on four steel legs round a hydraulic ram, military steel stairs from the stand down to the floor on its side to the
@@ -174,9 +174,9 @@ void main(){
     // near).
     const ROOM_FS = `#version 300 es
 ${DEPTH_GLSL}
-uniform vec3 uBase,uBeamCol;uniform vec2 uBeamDir,uFace;uniform vec4 uDrone;uniform float uR,uFloor,uTop,uSoft,uAmt,uW,uRise,uRow,uDeck,uHasLogo;
+uniform vec3 uBase,uBeamCol;uniform vec2 uBeamDir;uniform float uFloor,uSoft,uAmt,uW,uRise,uRow,uDeck,uHasLogo;
 uniform highp sampler2D uLogo;out vec4 o;
-const float FD=320.;const vec3 INK=vec3(.8,.76,.62);const float GUN_W=90.,GUN_Z=40.,GUN_L=750.;
+const float FD=320.;const vec3 INK=vec3(.8,.76,.62);
 // the stand's thickness (owner 2026-11-25: its side as tall on screen as the striped band on its top looks; it was 40)
 const float ST=26.;
 // the stairs: SR up each step, SG along, SW wide, their first tread SS along the stand's side (their landing just before)
@@ -303,17 +303,9 @@ vec3 crate(vec3 p,vec3 nr,vec3 c,vec3 hb,float kind){
  return col;}
 void main(){
  Px x=look();
- float keep=0.;
- if(x.d<.99999){
-  float r=length(x.p.xy-uBase.xy);
-  keep=(1.-smoothstep(uR-uSoft,uR,r))*smoothstep(uFloor,uFloor+uSoft*.4,x.p.z)*(1.-smoothstep(uTop-uSoft,uTop,x.p.z));
-  // the gun: a long gun reaches out of the cylinder (owner 2026-11-25: facing the camera in the search, and turned by the drag,
-  // its front was painted over by the lift); a band from the tank along the way its front points (uFace), GUN_W each side, out to
-  // GUN_L, GUN_Z above the floor cut, keeps it whichever way the tank turns
-  vec2 rel=x.p.xy-uBase.xy;
-  float across=abs(rel.x*uFace.y-rel.y*uFace.x),along=dot(rel,uFace);
-  keep=max(keep,(1.-smoothstep(GUN_W-uSoft,GUN_W,across))*step(0.,along)*(1.-smoothstep(GUN_L-uSoft,GUN_L,along))*smoothstep(uFloor+GUN_Z,uFloor+GUN_Z+uSoft*.4,x.p.z)*(1.-smoothstep(uTop-uSoft,uTop,x.p.z)));
-  if(uDrone.w>0.)keep=max(keep,1.-smoothstep(uDrone.w-20.,uDrone.w,distance(x.p,uDrone.xyz)));}
+ // kept: what the game drew, which with the hangar's parts off (lobby.ts liftParts) is only the tank, its gun and the drone, over
+ // the floor cut (the tank's base under it is the lift's)
+ float keep=x.d<.99999?smoothstep(uFloor,uFloor+uSoft*.4,x.p.z):0.;
  float a=uAmt*(1.-keep);
  if(a<.002)discard;
  vec2 ax=normalize(uOut);vec2 ay=vec2(-ax.y,ax.x);
@@ -2132,9 +2124,16 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // The waiting room (26d step 10), made on its own the same way.
         let roomProg: Program | null = null;
         try {
-            roomProg = program(FULL_VS, ROOM_FS, [...DEPTH_U, 'uBase', 'uBeamCol', 'uBeamDir', 'uFace', 'uDrone', 'uR', 'uFloor', 'uTop', 'uSoft', 'uAmt', 'uW', 'uRise', 'uRow', 'uDeck', 'uLogo', 'uHasLogo']);
+            roomProg = program(FULL_VS, ROOM_FS, [...DEPTH_U, 'uBase', 'uBeamCol', 'uBeamDir', 'uFloor', 'uSoft', 'uAmt', 'uW', 'uRise', 'uRow', 'uDeck', 'uLogo', 'uHasLogo']);
         } catch {
             roomProg = null;
+        }
+        // The dip to dark between the hangar and the waiting room (owner 2026-11-28): black over the whole 3D picture, tank included.
+        let darkProg: Program | null = null;
+        try {
+            darkProg = program(FULL_VS, '#version 300 es\nprecision highp float;uniform float uDark;out vec4 o;void main(){o=vec4(0.,0.,0.,uDark);}', ['uDark']);
+        } catch {
+            darkProg = null;
         }
         // the Tanki logo's texture for the room, made once from its picture
         let logoTex: WebGLTexture | null = null;
@@ -3864,15 +3863,11 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.uniform3fv(uni(pr, 'uBase'), Rm.base);
                     gl.uniform3fv(uni(pr, 'uBeamCol'), Rm.beamCol);
                     gl.uniform2fv(uni(pr, 'uBeamDir'), Rm.beamDir);
-                    gl.uniform2fv(uni(pr, 'uFace'), Rm.face);
                     gl.uniform1f(uni(pr, 'uW'), Rm.width);
                     gl.uniform1f(uni(pr, 'uRise'), Rm.rise);
-                    gl.uniform1f(uni(pr, 'uR'), Rm.radius);
                     gl.uniform1f(uni(pr, 'uFloor'), Rm.floor);
                     gl.uniform1f(uni(pr, 'uRow'), Rm.row);
                     gl.uniform1f(uni(pr, 'uDeck'), Rm.deck);
-                    gl.uniform4fv(uni(pr, 'uDrone'), Rm.drone);
-                    gl.uniform1f(uni(pr, 'uTop'), Rm.top);
                     gl.uniform1f(uni(pr, 'uSoft'), Rm.soft);
                     gl.uniform1f(uni(pr, 'uAmt'), Rm.amount);
                     if (Rm.logo !== null && Rm.logo !== logoPic) {
@@ -3886,6 +3881,15 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.bindSampler(PANO, null);
                     gl.uniform1i(uni(pr, 'uLogo'), PANO);
                     gl.uniform1f(uni(pr, 'uHasLogo'), logoTex !== null ? 1 : 0);
+                    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                }
+                // 6. the dip to dark while the hangar and the waiting room swap (lobby.ts), last, over everything
+                if (f.dark > 0.001 && darkProg) {
+                    gl.bindVertexArray(vao);
+                    gl.useProgram(darkProg.p);
+                    gl.uniform1f(uni(darkProg, 'uDark'), Math.min(1, f.dark));
+                    gl.enable(gl.BLEND);
                     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
                     gl.drawArrays(gl.TRIANGLES, 0, 3);
                 }

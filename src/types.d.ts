@@ -608,24 +608,21 @@ interface KaspLobbySiren {
 interface KaspLobbyRoom {
     readonly amount: number;
     readonly base: readonly number[];
-    readonly radius: number;
     readonly floor: number;
-    readonly top: number;
     readonly soft: number;
     readonly deck: number;
-    readonly drone: readonly number[];
     readonly row: number;
     readonly width: number;
     readonly rise: number;
     readonly beamCol: readonly number[];
     readonly beamDir: readonly number[];
-    // the way the tank's front (its gun) points on the ground, a unit x, y
-    readonly face: readonly number[];
     // the Tanki logo's picture (only its shape is used), null until it is read
     readonly logo: ImageBitmap | null;
 }
 
 interface KaspLobbyPassFrame {
+    // the dip to dark between the hangar and the battle search's waiting room, 0 (none) to 1 (all black), over everything
+    readonly dark: number;
     readonly vp: Float32Array;
     readonly cam: readonly [number, number, number];
     readonly time: number;
@@ -971,6 +968,8 @@ interface KaspHangarPictures {
     // What was changed on the wall picture the game gets ('' = nothing, '-xmas' = the Christmas screens' shadows cleaned off,
     // '-banners' = the Birthday banners), for the saved names of pictures made from it.
     readonly wallTag: string;
+    // The hangar model's object names, filled once the game has its model (empty until then).
+    readonly modelParts: ReadonlySet<string>;
 }
 
 // MAIN world, defined by src/modules/lobby.ts (build-plan 26a). The injector calls start once its lobby edit went in; the game's
@@ -1022,7 +1021,7 @@ interface KaspLobbyDroneEnv {
     readonly names: () => KaspLobbyNames | null;
     readonly scene: () => KaspLobbyDroneScene | null;
     readonly broken: () => boolean;
-    // the battle search's waiting room still fading in (lobby.ts): the drone waits where it stopped until the hangar is gone
+    // the battle search's waiting room asked for but not in (lobby.ts): the drone waits where it stopped until the hangar is gone
     readonly roomComing: () => boolean;
 }
 interface KaspLobbyDroneApi {
@@ -1034,8 +1033,6 @@ interface KaspLobbyDroneApi {
     readonly restore: (s: KaspLobbyDroneScene, n: KaspLobbyNames) => void;
     // a new scene: the flight starts again
     readonly reset: () => void;
-    // where the drone flies now, null before the flight
-    readonly position: () => KaspLobbyVector | null;
     // for the owner's console checks (window.__kaspLobby.state)
     readonly debug: () => Readonly<Record<string, unknown>>;
 }
