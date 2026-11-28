@@ -674,6 +674,9 @@
                 const next = bind(system, n);
                 if (next === null) return;
                 scene = next;
+                // the turn saved by the last lobby's search is that lobby's (owner 2026-11-28: a battle found left it, and the new lobby's
+                // tank swung to it right after it showed)
+                faceSaved = null;
                 droneApi?.reset();
                 lastFrame = now;
                 fresh = true;
