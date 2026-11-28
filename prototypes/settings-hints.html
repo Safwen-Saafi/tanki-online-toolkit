@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup: settings hints (layout B)</title>
+<style>
+    /* Throwaway mockup of the Twizzy settings tab with a fixed preview area (layout B). Colours and sizes follow
+       extension/styles/settings_tab.css; the game's own screen around it is drawn roughly. */
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+        font: 14px/1.35 "Segoe UI", Arial, sans-serif;
+        color: #fff;
+        background: radial-gradient(ellipse at 60% 30%, #0b3a55 0%, #001926 60%, #000d14 100%);
+        overflow: hidden;
+    }
+
+    /* the mockup's own bar (not part of the game) */
+    .mock-bar {
+        position: fixed; top: 0; left: 0; right: 0; height: 34px; z-index: 10;
+        display: flex; align-items: center; gap: 14px; padding: 0 14px;
+        background: #ffd84a; color: #1a1a1a; font-size: 13px;
+    }
+    .mock-bar b { font-weight: 700; }
+    .mock-bar button {
+        border: 1px solid #1a1a1a; background: transparent; padding: 2px 10px; cursor: pointer; font: inherit;
+    }
+    .mock-bar button.on { background: #1a1a1a; color: #ffd84a; }
+
+    /* the game's settings screen, roughly */
+    .screen { position: absolute; top: 34px; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; }
+    .screen-title {
+        height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 40px;
+        font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; border-bottom: 1px solid rgba(255,255,255,0.1);
+    }
+    .screen-title .x { font-size: 26px; color: #bfd5ff; }
+    .screen-body { flex: 1; display: flex; min-height: 0; }
+
+    .tabs { width: 270px; padding-top: 30px; border-right: 1px solid rgba(255,255,255,0.1); }
+    .tab {
+        position: relative; height: 62px; display: flex; align-items: center; padding-left: 40px;
+        text-transform: uppercase; letter-spacing: 0.06em; color: rgba(255,255,255,0.55); font-size: 15px;
+    }
+    .tab.active { color: #fff; }
+    .tab.active::after { content: ''; position: absolute; right: -1px; top: 12px; bottom: 12px; width: 4px; background: #ffcc00; }
+
+    /* our box: the panel (scrolls) and the preview area (stays) */
+    .box { flex: 1; display: flex; min-width: 0; }
+    .panel { flex: 1; min-width: 0; overflow-y: auto; padding: 28px 40px 60px; }
+    .panel::-webkit-scrollbar { width: 6px; }
+    .panel::-webkit-scrollbar-thumb { background: #bcbcbc; }
+    .panel::-webkit-scrollbar-track { background: rgba(255,255,255,0.2); }
+
+    .legend { color: rgba(255,255,255,0.5); margin: 0 0 18px; }
+    .heading { text-transform: uppercase; letter-spacing: 0.06em; color: #bfd5ff; font-size: 15px; margin: 22px 0 6px; }
+    .divider { height: 1px; background: rgba(255,255,255,0.1); margin: 18px 0 0; }
+
+    .row { display: flex; align-items: center; width: max-content; user-select: none; border-radius: 6px; padding-right: 6px; transition: background-color .15s; }
+    .row.seen { background: rgba(191,213,255,0.08); }
+    .pill {
+        position: relative; width: 38px; height: 21px; flex: none; cursor: pointer;
+        border: 1px solid rgba(255,255,255,0.2); border-radius: 99px; background: rgba(191,213,255,0.25); transition: background .2s;
+    }
+    .pill::before {
+        content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%;
+        background: #bfd5ff; transition: left .2s, background .2s;
+    }
+    .row.on .pill { background: rgba(118,255,51,0.25); }
+    .row.on .pill::before { left: 20px; background: #76ff33; }
+    .label { height: 42px; display: flex; align-items: center; margin: 0 6px 0 14px; color: rgba(255,255,255,0.5); cursor: pointer; transition: color .2s; }
+    .row.on .label { color: #fff; }
+    .mark { margin-left: 6px; }
+    .clipmark {
+        margin-left: 8px; width: 18px; height: 14px; border-radius: 3px; flex: none;
+        border: 1px solid rgba(191,213,255,0.6); position: relative; opacity: .8;
+    }
+    .clipmark::after {
+        content: ''; position: absolute; left: 6px; top: 2.5px;
+        border-left: 6px solid #bfd5ff; border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent;
+    }
+
+    .choice { margin: 6px 0 14px; }
+    .choice-title { margin: 0 0 8px; }
+    .dropdown {
+        width: 430px; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+        border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.1); border-radius: 0; cursor: default;
+    }
+    .dropdown::after { content: ''; width: 8px; height: 8px; border-right: 2px solid #bfd5ff; border-bottom: 2px solid #bfd5ff; transform: rotate(45deg) translateY(-3px); }
+    .dropdown.seen { outline: 1px solid rgba(191,213,255,0.35); }
+
+    .palette { display: flex; gap: 14px; margin: 8px 0 4px; }
+    .palette span { width: 34px; height: 34px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.2); }
+
+    /* the preview area (layout B): beside the panel, never scrolls, never covers a switch */
+    .preview {
+        width: 400px; flex: none; padding: 28px 32px 28px 28px; border-left: 1px solid rgba(255,255,255,0.1);
+        display: flex; flex-direction: column; gap: 14px;
+    }
+    .preview-card {
+        background: rgba(0, 25, 38, 0.55); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 18px 18px 20px;
+        backdrop-filter: blur(6px);
+    }
+    .p-group { color: #bfd5ff; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; margin-bottom: 4px; }
+    .p-title { font-size: 19px; margin: 0 0 10px; }
+    .p-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tag { font-size: 12px; padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(255,255,255,0.25); color: rgba(255,255,255,0.8); }
+    .tag.on { border-color: rgba(118,255,51,0.6); color: #76ff33; }
+    .tag.off { color: rgba(255,255,255,0.55); }
+    .tag.reload { border-color: rgba(255,204,0,0.6); color: #ffcc00; }
+    .tag.needs { border-color: rgba(254,102,102,0.55); color: #ffb3b3; }
+    .p-hint { margin: 0; color: rgba(255,255,255,0.88); }
+    .p-empty { color: rgba(255,255,255,0.5); }
+
+    .clip {
+        position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; margin-top: 14px;
+        background: linear-gradient(110deg, #06283a 0%, #0e4a68 40%, #06283a 80%); background-size: 250% 100%;
+        animation: shimmer 2.6s linear infinite; border: 1px solid rgba(191,213,255,0.25);
+    }
+    @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+    .clip .what {
+        position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; padding: 10px 12px;
+        background: linear-gradient(transparent 40%, rgba(0,0,0,0.55));
+        font-size: 12.5px; color: rgba(255,255,255,0.9);
+    }
+    .clip .what b { color: #ffd84a; font-weight: 600; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+    .clip .loop { position: absolute; top: 8px; right: 10px; font-size: 11px; color: rgba(255,255,255,0.6); }
+    .noclip { margin-top: 14px; font-size: 12px; color: rgba(255,255,255,0.4); }
+
+    .mock-note { font-size: 12px; color: rgba(255,255,255,0.45); }
+</style>
+</head>
+<body>
+
+<div class="mock-bar">
+    <b>MOCKUP</b> settings hints, layout B (preview area on the right). Point at a switch or a dropdown.
+    <span style="margin-left:auto">Language:</span>
+    <button id="lang-en" class="on" type="button">EN</button>
+    <button id="lang-ru" type="button">RU</button>
+</div>
+
+<div class="screen">
+    <div class="screen-title"><span id="screen-title">Settings</span><span class="x">✕</span></div>
+    <div class="screen-body">
+        <div class="tabs" id="tabs"></div>
+        <div class="box">
+            <div class="panel" id="panel"></div>
+            <div class="preview">
+                <div class="preview-card" id="card"></div>
+                <div class="mock-note" id="mock-note"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Every switch of the real tab (SWITCHES in src/modules/screens/settings_tab.ts) with a draft hint. clip: what the short video
+// would show (only the unclear ones have one). needs: the switch it works only with. reload: applies after a reload.
+const T = (EN, RU) => ({ EN, RU });
+
+const GROUPS = [
+    { id: 'kills', h: T('Kill and death sounds', 'Звуки убийств и смертей') },
+    { id: 'grenade', h: T('Grenade sounds', 'Звуки гранаты') },
+    { id: 'weapons', h: T('Weapon sounds', 'Звуки оружия') },
+    { id: 'music', h: T('Music', 'Музыка') },
+    { id: 'battle', h: T('Battle tab', 'Таблица боя') },
+    { id: 'chat', h: T('Chat', 'Чат') },
+    { id: 'garage', h: T('Garage', 'Гараж') },
+    { id: 'lobby', h: T('Lobby', 'Лобби') },
+    { id: 'search', h: T('Battle search', 'Поиск боя') },
+    { id: 'shop', h: T('Shop', 'Магазин') },
+    { id: 'interface', h: T('Interface', 'Интерфейс') },
+    { id: 'colour', h: T('Game colour', 'Цвет игры'), reload: true },
+];
+
+const ITEMS = [
+    { g: 'kills', key: 'kasp_killsounds', l: T('Kill streaks and multi-kills', 'Серии и мультиубийства'),
+      hint: T('Plays a sound when you destroy several tanks in a row without dying (a streak), or several within a few seconds (double kill, triple kill and so on).',
+              'Играет звук, когда вы уничтожаете несколько танков подряд, не погибая (серия), или несколько за пару секунд (двойное, тройное убийство и так далее).') },
+    { g: 'kills', key: 'kasp_deathsounds', l: T('Death taunts', 'Насмешки при смерти'),
+      hint: T('Plays a short funny sound when your tank is destroyed.', 'Играет короткий смешной звук, когда ваш танк уничтожен.') },
+    { g: 'grenade', key: 'kasp_grenadesounds', l: T('Grenade throw', 'Бросок гранаты'),
+      hint: T('Plays a sound each time you throw your grenade.', 'Играет звук каждый раз, когда вы бросаете гранату.') },
+    { g: 'grenade', key: 'kasp_grenadekillsound', l: T('Grenade kill', 'Убийство гранатой'),
+      hint: T('Plays a special sound when your grenade destroys an enemy.', 'Играет особый звук, когда ваша граната уничтожает врага.') },
+    { g: 'weapons', key: 'kasp_weaponsounds_magnum', reload: true, l: T('Magnum', 'Магнум'),
+      hint: T("Replaces the game's own Magnum sounds with new ones.", 'Заменяет звуки Магнума в игре на новые.') },
+    { g: 'weapons', key: 'kasp_weaponsounds_striker', reload: true, l: T('Striker', 'Страйкер'),
+      hint: T("Replaces the game's own Striker sounds with new ones.", 'Заменяет звуки Страйкера в игре на новые.') },
+    { g: 'weapons', key: 'kasp_weaponsounds_gauss', reload: true, l: T('Gauss', 'Гаусс'),
+      hint: T("Replaces the game's own Gauss shot sound with a new one.", 'Заменяет звук выстрела Гаусса в игре на новый.') },
+    { g: 'music', key: 'kasp_battlemusic', l: T('End of battle music', 'Музыка в конце битвы'),
+      hint: T('Plays music during the last 50 seconds of a battle.', 'Играет музыку в последние 50 секунд боя.') },
+
+    { g: 'battle', key: 'kasp_protectioncolours', l: T('Coloured modules', 'Цветные модули'),
+      hint: T("In the battle tab (hold Tab in a battle), each player's protection module icons take the colour of the turret they protect against. A red square marks an enemy's protection against your turret, and a teammate's shows its percent in white.",
+              'В таблице боя (зажмите Tab в бою) значки модулей защиты окрашены в цвет пушки, от которой они защищают. Красный квадрат показывает защиту врага от вашей пушки, а у союзника процент показан белым.'),
+      clip: T('Holding Tab in a battle, then pointing at the coloured module icons and a red square', 'Tab в бою, затем цветные значки модулей и красный квадрат') },
+    { g: 'battle', key: 'kasp_turretcolours', l: T('Coloured turret icons', 'Цветные значки пушек'),
+      hint: T("In the battle tab, each player's turret icon gets its own colour, so you can tell the turrets apart at a glance.",
+              'В таблице боя значок пушки каждого игрока получает свой цвет, чтобы пушки различались с первого взгляда.'),
+      clip: T('The battle tab with the coloured turret icons, switch off and on', 'Таблица боя с цветными значками пушек, выкл. и вкл.') },
+    { g: 'battle', key: 'kasp_battleaugments', l: T('Augment info', 'Описания устройств'),
+      hint: T("In the battle tab, point at a player's turret icon to see which augment they use and what it does.",
+              'В таблице боя наведите на значок пушки игрока, чтобы увидеть, какое устройство у него стоит и что оно делает.'),
+      clip: T('Pointing at turret icons in the battle tab and the info box opening', 'Наведение на значки пушек в таблице боя и окно описания') },
+
+    { g: 'chat', key: 'kasp_chattranslate', l: T('Translate chat', 'Переводить чат'),
+      hint: T("Other players' messages in the battle chat are translated into the language you pick below, right inside the game's chat. Press the ` key (left of 1) to switch between the translation and the original.",
+              'Сообщения других игроков в чате боя переводятся на язык, выбранный ниже, прямо в чате игры. Клавиша ` (слева от 1) переключает между переводом и оригиналом.'),
+      clip: T('Messages in another language turning into yours, then the ` key showing the original', 'Сообщения на другом языке становятся вашими, затем клавиша ` показывает оригинал') },
+    { g: 'chat', key: 'kasp_chatbuttons', l: T('Translation buttons in my chat', 'Кнопки перевода в моём чате'),
+      hint: T('While you type in the battle chat, three buttons appear beside the box. Each one translates your message into its language before you send it (or press Alt+1, Alt+2, Alt+3).',
+              'Пока вы пишете в чате боя, рядом с полем появляются три кнопки. Каждая переводит ваше сообщение на свой язык перед отправкой (или Alt+1, Alt+2, Alt+3).'),
+      clip: T('Typing a message, clicking a flag button, the message changing language', 'Набор сообщения, нажатие кнопки с флагом, сообщение на другом языке') },
+
+    { g: 'garage', key: 'kasp_augments', reload: true, l: T('Augment info', 'Описания устройств'),
+      hint: T('In the garage and on the Containers screen, shows what each augment does, with its numbers, on its card and in the item title.',
+              'В гараже и на экране контейнеров показывает, что делает каждое устройство, с его цифрами, на карточке и в названии.'),
+      clip: T('The Augments tab with the info on the cards and the spec box', 'Вкладка устройств с описаниями на карточках') },
+    { g: 'garage', key: 'kasp_hiddencards', reload: true, l: T('Hidden cards', 'Скрытые карточки'),
+      hint: T('Shows the augment, skin and shot colour cards that the game hides from its garage lists.',
+              'Показывает карточки устройств, скинов и цветов выстрела, которые игра прячет из списков гаража.'),
+      clip: T('The same list with the switch off, then on: the extra cards appearing', 'Один и тот же список выкл., затем вкл.: появляются лишние карточки') },
+    { g: 'garage', key: 'kasp_old_pictures', reload: true, l: T('Old augment pictures', 'Старые картинки устройств'),
+      hint: T('Brings back the augment pictures in the style the game used before it changed them.', 'Возвращает картинки устройств в стиле, который был в игре до их замены.') },
+    { g: 'garage', key: 'kasp_garageskins', l: T('Equipped skins in the garage', 'Надетые скины в гараже'),
+      hint: T('The garage keeps showing your tank with the skins you have chosen, instead of going back to the plain look.',
+              'Гараж продолжает показывать танк с выбранными скинами, а не возвращает обычный вид.'),
+      clip: T('Moving between garage screens with the skins staying on the tank', 'Переход между экранами гаража, скины остаются на танке') },
+    { g: 'garage', key: 'kasp_showroom', reload: true, l: T('Showroom garage', 'Гараж-витрина'),
+      hint: T("The garage's 3D in the look of the official skins preview page: its camera, floor and light, frosted glass panels, and the item lists in rows that scroll sideways. Pick the room behind the tank below.",
+              'Трёхмерный гараж в стиле официальной страницы просмотра скинов: её камера, пол и свет, панели из матового стекла и списки в рядах с прокруткой вбок. Фон за танком выбирается ниже.'),
+      clip: T('A walk through the garage: main screen, Turrets, a list scrolling sideways', 'Проход по гаражу: главный экран, Пушки, прокрутка списка вбок'),
+      choice: { title: T('Garage background', 'Фон гаража'), value: T('Studio', 'Студия'),
+                hint: T('The room behind your tank in the showroom garage: Website (the floor alone), Studio, Showroom, or Stage with a moving light.', 'Комната за танком в гараже-витрине: Как на сайте (только пол), Студия, Витрина или Сцена с движущимся светом.') } },
+
+    { g: 'lobby', key: 'kasp_lobby', reload: true, l: T('Lobby camera and look', 'Камера и вид лобби'),
+      hint: T("The lobby's 3D hangar with the tank closer and on the left, and a look you pick below: day, sunny day, night, rain, fog, snow, Halloween or Christmas.",
+              'Трёхмерный ангар лобби с танком ближе и слева, и вид, выбранный ниже: день, солнечный день, ночь, дождь, туман, снег, Хэллоуин или Рождество.'),
+      clip: T('The lobby in a few looks one after another (day, night, rain)', 'Лобби в нескольких видах подряд (день, ночь, дождь)'),
+      choice: { title: T('Lobby look', 'Вид лобби'), value: T('Day', 'День'),
+                hint: T('Which look the lobby hangar has. A new look applies after the game reloads.', 'Какой вид у ангара лобби. Новый вид включится после перезагрузки игры.') } },
+    { g: 'lobby', key: 'kasp_lobbydrone', reload: true, needs: 'kasp_lobby', l: T('Drone flight', 'Полёт дрона'),
+      hint: T('Your drone flies round the tank like an FPV drone, and now and then comes up to the screen to say hello.',
+              'Ваш дрон летает вокруг танка, как FPV-дрон, и иногда подлетает к экрану поздороваться.'),
+      clip: T('The drone circling the tank and coming to the screen', 'Дрон облетает танк и подлетает к экрану') },
+    { g: 'lobby', key: 'kasp_droneroast', needs: 'kasp_lobbydrone', l: T('Drone roasts', 'Подколки дрона'),
+      hint: T('When the drone comes to say hello, it shows a comic bubble with a funny roast line.',
+              'Когда дрон подлетает поздороваться, он показывает комикс-пузырь со смешной подколкой.'),
+      clip: T('The drone at the screen with its bubble', 'Дрон у экрана с пузырём') },
+    { g: 'lobby', key: 'kasp_lobbybanners', reload: true, off: true, l: T('Birthday banners', 'Праздничные флажки'),
+      hint: T("Hangs the Birthday hangar's banners on the lobby walls. Off unless you turn it on.", 'Вешает флажки праздничного ангара на стены лобби. Выключено, пока вы не включите.') },
+    { g: 'lobby', key: 'kasp_lobbyui', reload: true, l: T('Lobby buttons', 'Кнопки лобби'),
+      hint: T("The lobby's buttons in one glass column on the right: PLAY with 8 battle mode tiles that start a search in one click, the menu tiles, and news, chat and friends in one dock at the bottom left.",
+              'Кнопки лобби в одной стеклянной колонке справа: ИГРАТЬ с 8 плитками режимов, которые начинают поиск одним нажатием, плитки меню, а новости, чат и друзья в одной панели слева внизу.'),
+      clip: T('The lobby screen, clicking a mode tile, opening the chat dock', 'Экран лобби, нажатие плитки режима, открытие панели чата') },
+
+    { g: 'search', key: 'kasp_searchcamera', needs: 'kasp_lobby', l: T('Ready camera', 'Камера готовности'),
+      hint: T('When you search for a battle, the camera moves closer and the tank turns to face you.', 'Когда вы ищете бой, камера подъезжает ближе, а танк поворачивается к вам.'),
+      clip: T('Clicking a mode tile: the camera gliding in, the tank turning', 'Нажатие плитки режима: камера подъезжает, танк поворачивается') },
+    { g: 'search', key: 'kasp_searchsound', l: T('Search sound', 'Звук поиска'),
+      hint: T('Plays a looping sound while the game searches for a battle. Pick the sound below.', 'Играет звук по кругу, пока игра ищет бой. Звук выбирается ниже.'),
+      choice: { title: T('Sound', 'Звук'), value: T('Sonar (with the radar)', 'Сонар (с радаром)'),
+                hint: T('Which sound plays during the search. The sonar pings along with the radar on the PLAY card.', 'Какой звук играет во время поиска. Сонар звучит вместе с радаром на карточке ИГРАТЬ.') } },
+    { g: 'search', key: 'kasp_searchdrone', needs: 'kasp_lobbydrone', l: T('Drone escort', 'Дрон рядом с танком'),
+      hint: T('While the game searches, the drone flies to your tank and waits beside it.', 'Пока идёт поиск, дрон подлетает к танку и ждёт рядом.'),
+      clip: T('The drone flying in beside the tank as the search starts', 'Дрон подлетает к танку в начале поиска') },
+    { g: 'search', key: 'kasp_searchsiren', l: T('Emergency lights', 'Аварийные огни'),
+      hint: T('While the game searches, red warning lights sweep the hangar: on the dark looks, and in the waiting room on every look.',
+              'Пока идёт поиск, красные аварийные огни бегают по ангару: в тёмных видах, а в комнате ожидания в любом виде.'),
+      clip: T('The red beam sweeping over the tank during a search at night', 'Красный луч бежит по танку во время поиска ночью') },
+    { g: 'search', key: 'kasp_searchroom', needs: 'kasp_lobby', l: T('Waiting room', 'Комната ожидания'),
+      hint: T('While the game searches, the hangar fades into a lift that rises round your tank, and comes back when you cancel.',
+              'Пока идёт поиск, ангар сменяется лифтом, который поднимается вокруг танка, и возвращается при отмене.'),
+      clip: T('The hangar fading into the rising lift, then a cancel', 'Ангар сменяется поднимающимся лифтом, затем отмена') },
+
+    { g: 'shop', key: 'kasp_shopquickbuy', reload: true, l: T('Daily offer quick buying', 'Быстрая покупка ежедневного предложения'),
+      hint: T("In the shop, one click on a daily offer card buys it at once, with no confirm window, and a Buy all button buys them all. Careful: without the window there is no second chance to change your mind.",
+              'В магазине один клик по карточке ежедневного предложения сразу покупает её, без окна подтверждения, а кнопка «Купить всё» покупает все. Осторожно: без окна нет второго шанса передумать.'),
+      clip: T('Clicking a daily offer card and it being bought, then Buy all', 'Клик по карточке предложения и покупка, затем «Купить всё»') },
+
+    { g: 'interface', key: 'kasp_debugline', l: T('Hide debug info line', 'Скрыть строку отладки'),
+      hint: T('Hides the small line of game info in the screen corner (your ID, the version, the server and the battery).', 'Прячет маленькую строку с данными игры в углу экрана (ваш ID, версия, сервер и батарея).') },
+    { g: 'interface', key: 'kasp_skipstart', l: T('Skip the start screen', 'Пропускать стартовый экран'),
+      hint: T('Skips the "Press any button" screen, so the game opens straight into the lobby. Takes effect the next time the game starts.', 'Пропускает экран «Нажмите любую кнопку», и игра сразу открывает лобби. Работает со следующего запуска игры.') },
+];
+
+const UI = {
+    title: T('Settings', 'Настройки'),
+    tabs: [T('Game', 'Игра'), T('Battle', 'Бой'), T('Graphics', 'Графика'), T('Sound', 'Звук'), T('Controls', 'Управление'), T('Twizzy extension', 'Twizzy extension'), T('Account', 'Аккаунт'), T('Security', 'Безопасность'), T('Support', 'Поддержка')],
+    legend: T('↻ Applies after a reload. The game reloads by itself when you close settings.', '↻ Применится после перезагрузки. Игра перезагрузится сама, когда вы закроете настройки.'),
+    empty: T('Point at a switch to see what it does.', 'Наведите на переключатель, чтобы узнать, что он делает.'),
+    on: T('On', 'Вкл.'), off: T('Off', 'Выкл.'),
+    reload: T('↻ After a reload', '↻ После перезагрузки'),
+    needs: T('Needs', 'Нужно'),
+    clipWhat: T('Clip (to record)', 'Видео (записать)'),
+    loop: T('short looping video, no sound', 'короткое видео по кругу, без звука'),
+    noclip: T('No video for this one: the text says it all.', 'Без видео: текста достаточно.'),
+    colourHint: T('Paints the game\'s blue look in the colour you pick. Applies after a reload.', 'Перекрашивает синий цвет игры в выбранный. Применится после перезагрузки.'),
+    note: T('Mockup only: the boxes stand where the real clips would play. 18 switches have a clip, marked with the small ▶ after their name.',
+            'Только макет: в рамках будут настоящие видео. У 18 переключателей есть видео, они отмечены маленьким ▶ после названия.'),
+};
+
+let lang = 'EN';
+let current = null;
+const on = new Map(ITEMS.map((i) => [i.key, !i.off]));
+const byKey = new Map(ITEMS.map((i) => [i.key, i]));
+const groupName = (id) => GROUPS.find((g) => g.id === id).h[lang];
+
+function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+}
+
+function showCard(what) {
+    current = what;
+    const card = document.getElementById('card');
+    card.textContent = '';
+    document.querySelectorAll('.seen').forEach((n) => n.classList.remove('seen'));
+    if (what === null) {
+        card.append(el('p', 'p-empty', UI.empty[lang]));
+        return;
+    }
+    if (what.node) what.node.classList.add('seen');
+    card.append(el('div', 'p-group', what.group), el('h2', 'p-title', what.title));
+    const tags = el('div', 'p-tags');
+    if (what.state !== undefined) tags.append(el('span', `tag ${what.state ? 'on' : 'off'}`, what.state ? UI.on[lang] : UI.off[lang]));
+    if (what.reload) tags.append(el('span', 'tag reload', UI.reload[lang]));
+    if (what.needs) tags.append(el('span', 'tag needs', `${UI.needs[lang]}: ${byKey.get(what.needs).l[lang]}`));
+    if (tags.children.length > 0) card.append(tags);
+    card.append(el('p', 'p-hint', what.hint));
+    if (what.clip) {
+        const clip = el('div', 'clip');
+        const box = el('div', 'what');
+        box.append(el('b', '', UI.clipWhat[lang]), el('span', '', what.clip));
+        clip.append(el('span', 'loop', UI.loop[lang]), box);
+        card.append(clip);
+    } else {
+        card.append(el('div', 'noclip', UI.noclip[lang]));
+    }
+}
+
+function itemCard(item, node) {
+    return { node, group: groupName(item.g), title: item.l[lang], hint: item.hint[lang], clip: item.clip?.[lang], reload: item.reload, needs: item.needs, state: on.get(item.key), key: item.key };
+}
+
+function hoverable(node, make) {
+    node.addEventListener('mouseenter', () => showCard(make()));
+    node.addEventListener('focusin', () => showCard(make()));
+}
+
+function build() {
+    document.getElementById('screen-title').textContent = UI.title[lang];
+    const tabs = document.getElementById('tabs');
+    tabs.textContent = '';
+    UI.tabs.forEach((t, i) => tabs.append(el('div', `tab${i === 5 ? ' active' : ''}`, t[lang])));
+    document.getElementById('mock-note').textContent = UI.note[lang];
+
+    const panel = document.getElementById('panel');
+    panel.textContent = '';
+    panel.append(el('p', 'legend', UI.legend[lang]));
+    GROUPS.forEach((group, index) => {
+        if (index > 0) panel.append(el('div', 'divider'));
+        const heading = el('p', 'heading', group.h[lang] + (group.reload ? ' ↻' : ''));
+        panel.append(heading);
+        for (const item of ITEMS.filter((i) => i.g === group.id)) {
+            const row = el('div', `row${on.get(item.key) ? ' on' : ''}`);
+            row.tabIndex = 0;
+            const pill = el('div', 'pill');
+            const label = el('div', 'label', item.l[lang]);
+            if (item.reload) label.append(el('span', 'mark', '↻'));
+            if (item.clip) label.append(el('span', 'clipmark'));
+            row.append(pill, label);
+            const flip = () => {
+                on.set(item.key, !on.get(item.key));
+                row.classList.toggle('on', on.get(item.key));
+                showCard(itemCard(item, row));
+            };
+            pill.addEventListener('click', flip);
+            label.addEventListener('click', flip);
+            hoverable(row, () => itemCard(item, row));
+            panel.append(row);
+            if (item.choice) {
+                const c = el('div', 'choice');
+                const dd = el('div', 'dropdown');
+                dd.tabIndex = 0;
+                dd.append(el('span', '', item.choice.value[lang]));
+                c.append(el('div', 'choice-title', item.choice.title[lang]), dd);
+                hoverable(dd, () => ({ node: dd, group: groupName(item.g), title: item.choice.title[lang], hint: item.choice.hint[lang], reload: item.key === 'kasp_lobby' }));
+                panel.append(c);
+            }
+        }
+        if (group.id === 'colour') {
+            const pal = el('div', 'palette');
+            pal.tabIndex = 0;
+            ['#1f6fd6', '#e0569b', '#8a5ad8', '#c2243e', '#1aa39a', '#b07a3c'].forEach((c) => {
+                const s = el('span');
+                s.style.background = c;
+                pal.append(s);
+            });
+            hoverable(pal, () => ({ node: pal, group: group.h[lang], title: group.h[lang], hint: UI.colourHint[lang], reload: true }));
+            panel.append(pal);
+        }
+    });
+    if (current !== null && current.key) {
+        const item = byKey.get(current.key);
+        showCard(itemCard(item, null));
+    } else showCard(null);
+}
+
+function setLang(l) {
+    lang = l;
+    document.getElementById('lang-en').classList.toggle('on', l === 'EN');
+    document.getElementById('lang-ru').classList.toggle('on', l === 'RU');
+    build();
+}
+document.getElementById('lang-en').addEventListener('click', () => setLang('EN'));
+document.getElementById('lang-ru').addEventListener('click', () => setLang('RU'));
+build();
+</script>
+</body>
+</html>
