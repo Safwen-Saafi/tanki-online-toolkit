@@ -821,6 +821,7 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
         reset: (): void => {
             flight = null;
         },
+        position: (): KaspLobbyVector | null => (flight === null ? null : flight.pos),
         debug: () => ({
             droneFrames,
             droneBroken,

@@ -66,10 +66,8 @@
         warmOff: 0.8,
     } as const;
     // The waiting room (26d step 10, owner 2026-11-24, idea A "the launch lift"): while the game searches, everything but the tank
-    // and the drone is a tall square steel shaft round it (the tank's base under floorCut, soft edge soft, too). The hangar and the
-    // room swap behind a dip to dark (searchStep), and while the room is in the hangar's own parts are off (liftParts): the game draws
-    // only the tank and the drone, and the lift keeps exactly that, never a shape round them (owner 2026-11-27: the keep shapes round
-    // the tank, its gun and the drone let the hangar's pipes and a cloud round the drone through). The
+    // (a cylinder round the tank base, radius wide, from floorCut over the base to top, soft edges; the game's round platform is left
+    // out) and the drone (a ball round it, droneKeep wide) fades out to a tall square steel shaft round it, and back on cancel. The
     // lift fills the shaft from wall to wall: its floor floorDepth under the tank, and on it the tank's stand (deck from the tank each
     // way) on four steel legs round a hydraulic ram, with supply crates in the four corners. The walls (olive steel, rivets, grime,
     // rust, scorch marks, bullet dents, pipes, on the wall behind the tank only the Tanki logo alone, in the middle of that wall,
@@ -79,12 +77,15 @@
     // tank's light is the lift's own whatever the weather (liftLight), brighter with each lamp row it passes. The shaft is at least
     // minWidth across each way from the tank and wider than the camera's distance.
     const ROOM = {
-        // the dip to dark: seconds to go dark, and to light up again after the swap
-        darkOut: 0.3,
-        darkIn: 0.4,
+        radius: 380,
         floorCut: 8,
+        // 330, under the hangar's lamp ring (owner 2026-11-25: at 380 its pipe showed faded in the lift, in the top's soft last 25;
+        // proven with blueprint/reference/lobby-lift-keep-probe.js: gone with the cylinder off, there with the drone's ball or the
+        // gun strip off); still over the tallest tank
+        top: 330,
         soft: 25,
         deck: 460,
+        droneKeep: 120,
         speed: 650,
         ease: 1.5,
         minWidth: 1300,
@@ -342,8 +343,7 @@
     // How far each part is from the lobby's own (0) to the search's (1), eased.
     // lift = the lift's speed now (units a second), rise = how far it has risen (the walls' slide)
     // still = how far the camera is held still (any search: no breathing, no mouse follow)
-    // room = the waiting room, 1 while it is in (the hangar's parts off), else 0; dark = the dip to dark the two swap behind (0 to 1)
-    const searchFx = { camGo: 0, cam: 0, alertGo: 0, alert: 0, room: 0, dark: 0, lift: 0, rise: 0, stillGo: 0, still: 0 };
+    const searchFx = { camGo: 0, cam: 0, alertGo: 0, alert: 0, roomGo: 0, room: 0, lift: 0, rise: 0, stillGo: 0, still: 0 };
     const smooth01 = (x: number): number => x * x * (3 - 2 * x);
     function searchStep(dt: number, snap: boolean): void {
         const S = window.__kaspSearch;
@@ -355,22 +355,12 @@
         };
         searchFx.camGo = go(searchFx.camGo, on && S.camera);
         searchFx.alertGo = go(searchFx.alertGo, on && S.alert);
+        searchFx.roomGo = go(searchFx.roomGo, on && S.room);
         searchFx.stillGo = go(searchFx.stillGo, on);
         searchFx.still = smooth01(searchFx.stillGo);
-        // The hangar and the waiting room swap behind a dip to dark (owner 2026-11-28): the 3D picture goes dark over darkOut, the
-        // hangar's parts go off and the room comes in (or back) at full dark, then it lights up over darkIn. The room only where the
-        // hangar's own parts are known (the lift keeps exactly what the game draws with them off).
-        const roomWant = on && S.room && hangarParts().length > 0;
-        if (snap) {
-            searchFx.room = roomWant ? 1 : 0;
-            searchFx.dark = 0;
-        } else if (roomWant !== searchFx.room >= 1) {
-            searchFx.dark = Math.min(1, searchFx.dark + dt / ROOM.darkOut);
-            if (searchFx.dark >= 1) searchFx.room = roomWant ? 1 : 0;
-        } else {
-            searchFx.dark = Math.max(0, searchFx.dark - dt / ROOM.darkIn);
-        }
-        // every frame, so a new lobby scene in a search gets its hangar's parts off too
+        searchFx.room = smooth01(searchFx.roomGo);
+        // all in, the hangar's own parts off (back on as soon as it starts to go); every frame, so a new lobby scene in a search
+        // gets them off too
         liftParts(searchFx.room >= 1);
         const liftTo = on && S.room ? ROOM.speed : 0;
         searchFx.lift = snap ? liftTo : searchFx.lift + (liftTo - searchFx.lift) * Math.min(1, dt / ROOM.ease);
@@ -491,12 +481,20 @@
         const dy = cam.y - B.y;
         const far = Math.max(Math.abs(dx * box.o[0] + dy * box.o[1]), Math.abs(dx * box.l[0] + dy * box.l[1]));
         const beam = sirenOn();
+        // the platform's turn (the search's face turn or the player's drag): its front is (-sin, cos), as faceTank aims it
+        const n = names;
+        const turn = n === null ? 0 : num(bag(bag(s.system, n.platform), n.rotation), n.z);
         return {
+            face: [-Math.sin(turn), Math.cos(turn)],
             amount: searchFx.room,
+            exact: liftOff.length > 0,
             base: [B.x, B.y, B.z],
+            radius: ROOM.radius,
             floor: B.z + ROOM.floorCut,
+            top: B.z + ROOM.top,
             soft: ROOM.soft,
             deck: ROOM.deck,
+            drone: droneKeep(s),
             row: rowPulse(),
             width: Math.max(ROOM.minWidth, far * 1.35),
             rise: searchFx.rise,
@@ -529,6 +527,12 @@
                     );
         }
         return logoPic;
+    }
+
+    // Where the drone is (its flight, else the hangar's drone place) and how wide a ball round it the room keeps; none: radius 0.
+    function droneKeep(s: Scene): number[] {
+        const p = droneApi?.position() ?? s.droneHome;
+        return p === null ? [0, 0, 0, 0] : [p.x, p.y, p.z, ROOM.droneKeep];
     }
 
     // How near the tank is to a lamp row now (1 = level with it, falling off over rowReach).
@@ -1003,14 +1007,16 @@
     // The hangar's own parts: every part whose name is in the hangar's model (hangar_files.ts reads the names from the model the game
     // gets); off, the game's picture holds only the tank and the drone (they are their own objects, not the hangar's). Left out: the
     // tank's base (the game's drag grab test reads it; it lies under the lift's floor cut) and the parts the look keeps off anyway.
-    // Empty without the pass or before the model's names are read (then no lift either).
+    // Empty without the pass or before the model's names are read (then the lift keeps the shapes all the way).
     function hangarParts(): Part[] {
         const ps = passScene;
         const model = window.__kaspHangarPictures?.modelParts;
         if (names?.pass === undefined || ps === null || passBroken || model === undefined || model.size === 0) return [];
         return ps.parts.filter((q) => model.has(q.name) && q.name !== 'tnk_base' && !ps.hidden.includes(q));
     }
-    // The hangar's parts off while the lift is in (want), back on when it goes. Called in the hangar's update, before the game draws.
+    // The hangar's parts off while the waiting room is all in (want), back on when it starts to go (owner 2026-11-28: once the
+    // room was in, the shapes the lift keeps round the tank, its gun and the drone let the hangar's pipe and a cloud round the drone
+    // through; with the parts off the lift keeps exactly what the game draws). Called in the hangar's update, before the game draws.
     let liftOff: Part[] = [];
     function liftParts(want: boolean): void {
         const p = names?.pass;
@@ -2506,7 +2512,6 @@
         } else HAUNT.next = 0;
         spookyTick(nowMs);
         return roomStrip({
-            dark: smooth01(searchFx.dark),
             vp,
             cam: [pos.x, pos.y, pos.z],
             time,
@@ -3349,7 +3354,7 @@
                     scene: () => scene,
                     broken: () => broken,
                     // the waiting room still fading in (the hangar still on the screen): the drone waits where it stopped
-                    roomComing: () => window.__kaspSearch?.room === true && searchFx.room < 1 && hangarParts().length > 0,
+                    roomComing: () => window.__kaspSearch?.room === true && searchFx.roomGo < 1,
                 }) ?? null
             );
         } catch {
