@@ -95,7 +95,9 @@
         "showroom/*",
         "hangars/*",
         "lobby/*",
-        "hints/*"
+        "hints/*",
+        "loading_art/*",
+        "data/loading_art.json"
       ],
       "matches": [
         "*://*.tankionline.com/*"

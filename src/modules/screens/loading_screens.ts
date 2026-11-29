@@ -11,6 +11,9 @@
 // pictures that are set. Nothing watches the page and nothing is rewritten while playing: a new or removed picture applies at the
 // next start (the settings tab reloads the game when settings close). It also publishes window.kaspLoadingScreens for the settings
 // tab, which makes the picture from the player's file with fromFile and checks a saved value with isPicture.
+// The Random Tanki loading screens switch (build-plan 30) puts a picture of the bundled pack (extension/loading_art/, listed in
+// data/loading_art.json) on the battle and plain screens, a new one each time; while it is on, the player's own pictures for
+// those two screens are not used: see startArt.
 (function () {
     'use strict';
 
@@ -21,6 +24,8 @@
     const PLAIN_KEY = 'kasp_loadpic_plain';
     const START_KEY = 'kasp_loadpic_start';
     const STYLE_ID = 'kasp-loading-screens';
+    // The Random Tanki loading screens switch (build-plan 30; settings_tab.ts has the same key).
+    const ART_KEY = 'kasp_loadingart';
 
     // A picture is at most this long as text (about 900 KB of image); the file picked may be up to MAX_FILE_BYTES.
     const MAX_TEXT_LENGTH = 1_200_000;
@@ -46,8 +51,10 @@
         const plain = window.kaspSwitches?.getChoice(PLAIN_KEY) ?? null;
         const entrance = window.kaspSwitches?.getChoice(START_KEY) ?? null;
         const rules: string[] = [];
-        if (isPicture(battle)) rules.push(rule('.ApplicationLoaderComponentStyle-container.-background', battle));
-        if (isPicture(plain)) rules.push(rule('.LobbyLoaderComponentStyle-container, #preloader', plain));
+        // While the random pictures are on, the player's own battle and plain pictures are not used (owner 2026-11-29: one of the two).
+        const art = window.kaspSwitches?.isOn(ART_KEY) ?? true;
+        if (!art && isPicture(battle)) rules.push(rule('.ApplicationLoaderComponentStyle-container.-background', battle));
+        if (!art && isPicture(plain)) rules.push(rule('.LobbyLoaderComponentStyle-container, #preloader', plain));
         if (isPicture(entrance)) rules.push(rule('.-entranceBackground', entrance));
         if (rules.length === 0) return;
         const style = document.createElement('style');
@@ -91,6 +98,97 @@
         }
     }
 
+    // The Random Tanki loading screens (build-plan 30). Each screen's background is a CSS variable whose value, the picture for the
+    // next time that screen shows, sits on :root in our own style element and is loaded ahead, so the screen has it from its first
+    // frame (no fade, no blank frame). A do-nothing animation on a zero-size ::after of the screen (our own layer, so an animation
+    // of the game's own on the screen is never replaced) makes the browser fire animationstart the moment the game draws it: the
+    // screen then keeps the picture it shows (the value copied onto that element) and the next one is picked and loaded. The one
+    // listener does nothing for any other animation, and nothing runs between screens.
+    const ART_LIST = 'data/loading_art.json';
+    const ART_FOLDER = 'loading_art/';
+    const ART_STYLE_ID = 'kasp-loading-art';
+    // It goes into a CSS url(), so only plain names are taken.
+    const ART_NAME = /^[a-z0-9._-]+\.webp$/;
+    // mark: the screen's animation name and the name of its CSS variable.
+    const ART_SCREENS: ReadonlyArray<{ mark: string; selectors: readonly string[] }> = [
+        { mark: 'kasp-art-battle', selectors: ['.ApplicationLoaderComponentStyle-container.-background'] },
+        { mark: 'kasp-art-plain', selectors: ['.LobbyLoaderComponentStyle-container', '#preloader'] },
+    ];
+
+    async function readArt(): Promise<string[]> {
+        try {
+            const response = await fetch(chrome.runtime.getURL(ART_LIST));
+            const list: unknown = await response.json();
+            if (!Array.isArray(list)) throw new Error('not a list');
+            const files = list
+                .map((entry: unknown) => (typeof entry === 'object' && entry !== null ? (entry as { file?: unknown }).file : undefined))
+                .filter((file): file is string => typeof file === 'string' && ART_NAME.test(file));
+            if (files.length === 0) throw new Error('no pictures');
+            return files.map((file) => chrome.runtime.getURL(ART_FOLDER + file));
+        } catch (error: unknown) {
+            console.warn(`${LOG} the picture pack could not be read, the game's own screens stay:`, error instanceof Error ? error.message : error);
+            return [];
+        }
+    }
+
+    async function startArt(): Promise<void> {
+        if (window.kaspSwitches?.isOn(ART_KEY) === false) return;
+        const screens = ART_SCREENS;
+        const pictures = await readArt();
+        if (pictures.length === 0) return;
+
+        // A shuffled order, new at each start, no picture again before all have shown (and none twice in a row across rounds).
+        let order: string[] = [];
+        let last = '';
+        function nextPicture(): string {
+            if (order.length === 0) {
+                order = [...pictures];
+                for (let k = order.length - 1; k > 0; k--) {
+                    const j = Math.floor(Math.random() * (k + 1));
+                    [order[k], order[j]] = [order[j], order[k]];
+                }
+                if (order.length > 1 && order[order.length - 1] === last) order.unshift(order.pop() as string);
+            }
+            last = order.pop() as string;
+            return last;
+        }
+
+        // The picture waiting for each screen, kept loaded (the element is held so the browser keeps it).
+        const waiting = new Map<string, { value: string; image: HTMLImageElement }>();
+        function prepare(mark: string): void {
+            const address = nextPicture();
+            const image = new Image();
+            image.src = address;
+            image.decode().catch(() => undefined);
+            waiting.set(mark, { value: `url("${address}")`, image });
+        }
+
+        const fixedRules = screens.flatMap((screen) => [
+            `${screen.selectors.join(', ')} { background: var(--${screen.mark}) center / cover no-repeat !important; }`,
+            `${screen.selectors.map((one) => `${one}::after`).join(', ')} { content: ''; position: absolute; width: 0; height: 0; animation: ${screen.mark} 1ms; }`,
+            `@keyframes ${screen.mark} { from { opacity: 1; } to { opacity: 1; } }`,
+        ]);
+        const style = document.createElement('style');
+        style.id = ART_STYLE_ID;
+        function write(): void {
+            const values = screens.map((screen) => `--${screen.mark}: ${waiting.get(screen.mark)?.value ?? 'none'};`).join(' ');
+            style.textContent = [`:root { ${values} }`, ...fixedRules].join('\n');
+        }
+        for (const screen of screens) prepare(screen.mark);
+        write();
+        document.documentElement.appendChild(style);
+
+        document.addEventListener('animationstart', (event: AnimationEvent) => {
+            const screen = screens.find((one) => one.mark === event.animationName);
+            const shown = screen === undefined ? undefined : waiting.get(screen.mark);
+            if (screen === undefined || shown === undefined || !(event.target instanceof HTMLElement)) return;
+            event.target.style.setProperty(`--${screen.mark}`, shown.value);
+            prepare(screen.mark);
+            write();
+        }, true);
+    }
+
     start();
+    void startArt();
     window.kaspLoadingScreens = { fromFile, isPicture };
 })();
