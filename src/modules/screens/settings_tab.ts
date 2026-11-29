@@ -72,7 +72,7 @@
         { id: 'colour', heading: { EN: 'Game colour', RU: 'Цвет игры' } },
         // Its switch, then its four colour squares (TAB_COLOURS).
         { id: 'tabColours', heading: { EN: 'Battle tab colours', RU: 'Цвета таблицы боя' } },
-        // No switch: its two picture rows (LOADING_PICTURES).
+        // Its switch (the random pictures), then its three picture rows (LOADING_PICTURES).
         { id: 'loading', heading: { EN: 'Loading screens', RU: 'Экраны загрузки' } },
     ];
 
@@ -455,6 +455,17 @@
                 RU: 'Таблица боя использует четыре цвета ниже вместо цветов игры, какой бы ни был цвет игры.',
             },
         },
+        // Read by loading_screens.ts when the page starts (build-plan 30); drawn above the three picture rows.
+        {
+            key: 'kasp_loadingart',
+            group: 'loading',
+            live: false,
+            label: { EN: 'Random Tanki loading screens', RU: 'Случайные экраны загрузки' },
+            hint: {
+                EN: 'Shows a random Tanki Online picture on the battle loading screen and on the plain loading screen, a new one each time. While it is on, your own pictures for these two screens below are greyed out and not used; turn it off to use them. Official art by Alternativa Games.',
+                RU: 'Показывает случайную картинку из Танков Онлайн на экране загрузки боя и на простом экране загрузки, каждый раз новую. Пока он включён, ваши картинки для этих двух экранов ниже недоступны и не показываются; выключите его, чтобы их вернуть. Официальные арты Alternativa Games.',
+            },
+        },
     ];
 
     interface ChoiceOption {
@@ -691,14 +702,23 @@
     // The player's own pictures for the game's loading screens and its entrance frame (build-plan 23). The picture work and the drawing are
     // src/modules/loading_screens.ts's: it reads the keys once when the page starts, so a new or removed picture applies at the next
     // start (the game reloads when the settings close, like the game colour). The keys are also written there; change both together.
-    const LOADING_PICTURES: ReadonlyArray<{ key: string; label: Record<KaspLanguageCode, string>; hint: Record<KaspLanguageCode, string> }> = [
+    // excludedBy: the switch that puts its own pictures on this screen; while it is on, this row is greyed and locked and its saved
+    // picture is not used (owner 2026-11-29: the random pictures or the player's own, one of the two).
+    const LOADING_PICTURES: ReadonlyArray<{
+        key: string;
+        label: Record<KaspLanguageCode, string>;
+        hint: Record<KaspLanguageCode, string>;
+        excludedBy?: string;
+    }> = [
         {
             key: 'kasp_loadpic_battle',
+            excludedBy: 'kasp_loadingart',
             label: { EN: 'Battle loading picture', RU: 'Картинка загрузки боя' },
             hint: { EN: 'Behind the tips while a battle loads', RU: 'Под подсказками, пока загружается бой' },
         },
         {
             key: 'kasp_loadpic_plain',
+            excludedBy: 'kasp_loadingart',
             label: { EN: 'Plain loading screen', RU: 'Простой экран загрузки' },
             hint: { EN: 'Behind "Loading" when the lobby changes screen and when the game opens', RU: 'Под надписью «Загрузка» при смене экрана лобби и при запуске игры' },
         },
@@ -731,6 +751,7 @@
         | 'afterReloadTag'
         | 'needs'
         | 'turnOn'
+        | 'turnOff'
         | 'colourHint'
         | 'pictureHint'
         | 'enlarge'
@@ -746,6 +767,7 @@
         afterReloadTag: { EN: '↻ After a reload', RU: '↻ После перезагрузки' },
         needs: { EN: 'Needs', RU: 'Нужно' },
         turnOn: { EN: 'Turn on first', RU: 'Сначала включите' },
+        turnOff: { EN: 'Turn off first', RU: 'Сначала выключите' },
         enlarge: { EN: 'Click to enlarge', RU: 'Нажмите, чтобы увеличить' },
         closeZoom: { EN: 'Click anywhere or press Esc to close', RU: 'Нажмите в любом месте или Esc, чтобы закрыть' },
         play: { EN: 'Play', RU: 'Играть' },
@@ -1163,9 +1185,11 @@
             input.value = '';
             if (file !== undefined) void take(file);
         });
-        onPress(choose, () => input.click());
+        onPress(choose, () => {
+            if (!node.classList.contains(BLOCKED)) input.click();
+        });
         onPress(back, () => {
-            if (back.classList.contains('kasp-at-default')) return;
+            if (node.classList.contains(BLOCKED) || back.classList.contains('kasp-at-default')) return;
             if (!(window.kaspSwitches?.setChoice(entry.key, null) ?? false)) return;
             refresh();
             changed();
@@ -1186,6 +1210,8 @@
         readonly needs?: string;
         // the name of the switch to turn on first, while it is greyed
         readonly turnOn?: string;
+        // the name of the switch to turn off first, while it is greyed (a loading picture row while the random pictures are on)
+        readonly turnOff?: string;
         // what its clip shows, the clip's description
         readonly clip?: string;
         // its recorded clip in extension/hints/
@@ -1244,6 +1270,7 @@
             if (hint.reload === true) tags.appendChild(element('span', 'kasp-tag kasp-tag-reload', TEXT.afterReloadTag[language]));
             if (hint.turnOn !== undefined) tags.appendChild(element('span', 'kasp-tag kasp-tag-needs kasp-tag-blocked', `${TEXT.turnOn[language]}: ${hint.turnOn}`));
             else if (hint.needs !== undefined) tags.appendChild(element('span', 'kasp-tag kasp-tag-needs', `${TEXT.needs[language]}: ${hint.needs}`));
+            if (hint.turnOff !== undefined) tags.appendChild(element('span', 'kasp-tag kasp-tag-needs kasp-tag-blocked', `${TEXT.turnOff[language]}: ${hint.turnOff}`));
             if (tags.childElementCount > 0) card.appendChild(tags);
             card.appendChild(element('p', 'kasp-preview-text', hint.text));
             if (hint.track !== undefined) {
@@ -1472,9 +1499,14 @@
         // The parts that work only with a switch on (a switch's `needs`, a dropdown under its switch, the battle tab's colours) and that
         // switch: greyed and locked while it, or one it needs, is off. Their saved values stay as they are.
         const dependents: Array<[HTMLElement, string]> = [];
+        // The other way round: the parts greyed and locked while a switch is on (a loading picture row and the random pictures).
+        const excluded: Array<[HTMLElement, string]> = [];
         const greyOut = (): void => {
-            for (const [node, key] of dependents) {
-                const blocked = firstOff(key) !== undefined;
+            const parts: Array<[HTMLElement, boolean]> = [
+                ...dependents.map(([node, key]): [HTMLElement, boolean] => [node, firstOff(key) !== undefined]),
+                ...excluded.map(([node, key]): [HTMLElement, boolean] => [node, isOn(key)]),
+            ];
+            for (const [node, blocked] of parts) {
                 node.classList.toggle(BLOCKED, blocked);
                 node.setAttribute('aria-disabled', String(blocked));
                 for (const input of node.getElementsByTagName('input')) input.disabled = blocked;
@@ -1579,11 +1611,14 @@
                 for (const entry of LOADING_PICTURES) {
                     const picture = makeLoadingPicture(entry, language, refreshNotice);
                     loadings.push([entry.key, picture]);
+                    const excludedBy = entry.excludedBy;
+                    if (excludedBy !== undefined) excluded.push([picture.node, excludedBy]);
                     preview.add(picture.node, () => ({
                         group: groupName,
                         title: entry.label[language],
                         text: `${entry.hint[language]}. ${TEXT.pictureHint[language]}`,
                         reload: true,
+                        turnOff: excludedBy !== undefined && isOn(excludedBy) ? switchLabel(excludedBy, language) : undefined,
                     }));
                     section.appendChild(picture.node);
                 }
