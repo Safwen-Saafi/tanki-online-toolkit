@@ -17,6 +17,7 @@
         drone: 'kasp_searchdrone',
         alert: 'kasp_searchsiren',
         room: 'kasp_searchroom',
+        volume: 'kasp_search_volume',
     } as const;
     // The sounds the player can pick (the settings tab's Sound dropdown; the first is its fallback there too), each looped for as
     // long as the search lasts (owner 2026-11-24) and faded out when it ends. level = its loudness after each file is brought to the
@@ -40,6 +41,20 @@
             return true;
         }
     };
+    // The Search sound volume slider (owner 2026-11-29: its own, apart from the Lobby sounds one): 0 to 100, no key = 100, read at
+    // each search start; heard as the square of the slider's share, so 50% sounds about half as loud, as lobby.ts reads its own
+    // (volumeNow).
+    function volume(): number {
+        let saved: string | null = null;
+        try {
+            saved = localStorage.getItem(KEYS.volume);
+        } catch {
+            // nothing saved: full
+        }
+        const p = saved === null ? 100 : Number(saved);
+        const share = Number.isFinite(p) ? Math.max(0, Math.min(100, p)) / 100 : 1;
+        return share * share;
+    }
     function readPick(): Pick {
         let saved: string | null = null;
         try {
@@ -128,7 +143,7 @@
         const gain = c.createGain();
         src.buffer = one.buf;
         src.loop = true;
-        gain.gain.value = one.norm * SOUNDS[key].level;
+        gain.gain.value = one.norm * SOUNDS[key].level * volume();
         src.connect(gain);
         gain.connect(c.destination);
         src.start();
@@ -152,7 +167,7 @@
         search.drone = isOn(KEYS.drone);
         search.alert = isOn(KEYS.alert);
         search.room = isOn(KEYS.room);
-        pick = isOn(KEYS.sound) ? readPick() : null;
+        pick = isOn(KEYS.sound) && volume() > 0 ? readPick() : null;
         if (pick === null) return;
         const key = pick;
         const c = audio();
@@ -182,7 +197,7 @@
     // right as the lift started): once the page has loaded (the game's loading screen, nobody playing yet), the audio is made and the
     // picked sound read and measured, so the search itself only starts it.
     function warm(): void {
-        if (!isOn(KEYS.sound)) return;
+        if (!isOn(KEYS.sound) || volume() === 0) return;
         const c = audio();
         if (c !== null) load(c, readPick(), () => {});
     }

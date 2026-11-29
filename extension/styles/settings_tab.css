@@ -774,3 +774,47 @@
     font-size: 0.85em;
     font-variant-numeric: tabular-nums;
 }
+
+/* The Lobby sounds slider (settings_tab.ts makeSlider), in the look of the game's own SOUND tab sliders (its InputRangeComponentStyle
+   in the bundle, and the owner's screenshot of 2026-11-29): the name, then the percent in green; a bar 30.625em by 0.375em, filled in
+   the game's yellow up to the knob and faint white after it; a flat yellow knob 1.875em by 1em with corners of 0.25em. */
+.kasp-slider {
+    margin-bottom: 1.75em;
+}
+
+.kasp-slider-value {
+    color: #76ff33;
+}
+
+.kasp-slider-input {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 30.625em;
+    max-width: 100%;
+    height: 1em;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.kasp-slider-input::-webkit-slider-runnable-track {
+    height: 0.375em;
+    border-radius: 0.1875em;
+    background: linear-gradient(to right, rgb(255, 188, 9) var(--kasp-slider-fill, 100%), rgba(255, 255, 255, 0.12) var(--kasp-slider-fill, 100%));
+}
+
+.kasp-slider-input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 1.875em;
+    height: 1em;
+    margin-top: -0.3125em;
+    border-radius: 0.25em;
+    background: rgb(255, 188, 9);
+}
+
+.kasp-slider-input:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: 4px;
+}

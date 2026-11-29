@@ -2320,7 +2320,23 @@
         sound.barks++;
     }
     // Whether the lobby's sounds should play: the lobby is drawn and nothing stopped it.
-    const soundWanted = (): boolean => !broken && !passBroken && passScene !== null && performance.now() - lobbyTickAt < 1000;
+    // The Lobby sounds slider (owner 2026-11-29: players found the lobby too loud, some wanted it off): 0 to 100, no key = 100, read
+    // twice a second in applySounds so a move of the slider is heard at once; heard as the square of the slider's share, so 50%
+    // sounds about half as loud. Read the same way in lobby_search.ts (volume). At 0 no sound is wanted: nothing loads, and the
+    // sound sleeps once its loops have faded.
+    function volumeNow(): number {
+        let saved: string | null = null;
+        try {
+            saved = localStorage.getItem('kasp_lobby_volume');
+        } catch {
+            // nothing saved: full
+        }
+        const p = saved === null ? 100 : Number(saved);
+        const share = Number.isFinite(p) ? Math.max(0, Math.min(100, p)) / 100 : 1;
+        return share * share;
+    }
+    let volume = volumeNow();
+    const soundWanted = (): boolean => volume > 0 && !broken && !passBroken && passScene !== null && performance.now() - lobbyTickAt < 1000;
     // The rain's sounds, louder with the gust of this moment (26g3; the probe's applyRainSound and applyRoof): the hiss at its % x 0.6,
     // the roof at its % x the recording's loudness, both eased over 0.4 s. Also sent
     // from the frame every 120 ms while gusts blow, so they swell smoothly with each gust.
@@ -2340,8 +2356,8 @@
         if (ctx === null || lp === undefined) return;
         lp.gain.gain.setTargetAtTime(want ? SOUND_LOOPS.wind.level() * lp.norm : 0, ctx.currentTime, 0.8);
     }
-    // Every sound of the lobby goes out through one gain (26d step 9), turned down while the game searches (duckLevel), so the
-    // loops, the rain, the thunder, the dog and the spooky sounds all go quieter together.
+    // Every sound of the lobby goes out through one gain (26d step 9), turned down while the game searches (duckLevel) and by the
+    // Lobby sounds slider (volume), so the loops, the rain, the thunder, the dog and the spooky sounds all go quieter together.
     let bus: { readonly ctx: AudioContext; readonly gain: GainNode } | null = null;
     function busOf(ctx: AudioContext): GainNode {
         if (bus === null || bus.ctx !== ctx) {
@@ -2357,6 +2373,7 @@
     // Every half second: each loop fades to its level while the lobby is drawn and nothing stopped it, else to silence; the far dog.
     function applySounds(): void {
         const ctx = sound.ctx;
+        volume = volumeNow();
         const want = soundWanted();
         if (want && ctx === null && sound.state === 'none' && unlocked) {
             try {
@@ -2379,7 +2396,7 @@
             // mixed through every battle); it starts again the moment the lobby is drawn
             ctx.suspend().catch(() => {});
         }
-        busOf(ctx).gain.setTargetAtTime(duckLevel(), ctx.currentTime, 0.3);
+        busOf(ctx).gain.setTargetAtTime(duckLevel() * volume, ctx.currentTime, 0.3);
         for (const [key, lp] of sound.loops) {
             if (key !== 'roof') lp.gain.gain.setTargetAtTime(want ? SOUND_LOOPS[key].level() * lp.norm : 0, ctx.currentTime, 0.8);
         }

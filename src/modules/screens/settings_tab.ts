@@ -623,6 +623,39 @@
     ];
     const COLOUR_CHOSEN = 'kasp-chosen';
 
+    // The volume sliders (owner 2026-11-29: players found the lobby too loud, some wanted it off; then the search alarm got its own),
+    // each 0 to 100, saved as the number (no key = 100), drawn at the end of its group's section and greyed while the switch it
+    // needs is off. lobby.ts reads the lobby's twice a second, lobby_search.ts the search sound's at each search start.
+    interface SliderEntry {
+        readonly key: string;
+        readonly group: SwitchGroup;
+        readonly needs: string;
+        readonly label: Record<KaspLanguageCode, string>;
+        readonly hint: Record<KaspLanguageCode, string>;
+    }
+    const SLIDERS: readonly SliderEntry[] = [
+        {
+            key: 'kasp_lobby_volume',
+            group: 'lobby',
+            needs: 'kasp_lobby',
+            label: { EN: 'Lobby sounds', RU: 'Звуки лобби' },
+            hint: {
+                EN: 'How loud the lobby sounds play: the weather, the city, the night and holiday sounds. At 0% they are off.',
+                RU: 'Громкость звуков лобби: погода, город, ночные и праздничные звуки. На 0% звуков нет.',
+            },
+        },
+        {
+            key: 'kasp_search_volume',
+            group: 'search',
+            needs: 'kasp_searchsound',
+            label: { EN: 'Search sound volume', RU: 'Громкость звука поиска' },
+            hint: {
+                EN: 'How loud the alarm plays while the game searches for a battle. At 0% it is off.',
+                RU: 'Громкость сигнала, пока идёт поиск боя. На 0% его не слышно.',
+            },
+        },
+    ];
+
     // The battle tab's own colours (owner, 2026-11-11), each picked freely and saved as #rrggbb. The fallbacks are the game's own
     // colours, also written in styles/battle_tab.css; change both together. Choosing the fallback, or pressing the colour's Default
     // button (owner, 2026-11-12), removes the key. They are used only while their switch is on.
@@ -995,6 +1028,40 @@
     // a Default button that gives the game's own colour back (greyed while it is already that). The battle tab follows while the
     // player moves in the picker (battle_tab.ts applies every change at once). The button sits outside the label, so pressing it
     // does not open the picker.
+    // A volume slider in the look of the game's own SOUND tab (its InputRangeComponentStyle, read from the bundle and the owner's
+    // screenshot of 2026-11-29): the name with the percent after it in green, then a thin bar filled in the game's yellow up to a
+    // flat yellow knob. Each move is saved at once (the fallback 100 as no key).
+    function makeSlider(entry: SliderEntry, language: KaspLanguageCode): Choice {
+        const node = element('div', 'kasp-choice kasp-slider');
+        const title = element('h3', 'kasp-choice-title', `${entry.label[language]} `);
+        const percent = element('span', 'kasp-slider-value');
+        title.appendChild(percent);
+        const input = document.createElement('input');
+        input.type = 'range';
+        input.className = 'kasp-slider-input';
+        input.min = '0';
+        input.max = '100';
+        input.step = '1';
+        input.setAttribute('aria-label', entry.label[language]);
+        node.append(title, input);
+        const show = (value: number): void => {
+            input.value = String(value);
+            input.style.setProperty('--kasp-slider-fill', `${value}%`);
+            percent.textContent = `(${value}%)`;
+        };
+        const refresh = (): void => {
+            const saved = Number(window.kaspSwitches?.getChoice(entry.key) ?? '100');
+            show(Number.isFinite(saved) ? Math.max(0, Math.min(100, Math.round(saved))) : 100);
+        };
+        input.addEventListener('input', () => {
+            const value = Number(input.value);
+            window.kaspSwitches?.setChoice(entry.key, value === 100 ? null : String(value));
+            show(value);
+        });
+        refresh();
+        return { node, refresh };
+    }
+
     function makePicker(entry: { key: string; fallback: string; label: Record<KaspLanguageCode, string> }, language: KaspLanguageCode): Choice {
         const node = element('div', 'kasp-choice kasp-pick');
         const label = element('label', 'kasp-pick-label');
@@ -1383,6 +1450,7 @@
         let palette: Choice | null = null;
         const pickers: Array<[string, Choice]> = [];
         const loadings: Array<[string, Choice]> = [];
+        const sliders: Array<[string, Choice]> = [];
 
         const legend = element('p', 'kasp-legend');
         legend.append(makeMark(), ` ${TEXT.afterReload[language]}. ${TEXT.reloadsOnClose[language]}.`);
@@ -1493,6 +1561,20 @@
                     section.appendChild(picker.node);
                 }
             }
+            for (const entry of SLIDERS) {
+                if (entry.group !== group.id) continue;
+                const slider = makeSlider(entry, language);
+                sliders.push([entry.key, slider]);
+                dependents.push([slider.node, entry.needs]);
+                preview.add(slider.node, () => ({
+                    group: groupName,
+                    title: entry.label[language],
+                    text: entry.hint[language],
+                    needs: switchLabel(entry.needs, language),
+                    turnOn: turnOn(entry.needs),
+                }));
+                section.appendChild(slider.node);
+            }
             if (group.id === 'loading') {
                 for (const entry of LOADING_PICTURES) {
                     const picture = makeLoadingPicture(entry, language, refreshNotice);
@@ -1539,6 +1621,10 @@
             for (const [key, picture] of loadings) {
                 window.kaspSwitches?.setChoice(key, null);
                 picture.refresh();
+            }
+            for (const [key, slider] of sliders) {
+                window.kaspSwitches?.setChoice(key, null);
+                slider.refresh();
             }
             switched();
         });
