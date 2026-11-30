@@ -2,7 +2,7 @@
    tank on the left, the drone on its right: showroom.ts). The item's name, description and Read more go; the level, the stats and
    the buttons stay on the right as one column, like the Turrets screen's column turned round (showroom_items.css): fixed 14em from
    the right edge, well clear of the tabs column (showroom_tabs.css ends 5.6em from the edge; owner, 2026-11-15), 22.5em wide, its content
-   centred up and down between the header and the item cards; Equip as a small square and Upgrade side by side; no game blur; the
+   centred up and down between the header and the item cards; Equip and Upgrade as two equal tiles side by side; no game blur; the
    column slides in from the right with the game's own right-side slide; the item cards in the main screen's frosted glass.
 
    Keyed to the Drones screen itself, never to the lit tab (the tab, the screen and the 3D tank change at slightly different
@@ -67,7 +67,7 @@ html[data-kasp-showroom-floor][data-kasp-at-drones] .GarageCommonStyle-garageCon
     animation: none !important;
 }
 
-/* Equip (a small square, the button the game gives a top margin) and Upgrade (the rest) side by side, as on Turrets */
+/* Equip (the button the game gives a top margin) and Upgrade, two equal tiles side by side (their inside: showroom_buttons.css), as on Turrets */
 html[data-kasp-showroom-floor][data-kasp-at-drones] .GarageCommonStyle-garageContainer .TanksPartBaseComponentStyle-tankPartContainer:has(.TanksPartBaseComponentStyle-buttonsContainer) .TanksPartBaseComponentStyle-buttonsContainer {
     display: flex !important;
     flex-direction: row !important;
@@ -84,7 +84,6 @@ html[data-kasp-showroom-floor][data-kasp-at-drones] .GarageCommonStyle-garageCon
 
 html[data-kasp-showroom-floor][data-kasp-at-drones] .GarageCommonStyle-garageContainer .TanksPartBaseComponentStyle-tankPartContainer:has(.TanksPartBaseComponentStyle-buttonsContainer) .TanksPartBaseComponentStyle-buttonsContainer > .TanksPartBaseComponentStyle-marginTop {
     order: -1 !important;
-    flex: 0 0 6em !important;
 }
 
 /* The item cards along the bottom: the main screen's frosted glass, as on Turrets and Hulls (showroom_items.css). Only the fill

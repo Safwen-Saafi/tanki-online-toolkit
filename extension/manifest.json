@@ -72,6 +72,7 @@
         "styles/showroom_grenades.css",
         "styles/showroom_drones.css",
         "styles/showroom_protection.css",
+        "styles/showroom_buttons.css",
         "styles/showroom_supplies.css",
         "styles/showroom_paints.css",
         "styles/lobby.css",
