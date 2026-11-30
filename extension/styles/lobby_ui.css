@@ -1263,8 +1263,10 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .UserInfoContainerStyle-titleRankIco
 }
 
 /* the name and the XP numbers, left of the rank, 0.6 em from it, the two lines together round the rank's middle (owner's friend,
-   2026-11-23: too close to the rank, too far apart); the green line goes (the ring shows it) */
-html[data-kasp-lobby-ui] .UserInfoContainerStyle-containerProgressMainScreen > * {
+   2026-11-23: too close to the rank, too far apart); the green line goes (the ring shows it). Only in the two top bars: the game draws
+   the same name block in the battle's Tab screen too (its state says isInBattle), where its own gaps stay. */
+html[data-kasp-lobby-ui][data-kasp-at-play] .UserInfoContainerStyle-containerProgressMainScreen > *,
+html[data-kasp-lobby-ui] .BreadcrumbsComponentStyle-headerContainer .UserInfoContainerStyle-containerProgressMainScreen > * {
     margin-top: 0 !important;
     margin-bottom: 0 !important;
 }
