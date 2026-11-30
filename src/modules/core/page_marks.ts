@@ -3,28 +3,43 @@
 // search the whole page again for each of about 200 elements whenever anything changed anywhere (the search timer's number, once a
 // second): about 40 ms each time, a stutter every second of the search (the owner's trace "sex", 2026-11-26).
 // One check a frame (the owner's pick: something going away has no CSS signal): the game's live element lists, which the browser
-// keeps up to date by itself and answers at once while the page is unchanged. PLAY and the search box are looked at on every
-// screen; the rest only with PLAY on the page (they are lobby windows), the group button only with PLAY or the search box. The
-// garage's screens (showroom_*.css, owner 2026-11-26: the garage part of the same fix) only with the garage on the page.
+// keeps up to date by itself and answers at once while the page is unchanged. PLAY, the search box, a battle and the Containers
+// screen are looked at on every screen; the rest only with PLAY on the page (they are lobby windows), the group button only with
+// PLAY or the search box. The garage's screens (showroom_*.css, owner 2026-11-26: the garage part of the same fix) only with the
+// garage on the page.
+// It is the one place that works out which screen is on (audit 2026-11-30, F-76): the extension's world follows the battle, garage
+// and Containers marks through battle.ts (one watcher on <html>'s marks, no clock), and showroom.ts reads the garage's lit tab
+// (data-kasp-garage-tab) here instead of reading the tab bar itself.
+// Before any style is worked out in a frame it also marks the boxes round PLAY (data-kasp-play-box, F-80), so lobby_ui.css keeps
+// them still with a plain attribute rule instead of asking every div of the page whether it holds PLAY.
 (function () {
     'use strict';
 
     const root = document.documentElement;
     const live = (cls: string): HTMLCollectionOf<Element> => document.getElementsByClassName(cls);
     const play = live('MainScreenComponentStyle-playButtonContainer');
+    const menu = live('MainScreenComponentStyle-blockMainMenu');
     const search = live('MatchmakingWaitComponentStyle-container');
+    const battle = live('BattleComponentStyle-canvasContainer');
+    const containers = live('ContainerInfoComponentStyle-lootBoxContainer');
     const loader = live('LobbyLoaderComponentStyle-container');
     const news = live('NewsComponentStyle-newsWindow');
     const chat = live('ChatComponentStyle-chatWindow');
     const tabBars = live('GarageMenuComponentStyle-garageMenuContainer');
     const headers = live('BreadcrumbsComponentStyle-headerContainer');
     const garage = live('GarageCommonStyle-garageContainer');
+    const garageMain = live('MountedItemsStyle-containerBlockGarage');
     const paints = live('PaintsCollectionComponentStyle-containerPaints');
     const grenades = live('TanksPartComponentStyle-amountItems');
     const protection = live('GarageProtectionsComponentStyle-blockParametersProtection');
     const supplies = live('GarageSuppliesComponentStyle-blockStats');
     const drones = live('TanksPartComponentStyle-descriptionContainer GarageCommonStyle-animatedBlurredLeftBlock');
     const ITEM = 'MenuComponentStyle-mainMenuItem';
+    // a lit tab, in the garage's own bar as in an item's tab menu (garage_tab.ts tests the same)
+    const LIT = '-activeMenu';
+    // the garage's own bar is the one with a 7th tab (showroom_tabs.css says the same); its tabs by place: 0 Turrets, 1 Hulls,
+    // 2 Grenades, 3 Drones, 4 Protection, 5 Supplies, 6 Paints
+    const BAR_TABS = 7;
     // on the page: the first one only (a list's length counts the whole page after a change, its first entry stops at the first)
     const on = (list: HTMLCollectionOf<Element>): boolean => list[0] !== undefined;
     const FRIENDS = '[class*="FriendListComponentStyle-"], [class*="FriendRequestComponentStyle-"]';
@@ -52,21 +67,44 @@
         return null;
     }
 
-    // Turrets or Hulls: the garage's own tab bar (the one with a 7th tab) has its 1st or 2nd tab lit; its tabs are siblings
-    function itemScreen(box: Element): boolean {
+    // The garage's lit tab, written on <html> as data-kasp-garage-tab for showroom.ts: "main" on the garage's main screen, the lit
+    // tab's place in the garage's own bar (its tabs are siblings; -1 with none lit), and no mark without that bar (a screen opened
+    // from Turrets or Hulls, whose tab menu has 2 or 3 tabs) or outside the garage.
+    function garageTab(box: Element | undefined): string | null {
+        if (box === undefined) return null;
+        if (on(garageMain)) return 'main';
         const parent = box.getElementsByClassName(ITEM)[0]?.parentElement;
-        if (parent === null || parent === undefined) return false;
+        if (parent === null || parent === undefined) return null;
         let count = 0;
-        let lit = false;
+        let lit = -1;
         const kids = parent.children;
         for (let i = 0; i < kids.length; i++) {
             const child = kids[i];
             if (!child.classList.contains(ITEM)) continue;
+            if (lit < 0 && child.classList.contains(LIT)) lit = count;
             count++;
-            if (count <= 2 && child.className.includes('activeMenu')) lit = true;
-            if (count === 7) return lit;
         }
-        return false;
+        return count >= BAR_TABS ? String(lit) : null;
+    }
+
+    // The boxes round PLAY that do not hold the main menu (the ones that slide in with a transform, which would carry the fixed PLAY
+    // with them): marked again only when PLAY or the menu is a new element, so a frame with neither changed costs two comparisons.
+    const PLAY_BOX = 'data-kasp-play-box';
+    let boxesFor: { play: Element | undefined; menu: Element | undefined } = { play: undefined, menu: undefined };
+    let playBoxes: Element[] = [];
+    function markPlayBoxes(): void {
+        const p = play[0];
+        const m = menu[0];
+        if (p === boxesFor.play && m === boxesFor.menu) return;
+        boxesFor = { play: p, menu: m };
+        for (const box of playBoxes) box.removeAttribute(PLAY_BOX);
+        playBoxes = [];
+        if (p === undefined) return;
+        for (let box = p.parentElement; box !== null && (m === undefined || !box.contains(m)); box = box.parentElement) {
+            if (box.tagName !== 'DIV') continue;
+            box.setAttribute(PLAY_BOX, '');
+            playBoxes.push(box);
+        }
     }
 
     // a part found by a search: kept while it is still on the page, searched again (every RETRY frames) when it is not
@@ -85,21 +123,26 @@
         return k.el !== null;
     }
 
-    const now: Record<string, boolean> = {};
-    function mark(name: string, on: boolean): void {
-        if (now[name] === on) return;
-        now[name] = on;
-        if (on) root.setAttribute(name, '');
-        else root.removeAttribute(name);
+    const now: Record<string, string | null> = {};
+    // a mark's value: null takes it away
+    function note(name: string, value: string | null): void {
+        if (now[name] === value) return;
+        now[name] = value;
+        if (value === null) root.removeAttribute(name);
+        else root.setAttribute(name, value);
     }
+    const mark = (name: string, on: boolean): void => note(name, on ? '' : null);
 
     // It runs in battles too (owner 2026-11-26): stopped there, the lobby came back from a battle without its marks (the game's plain
-    // lobby for a moment) until battle.ts's next look, twice a second; in a battle it costs the two live lists' answers a frame.
+    // lobby for a moment); in a battle it costs a few live lists' answers a frame.
     function frame(): void {
         const atPlay = on(play);
         const atSearch = on(search);
         mark('data-kasp-at-play', atPlay);
         mark('data-kasp-at-search', atSearch);
+        mark('data-kasp-at-battle', on(battle));
+        mark('data-kasp-at-containers', on(containers));
+        markPlayBoxes();
         mark('data-kasp-at-loader', atPlay && on(loader));
         mark('data-kasp-at-news', atPlay && on(news));
         mark('data-kasp-at-chat', atPlay && on(chat));
@@ -114,7 +157,10 @@
         mark('data-kasp-at-protection', atGarage && on(protection));
         mark('data-kasp-at-supplies', atGarage && on(supplies));
         mark('data-kasp-at-drones', atGarage && on(drones));
-        mark('data-kasp-at-item', atGarage && itemScreen(box));
+        const tab = garageTab(box);
+        note('data-kasp-garage-tab', tab);
+        // Turrets or Hulls
+        mark('data-kasp-at-item', tab === '0' || tab === '1');
         requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);

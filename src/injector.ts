@@ -8,10 +8,10 @@
 // Three more say which turret the player has, for weapon_sounds.ts, which answers with the turret:
 // GarageItem's (window.__kaspSendGarageItem, from the garage), SetUserId's (window.__kaspSendUserId, the player's own id)
 // and SetTankInfo's (window.__kaspSendTankInfo, the battle's list of tanks, of which the player's own is used).
-// A last, separate part wraps the page's own XMLHttpRequest, Response and decodeAudioData so that the game decodes the
-// owner's file instead of some of its weapon sound files (kasp:sound-swap from weapon_sounds.ts), and rewrites the
-// game's decoded lock sounds while the player's turret has its own (kasp:late-sounds and kasp:turret). Each hook is
-// found and skipped on its own. When anything goes wrong the game's own bundle is run without the hook that failed (or
+// A last, separate part follows the page's own XMLHttpRequest (through the one request wrapper, wrapRequests), Response and
+// decodeAudioData so that the game decodes the owner's file instead of some of its weapon sound files (kasp:sound-swap from
+// weapon_sounds.ts), and rewrites the game's decoded lock sounds while the player's turret has its own (kasp:late-sounds and
+// kasp:turret). Each hook is found and skipped on its own. When anything goes wrong the game's own bundle is run without the hook that failed (or
 // unpatched), so the extension can lose a hook but never the game. One more part patches nothing: it reads each garage card's
 // name, rank and picture address from the game's React data for the hidden augment cards (kasp:cards-request from augments.ts).
 // Another part swaps the game's augment pictures for the old ones bundled in the extension, as the game assigns their addresses (kasp:old-pictures from old_pictures.ts).
@@ -38,6 +38,56 @@
     const MAX_DEPTH = 2;
     const MIN_STRING_LENGTH = 2;
     const MAX_STRING_LENGTH = 29;
+
+    // The page's world's reader of the extension's saved settings (audit 2026-11-30, F-77). switches.ts is the one place that knows
+    // how a switch is saved, but it runs in the extension's world, out of this world's reach, so this world's scripts each copied its
+    // rule by hand; they all read it here now (this is the first script of this world, so every later one finds it):
+    // - isOn(key): a switch, by the rule of switches.ts: off is the exact text 0 under its key; on is no key, any other value, or a
+    //   storage that cannot be read. The few switches off by default (OFF_BY_DEFAULT, the same list as switches.ts's, change both
+    //   together) are on only at the exact text 1.
+    // - choice(key): the text under a key (a dropdown's pick), null with no key or no storage: the reader's own default.
+    // - volume(key): a volume slider, 0 to 100 (no key: 100), heard as the square of its share, so 50% sounds about half as loud.
+    // - language(): the game's language as language.ts settled it and wrote it on <html> (data-kasp-language); English until then.
+    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners']);
+
+    function choice(key: string): string | null {
+        try {
+            return localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    }
+
+    function isOn(key: string): boolean {
+        const offByDefault = OFF_BY_DEFAULT.has(key);
+        let value: string | null;
+        try {
+            value = localStorage.getItem(key);
+        } catch {
+            return !offByDefault;
+        }
+        return offByDefault ? value === '1' : value !== '0';
+    }
+
+    function volume(key: string): number {
+        const saved = choice(key);
+        const p = saved === null ? 100 : Number(saved);
+        const share = Number.isFinite(p) ? Math.max(0, Math.min(100, p)) / 100 : 1;
+        return share * share;
+    }
+
+    const language = (): KaspLanguageCode => (document.documentElement.getAttribute('data-kasp-language') === 'RU' ? 'RU' : 'EN');
+
+    window.__kaspPage = { isOn, choice, volume, language };
+
+    // The parts that look at the page's own requests (wrapRequests, below, the one wrapper of each): set by their parts when they
+    // start, null while a part is off or could not start.
+    const requestParts: {
+        // the old augment pictures: an address, or the old file's address in its place
+        picture: ((address: string) => string) | null;
+        // the weapon sounds: notes a weapon sound file's address with its data once the request has loaded
+        sound: ((request: XMLHttpRequest, address: string) => void) | null;
+    } = { picture: null, sound: null };
 
     // Every message posted on the page reaches every message listener of this world, the game's own messages too (its coroutines
     // post one for each batch of work), so this world has one listener for the extension's messages: it drops anything that is
@@ -491,27 +541,17 @@
             }
         });
 
-        if (typeof XMLHttpRequest !== 'undefined') {
-            const originalOpen = XMLHttpRequest.prototype.open;
-            XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, ...args: unknown[]): unknown {
+        requestParts.sound = (request, address) => {
+            if (!SOUND_FILE.test(address)) return;
+            request.addEventListener('load', () => {
                 try {
-                    const address = String(args[1]);
-                    if (SOUND_FILE.test(address)) {
-                        this.addEventListener('load', () => {
-                            try {
-                                const response: unknown = this.response;
-                                if (response instanceof ArrayBuffer) addressOfData.set(response, address);
-                            } catch {
-                                // the swap must never break the game's loading
-                            }
-                        });
-                    }
+                    const response: unknown = request.response;
+                    if (response instanceof ArrayBuffer) addressOfData.set(response, address);
                 } catch {
                     // the swap must never break the game's loading
                 }
-                return Reflect.apply(originalOpen, this, args);
-            } as unknown as typeof XMLHttpRequest.prototype.open;
-        }
+            });
+        };
 
         if (typeof Response !== 'undefined') {
             const originalArrayBuffer = Response.prototype.arrayBuffer;
@@ -1462,14 +1502,6 @@
         }
     };
 
-    function shopQuickBuySwitchedOff(): boolean {
-        try {
-            return localStorage.getItem('kasp_shopquickbuy') === '0';
-        } catch {
-            return false;
-        }
-    }
-
     function patchShopQuickBuy(code: string): string | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the shop ${what} in this bundle, shop quick buying skipped`);
@@ -1860,14 +1892,6 @@
         return -1;
     }
 
-    function lobbyDroneSwitchedOff(): boolean {
-        try {
-            return localStorage.getItem('kasp_lobbydrone') === '0';
-        } catch {
-            return false;
-        }
-    }
-
     // The lobby's mode tiles (build-plan 26d1, src/modules/lobby_ui.ts): one click starts a battle mode the way the game's own Modes
     // screen does, without opening any screen (owner, 2026-11-23: nothing may flash). On that screen a mode card's press runs, in this
     // build (names change per build):
@@ -2122,34 +2146,10 @@
         return applyEdits(code, [{ at: found.index, length: whole.length, text }]);
     }
 
-    function lobbyUiSwitchedOff(): boolean {
-        try {
-            return localStorage.getItem('kasp_lobbyui') === '0';
-        } catch {
-            return false;
-        }
-    }
-
-    function lobbySwitchedOff(): boolean {
-        try {
-            return localStorage.getItem('kasp_lobby') === '0';
-        } catch {
-            return false;
-        }
-    }
-
     // lobby.css and the later lobby parts wait for this mark on <html>, put there only once the lobby edit went into the bundle.
     function lobbyOn(names: KaspLobbyNames): void {
         document.documentElement.setAttribute('data-kasp-lobby', '');
         window.__kaspLobby?.start(names);
-    }
-
-    function showroomSwitchedOff(): boolean {
-        try {
-            return localStorage.getItem('kasp_showroom') === '0';
-        } catch {
-            return false;
-        }
     }
 
     // Every showroom stylesheet waits for this mark on <html>, put there only once the garage edits went into the bundle: a game
@@ -2226,14 +2226,14 @@
             result = chat;
             hooked.push('chat-translation');
         }
-        if (!shopQuickBuySwitchedOff()) {
+        if (isOn('kasp_shopquickbuy')) {
             const shop = patchShopQuickBuy(result);
             if (shop !== null) {
                 result = shop;
                 hooked.push('shop-quick-buy');
             }
         }
-        if (!showroomSwitchedOff()) {
+        if (isOn('kasp_showroom')) {
             const showroom = patchShowroom(result);
             if (showroom !== null) {
                 result = showroom.code;
@@ -2242,13 +2242,13 @@
                 if (showroom.supplies) hooked.push('showroom-supplies');
             }
         }
-        if (!lobbySwitchedOff()) {
+        if (isOn('kasp_lobby')) {
             const lobby = patchLobby(result);
             if (lobby !== null) {
                 result = lobby.code;
                 let names = lobby.names;
                 hooked.push('lobby');
-                if (!lobbyDroneSwitchedOff()) {
+                if (isOn('kasp_lobbydrone')) {
                     const drone = patchLobbyDrone(result, names);
                     if (drone !== null) {
                         result = drone.code;
@@ -2264,7 +2264,7 @@
                 lobbyNames = names;
             }
         }
-        if (!lobbyUiSwitchedOff()) {
+        if (isOn('kasp_lobbyui')) {
             const modes = patchLobbyModes(result);
             if (modes !== null) {
                 result = modes;
@@ -2705,12 +2705,8 @@
     // The saved colour, or null for the game's own blue (no key, another value, or a storage that cannot be read). Read once, when
     // the page starts: a new colour comes with the next start.
     function savedTheme(): Theme | null {
-        try {
-            const value = localStorage.getItem(THEME_KEY);
-            return value !== null && Object.prototype.hasOwnProperty.call(THEMES, value) ? THEMES[value] : null;
-        } catch {
-            return null;
-        }
+        const value = choice(THEME_KEY);
+        return value !== null && Object.prototype.hasOwnProperty.call(THEMES, value) ? THEMES[value] : null;
     }
 
     const theme = savedTheme();
@@ -3168,76 +3164,89 @@
         };
     }
 
-    function hookXmlHttpRequest(): void {
-        if (typeof XMLHttpRequest === 'undefined') return;
-        const originalOpen = XMLHttpRequest.prototype.open;
-        XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, ...args: unknown[]): unknown {
-            try {
-                const address = args[1];
-                if (oldPictures !== null && typeof address === 'string') args[1] = oldAddress(address);
-                else if (oldPictures !== null && address instanceof URL) args[1] = oldAddress(address.href);
-            } catch {
-                // the game's own address is used
-            }
-            return Reflect.apply(originalOpen, this, args);
-        } as unknown as typeof XMLHttpRequest.prototype.open;
-    }
-
-    function hookFetch(): void {
-        if (typeof window.fetch !== 'function') return;
-        const originalFetch = window.fetch;
-        window.fetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
-            let next = input;
-            try {
-                if (oldPictures !== null) {
-                    if (typeof input === 'string') next = oldAddress(input);
-                    else if (input instanceof URL) next = oldAddress(input.href);
-                    else if (input instanceof Request) {
-                        const replaced = oldAddress(input.url);
-                        if (replaced !== input.url) next = new Request(replaced, input);
-                    }
-                }
-            } catch {
-                next = input;
-            }
-            return Reflect.apply(originalFetch, this, [next, init]) as Promise<Response>;
-        };
-    }
-
     function installOldPictures(): void {
         hookMessage();
         hookSetAttribute();
         hookImageSource();
         hookSetProperty();
         hookInsertRule();
-        hookXmlHttpRequest();
-        hookFetch();
+        // the game's requests for a picture file (wrapRequests)
+        requestParts.picture = (address) => (oldPictures !== null ? oldAddress(address) : address);
     }
 
-    // Old augment pictures applies after a reload, so with it off (the exact text 0 under its key, the rule of switches.ts) none of
-    // these hooks is put in front of the page's own functions. A storage that cannot be read counts as on, as there.
-    function oldPicturesSwitchedOff(): boolean {
-        try {
-            return localStorage.getItem('kasp_old_pictures') === '0';
-        } catch {
-            return false;
+    // Old augment pictures applies after a reload, so with it off none of these hooks is put in front of the page's own functions.
+    if (isOn('kasp_old_pictures')) installOldPictures();
+
+    // The page's own requests (audit 2026-11-30, F-81): XMLHttpRequest.open and fetch are each wrapped once, here, and each wrapper
+    // asks its parts in this order, each part on the address the one before it left:
+    // 1. the old augment pictures (installOldPictures, while its switch is on): an augment picture's address becomes its old file's;
+    // 2. the weapon sounds (installSoundSwap; XMLHttpRequest only): a weapon sound file's address is noted with its data;
+    // 3. the lobby's hangar files (hangar_files.ts, a later script of this world, while the lobby look is on; fetch only): a few of
+    //    the hangar's files are answered with the ones it made, from window.__kaspRequests.hangar; its own requests go out by
+    //    window.__kaspRequests.fetch, the page's own fetch, which asks no part.
+    // A part that throws leaves the request as the parts before it left it. A wrapper with none of its parts on is not put in.
+    function wrapRequests(): void {
+        if (typeof XMLHttpRequest !== 'undefined' && (requestParts.picture !== null || requestParts.sound !== null)) {
+            const originalOpen = XMLHttpRequest.prototype.open;
+            XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, ...args: unknown[]): unknown {
+                try {
+                    const address = args[1];
+                    if (requestParts.picture !== null && typeof address === 'string') args[1] = requestParts.picture(address);
+                    else if (requestParts.picture !== null && address instanceof URL) args[1] = requestParts.picture(address.href);
+                } catch {
+                    // the game's own address is used
+                }
+                try {
+                    requestParts.sound?.(this, String(args[1]));
+                } catch {
+                    // the swap must never break the game's loading
+                }
+                return Reflect.apply(originalOpen, this, args);
+            } as unknown as typeof XMLHttpRequest.prototype.open;
         }
+        if (typeof window.fetch !== 'function' || (requestParts.picture === null && !isOn('kasp_lobby'))) return;
+        const originalFetch = window.fetch;
+        const requests: KaspRequests = {
+            fetch: (input, init) => Reflect.apply(originalFetch, window, [input, init]) as Promise<Response>,
+            hangar: null,
+        };
+        window.__kaspRequests = requests;
+        window.fetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+            let next = input;
+            try {
+                const picture = requestParts.picture;
+                if (picture !== null) {
+                    if (typeof input === 'string') next = picture(input);
+                    else if (input instanceof URL) next = picture(input.href);
+                    else if (input instanceof Request) {
+                        const replaced = picture(input.url);
+                        if (replaced !== input.url) next = new Request(replaced, input);
+                    }
+                }
+            } catch {
+                next = input;
+            }
+            try {
+                const answer = requests.hangar?.(next, init) ?? null;
+                if (answer !== null) return answer;
+            } catch {
+                // the game's own request goes out
+            }
+            return Reflect.apply(originalFetch, this, [next, init]) as Promise<Response>;
+        };
     }
 
-    if (!oldPicturesSwitchedOff()) installOldPictures();
+    try {
+        wrapRequests();
+    } catch (e: unknown) {
+        const message = e instanceof Error ? e.message : e;
+        warn(`${LOG} the page's requests could not be followed; old pictures, weapon sounds and hangar files stay the game's own:`, message);
+    }
 
     // The game's start screen waits for any button unless window.skipEntranceAnyKey is on: the game's own launcher setting, which
     // it writes once at start from its launch parameters (off in the browser) and reads once, when the start screen opens. While
     // the switch is on, the setting always reads true and the game's own write is ignored, so the lobby opens directly. The switch
     // only matters when the game starts, so it is read here once, with the rule of switches.ts, before the game's script runs.
-    function skipStartSwitchedOff(): boolean {
-        try {
-            return localStorage.getItem('kasp_skipstart') === '0';
-        } catch {
-            return false;
-        }
-    }
-
     function installStartScreenSkip(): void {
         try {
             Object.defineProperty(window, 'skipEntranceAnyKey', {
@@ -3250,7 +3259,7 @@
         }
     }
 
-    if (!skipStartSwitchedOff()) installStartScreenSkip();
+    if (isOn('kasp_skipstart')) installStartScreenSkip();
     startGameColour();
     installCardReader();
     installRewardReader();

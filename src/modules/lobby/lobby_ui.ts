@@ -139,7 +139,7 @@
         error: { EN: 'stopped on an error', RU: 'остановлено из-за ошибки' },
     } as const;
     function modeNote(key: Key, why: keyof typeof NOTES): string {
-        const ru = document.documentElement.getAttribute('data-kasp-language') === 'RU';
+        const ru = window.__kaspPage?.language() === 'RU';
         return `${MODES[key].titles[ru ? 1 : 0]}: ${NOTES[why][ru ? 'RU' : 'EN']}`;
     }
 
@@ -395,71 +395,14 @@
     }
 
     // The news list and the chat's messages glide under the mouse wheel like the garage's Augments, Skins and Shot colour lists (owner
-    // 2026-11-23; showroom_glide.ts, the same numbers and the same way, copied: that file runs in the extension's own world and only
-    // with the Showroom garage switch). A notch adds its step to a goal and every frame the list covers part of the way, the same feel
-    // at any frame rate. The browser's own step is stopped, which needs a listener that is not passive, so it goes on each list box
-    // only, the first time the mouse comes over it; nothing runs while a list is still. A press on a list (the scroll bar, a drag)
-    // stops the glide; so does any other move of the list meanwhile (the game's jump to a new message at the chat's foot), so that
-    // move wins.
+    // 2026-11-23), by the page's one glide (core/glide.ts, window.__kaspGlide, audit 2026-11-30, F-78): a notch adds its step to a
+    // goal and every frame the list covers part of the way, the same feel at any frame rate. Each list box is hooked the first time
+    // the mouse comes over it; nothing runs while a list is still. A press on a list (the scroll bar, a drag) stops the glide; so does
+    // any other move of the list meanwhile (the game's jump to a new message at the chat's foot), so that move wins.
     // Not the friends list (owner 2026-11-25: its scrolling felt heavy): the glide moves a list on the page's main thread, the one the
     // lobby's 3D hangar keeps busy every frame, so its steps came late; the browser's own scrolling, smooth by itself and run apart
     // from that thread, is left to it.
     const DOCK_LISTS = '.NewsComponentStyle-newsContainer, .ChatComponentStyle-messagesContainer';
-    const hookedDockLists = new WeakSet<Element>();
-    let listBox: HTMLElement | null = null;
-    let listGoal = 0;
-    let listPosition = 0;
-    let listSet = 0;
-    let listFrame = 0;
-    let listTime = 0;
-
-    function listStop(): void {
-        if (listFrame) cancelAnimationFrame(listFrame);
-        listFrame = 0;
-        listTime = 0;
-    }
-
-    function listStep(time: number): void {
-        listFrame = 0;
-        if (listBox === null || !listBox.isConnected || Math.abs(listBox.scrollTop - listSet) > 1) {
-            listTime = 0;
-            return;
-        }
-        const elapsed = listTime ? Math.min(time - listTime, 50) : 16.7;
-        listTime = time;
-        listPosition += (listGoal - listPosition) * (1 - Math.pow(1 - EASE, elapsed / 16.7));
-        if (Math.abs(listGoal - listPosition) < 0.5) listPosition = listGoal;
-        listBox.scrollTop = listPosition;
-        listSet = listBox.scrollTop;
-        if (listPosition !== listGoal) listFrame = requestAnimationFrame(listStep);
-        else listTime = 0;
-    }
-
-    function onDockListWheel(event: WheelEvent): void {
-        const list = event.currentTarget;
-        if (event.ctrlKey || !(list instanceof HTMLElement) || list.scrollHeight <= list.clientHeight + 1) return;
-        event.preventDefault();
-        const unit = event.deltaMode === 1 ? LINE : event.deltaMode === 2 ? list.clientHeight : 1;
-        // start from where the list really is (after the scroll bar, a drag or the game's jump)
-        if (list !== listBox || !listFrame) {
-            listBox = list;
-            listPosition = listGoal = listSet = list.scrollTop;
-        }
-        listGoal = Math.max(0, Math.min(list.scrollHeight - list.clientHeight, listGoal + event.deltaY * unit));
-        if (!listFrame) listFrame = requestAnimationFrame(listStep);
-    }
-
-    function onDockListOver(event: PointerEvent): void {
-        const list = event.target instanceof Element ? event.target.closest(DOCK_LISTS) : null;
-        if (list !== null && !hookedDockLists.has(list)) {
-            hookedDockLists.add(list);
-            list.addEventListener('wheel', onDockListWheel as EventListener, { passive: false });
-        }
-    }
-
-    function onDockListPress(event: PointerEvent): void {
-        if (listFrame && event.target instanceof Element && event.target.closest(DOCK_LISTS)) listStop();
-    }
 
     // The battle search capsule (26d step 8, owner 2026-11-24): centred between the back arrow and the rubies and crystals column of the
     // top bar. Everything in that span is a fixed size of the stylesheet except the column's width, which grows with the numbers, so it
@@ -534,18 +477,12 @@
         document.documentElement.style.setProperty('--kasp-lu-pass', String(Math.min(100, Math.floor((Number(hit[1]) * 100) / 300))));
     }
 
-    // The 8 modes (owner 2026-11-23, his idea 2, the one kept) in one row under PLAY, four seen at a time, gliding sideways under the mouse wheel
-    // with the garage's own glide (showroom_glide.ts, the Augments, Skins and Shot colour lists: each notch adds its step to a goal and
-    // every frame the row covers part of the way, the same feel at any frame rate; the same numbers, copied because that file runs in
-    // the extension's own world and this one in the page's). Two arrows at the row's ends glide it one tile. The row is our own box:
-    // its wheel listener is on it alone, and nothing runs while it is still.
-    const EASE = 0.2;
-    const LINE = 40;
+    // The 8 modes (owner 2026-11-23, his idea 2, the one kept) in one row under PLAY, four seen at a time, gliding sideways under the
+    // mouse wheel with the page's one glide (core/glide.ts, the garage's too: each notch adds its step to a goal and every frame the row
+    // covers part of the way, the same feel at any frame rate). Two arrows at the row's ends glide it one tile. The row is our own box:
+    // its wheel listener is on it alone, and nothing runs while it is still. Without the glide (its file did not run) the row jumps.
     function rowGlide(row: HTMLElement): { by(delta: number): void; edges(): void } {
-        let goal = 0;
-        let position = 0;
-        let frame = 0;
-        let lastTime = 0;
+        const glide = window.__kaspGlide?.glider(false) ?? null;
         const end = (): number => Math.max(0, row.scrollWidth - row.clientWidth);
         // the marks that hide an arrow with nothing more on its side, and those of a side where a tile is cut by the row's edge, which
         // fades that side (lobby_ui.css); measured on the row's own 8 tiles, at each step of its scroll
@@ -563,29 +500,15 @@
             row.toggleAttribute('data-cut-left', left);
             row.toggleAttribute('data-cut-right', right);
         };
-        const step = (time: number): void => {
-            frame = 0;
-            const elapsed = lastTime ? Math.min(time - lastTime, 50) : 16.7;
-            lastTime = time;
-            position += (goal - position) * (1 - Math.pow(1 - EASE, elapsed / 16.7));
-            if (Math.abs(goal - position) < 0.5) position = goal;
-            row.scrollLeft = position;
-            if (position !== goal) frame = requestAnimationFrame(step);
-            else lastTime = 0;
-        };
         const by = (delta: number): void => {
-            // start from where the row really is
-            if (!frame) position = goal = row.scrollLeft;
-            goal = Math.max(0, Math.min(end(), goal + delta));
-            if (!frame) frame = requestAnimationFrame(step);
+            if (glide !== null) glide.by(row, false, delta);
+            else row.scrollLeft = Math.max(0, Math.min(end(), row.scrollLeft + delta));
         };
         row.addEventListener('wheel', (event) => {
-            if (event.ctrlKey) return;
-            const unit = event.deltaMode === 1 ? LINE : event.deltaMode === 2 ? row.clientWidth : 1;
-            const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+            if (event.ctrlKey || glide === null) return;
             event.preventDefault();
             event.stopPropagation();
-            by(delta * unit);
+            glide.notch(row, false, event);
         }, { passive: false });
         row.addEventListener('scroll', edges, { passive: true });
         return { by, edges };
@@ -763,21 +686,15 @@
         document.body.append(tabs);
     }
 
-    let on = true;
-    try {
-        on = localStorage.getItem('kasp_lobbyui') !== '0';
-    } catch {
-        // the switch's default: on
-    }
-    if (!on) return;
+    if (!(window.__kaspPage?.isOn('kasp_lobbyui') ?? true)) return;
     document.documentElement.setAttribute('data-kasp-lobby-ui', '');
     // in the capture phase on the page's top, so they come before the game's own (its click handling sits lower, on its root; its keys
     // are added after this script)
     document.addEventListener('click', onDockClick, true);
     window.addEventListener('keydown', onDockKey, true);
     // the news and chat lists' glide: hooked on each list the first time the mouse comes over it; a press on a list stops its glide
-    window.addEventListener('pointerover', onDockListOver, { capture: true, passive: true });
-    window.addEventListener('pointerdown', onDockListPress, { capture: true, passive: true });
+    const glides = window.__kaspGlide;
+    if (glides !== undefined) glides.hookLists(DOCK_LISTS, glides.glider(true));
     const addOurs = (): void => {
         addTiles();
         addDockTabs();

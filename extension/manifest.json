@@ -13,8 +13,10 @@
       "js": [
         "js/injector.js",
         "js/modules/core/page_marks.js",
+        "js/modules/core/glide.js",
         "js/modules/screens/shop_quick_buy.js",
         "js/modules/garage/showroom.js",
+        "js/modules/garage/showroom_glide.js",
         "js/modules/lobby/lobby_looks.js",
         "js/modules/lobby/lobby_pass.js",
         "js/modules/lobby/drone_roasts.js",
@@ -33,15 +35,14 @@
         "*://*.tankionline.com/*"
       ],
       "js": [
-        "js/modules/lobby/hangar_files_base.js",
         "js/modules/core/language.js",
         "js/modules/core/switches.js",
+        "js/modules/lobby/hangar_files_base.js",
         "js/modules/screens/loading_screens.js",
         "js/modules/screens/debug_line.js",
         "js/modules/core/messages.js",
         "js/modules/core/battle.js",
         "js/modules/garage/showroom_floor.js",
-        "js/modules/garage/showroom_glide.js",
         "js/modules/battle/battle_tab.js",
         "js/modules/core/old_pictures.js",
         "js/modules/core/garage_tab.js",

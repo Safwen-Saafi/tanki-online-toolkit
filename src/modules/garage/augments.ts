@@ -1531,15 +1531,10 @@
         });
     });
 
-    // A battle has none of the garage's screens and its page changes many times a second, so the page is not watched while a
-    // battle is on screen (the battle service, src/modules/battle.ts) and none of them is. The garage can still be opened from a
-    // battle to change equipment, so a check twice a second looks for them there and the watcher comes back with them.
-    const GARAGE_CHECK_MS = 500;
-    const garageScreens = [
-        'TanksPartComponentStyle-descriptionContainer',
-        'SkinsAndAlterationsStyle-SkinsVerticalComponent',
-        'ContainerInfoComponentStyle-lootBoxContainer',
-    ].map((name) => document.getElementsByClassName(name));
+    // The page is watched only while one of the garage's screens or the Containers screen is on, on every screen (the screen
+    // service, src/modules/core/battle.ts, from page_marks.ts's marks, so nothing here looks for them): the lobby's and a battle's
+    // many page changes wake nothing (audit 2026-11-30, F-74: the lobby's were watched, with two clocks). The garage can be opened
+    // from a battle to change equipment, and the service says so then too.
     let watching = false;
     let tickTimer: number | undefined;
 
@@ -1558,10 +1553,6 @@
         tick();
     }
 
-    function checkWatching(): void {
-        setWatching(!(window.kaspBattle?.isOn() ?? false) || garageScreens.some((screen) => screen[0] !== undefined));
-    }
-
     // After the load event, so the game's own start-up is not delayed.
     function start(): void {
         // First, so turning the battle switch on later works even when every switch was off at start.
@@ -1578,9 +1569,9 @@
         // The garage's part: the item names (bundled) are needed by the info and the hidden cards, to know the item on screen.
         if (!infoOn && !hiddenOn) return;
         void loadItemNames();
-        checkWatching();
-        window.setInterval(checkWatching, GARAGE_CHECK_MS);
-        window.kaspBattle?.onChange(checkWatching);
+        // without the service (its file did not run), always watched
+        setWatching(window.kaspGarage?.isOn() ?? true);
+        window.kaspGarage?.onChange(setWatching);
     }
 
     if (document.readyState === 'complete') start();

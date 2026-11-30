@@ -14,7 +14,8 @@
     const LOG = '[KI-test][switches]';
     const OFF = '0';
     const ON = '1';
-    // The Birthday banners in the lobby (build-plan 26e, owner 2026-11-21: there only if the player wants them).
+    // The Birthday banners in the lobby (build-plan 26e, owner 2026-11-21: there only if the player wants them). The page's world
+    // reads switches with the same rule and its own copy of this list (window.__kaspPage in injector.ts): change both together.
     const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners']);
     const actions = new Map<string, Array<(on: boolean) => void>>();
     const choiceActions = new Map<string, Array<(value: string | null) => void>>();

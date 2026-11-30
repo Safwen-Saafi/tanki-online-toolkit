@@ -1,10 +1,10 @@
 // MAIN-world content script for the lobby's hangar files (build-plan 26e, see blueprint/context/lobby-restyle-research.md). The
 // lobby's hangar is one folder on the game's file server: meta.info (the list of its files), object.3ds (the model) and webp
-// pictures, all read with window.fetch. While the lobby look is on (kasp_lobby), this wraps window.fetch and answers three of those
-// files; every other request goes out untouched. The folder is found by its contents (a list with gar1.webp, race1.webp and
-// object.3ds), not by its address, so a new game build's address still matches; its address is put on <html>
-// (data-kasp-hangar-folder) for the later lobby parts, next to the extension's own hangars/ address (data-kasp-hangar-base, set by
-// hangar_files_base.ts). Read once at start, so a change applies at the next start:
+// pictures, all read with window.fetch. While the lobby look is on (kasp_lobby), the injector's one fetch wrapper asks this file (its
+// window.__kaspRequests.hangar) and it answers three of those files; every other request goes out untouched. The folder is found by
+// its contents (a list with gar1.webp, race1.webp and object.3ds), not by its address, so a new game build's address still matches;
+// its address is put on <html> (data-kasp-hangar-folder) for the later lobby parts, next to the extension's own hangars/ address
+// (data-kasp-hangar-base, set by hangar_files_base.ts). Read once at start, so a change applies at the next start:
 // - The model (object.3ds): the robot arm hanging from the round rail over the tank is removed, and the rail ring is made visible
 //   from outside (see modelWithoutArm).
 // - The floor (flr1.webp): cleaned of its painted window sunlight and shadow bands (see plainFloorPicture) for every look but the two
@@ -49,22 +49,17 @@
     // light comes almost straight at the wall; fitted to the painted shadows).
     const SHADOW_SHIFT = [-0.05, -0.15];
 
-    const read = (key: string): string | null => {
-        try {
-            return localStorage.getItem(key);
-        } catch {
-            return null;
-        }
-    };
-    if (read('kasp_lobby') === '0' || typeof window.fetch !== 'function') return;
-    const banners = read('kasp_lobbybanners') === '1';
-    const savedLook = read('kasp_lobby_look');
+    const page = window.__kaspPage;
+    // the injector's one fetch wrapper asks this file's answer (window.__kaspRequests.hangar, audit 2026-11-30, F-81)
+    const requests = window.__kaspRequests;
+    if (!(page?.isOn('kasp_lobby') ?? true) || requests === undefined) return;
+    const banners = page?.isOn('kasp_lobbybanners') ?? false;
+    const savedLook = page?.choice('kasp_lobby_look') ?? null;
     const lookEntry = window.__kaspLobbyLooks?.find((l) => l.value === savedLook) ?? window.__kaspLobbyLooks?.[0];
     // without the list (its file did not run) the game's own floor, as the day
     const cleanFloor = lookEntry !== undefined && !lookEntry.sunlit;
     const christmas = lookEntry?.value === 'christmas';
 
-    const originalFetch = window.fetch;
     // The hangar's folder on the game's server, once its meta.info was seen.
     let folder: string | null = null;
 
@@ -73,8 +68,8 @@
         return value !== null && /^chrome-extension:\/\/[a-p]{32}\/hangars\/$/.test(value) ? value : null;
     };
     const plain = (address: string): string => address.split('?')[0];
-    const call = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> =>
-        Reflect.apply(originalFetch, window, [input, init]) as Promise<Response>;
+    // this file's own requests: the page's own fetch, which asks no part (so never this file again)
+    const call = requests.fetch;
 
     async function answerMetaInfo(address: string, init?: RequestInit): Promise<Response> {
         const real = await call(address, init);
@@ -1030,7 +1025,9 @@
     const wallTag = `${christmas ? '-xmas' : ''}${banners ? '-banners' : ''}`;
     window.__kaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag, modelParts };
 
-    window.fetch = function (this: unknown, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+    // The injector's fetch wrapper asks this for each request (after the old pictures' part): the answer made here, or null to let
+    // the request go out.
+    requests.hangar = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> | null => {
         try {
             const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input instanceof Request ? input.url : '';
             if (folder === null && /^https:\/\/[^/]*tankionline\.com\/.*\/meta\.info(\?|$)/.test(address)) return answerMetaInfo(address, init);
@@ -1056,6 +1053,6 @@
         } catch {
             // the game's own request goes out
         }
-        return Reflect.apply(originalFetch, this, [input, init]) as Promise<Response>;
+        return null;
     };
 })();

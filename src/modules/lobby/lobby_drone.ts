@@ -347,18 +347,10 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
         const line = lines[roastDeck.pop() ?? 0] ?? lines[0];
         return line[roastLanguage()];
     }
-    // The game's language at this hello: the one language.ts settled on and wrote on <html> (that file runs in the extension's world,
-    // out of reach here); English until it is there.
-    const roastLanguage = (): KaspLanguageCode => (document.documentElement.getAttribute('data-kasp-language') === 'RU' ? 'RU' : 'EN');
-    // the switch, read at each hello (absent or '1' = on)
-    function roastOn(): boolean {
-        if (roastBroken) return false;
-        try {
-            return localStorage.getItem('kasp_droneroast') !== '0';
-        } catch {
-            return true;
-        }
-    }
+    // The game's language at this hello: the one language.ts settled on (window.__kaspPage, injector.ts); English until it is there.
+    const roastLanguage = (): KaspLanguageCode => window.__kaspPage?.language() ?? 'EN';
+    // the switch, read at each hello
+    const roastOn = (): boolean => !roastBroken && (window.__kaspPage?.isOn('kasp_droneroast') ?? true);
 
     let roastEl: HTMLDivElement | null = null;
     let roastShowing = false;
