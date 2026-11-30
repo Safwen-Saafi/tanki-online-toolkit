@@ -29,24 +29,8 @@
 
     const BUTTON_TEXT: Readonly<Record<KaspLanguageCode, string>> = { EN: 'Buy all', RU: 'Купить всё' };
 
-    // This file shares no code with the extension's isolated world, so it works out the game's language itself, as language.ts does
-    // from the same two places, when the button is made.
-    function buttonText(): string {
-        try {
-            const raw = (localStorage.getItem('language_store_key') ?? document.documentElement.lang ?? '').toLowerCase();
-            return raw.split(/[-_]/)[0] === 'ru' ? BUTTON_TEXT.RU : BUTTON_TEXT.EN;
-        } catch {
-            return BUTTON_TEXT.EN;
-        }
-    }
-
-    function isSwitchedOff(): boolean {
-        try {
-            return localStorage.getItem(SWITCH_KEY) === '0';
-        } catch {
-            return false;
-        }
-    }
+    // The game's language when the button is made (the shop comes after the main menu, by which time language.ts has settled it).
+    const buttonText = (): string => BUTTON_TEXT[window.__kaspPage?.language() ?? 'EN'];
 
     function isObject(value: unknown): value is Record<string, unknown> {
         return typeof value === 'object' && value !== null;
@@ -213,7 +197,7 @@
         window.clearTimeout(refreshTimer);
     }
 
-    if (!isSwitchedOff()) {
+    if (window.__kaspPage?.isOn(SWITCH_KEY) ?? true) {
         window.__kaspShopCard = (): void => {
             try {
                 ensureButton();

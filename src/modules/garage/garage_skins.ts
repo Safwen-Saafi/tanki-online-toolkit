@@ -30,13 +30,6 @@
     const MOUNTED_BLOCK_SELECTOR = '.MountedItemsStyle-commonBlockForTurretsHulls';
     const MOUNTED_PREVIEW_SELECTOR = '.MountedItemsStyle-itemPreview';
     const EQUIP_BUTTON_SELECTOR = '.GarageTurretsAlterationsComponentStyle-mountStandardButton, .AlterationButtonStyle-commonButton';
-    const GARAGE_SCREEN_SELECTOR = [
-        '.GarageCommonStyle-positionContent',
-        '.GarageItemComponent-container',
-        '.ContainerInfoComponentStyle-lootBoxContainer',
-        '.GarageMainScreenStyle-blockParameters',
-        SKINS_ROW_SELECTOR,
-    ].join(', ');
 
     // Learned URLs end up inside a CSS url("...") and an attribute selector, so anything but a plain game image URL is
     // refused, wherever it comes from.
@@ -121,6 +114,16 @@
         }
         return images;
     }
+
+    // The two saved lists, read once and kept here (audit 2026-11-30, F-79: the tick read and parsed both four times a second in the
+    // garage). Only this module writes them, always through these copies; a change made by the game open in another tab comes in
+    // by the browser's storage event, as the tick's reads used to see it.
+    let savedSkins: SavedSkins = readSavedSkins();
+    let baseImages: DefaultImagesMap = readBaseImages();
+    window.addEventListener('storage', (event) => {
+        if (event.key === null || event.key === STORAGE_KEY) savedSkins = readSavedSkins();
+        if (event.key === null || event.key === BASE_IMG_KEY) baseImages = readBaseImages();
+    });
 
     // The stock art that ships in skins.json plus the stock art learned from the tiles.
     function mergeDefaultImages(prefilled: SkinsDatabase['defaults'], learned: DefaultImagesMap): DefaultImagesMap {
@@ -352,6 +355,7 @@
 
         const selectedTitle = readSelectedTitle(menu, row, new Set(cards.map(card => card.title.toLowerCase())));
         const selectedCard = cards.find(card => card.title.toLowerCase() === selectedTitle?.toLowerCase());
+        // The art is only used for a selected skin; without one the browser is not asked to work out the panel's styles.
         return {
             kind: 'ready',
             item,
@@ -360,7 +364,7 @@
                 : { kind: 'skin', title: equippedCard.title },
             selectedTitle,
             selectedIsStandard: selectedCard?.isStandard ?? false,
-            artUrl: readPreviewArt(menu, row),
+            artUrl: selectedTitle === null ? null : readPreviewArt(menu, row),
         };
     }
 
@@ -390,9 +394,9 @@
 
     // The one place the saved skins change: only when the saved skin really changes.
     function applyLearn(action: ChangeAction): void {
-        const savedSkins = readSavedSkins();
         if (action.kind === 'set') {
-            if (savedSkins[action.item] === action.url) return;
+            // the kept copy goes into the page's CSS, so it holds only what a read of the store would let in
+            if (savedSkins[action.item] === action.url || !isSafeUrl(action.url)) return;
             savedSkins[action.item] = action.url;
         } else {
             if (savedSkins[action.item] === undefined) return;
@@ -511,8 +515,9 @@
         return null;
     }
 
-    // Kept by the tick: whether one of the garage's screens is on the page. A press of Space, the fire key in a battle, or of the
-    // mouse looks for the garage's tabs only then, so a battle's shots and clicks search nothing.
+    // Whether one of the garage's screens (or the Containers screen) is on the page, from the screen service (src/modules/core/battle.ts,
+    // page_marks.ts's marks). A press of Space, the fire key in a battle, or of the mouse looks for the garage's tabs only then, so a
+    // battle's shots and clicks search nothing.
     let garageOnScreen = false;
 
     // The logs showed that no press ever lands on the equip button: a skin is equipped by pressing the card that is
@@ -556,26 +561,41 @@
     // ---- the tick ----
 
     function tick(): void {
-        garageOnScreen = document.querySelector(GARAGE_SCREEN_SELECTOR) !== null;
-        if (!skinsData || !garageOnScreen) return;
+        if (!skinsData) return;
         const { names, defaults: prefilledDefaults } = skinsData;
 
         const skinsScreen = readSkinsScreen(names);
         trackSelectedArt(skinsScreen);
         learnFromSkinsScreen(skinsScreen, prefilledDefaults);
 
-        // Read after learning, so a skin saved this tick is painted this tick. Each store is read once per tick.
-        const savedSkins = readSavedSkins();
-        const defaultImages = mergeDefaultImages(prefilledDefaults, readBaseImages());
+        // After learning, so a skin saved this tick is painted this tick.
+        const defaultImages = mergeDefaultImages(prefilledDefaults, baseImages);
 
         const learnedStock = syncTiles(names, savedSkins, defaultImages, prefilledDefaults, switchedOn);
         markMountedUnknownSkins(savedSkins, defaultImages, prefilledDefaults, switchedOn);
-        if (learnedStock) writeStore(BASE_IMG_KEY, defaultImages);
+        if (learnedStock) {
+            baseImages = defaultImages;
+            writeStore(BASE_IMG_KEY, defaultImages);
+        }
 
         // Switched off, nothing is painted, while everything above still learns.
         updateGlobalCSS(switchedOn ? savedSkins : {}, defaultImages);
     }
 
+    // The tick runs only while a garage screen or the Containers screen is on (audit 2026-11-30, F-76: it ran on every screen,
+    // battles included, with a search of the whole page each time to learn whether one was).
+    let tickTimer: number | undefined;
+    function followGarage(on: boolean): void {
+        garageOnScreen = on;
+        window.clearInterval(tickTimer);
+        tickTimer = undefined;
+        if (!on) return;
+        tickTimer = window.setInterval(tick, TICK_MS);
+        tick();
+    }
+
     loadArtMemory();
-    setInterval(tick, TICK_MS);
+    // without the service (its file did not run), always on
+    followGarage(window.kaspGarage?.isOn() ?? true);
+    window.kaspGarage?.onChange(followGarage);
 })();

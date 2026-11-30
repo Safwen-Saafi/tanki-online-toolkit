@@ -20,12 +20,12 @@ html[data-kasp-showroom-floor] .BattleComponentStyle-canvasContainer > div[class
     background: none !important;
 }
 
-html[data-kasp-showroom-floor][data-kasp-showroom-battle][data-kasp-at-garage] .BattleComponentStyle-canvasContainer > canvas {
+html[data-kasp-showroom-floor][data-kasp-at-battle][data-kasp-at-garage] .BattleComponentStyle-canvasContainer > canvas {
     visibility: hidden !important;
 }
 
-/* hidden while playing; the garage opened over a battle (page_marks.ts's data-kasp-at-garage) still shows the room (owner
-   2026-11-27: the garage opened from a battle showed only the dark background) */
-html[data-kasp-showroom-battle]:not([data-kasp-at-garage]) #kasp-showroom-floor {
+/* hidden while playing (page_marks.ts's data-kasp-at-battle); the garage opened over a battle (its data-kasp-at-garage) still shows
+   the room (owner 2026-11-27: the garage opened from a battle showed only the dark background) */
+html[data-kasp-at-battle]:not([data-kasp-at-garage]) #kasp-showroom-floor {
     display: none !important;
 }

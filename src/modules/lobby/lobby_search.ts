@@ -34,34 +34,12 @@
     // The search box can go and come back at once (a screen change may draw it again): that is the same search, with no new sound.
     const SAME_SEARCH_MS = 1500;
 
-    const isOn = (key: string): boolean => {
-        try {
-            return localStorage.getItem(key) !== '0';
-        } catch {
-            return true;
-        }
-    };
-    // The Search sound volume slider (owner 2026-11-29: its own, apart from the Lobby sounds one): 0 to 100, no key = 100, read at
-    // each search start; heard as the square of the slider's share, so 50% sounds about half as loud, as lobby.ts reads its own
-    // (volumeNow).
-    function volume(): number {
-        let saved: string | null = null;
-        try {
-            saved = localStorage.getItem(KEYS.volume);
-        } catch {
-            // nothing saved: full
-        }
-        const p = saved === null ? 100 : Number(saved);
-        const share = Number.isFinite(p) ? Math.max(0, Math.min(100, p)) / 100 : 1;
-        return share * share;
-    }
+    // The switches, the Search sound volume slider (owner 2026-11-29: its own, apart from the Lobby sounds one) and the pick, read at
+    // each search start by the page's settings reader (window.__kaspPage, injector.ts), as lobby.ts reads its own slider.
+    const isOn = (key: string): boolean => window.__kaspPage?.isOn(key) ?? true;
+    const volume = (): number => window.__kaspPage?.volume(KEYS.volume) ?? 1;
     function readPick(): Pick {
-        let saved: string | null = null;
-        try {
-            saved = localStorage.getItem(KEYS.pick);
-        } catch {
-            // nothing saved: the first one
-        }
+        const saved = window.__kaspPage?.choice(KEYS.pick) ?? null;
         return saved !== null && saved in SOUNDS ? (saved as Pick) : 'sonar';
     }
 
@@ -80,7 +58,7 @@
     // the loop playing now, so the search's end can fade it
     let playing: { readonly src: AudioBufferSourceNode; readonly gain: GainNode } | null = null;
 
-    function audio(): AudioContext | null {
+    function made(): AudioContext | null {
         if (ctx === null) {
             try {
                 ctx = new AudioContext();
@@ -88,8 +66,14 @@
                 return null;
             }
         }
-        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
         return ctx;
+    }
+
+    // the audio, woken for a sound
+    function audio(): AudioContext | null {
+        const c = made();
+        if (c !== null && c.state === 'suspended') c.resume().catch(() => {});
+        return c;
     }
 
     function load(c: AudioContext, key: Pick, then: () => void): void {
@@ -179,11 +163,23 @@
             });
     }
 
+    // Once the end's fade is over and no search came back meanwhile, the sound stops for real (audit 2026-11-30, F-75: from the
+    // first search on, the silent sound was mixed through every battle, as the lobby's loops and the end of battle music were
+    // before); audio() wakes it at the next search.
+    let sleepTimer = 0;
+    function sleepAfter(seconds: number): void {
+        window.clearTimeout(sleepTimer);
+        sleepTimer = window.setTimeout(() => {
+            if (ctx !== null && ctx.state === 'running' && !search.on && playing === null) ctx.suspend().catch(() => {});
+        }, seconds * 1000);
+    }
+
     function end(): void {
         if (!search.on) return;
         search.on = false;
         offAt = performance.now();
         fadeOut(END_FADE);
+        sleepAfter(END_FADE + 0.2);
     }
 
     function onAnimation(event: AnimationEvent): void {
@@ -198,15 +194,21 @@
     // picked sound read and measured, so the search itself only starts it.
     function warm(): void {
         if (!isOn(KEYS.sound) || volume() === 0) return;
-        const c = audio();
-        if (c !== null) load(c, readPick(), () => {});
+        // made, never woken: reading the sound needs no running audio, and one made after a click would run silent until a search
+        const c = made();
+        if (c === null) return;
+        load(c, readPick(), () => {});
+        sleepAfter(0);
     }
     if (document.readyState === 'complete') warm();
     else window.addEventListener('load', () => window.setTimeout(warm, 0), { once: true });
 
     // For the owner's console checks (probe 15): stop the search's sound, or start it again.
     window.__kaspSearchSound = {
-        stop: () => fadeOut(0.1),
+        stop: () => {
+            fadeOut(0.1);
+            sleepAfter(0.3);
+        },
         play: () => {
             if (search.on && pick !== null) play(pick);
         },

@@ -51,9 +51,10 @@
     const DRONE_UP = 70;
     const DRONE_FRONT = 20;
     // The garage's category bar has seven items: Turrets, Hulls, Grenades, Drones and so on; read by place, so any game language
-    // works. Only a bar of exactly seven decides: the screens opened from Turrets or Hulls have a shorter bar of their own.
-    const MENU_ITEMS = '.GarageMenuComponentStyle-garageMenuContainer .MenuComponentStyle-mainMenuItem';
-    const MENU_LENGTH = 7;
+    // works. Only the garage's own bar decides: the screens opened from Turrets or Hulls have a shorter bar of their own. The lit tab
+    // is page_marks.ts's mark on <html> (the one place that reads the bar, audit 2026-11-30, F-76): "main" on the main screen, the
+    // lit tab's place in the bar (-1: none lit), no mark without that bar.
+    const GARAGE_TAB_MARK = 'data-kasp-garage-tab';
     const TURRETS_PLACE = 0;
     const HULLS_PLACE = 1;
     const GRENADES_PLACE = 2;
@@ -61,10 +62,7 @@
     const PROTECTION_PLACE = 4;
     const SUPPLIES_PLACE = 5;
     const PAINTS_PLACE = 6;
-    const ACTIVE_ITEM = /-activeMenu/;
     const TAB_READ_MS = 100;
-    // Only the main screen has this block.
-    const MAIN_SCREEN = '.MountedItemsStyle-containerBlockGarage';
 
     // The owner's numbers from the live probe (2026-11-14). On Turrets and Hulls: the camera turned to the tank's other side, pushed
     // the other way and a little further, so the tank stands on the right facing left. On Hulls, on top of that: turned more to the
@@ -477,15 +475,7 @@
     })();
     // ROOM-END
 
-    function isSwitchedOff(): boolean {
-        try {
-            return localStorage.getItem(SWITCH_KEY) === '0';
-        } catch {
-            return false;
-        }
-    }
-
-    if (isSwitchedOff()) return;
+    if (!(window.__kaspPage?.isOn(SWITCH_KEY) ?? true)) return;
 
     const mouse = { x: 0, y: 0 };
     const eased = { x: 0, y: 0 };
@@ -568,13 +558,8 @@
     const LOOK_KEY = 'kasp_showroom_look';
     const NO_LIGHTS: RoomLights = {};
     function readLook(): RoomLights {
-        try {
-            const name = localStorage.getItem(LOOK_KEY);
-            if (name === 'website' || name === 'showroom' || name === 'stage') return ROOM.LOOKS[name];
-        } catch {
-            // the default below
-        }
-        return ROOM.LOOKS.studio;
+        const name = window.__kaspPage?.choice(LOOK_KEY) ?? null;
+        return name === 'website' || name === 'showroom' || name === 'stage' ? ROOM.LOOKS[name] : ROOM.LOOKS.studio;
     }
     let roomLights = readLook();
     // How far the game has faded its garage tank in, 0 to 1 (owner 2026-11-16: the room's line showed before the tank). Opening the
@@ -873,30 +858,25 @@
     // goes straight from there to the grenade (a pose moving at the same time pulled it aside and back). No 7-tab bar (a screen
     // opened from Turrets or Hulls): every swing stays where it is.
     function readTabs(): void {
-        try {
-            droneShown = false;
-            if (document.querySelector(MAIN_SCREEN) !== null) {
-                goal.turret = 0;
-                goal.hull = 0;
-                goal.rear = 0;
-                goal.front = 0;
-                setPaints(false);
-                return;
-            }
-            const items = document.querySelectorAll(MENU_ITEMS);
-            if (items.length !== MENU_LENGTH) return;
-            let lit = -1;
-            for (let i = 0; i < items.length && lit < 0; i++) if (ACTIVE_ITEM.test(items[i].className)) lit = i;
-            setPaints(lit === PAINTS_PLACE);
-            if (lit === GRENADES_PLACE) return;
-            goal.turret = lit === TURRETS_PLACE || lit === HULLS_PLACE ? 1 : 0;
-            goal.hull = lit === HULLS_PLACE ? 1 : 0;
-            goal.rear = lit === PROTECTION_PLACE ? 1 : 0;
-            goal.front = lit === SUPPLIES_PLACE ? 1 : 0;
-            droneShown = lit === DRONES_PLACE;
-        } catch {
-            droneShown = false;
+        droneShown = false;
+        const tab = document.documentElement.getAttribute(GARAGE_TAB_MARK);
+        if (tab === 'main') {
+            goal.turret = 0;
+            goal.hull = 0;
+            goal.rear = 0;
+            goal.front = 0;
+            setPaints(false);
+            return;
         }
+        if (tab === null) return;
+        const lit = Number(tab);
+        setPaints(lit === PAINTS_PLACE);
+        if (lit === GRENADES_PLACE) return;
+        goal.turret = lit === TURRETS_PLACE || lit === HULLS_PLACE ? 1 : 0;
+        goal.hull = lit === HULLS_PLACE ? 1 : 0;
+        goal.rear = lit === PROTECTION_PLACE ? 1 : 0;
+        goal.front = lit === SUPPLIES_PLACE ? 1 : 0;
+        droneShown = lit === DRONES_PLACE;
     }
 
     const towards = (value: number, target: number, step: number): number =>

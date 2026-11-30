@@ -727,12 +727,7 @@
     // The looks' types and presets are in lobby_presets.ts (F-85); its table, checked at the top of this file.
     const LOOKS: Readonly<Record<KaspLobbyLookName, LobbyLook>> = presets;
     const lookName: KaspLobbyLookName = (() => {
-        let saved: string | null = null;
-        try {
-            saved = localStorage.getItem('kasp_lobby_look');
-        } catch {
-            // no saved choice
-        }
+        const saved = window.__kaspPage?.choice('kasp_lobby_look') ?? null;
         const list = window.__kaspLobbyLooks;
         // without the list (its file did not run) the day, the game's own first look
         return (list?.find((l) => l.value === saved) ?? list?.[0])?.value ?? 'day-normal';
@@ -2320,21 +2315,11 @@
         sound.barks++;
     }
     // Whether the lobby's sounds should play: the lobby is drawn and nothing stopped it.
-    // The Lobby sounds slider (owner 2026-11-29: players found the lobby too loud, some wanted it off): 0 to 100, no key = 100, read
-    // twice a second in applySounds so a move of the slider is heard at once; heard as the square of the slider's share, so 50%
-    // sounds about half as loud. Read the same way in lobby_search.ts (volume). At 0 no sound is wanted: nothing loads, and the
-    // sound sleeps once its loops have faded.
-    function volumeNow(): number {
-        let saved: string | null = null;
-        try {
-            saved = localStorage.getItem('kasp_lobby_volume');
-        } catch {
-            // nothing saved: full
-        }
-        const p = saved === null ? 100 : Number(saved);
-        const share = Number.isFinite(p) ? Math.max(0, Math.min(100, p)) / 100 : 1;
-        return share * share;
-    }
+    // The Lobby sounds slider (owner 2026-11-29: players found the lobby too loud, some wanted it off), read twice a second in
+    // applySounds so a move of the slider is heard at once, by the page's settings reader (window.__kaspPage, injector.ts: 0 to 100,
+    // no key = 100, heard as the square of its share), as lobby_search.ts reads its own. At 0 no sound is wanted: nothing loads, and
+    // the sound sleeps once its loops have faded.
+    const volumeNow = (): number => window.__kaspPage?.volume('kasp_lobby_volume') ?? 1;
     let volume = volumeNow();
     const soundWanted = (): boolean => volume > 0 && !broken && !passBroken && passScene !== null && performance.now() - lobbyTickAt < 1000;
     // The rain's sounds, louder with the gust of this moment (26g3; the probe's applyRainSound and applyRoof): the hiss at its % x 0.6,

@@ -269,9 +269,10 @@ interface KaspMessages {
     readonly on: (type: string, action: (data: Readonly<Record<string, unknown>>) => void) => void;
 }
 
-// Published by src/modules/battle.ts, the one place that checks whether a battle is on screen. isOn() is the last answer;
+// Published by src/modules/core/battle.ts, which follows the screen marks page_marks.ts writes on <html>: window.kaspBattle (a
+// battle on screen) and window.kaspGarage (a garage screen or the Containers screen on screen). isOn() is the last answer;
 // onChange(action) is called with the new value only when it changes.
-interface KaspBattle {
+interface KaspScreen {
     readonly isOn: () => boolean;
     readonly onChange: (action: (on: boolean) => void) => void;
 }
@@ -1045,7 +1046,46 @@ interface KaspLobbyDroneApi {
     readonly debug: () => Readonly<Record<string, unknown>>;
 }
 
+// Published by src/injector.ts, the page's world's first script (audit 2026-11-30, F-77): the extension's saved settings for the
+// page's world, which cannot reach window.kaspSwitches. isOn(key): a switch by the rule of switches.ts; choice(key): the text under
+// a key, null with none; volume(key): a 0 to 100 slider (no key: 100) as a loudness, the square of its share; language(): the
+// game's language from language.ts's mark on <html>, English until it is there.
+interface KaspPageSettings {
+    readonly isOn: (key: string) => boolean;
+    readonly choice: (key: string) => string | null;
+    readonly volume: (key: string) => number;
+    readonly language: () => KaspLanguageCode;
+}
+
+// Published by src/injector.ts with its one fetch wrapper (audit 2026-11-30, F-81). fetch: the page's own fetch, which asks no part;
+// hangar: set by hangar_files.ts, its answer for a request (asked after the old pictures' part), or null to let it go out.
+interface KaspRequests {
+    readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+    hangar: ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response> | null) | null;
+}
+
+// Published by src/modules/core/glide.ts (MAIN world, audit 2026-11-30, F-78): the page's one smooth mouse wheel. A glider glides
+// one list at a time: notch(box, down, event) a wheel notch, by(box, down, pixels) an arrow's step (down: scrollTop, else
+// scrollLeft), stop(), moving(). glider(yields): yields, any other move of the list ends the glide. hookLists(selector, glider):
+// up-and-down lists the browser scrolls, hooked as the mouse comes over them; stopOnPress(selector, glider): a press on such a box
+// stops its glide.
+interface KaspGlider {
+    readonly notch: (box: Element, down: boolean, event: WheelEvent) => void;
+    readonly by: (box: Element, down: boolean, pixels: number) => void;
+    readonly stop: () => void;
+    readonly moving: () => boolean;
+}
+
+interface KaspGlide {
+    readonly glider: (yields: boolean) => KaspGlider;
+    readonly hookLists: (selector: string, glider: KaspGlider) => void;
+    readonly stopOnPress: (selector: string, glider: KaspGlider) => void;
+}
+
 interface Window {
+    __kaspPage?: KaspPageSettings;
+    __kaspGlide?: KaspGlide;
+    __kaspRequests?: KaspRequests;
     __kaspLobby?: KaspLobby;
     __kaspSearch?: KaspSearch;
     // For the owner's console checks (26d step 10, lobby_search.ts): stop or start the search's sound.
@@ -1102,5 +1142,6 @@ interface Window {
     kaspSwitches?: KaspSwitches;
     kaspLoadingScreens?: KaspLoadingScreens;
     kaspMessages?: KaspMessages;
-    kaspBattle?: KaspBattle;
+    kaspBattle?: KaspScreen;
+    kaspGarage?: KaspScreen;
 }
