@@ -1,7 +1,7 @@
 /* The showroom garage's Grenades screen (build-plan 25f1), proven live with the probe blueprint/reference/garage-grenades-probe.js
    v1.3.1 on 2026-11-15. The game's still grenade picture goes (the 3D tank stays shown there through an injector edit, and the camera
    turns to the grenade, src/modules/garage/showroom.ts), and the screen takes the Turrets screen's left column (showroom_items.css): level
-   and stats, then Unequip as a small square and Upgrade side by side, then the buy box (a price button, or "Not available"), all
+   and stats, then Unequip and Upgrade as two equal tiles side by side, then the buy box (a price button, or "Not available"), all
    sliding in from the left, centred up and down between the header and the item cards; the name, description, Read more and the
    count box are hidden (the item cards show the count); no game blur; the item cards in the main screen's frosted glass.
 
@@ -95,7 +95,7 @@ html[data-kasp-showroom-floor][data-kasp-showroom-grenades][data-kasp-at-grenade
     animation: none !important;
 }
 
-/* Unequip (a small square, the button the game gives a top margin) and Upgrade (the rest) side by side */
+/* Unequip (the button the game gives a top margin) and Upgrade, two equal tiles side by side (their inside: showroom_buttons.css) */
 html[data-kasp-showroom-floor][data-kasp-showroom-grenades][data-kasp-at-grenades] .GarageCommonStyle-garageContainer .TanksPartBaseComponentStyle-tankPartContainer .TanksPartBaseComponentStyle-buttonsContainer {
     display: flex !important;
     flex-direction: row !important;
@@ -112,7 +112,6 @@ html[data-kasp-showroom-floor][data-kasp-showroom-grenades][data-kasp-at-grenade
 
 html[data-kasp-showroom-floor][data-kasp-showroom-grenades][data-kasp-at-grenades] .GarageCommonStyle-garageContainer .TanksPartBaseComponentStyle-tankPartContainer .TanksPartBaseComponentStyle-buttonsContainer > .TanksPartBaseComponentStyle-marginTop {
     order: -1 !important;
-    flex: 0 0 6em !important;
 }
 
 /* The item cards along the bottom: the main screen's frosted glass, as on Turrets and Hulls (showroom_items.css). Only the fill

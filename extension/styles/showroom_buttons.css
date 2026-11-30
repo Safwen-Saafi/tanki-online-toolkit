@@ -1,0 +1,184 @@
+/* The showroom garage's Equip and Upgrade buttons on the item screens (Turrets, Hulls, Drones, Protection, Grenades): two equal
+   tiles side by side (owner's pick, idea B of blueprint/reference/garage-button-ideas/buttons.html, 2026-11-29). Every part has a
+   fixed spot, the same in every button: the key tag (SPACE, ENTER) top left, the discount (-50%) top right on the same line, the
+   main icon centred across at the same height, the word (УСТАНОВИТЬ) or the price at the bottom centre. Before, Equip was a fixed 6em
+   square a long word ran out of, and the Upgrade tile's icon and price sat in other places than Equip's icon and word.
+
+   How the game draws such a button (read in its code, main.65064b57.js): one box, SquarePriceButtonComponentStyle-commonBlockButton,
+   with the game's colour for its state, and inside it layers, each pinned over the whole box: .-flexCenterAlignCenter holding the icon
+   (.-backgroundImage), .-flexEndAlignEnd holding the word, .-flexStartAlignStart holding the key tag (.-commonBlockForHotKey, itself
+   pinned), and on a price button a last layer with no name of its own holding the price (a crystal, .GarageCommonStyle-iconCoinSmall,
+   and the number) and the discount (.-flexEndAlignStart holding .SquarePriceButtonComponentStyle-discountLabel). The word layer
+   stacks top to bottom, so it is turned to left to right before its word is pushed down.
+
+   The spots, proven live with blueprint/reference/garage-buttons-probe.js v4 (2026-11-30), taken from the Equip tile the owner called
+   right: the icon's middle 2.41em from the top, the word's bottom 1em from the bottom, the key tag 0.786em from the corner and 1.127em
+   high. The lengths are registered (@property), so they are worked out once on the button and every part inside gets the same
+   pixels, whatever its own text size. The colours stay the game's.
+
+   Our own icons for Equip and Equipped (Turrets, Hulls, Drones, Protection): Equip has the key tag, Equipped has none. On Grenades
+   the game's icons stay: there Equip and Unequip both have the key tag, so they cannot be told apart. Upgrade keeps the game's icons.
+   Each screen's own stylesheet places the two buttons in their row (showroom_items.css, _drones, _protection, _grenades). No script. */
+
+@property --kasp-button-tag { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --kasp-button-tag-height { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --kasp-button-icon-y { syntax: '<length>'; inherits: true; initial-value: 0px; }
+@property --kasp-button-bottom { syntax: '<length>'; inherits: true; initial-value: 0px; }
+
+html[data-kasp-showroom-floor]:is([data-kasp-at-item], [data-kasp-at-drones], [data-kasp-at-protection], [data-kasp-showroom-grenades][data-kasp-at-grenades]) .GarageCommonStyle-garageContainer .TanksPartBaseComponentStyle-tankPartContainer .TanksPartBaseComponentStyle-buttonsContainer .SquarePriceButtonComponentStyle-commonBlockButton {
+    --kasp-button-tag: 0.786em;
+    --kasp-button-tag-height: 1.127em;
+    --kasp-button-icon-y: 2.41em;
+    --kasp-button-bottom: 1em;
+    position: relative !important;
+    display: block !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    min-height: 6.2em !important;
+    padding: 0 !important;
+
+    /* every layer over the whole button */
+    & > * {
+        position: absolute !important;
+        inset: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        transform: none !important;
+        box-sizing: border-box !important;
+    }
+
+    /* the main icon: centred across, its middle at the same height in every button */
+    & > .-flexCenterAlignCenter > .-backgroundImage {
+        position: absolute !important;
+        left: 50% !important;
+        top: var(--kasp-button-icon-y) !important;
+        width: 2.2em !important;
+        height: 2.2em !important;
+        margin: 0 !important;
+        transform: translate(-50%, -50%) !important;
+    }
+
+    /* the word: centred across, its bottom on the bottom line */
+    & > .-flexEndAlignEnd {
+        display: flex !important;
+        flex-direction: row !important;
+        justify-content: center !important;
+        align-items: flex-end !important;
+        padding-bottom: var(--kasp-button-bottom) !important;
+    }
+
+    & > .-flexEndAlignEnd > * {
+        margin: 0 !important;
+        padding: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    /* the price: the same place as the word */
+    & > :not(.-flexCenterAlignCenter, .-flexEndAlignEnd, .-flexStartAlignStart) {
+        display: flex !important;
+        flex-direction: row !important;
+        justify-content: center !important;
+        align-items: flex-end !important;
+        padding-bottom: var(--kasp-button-bottom) !important;
+    }
+
+    & > :not(.-flexCenterAlignCenter, .-flexEndAlignEnd, .-flexStartAlignStart) > :not(.-flexEndAlignStart) {
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* the key tag: top left */
+    & > .-flexStartAlignStart > .-commonBlockForHotKey {
+        position: absolute !important;
+        top: var(--kasp-button-tag) !important;
+        left: var(--kasp-button-tag) !important;
+        right: auto !important;
+        bottom: auto !important;
+        margin: 0 !important;
+        font-size: 0.75em !important;
+        height: var(--kasp-button-tag-height) !important;
+        box-sizing: border-box !important;
+    }
+
+    /* the discount: top right, the same gap from the edge, its middle on the key tag's middle */
+    & .-flexEndAlignStart:has(.SquarePriceButtonComponentStyle-discountLabel) {
+        position: absolute !important;
+        top: var(--kasp-button-tag) !important;
+        right: var(--kasp-button-tag) !important;
+        bottom: auto !important;
+        left: auto !important;
+        width: auto !important;
+        height: var(--kasp-button-tag-height) !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+    }
+
+    & .SquarePriceButtonComponentStyle-discountLabel {
+        margin: 0 !important;
+    }
+}
+
+/* our icons: Equip (a box with a down arrow, dark on the green) and Equipped (a box with a tick, in the game's green) */
+html[data-kasp-showroom-floor]:is([data-kasp-at-item], [data-kasp-at-drones], [data-kasp-at-protection]) .GarageCommonStyle-garageContainer .TanksPartBaseComponentStyle-tankPartContainer .TanksPartBaseComponentStyle-buttonsContainer .SquarePriceButtonComponentStyle-commonBlockButton.TanksPartBaseComponentStyle-marginTop {
+    &:has(.-commonBlockForHotKey) > .-flexCenterAlignCenter > .-backgroundImage {
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230c1a08' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.5 20.5 7v10L12 21.5 3.5 17V7z'/%3E%3Cpath d='M12 7.5v7M8.8 11.5 12 14.7l3.2-3.2'/%3E%3C/svg%3E") center / contain no-repeat !important;
+    }
+
+    &:not(:has(.-commonBlockForHotKey)) > .-flexCenterAlignCenter > .-backgroundImage {
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2376ff33' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2.5 20.5 7v10L12 21.5 3.5 17V7z'/%3E%3Cpath d='m8 12.2 2.8 2.8L16.2 9.6'/%3E%3C/svg%3E") center / contain no-repeat !important;
+    }
+}
+
+/* The sale's countdown. When a sale has an end time, the game puts a countdown (DisplayPriceComponentStyle-discountTimer, its text in
+   a span) in the discount box, left of the -50%, on every price button (read in main.65064b57.js, the price part KVt). On the item
+   screens it leaves the button and sits on the level line (MK5-5 MK5-6), its right end where the buttons end, its middle on the
+   line's middle (owner's pick, proven live with blueprint/reference/garage-countdown-probe.js v2, 2026-11-30). The level line is
+   only as wide as its text, so the right end comes from the line's box, which is the column's width (22.5em, the game's ULn).
+   How: the level line and its box get names (anchor-name) and the countdown is placed on them (CSS anchor positioning). */
+html[data-kasp-showroom-floor]:is([data-kasp-at-item], [data-kasp-at-drones], [data-kasp-at-protection], [data-kasp-showroom-grenades][data-kasp-at-grenades]) .GarageCommonStyle-garageContainer {
+    & :has(> .TanksPartComponentStyle-nameUpgradeable) {
+        anchor-name: --kasp-level-line;
+    }
+
+    & :has(> :has(> .TanksPartComponentStyle-nameUpgradeable)) {
+        anchor-name: --kasp-level-box;
+    }
+
+    & .TanksPartBaseComponentStyle-buttonsContainer .SquarePriceButtonComponentStyle-commonBlockButton .DisplayPriceComponentStyle-discountTimer {
+        position: fixed !important;
+        top: anchor(--kasp-level-line top) !important;
+        height: anchor-size(--kasp-level-line height) !important;
+        right: anchor(--kasp-level-box right) !important;
+        left: auto !important;
+        bottom: auto !important;
+        margin: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+        z-index: 5 !important;
+        font-size: 0.9em !important;
+    }
+}
+
+/* The Grenades and Supplies buy button (the cart, key B): the countdown stays in the button, right next to the -50%, on its left,
+   their middles on one line. Paints keeps the game's own place (owner: good). */
+html[data-kasp-showroom-floor]:is([data-kasp-showroom-grenades][data-kasp-at-grenades], [data-kasp-showroom-supplies][data-kasp-at-supplies]) .GarageCommonStyle-garageContainer .GarageSuppliesComponentStyle-containerButtons .SquarePriceButtonComponentStyle-commonBlockButton {
+    & .-flexEndAlignStart:has(> .SquarePriceButtonComponentStyle-discountLabel) {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-end !important;
+        gap: 0.4em !important;
+    }
+
+    & .DisplayPriceComponentStyle-discountTimer {
+        position: static !important;
+        margin: 0 !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+}

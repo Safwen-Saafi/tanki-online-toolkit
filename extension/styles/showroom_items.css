@@ -98,7 +98,7 @@ html[data-kasp-showroom-floor][data-kasp-at-item] .GarageCommonStyle-garageConta
         animation: none !important;
     }
 
-    /* equip (a small square) and upgrade (the rest) side by side; the equip button is the one the game gives a top margin */
+    /* equip and upgrade, two equal tiles side by side (their inside: showroom_buttons.css); the equip button is the one the game gives a top margin */
     & .TanksPartBaseComponentStyle-tankPartContainer .TanksPartBaseComponentStyle-buttonsContainer {
         display: flex !important;
         flex-direction: row !important;
@@ -115,7 +115,6 @@ html[data-kasp-showroom-floor][data-kasp-at-item] .GarageCommonStyle-garageConta
 
     & .TanksPartBaseComponentStyle-tankPartContainer .TanksPartBaseComponentStyle-buttonsContainer > .TanksPartBaseComponentStyle-marginTop {
         order: -1 !important;
-        flex: 0 0 6em !important;
     }
 
     /* the icons: no box round them (the game's block, its frame and lines all go) */
