@@ -1,0 +1,22 @@
+Combo equip show sounds (src/modules/garage/combo_anim.ts): picked and downloaded by the owner on 2026-12-01, played as the tractor
+beam takes the tank and brings the new combo, at the Lobby sounds slider's loudness.
+
+ufo-hum.ogg        = "Loopable hum" (Freesound sound 466451, by Patrick_Corra), https://freesound.org/s/466451
+                     Creative Commons Attribution 4.0 (https://creativecommons.org/licenses/by/4.0/): credited here.
+                     Changes: converted from WAV to Ogg Vorbis (q4); looped while the beam is on, faded in and out.
+
+ufo-abduction.mp3  = "Abduction" (Freesound sound 752033, by bachsambora), https://freesound.org/s/752033
+                     Licence: as shown on its Freesound page (not recorded when it was downloaded).
+                     Changes: converted from WAV to MP3 (160 kbit/s); played as the tank is lifted, ending as it leaves the screen.
+
+ufo-flyby.mp3      = "Alien ufo fly by", by Epic Stock Media (the file's own tags). Where it was downloaded from and its licence were
+                     not recorded.
+                     Changes: none to the file; played as the drone rises to the ship, and quieter, later in the file, as the ship
+                     leaves.
+
+ufo-strike.mp3     = "IY Impact 6" (the file's name; it has no tags). Where it was downloaded from and its licence were not recorded.
+                     Changes: none to the file; its peak (1.03 s in) lands on the moment the beam strikes on.
+
+ufo-touchdown.mp3  = "hard heavy impact" (Pixabay file 515256, by Dragon Studio), Pixabay Content License
+                     (https://pixabay.com/service/license-summary/), no credit required; kept here anyway.
+                     Changes: none to the file; played as the new tank touches down.

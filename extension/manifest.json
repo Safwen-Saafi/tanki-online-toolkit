@@ -27,7 +27,8 @@
         "js/modules/lobby/lobby_ui.js",
         "js/modules/lobby/lobby_search.js",
         "js/modules/garage/combos.js",
-        "js/modules/garage/combo_test.js"
+        "js/modules/garage/combos_screen.js",
+        "js/modules/garage/combo_anim.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
@@ -80,7 +81,7 @@
         "styles/showroom_paints.css",
         "styles/lobby.css",
         "styles/lobby_ui.css",
-        "styles/combo_test.css"
+        "styles/combos_screen.css"
       ],
       "run_at": "document_start"
     }

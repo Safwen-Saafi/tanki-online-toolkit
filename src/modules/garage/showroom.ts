@@ -687,6 +687,11 @@
     // Whether the last frame's camera was the whole grenade pose (none of the pose under it showing).
     let grenadeWhole = false;
     let droneShown = false;
+    // where the drone stands: the still pose's place, or on the Combos screen the same place for the Turrets pose's turn
+    let dronePose: 'still' | 'combos' = 'still';
+    let poseNow = TURN;
+    // the tank's floor height in the last garage frame (the combo animation's camera sums)
+    let groundNow = 0;
     let tabReadAt = -Infinity;
 
     // ---- the Grenades screen's camera (25f1) ----
@@ -859,7 +864,9 @@
     // opened from Turrets or Hulls): every swing stays where it is.
     function readTabs(): void {
         droneShown = false;
-        const tab = document.documentElement.getAttribute(GARAGE_TAB_MARK);
+        // the Combos screen (build-plan 31b, combos_screen.ts) shows the tank in the Turrets pose, whatever tab it was opened from
+        const combos = document.documentElement.hasAttribute('data-kasp-combos');
+        const tab = combos ? String(TURRETS_PLACE) : document.documentElement.getAttribute(GARAGE_TAB_MARK);
         if (tab === 'main') {
             goal.turret = 0;
             goal.hull = 0;
@@ -876,7 +883,9 @@
         goal.hull = lit === HULLS_PLACE ? 1 : 0;
         goal.rear = lit === PROTECTION_PLACE ? 1 : 0;
         goal.front = lit === SUPPLIES_PLACE ? 1 : 0;
-        droneShown = lit === DRONES_PLACE;
+        // the drone shows on Drones and on the Combos screen (owner, 2026-12-01: a combo has its drone)
+        droneShown = lit === DRONES_PLACE || combos;
+        dronePose = combos ? 'combos' : 'still';
     }
 
     const towards = (value: number, target: number, step: number): number =>
@@ -956,6 +965,8 @@
         const hull = smooth(swing.hull);
         const rear = smooth(swing.rear);
         const front = smooth(swing.front);
+        poseNow = poseTurn(turret, hull, rear, front);
+        groundNow = Number.isFinite(tankHeight) ? tankHeight : 0;
         const far = 1 + (TURRET_POSE.far - 1) * turret + (HULL_POSE.far - TURRET_POSE.far) * hull;
         const lift = 1 + (HULL_POSE.lift - 1) * hull;
         const sideways = eased.x * MOUSE_RANGE;
@@ -987,6 +998,8 @@
         if (!onPaints && Math.abs(viewTurn.shown) < 1e-4) viewTurn.shown = 0;
         cameraAnswer.angle -= viewTurn.shown;
         if (onPaints) keepPaintsParts(garageBoxes[0]);
+        // the combo equip show's rumble and jolt (the floor shakes with them, it is drawn from this answer)
+        if (dronePose === 'combos') window.__kaspComboAnim?.camera(cameraAnswer);
         // Photo mode: no sideways push, so the tank stands in the middle of the screen as in the game's own photo mode.
         if (photo) cameraAnswer.side = 0;
         framed = true;
@@ -998,25 +1011,39 @@
         return cameraAnswer;
     }
 
-    // The drone's move, in the game's floor axes, for the still pose: right of the tank on screen and towards the camera.
-    const droneAnswer: KaspShowroomDrone = {
-        x: -DRONE_RIGHT * Math.sin(TURN) + DRONE_FRONT * Math.cos(TURN) - GAME_DRONE.x,
-        y: DRONE_RIGHT * Math.cos(TURN) + DRONE_FRONT * Math.sin(TURN) - GAME_DRONE.y,
+    // The drone's move, in the game's floor axes, for a pose's turn: right of the tank on screen and towards the camera.
+    const droneAt = (turn: number): { x: number; y: number; z: number } => ({
+        x: -DRONE_RIGHT * Math.sin(turn) + DRONE_FRONT * Math.cos(turn) - GAME_DRONE.x,
+        y: DRONE_RIGHT * Math.cos(turn) + DRONE_FRONT * Math.sin(turn) - GAME_DRONE.y,
         z: DRONE_UP - GAME_DRONE.z,
-        shown: false,
-    };
+    });
+    const stillDrone = droneAt(TURN);
+    // the drone's home in screen terms (the combo animation flies it from there)
+    const DRONE_HOME = { right: DRONE_RIGHT, toward: DRONE_FRONT };
+    const droneAnswer: { x: number; y: number; z: number; shown: boolean } = { ...stillDrone, shown: false };
 
-    // The Drones tab is read with the other tabs in camera(), which runs just before this in the same frame.
+    // The Drones tab is read with the other tabs in camera(), which runs just before this in the same frame. On the Combos screen the
+    // drone takes the same place for the pose's turn, plus the equip animation's move.
     function drone(): KaspShowroomDrone | null {
         if (!framed) return null;
         framed = false;
+        const at = dronePose === 'combos' ? droneAt(poseNow) : stillDrone;
+        const flight = dronePose === 'combos' ? (window.__kaspComboAnim?.drone(cameraAnswer.angle, DRONE_HOME) ?? null) : null;
+        droneAnswer.x = at.x + (flight?.x ?? 0);
+        droneAnswer.y = at.y + (flight?.y ?? 0);
+        droneAnswer.z = at.z + (flight?.z ?? 0);
         droneAnswer.shown = droneShown;
         return droneAnswer;
     }
 
+    // The tank's parts each frame: only the Combos screen's equip animation moves them (it touches only the garage tank it started on).
+    function parts(model: unknown, names: KaspShowroomModel): void {
+        window.__kaspComboAnim?.frame(model, names, cameraAnswer, groundNow);
+    }
+
     // The floor is the background from the first screen on, before any 3D tank is drawn: made when the injector's edits went in
     // (start), and put in the page when it has loaded (or by the first 3D frame).
-    window.__kaspShowroom = { start: () => keepFloor(false), camera, drone };
+    window.__kaspShowroom = { start: () => keepFloor(false), camera, drone, parts };
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => keepFloor(false), { once: true });
     else keepFloor(false);
 })();

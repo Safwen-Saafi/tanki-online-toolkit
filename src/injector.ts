@@ -1618,7 +1618,8 @@
         const supplies = pictureCategory('"GarageSuppliesPreviewComponentStyle"');
         const withSupplies = supplies !== null && supplies.category === category && Math.abs(shows.index - supplies.index) <= SHOWROOM_SWITCH_RANGE;
         if (!withSupplies) warn(`${LOG} could not find the garage supplies picture in this bundle, the Supplies screen keeps the game's look`);
-        const shown = `${category}.equals(${getter}())${withSupplies ? `||${category}.equals(${supplies.getter}())` : ''}`;
+        // the Combos screen (build-plan 31b) is the empty INVISIBLE category: it keeps the tank shown too
+        const shown = `${category}.equals(${getter}())${withSupplies ? `||${category}.equals(${supplies.getter}())` : ''}||(window.__kaspCombosTab?window.__kaspCombosTab.shows(${category}):!1)`;
         return {
             edits: [{ at: shows.index, length: switchHead.length, text: `switch(${shown}?${firstCase[1]}:${category}.${shows[1]})` }],
             parts: { turret: turret[2], grenade: grenade[2], turn: turret[4], place, x, y, z, supplies: withSupplies },
@@ -1667,9 +1668,35 @@
         const light = exactlyOne(code, new RegExp(`function ${asPattern(lightClass[1])}\\((${N}),(${N}),${N},${N}\\)\\{var ${N},${N};if\\(\\1=\\1===(${N})\\?(${N})\\(100,100,100\\):\\1,\\2=\\2===\\3\\?\\4\\(200,200,200\\):\\2,`, 'g'));
         if (light === null) return skip('light colours');
 
+        // The tank model's parts (build-plan 31, the combo equip animation): the hull, turret and drone, each with its copy under the
+        // floor, found by the shape their three setters share (drop the old part and its copy, keep the new data). The drone's is the
+        // update's drone; the turret's the camera's turret when the grenade part found it, else the setter after the hull's (the game's
+        // order). Each frame, after the drone moved, the model and these names go to showroom.ts (window.__kaspShowroom.parts). Missing:
+        // no animation, the rest of the showroom stays.
+        const setters = [...code.matchAll(new RegExp(String.raw`\.${N}=function\(t\)\{if\(${N}\(this\.${N},t\)\)return ${N};(?:this\.${N}=null;)?var n=this\.(${N});null==n\|\|\(this\.${N}\.${N}\(\),this\.(${N})\(n\)\);var i=this\.(${N});null==i\|\|this\.\2\(i\),this\.${N}=t;`, 'g'))]
+            .filter((s) => !MODULE_BORDER.test(code.slice(Math.min(s.index ?? 0, update.index), Math.max(s.index ?? 0, update.index))))
+            .map((s) => {
+                // the setter's floor copy is turned over by its size: <copy>.<size>.<z> = -1 * <copy>.<size>.<z>, the size field's name
+                const after = code.slice((s.index ?? 0) + s[0].length, (s.index ?? 0) + s[0].length + 800);
+                const size = new RegExp(String.raw`(${N})=${N}\.(${N});\1\.${asPattern(zAxis)}=-1\*\1\.${asPattern(zAxis)}`).exec(after);
+                return { part: s[1], mirror: s[3], size: size?.[2] };
+            });
+        const droneSetter = setters.find((s) => s.part === droneField);
+        const others = setters.filter((s) => s !== droneSetter);
         const move = (part: string, sign: string): string =>
             `${part}&&(${part}.${dronePlace}.${xAxis}+=$kaspDrone.x,${part}.${dronePlace}.${yAxis}+=$kaspDrone.y,${part}.${dronePlace}.${zAxis}${sign}=$kaspDrone.z,${part}.${show}($kaspDrone.shown))`;
         const grenade = findShowroomGrenade(code, modelField, placeField, [xAxis, yAxis, zAxis], code.slice(bodyAt, bodyEnd));
+        const turretSetter = others.find((s) => s.part === grenade?.parts.turret) ?? (grenade === null && others.length === 2 ? others[1] : undefined);
+        const hullSetter = others.length === 2 ? others.find((s) => s !== turretSetter) : undefined;
+        // a part's turn: the camera function turns the turret every frame (<turret>.<turn>.<z> = the turret's angle)
+        const turning = new RegExp(String.raw`var (${N})=this\.${asPattern(modelField)}\.(${N}),(${N})=null==\1\?null:\1\.(${N});null==\3\|\|\(\3\.${asPattern(zAxis)}=${N}\)`).exec(code.slice(bodyAt, bodyEnd));
+        const size = hullSetter?.size;
+        const modelNames: KaspShowroomModel | null =
+            setters.length === 3 && droneSetter !== undefined && turretSetter !== undefined && hullSetter !== undefined && turning !== null && turning[2] === turretSetter.part && size !== undefined && turretSetter.size === size
+                ? { hull: hullSetter.part, hullMirror: hullSetter.mirror, turret: turretSetter.part, turretMirror: turretSetter.mirror, drone: droneSetter.part, droneMirror: droneSetter.mirror, place: dronePlace, turn: turning[4], size, x: xAxis, y: yAxis, z: zAxis }
+                : null;
+        if (modelNames === null) warn(`${LOG} could not find the garage tank's parts in this bundle, the combo equip animation is off`);
+        const partsCall = modelNames === null ? '' : `;window.__kaspShowroom&&window.__kaspShowroom.parts&&window.__kaspShowroom.parts(this,window.__kaspShowroomModel||(window.__kaspShowroomModel=${JSON.stringify(modelNames)}))`;
         // With the grenade part, the camera also gets the tank model and the field names (one object, made on the first frame).
         const grenadeArguments = grenade === null ? '' : `,this.${modelField},window.__kaspShowroomParts||(window.__kaspShowroomParts=${JSON.stringify(grenade.parts)})`;
         const edited = applyEdits(code, [
@@ -1683,7 +1710,7 @@
             {
                 at: update.index + update[0].length - 1,
                 length: 0,
-                text: `;var $kaspDrone=window.__kaspShowroom&&window.__kaspShowroom.drone();$kaspDrone&&(${move(droneVar, '+')},${move(mirrorVar, '-')})`,
+                text: `;var $kaspDrone=window.__kaspShowroom&&window.__kaspShowroom.drone();$kaspDrone&&(${move(droneVar, '+')},${move(mirrorVar, '-')})${partsCall}`,
             },
             { at: light.index + light[0].indexOf('(100,100,100)'), length: '(100,100,100)'.length, text: '(255,255,255)' },
             { at: light.index + light[0].indexOf('(200,200,200)'), length: '(200,200,200)'.length, text: '(115,115,115)' },
@@ -2200,6 +2227,9 @@
             preview: items['preview'],
             mountedSkin: items['mountedSkin'],
             mountedShotSkin: items['mountedShotSkin'],
+            skinPreview: items['skinPreview'],
+            availableSkins: items['availableSkins'],
+            availableShotSkins: items['availableShotSkins'],
             base: modFields['baseItemId'],
             mk: modFields['modificationIndex'],
             deviceId: devices['id'],
@@ -2275,8 +2305,19 @@
         const store = `${holder}().${storeNamesFound.get}()`;
         const send = (make: string): string => `try{${store}.${storeNamesFound.dispatch}(${make});return!0}catch(e){return!1}`;
         const C = (part: keyof typeof others): string => others[part]?.cls ?? '';
+        // The game's own pictures the turret and hull screen shows in its augment, skin and shot colour buttons (its code, 2026-12-01):
+        // standard skin, standard shot colour, no augment (turret, hull), and the lock for a turret with no skins or shot colours. Each
+        // file's address read from the bundle's text (its name keeps a build hash); one not found is null (the line shows no picture).
+        const publicPath = /\.p="(https:\/\/[a-z0-9.-]*tankionline\.com\/)"/.exec(code)?.[1] ?? null;
+        const iconFiles = { standardSkin: 'ic_standard', standardShot: 'ic_standard_shot', noAugment: 'ic_no_device', noAugmentHull: 'ic_no_device_hulls', locked: 'lockField' };
+        const icons = Object.fromEntries(
+            Object.entries(iconFiles).map(([key, file]) => {
+                const path = new RegExp(R`"(static/images/${file}\.[0-9a-f]{6,}\.svg)"`).exec(code)?.[1];
+                return [key, publicPath === null || path === undefined ? null : publicPath + path];
+            }),
+        );
         const text =
-            `window.__kaspCombos={names:${JSON.stringify(names)},` +
+            `window.__kaspCombos={names:${JSON.stringify(names)},icons:${JSON.stringify(icons)},` +
             `garage:function(){try{return ${store}.${root}.${slice}}catch(e){return null}},` +
             `mount:function(i){${send(`new ${mount.cls}(i,!0)`)}},` +
             `protect:function(i,x){${send(`new ${C('protect')}(i,x)`)}},` +
@@ -2288,6 +2329,75 @@
             `skin:function(s,i){${send(`new ${wears.skin}(s,i)`)}},` +
             `shot:function(s,i){${send(`new ${wears.shot}(s,i)`)}}};`;
         return applyEdits(code, [{ at: mount.at, length: 0, text }]);
+    }
+
+    // The garage's Combos tab (build-plan 31b; the owner, 2026-12-01: the same logic as the game's own tabs, no hiding). A garage tab
+    // is one category: its click picks that category and opens that category's screen, the game's own two actions
+    // (lDn(t,category): SetCategory, then GoTo(ItemInfo(category))); the garage then draws its tab bar and, for that category, its
+    // screen, chosen by the category's number, and shows or hides the 3D tank by the same number. The game's category list has
+    // values with no screen at all; INVISIBLE (9) is one of them (no item uses it in the garage), so its screen is the garage's own
+    // frame with nothing in it. The Combos tab is that category:
+    // - the tab bar's list (built from the game's 7 categories) gets one more item, last, whose click is the game's own lDn with
+    //   INVISIBLE: the game unmounts the screen before and opens the empty one, and leaving it is the game's own tab change;
+    // - the lit tab: the game lights the list's index of the current category, which INVISIBLE is not in (-1); index() answers our
+    //   place for it;
+    // - the screen title (the category's name, empty for a category with no screen) says Combos (title());
+    // - the 3D tank's show switch sends INVISIBLE down "show" (with the grenades and supplies, in findShowroomGrenade).
+    // combos_screen.ts puts our column and cards in that empty frame while our tab is lit. The INVISIBLE value comes from the module
+    // that exports the categories, reached the way the tab bar reaches WEAPON. Missing: the garage keeps its 7 tabs, one warning.
+    const COMBO_TAB = new RegExp(String.raw`n\.items=function\(t\)\{for\(var n=([\w$]+)\(\)\.([\w$]+),i=[\w$]+\([\w$]+\(n,10\)\),r=n\.[\w$]+\(\);r\.[\w$]+\(\);\)\{var e=r\.[\w$]+\(\),u=[\w$]+\(e\),s=([\w$]+)\(t,e\),o=t\.[\w$]+\.[\w$]+\.[\w$]+\(e\),_=new ([\w$]+)\(u,([\w$]+),s,null!=o&&o\);i\.([\w$]+)\(_\)\}return i\}\(t\),n\.defaultSelectIndex=(\1\(\)\.\2\.[\w$]+\((t\.[\w$]+\.[\w$]+)\))`, 'g');
+    const MODULE_START = ':(t,n,i)=>{!function(';
+    // the category name of the screen title: switch(...,t.<ordinal>){case 0:return ...;...;default:return""}
+    const CATEGORY_TITLE = /(function [\w$]+\(t\)\{switch\([\w$]+\(\),t\.[\w$]+\)\{(?:case \d+:return [\w$]+\(\)\.[\w$]+\([\w$]+\(\)\.[\w$]+\(\)\);)+)default:return""\}\}/g;
+
+    // INVISIBLE as the tab bar's module reaches it: <categories module>.$_$.<key>(), and its number
+    function invisibleCategory(code: string, listAt: number, field: string): { readonly value: string; readonly ordinal: string } | null {
+        const N = '[\\w$]+';
+        const own = code.lastIndexOf(MODULE_START, listAt);
+        const list = new RegExp(String.raw`this\.${asPattern(field)}=${N}\(\[(${N})\(\),(?:${N}\(\),){5,}${N}\(\)\]\)`).exec(code.slice(own, listAt));
+        if (own < 0 || list === null) return null;
+        // the first category's import: <name>=<module>.$_$.<key>, in the module's head
+        const head = new RegExp(String.raw`[,;\s]${asPattern(list[1])}=(${N})\.\$_\$\.(${N})[,;]`).exec(code.slice(own, own + 400000));
+        if (head === null) return null;
+        const [, module, weaponKey] = head;
+        // the module that exports that key and declares the category list with INVISIBLE
+        const found: Array<{ readonly key: string; readonly ordinal: string }> = [];
+        for (const exported of code.matchAll(new RegExp(String.raw`t\.\$_\$\.${asPattern(weaponKey)}=(${N})[,}]`, 'g'))) {
+            const at = exported.index ?? 0;
+            const start = code.lastIndexOf(MODULE_START, at);
+            const end = code.indexOf('}(t.exports', at);
+            const body = code.slice(start, end < 0 ? at : end);
+            const invisible = new RegExp(String.raw`(${N})=new (${N})\("INVISIBLE",(\d+)\)`).exec(body);
+            if (invisible === null || !body.includes(`new ${invisible[2]}("WEAPON",0)`)) continue;
+            const getter = new RegExp(String.raw`function (${N})\(\)\{return ${N}\(\),${asPattern(invisible[1])}\}`).exec(body);
+            const key = getter === null ? null : new RegExp(String.raw`t\.\$_\$\.(${N})=${asPattern(getter[1])}[,}]`).exec(body);
+            if (key !== null) found.push({ key: key[1], ordinal: invisible[3] });
+        }
+        return found.length === 1 ? { value: `${module}.$_$.${found[0].key}()`, ordinal: found[0].ordinal } : null;
+    }
+
+    function patchComboTab(code: string): string | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the garage's ${what} in this bundle, the garage has no Combos tab`);
+            return null;
+        };
+        const found = exactlyOne(code, COMBO_TAB);
+        if (found === null || found.index === undefined) return skip('tab list');
+        const [whole, , field, click, item, keep, add, index, category] = found;
+        const invisible = invisibleCategory(code, found.index, field);
+        if (invisible === null) return skip('empty category');
+        const tab = 'window.__kaspCombosTab';
+        const text = whole
+            .replace(`i.${add}(_)}return i}`, `i.${add}(_)}return ${tab}&&i.${add}(new ${item}(${tab}.label(),${keep},${click}(t,${invisible.value}),!1)),i}`)
+            .replace(`n.defaultSelectIndex=${index}`, `n.defaultSelectIndex=${tab}?${tab}.index(${index},${category}):${index}`);
+        const edits: Edit[] = [{ at: found.index, length: whole.length, text }];
+        const title = exactlyOne(code, CATEGORY_TITLE);
+        if (title !== null && title.index !== undefined) {
+            edits.push({ at: title.index, length: title[0].length, text: `${title[1]}default:return ${tab}?${tab}.title(t):""}}` });
+        } else {
+            warn(`${LOG} could not find the garage's screen title in this bundle, the Combos screen has no title`);
+        }
+        return applyEdits(code, edits);
     }
 
     function lobbyOn(names: KaspLobbyNames): void {
@@ -2434,6 +2544,12 @@
             if (combos !== null) {
                 result = combos;
                 hooked.push('combos');
+                // the garage's Combos tab, in the showroom's tab column only
+                const tab = isOn('kasp_showroom') ? patchComboTab(result) : null;
+                if (tab !== null) {
+                    result = tab;
+                    hooked.push('combo-tab');
+                }
             }
         }
         // Last, so every other edit finds the game's code as it was.

@@ -1,0 +1,666 @@
+// MAIN-world content script: the garage's Combos screen (build-plan 31b, the owner's idea C of
+// blueprint/reference/combo-ideas/ideas.html, 2026-12-01). The Combos tab is one of the game's own tabs, with the game's own logic
+// (the owner, 2026-12-01): the injector (patchComboTab) adds it, last, to the garage bar's list as the game's empty category
+// INVISIBLE, so its click is the game's own (pick that category, open its screen): the game unmounts the screen before, draws its
+// garage frame with nothing in it, lights our tab, keeps the tank shown, and leaves it by its own tab change, Q, E or back arrow.
+// window.__kaspCombosTab (here) answers the game for that category: its tab name, the tab to light, the screen title, whether the
+// tank shows. This script only puts our column and cards in the empty frame while our tab is lit (page_marks.ts tells it, seen, each
+// time the lit garage tab changes) and takes them away when it is not: small cards along the bottom (the first one saves what is
+// worn), a click picks one, the left column shows that combo whole (each part's name and picture read live from the game, a part no
+// longer owned dimmed), and its Equip button puts it on through the combo service (combos.ts). <html> carries data-kasp-combos
+// while it is up (showroom.ts: the Turrets pose). Only with the showroom garage switch (its column), read at start. Nothing runs
+// between clicks; the cooldown is a CSS animation.
+(function () {
+    'use strict';
+
+    const service = window.__kaspComboService;
+    const page = window.__kaspPage;
+    if (service === undefined || !(page?.isOn('kasp_showroom') ?? true)) return;
+
+    const SCREEN_ID = 'kasp-combos';
+    const MARK = 'data-kasp-combos';
+    const BOX = 'GarageCommonStyle-garageContainer';
+    const ITEM = 'MenuComponentStyle-mainMenuItem';
+    const MAX_NAME = 15;
+
+    type Words = Readonly<Record<string, string>>;
+    const EN: Words = {
+        tab: 'Combos',
+        combo: 'Combo',
+        save: 'Save',
+        saveWhat: 'what you wear',
+        known: 'Already saved',
+        saved: 'Saved',
+        nothing: 'Nothing worn to save',
+        notLoaded: 'Open the garage first',
+        storage: 'The browser refused to save',
+        equip: 'Equip',
+        equipping: 'Equipping...',
+        wait: 'Wait',
+        rename: 'Rename',
+        delete: 'Delete',
+        deleteTitle: 'Delete combo',
+        deleteText: 'Delete “{name}”? This cannot be undone.',
+        cancel: 'Cancel',
+        protectionsToo: 'Equip protections too',
+        empty: 'No combos yet. Put on what you like, then press Save on the first card.',
+        notOwned: 'not owned',
+        standard: 'Standard',
+        locked: 'Not available',
+        applied: 'changed',
+        unchanged: 'already on',
+        'not-owned': 'not owned, skipped',
+        failed: 'failed',
+        sumApplied: 'changed',
+        sumUnchanged: 'already on',
+        sumSkipped: 'skipped',
+        sumFailed: 'failed',
+        busy: 'Still equipping the last one',
+        missing: 'This combo is gone',
+        turret: 'Turret',
+        hull: 'Hull',
+        grenade: 'Grenade',
+        drone: 'Drone',
+        paint: 'Paint',
+        augment: 'Augment',
+        skin: 'Skin',
+        turretShot: 'Shot colour',
+        protection: 'Protection',
+        gear: 'Equipment',
+        protections: 'Protections',
+    };
+    // the game's own words where it has them (устройство, модуль защиты, установить), players' words for the rest
+    const RU: Words = {
+        tab: 'Комбо',
+        combo: 'Комбо',
+        save: 'Сохранить',
+        saveWhat: 'то, что на тебе',
+        known: 'Уже сохранено',
+        saved: 'Сохранено',
+        nothing: 'На танке нечего сохранять',
+        notLoaded: 'Сначала открой гараж',
+        storage: 'Браузер не дал сохранить',
+        equip: 'Установить',
+        equipping: 'Устанавливаю...',
+        wait: 'Жди',
+        rename: 'Переименовать',
+        delete: 'Удалить',
+        deleteTitle: 'Удалить комбо',
+        deleteText: 'Удалить «{name}»? Вернуть его будет нельзя.',
+        cancel: 'Отмена',
+        protectionsToo: 'Ставить и модули защиты',
+        empty: 'Комбо пока нет. Собери танк как нравится и нажми «Сохранить» на первой карточке.',
+        notOwned: 'нет в гараже',
+        standard: 'Стандарт',
+        locked: 'Недоступно',
+        applied: 'заменено',
+        unchanged: 'уже стоит',
+        'not-owned': 'нет в гараже, пропущено',
+        failed: 'не вышло',
+        sumApplied: 'заменено',
+        sumUnchanged: 'уже стоит',
+        sumSkipped: 'пропущено',
+        sumFailed: 'не вышло',
+        busy: 'Ещё ставлю прошлое комбо',
+        missing: 'Этого комбо больше нет',
+        turret: 'Пушка',
+        hull: 'Корпус',
+        grenade: 'Граната',
+        drone: 'Дрон',
+        paint: 'Краска',
+        augment: 'Устройство',
+        skin: 'Скин',
+        turretShot: 'Цвет выстрела',
+        protection: 'Модуль защиты',
+        gear: 'Снаряжение',
+        protections: 'Модули защиты',
+    };
+    const say = (key: string): string => ((page?.language() ?? 'EN') === 'RU' ? RU : EN)[key] ?? key;
+
+    // the column's parts (the owner's design C, 2026-12-01): one card per group, names only (no kind words). The turret and the hull
+    // big, with their augment, skin and shot colour as chips under them; then, side by side, the equipment as a list of three and the
+    // protections as the game's 4 slots, each only its picture, big, filling its card.
+    const OWNERS = [
+        { slot: 'turret', extras: ['turretAugment', 'turretSkin', 'turretShot'] },
+        { slot: 'hull', extras: ['hullAugment', 'hullSkin'] },
+    ] as const;
+    const GEAR: readonly string[] = ['grenade', 'drone', 'paint'];
+    const PROTECTION_SLOTS = 4;
+    const SHOWN: readonly string[] = [...OWNERS.flatMap((o) => [o.slot, ...o.extras]), ...GEAR, 'protection'];
+    const KIND: Readonly<Record<string, string>> = { turretAugment: 'augment', hullAugment: 'augment', turretSkin: 'skin', hullSkin: 'skin' };
+
+    let screen: HTMLDivElement | null = null;
+    // the column and the card row: made once when the screen opens (so their slide-in plays then only), refilled by render()
+    let col: HTMLDivElement | null = null;
+    let row: HTMLDivElement | null = null;
+    let picked: string | null = null;
+    let report: { readonly id: string; readonly report: KaspComboReport } | null = null;
+    let note: string | null = null;
+    // the delete dialog while it is up, and its key catcher (the game sees no key while it is up)
+    let dialog: HTMLDivElement | null = null;
+    let dialogKeys: ((event: KeyboardEvent) => void) | null = null;
+    let renaming = false;
+    let equipping = false;
+    let dragId: string | null = null;
+    // the card to flash once at the next drawing (the Save card pointed at it)
+    let flashing: string | null = null;
+
+    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
+        const e = document.createElement(tag);
+        if (cls !== undefined) e.className = cls;
+        if (text !== undefined) e.textContent = text;
+        return e;
+    };
+    const picture = (address: string | null, cls?: string): HTMLImageElement => {
+        const img = el('img', cls);
+        img.alt = '';
+        img.draggable = false;
+        if (address !== null) img.src = address;
+        img.addEventListener('error', () => (img.style.visibility = 'hidden'));
+        return img;
+    };
+
+    // ---- the tab: one of the game's own (patchComboTab) ----
+
+    // the game's empty category the Combos tab is (its name is the same in every build: the game's enums keep their names)
+    const OUR_CATEGORY = 'INVISIBLE';
+    const isOurs = (category: unknown): boolean => {
+        try {
+            return String(category) === OUR_CATEGORY;
+        } catch {
+            return false;
+        }
+    };
+
+    // our tab's place: the last of the garage bar's tabs (its tabs are siblings, under the garage box's first tab's parent)
+    function ourPlace(): number {
+        const parent = document.getElementsByClassName(BOX)[0]?.getElementsByClassName(ITEM)[0]?.parentElement;
+        if (parent === null || parent === undefined) return -1;
+        let count = 0;
+        for (const child of parent.children) if (child.classList.contains(ITEM)) count++;
+        return count - 1;
+    }
+
+    function open(): void {
+        const owner = document.getElementsByClassName(BOX)[0];
+        if (owner === undefined || (screen !== null && screen.isConnected)) return;
+        screen?.remove();
+        screen = el('div');
+        screen.id = SCREEN_ID;
+        col = el('div', 'kasp-cb-col kasp-cb-glass');
+        row = el('div', 'kasp-cb-row');
+        hookRow(row);
+        screen.append(col, row);
+        owner.append(screen);
+        document.documentElement.setAttribute(MARK, '');
+        note = null;
+        report = null;
+        renaming = false;
+        render();
+    }
+
+    function close(): void {
+        closeDialog();
+        document.documentElement.removeAttribute(MARK);
+        screen?.remove();
+        screen = null;
+        col = null;
+        row = null;
+    }
+
+    window.__kaspCombosTab = {
+        label: () => say('tab'),
+        // the tab the game lights: its own answer, or ours when the current category is ours (not in its list: -1)
+        index: (game, category) => (game < 0 && isOurs(category) ? Math.max(0, ourPlace()) : game),
+        // the screen title: the category's name, which the game leaves empty for ours
+        title: (category) => (isOurs(category) ? say('tab') : ''),
+        // the 3D tank stays shown on our screen, as on Turrets
+        shows: (category) => isOurs(category),
+        // page_marks.ts: the garage's lit tab now (its place, 'main', or null with no garage)
+        seen: (tab) => {
+            const place = ourPlace();
+            if (tab !== null && place >= 0 && tab === String(place)) open();
+            else close();
+        },
+    };
+
+    // ---- drawing ----
+
+    function render(): void {
+        if (col === null || row === null) return;
+        const combos = service?.list() ?? [];
+        if (picked === null || !combos.some((c) => c.id === picked)) picked = service?.worn() ?? combos[0]?.id ?? null;
+        const worn = service?.worn() ?? null;
+        row.replaceChildren();
+        col.replaceChildren();
+        drawRow(row, combos, worn);
+        drawColumn(col, combos.find((c) => c.id === picked) ?? null);
+        flashing = null;
+    }
+
+    function drawRow(row: HTMLDivElement, combos: readonly KaspCombo[], worn: string | null): void {
+        // what is worn is already a saved combo (exactly): the Save card says so, and a click shows that combo instead of saving
+        const same = service?.same() ?? null;
+        const known = combos.find((c) => c.id === same) ?? null;
+        const save = el('button', `kasp-cb-card kasp-cb-save kasp-cb-glass${known === null ? '' : ' kasp-cb-known'}`, known === null ? say('save') : say('known'));
+        save.type = 'button';
+        save.append(el('small', undefined, known === null ? say('saveWhat') : known.name));
+        save.addEventListener('click', () => (known === null ? void onSave() : showKnown(known.id)));
+        row.append(save);
+        for (const combo of combos) {
+            const card = el('button', 'kasp-cb-card kasp-cb-glass');
+            card.type = 'button';
+            card.dataset['id'] = combo.id;
+            card.draggable = true;
+            card.classList.toggle('kasp-cb-picked', combo.id === picked);
+            card.classList.toggle('kasp-cb-worn', combo.id === worn);
+            card.classList.toggle('kasp-cb-flash', combo.id === flashing);
+            const views = service?.describe(combo.id) ?? null;
+            const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
+            card.append(el('b', undefined, combo.name), picture(look('turret')), picture(look('hull')));
+            card.addEventListener('click', () => {
+                picked = combo.id;
+                renaming = false;
+                render();
+            });
+            row.append(card);
+        }
+    }
+
+    function drawColumn(col: HTMLDivElement, combo: KaspCombo | null): void {
+        if (combo === null) {
+            col.append(el('div', 'kasp-cb-cap', say('combo')), el('div', 'kasp-cb-empty', note ?? say('empty')));
+            return;
+        }
+        col.append(el('div', 'kasp-cb-cap', say('combo')), title(combo));
+        const shown = service?.describe(combo.id) ?? savedViews(combo);
+        // after an equip of this combo: what it did to each part (a dot on the part, its word when the mouse is on it, a summary line)
+        const done = report !== null && report.id === combo.id ? report.report.parts : [];
+        // a locked slot (no skins or shot colours at all) has nothing of its own to change: it shows its turret's or hull's dot
+        const did = (v: KaspComboView): KaspComboReportPart | undefined => {
+            const slot = v.state === 'locked' ? (v.slot.startsWith('turret') ? 'turret' : 'hull') : v.slot;
+            return done.find((p) => p.slot === slot && (slot !== 'protection' || p.name === v.name));
+        };
+        const dot = (v: KaspComboView, into: HTMLElement): void => {
+            const d = did(v);
+            if (d === undefined) return;
+            into.append(el('i', `kasp-cb-dot kasp-cb-st-${d.status}`));
+            into.title = `${into.title} · ${say(d.status)}`;
+        };
+        const nameOf = (v: KaspComboView): string => (v.state === undefined ? v.name : say(v.state));
+        // the words with the mouse on a part: its kind and name (and not owned)
+        const tipOf = (v: KaspComboView): string => `${say(KIND[v.slot] ?? v.slot)}: ${nameOf(v)}${v.owned ? '' : ` · ${say('notOwned')}`}`;
+        const lineClass = (base: string, v: KaspComboView): string =>
+            `${base}${v.owned ? '' : ' kasp-cb-gone'}${v.state === undefined ? '' : ` kasp-cb-${v.state}`}`;
+        // a chip: a small picture and the name
+        const chip = (v: KaspComboView): HTMLDivElement => {
+            const c = el('div', lineClass('kasp-cb-chip', v));
+            c.title = tipOf(v);
+            c.append(picture(v.picture, 'kasp-cb-pic'), el('b', undefined, nameOf(v)));
+            dot(v, c);
+            return c;
+        };
+        const box = (cls: string): HTMLDivElement => el('div', `kasp-cb-box ${cls}`);
+        const cards = el('div', 'kasp-cb-boxes');
+        for (const owner of OWNERS) {
+            const main = shown.find((v) => v.slot === owner.slot);
+            if (main === undefined) continue;
+            const card = box('kasp-cb-owner');
+            const head = el('div', lineClass('kasp-cb-main', main));
+            head.title = tipOf(main);
+            head.append(picture(main.picture, 'kasp-cb-big'));
+            dot(main, head);
+            const side = el('div', 'kasp-cb-side');
+            side.append(el('b', `kasp-cb-mainname${main.owned ? '' : ' kasp-cb-gone'}`, main.name));
+            for (const slot of owner.extras) for (const v of shown.filter((x) => x.slot === slot)) side.append(chip(v));
+            card.append(head, side);
+            cards.append(card);
+        }
+        // the equipment and the protections, side by side
+        const pair = el('div', 'kasp-cb-pair');
+        const gear = shown.filter((v) => GEAR.includes(v.slot));
+        if (gear.length > 0) {
+            const card = box('kasp-cb-gear');
+            const tiles = el('div', 'kasp-cb-tiles');
+            for (const slot of GEAR) {
+                for (const v of gear.filter((x) => x.slot === slot)) {
+                    const tile = el('div', lineClass(`kasp-cb-tile kasp-cb-${slot}`, v));
+                    tile.title = tipOf(v);
+                    tile.append(picture(v.picture), el('b', undefined, nameOf(v)));
+                    dot(v, tile);
+                    tiles.append(tile);
+                }
+            }
+            card.append(el('div', 'kasp-cb-cap', say('gear')), tiles);
+            pair.append(card);
+        }
+        const protections = shown.filter((v) => v.slot === 'protection');
+        if (protections.length > 0) {
+            // dimmed while the Equip protections switch is off (an equip then leaves the protections as they are)
+            const card = box(`kasp-cb-prots${(page?.isOn('kasp_comboprotections') ?? true) ? '' : ' kasp-cb-off'}`);
+            const slots = el('div', 'kasp-cb-slots');
+            for (const v of protections.slice(0, PROTECTION_SLOTS)) {
+                const slot = el('div', lineClass('kasp-cb-slot', v));
+                slot.title = tipOf(v);
+                slot.append(picture(v.picture));
+                dot(v, slot);
+                slots.append(slot);
+            }
+            // the game's 4 slots: the ones the combo leaves empty shown empty
+            for (let i = protections.length; i < PROTECTION_SLOTS; i++) slots.append(el('div', 'kasp-cb-slot kasp-cb-free'));
+            // the Equip protections switch, in the card's title (owner, 2026-12-01)
+            const title = el('div', 'kasp-cb-captop');
+            title.append(el('div', 'kasp-cb-cap', say('protections')), protectionsSwitch());
+            card.append(title, slots);
+            pair.append(card);
+        }
+        if (pair.childElementCount > 0) cards.append(pair);
+        col.append(cards);
+        const message = messageLine(combo);
+        if (message !== null) col.append(message);
+        const sum = summary(done);
+        if (sum !== null) col.append(sum);
+        const actions = el('div', 'kasp-cb-actions');
+        actions.append(equipButton(combo), deleteButton(combo));
+        col.append(actions);
+    }
+
+    // the last equip in one line: how many parts it changed, found already on, skipped (not owned) or could not change
+    function summary(done: readonly KaspComboReportPart[]): HTMLDivElement | null {
+        if (done.length === 0) return null;
+        const out = el('div', 'kasp-cb-sum');
+        const counts: Array<[KaspComboReportPart['status'], string]> = [
+            ['applied', 'sumApplied'],
+            ['unchanged', 'sumUnchanged'],
+            ['not-owned', 'sumSkipped'],
+            ['failed', 'sumFailed'],
+        ];
+        for (const [status, word] of counts) {
+            const count = done.filter((p) => p.status === status).length;
+            if (count === 0) continue;
+            const part = el('span');
+            part.append(el('i', `kasp-cb-dot kasp-cb-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
+            out.append(part);
+        }
+        return out;
+    }
+
+    // what the combo saved, when the garage cannot say how it is now
+    function savedViews(combo: KaspCombo): KaspComboView[] {
+        const out: KaspComboView[] = [];
+        for (const slot of SHOWN) {
+            if (slot === 'protection') {
+                for (const p of combo.protections ?? []) if (p !== null) out.push({ slot, name: p.name, picture: p.picture, owned: true, worn: false });
+                continue;
+            }
+            const part = combo[slot as KaspComboSlot];
+            if (part !== null) out.push({ slot, name: part.name, picture: part.picture, owned: true, worn: false });
+        }
+        return out;
+    }
+
+    function title(combo: KaspCombo): HTMLDivElement {
+        const head = el('div', 'kasp-cb-title');
+        if (!renaming) {
+            const pencil = el('button', 'kasp-cb-pencil');
+            pencil.type = 'button';
+            pencil.title = say('rename');
+            pencil.addEventListener('click', startRename);
+            head.append(el('span', undefined, combo.name), pencil);
+            return head;
+        }
+        const input = el('input');
+        input.value = combo.name;
+        input.maxLength = MAX_NAME;
+        input.spellcheck = false;
+        const done = (): void => {
+            if (!renaming) return;
+            renaming = false;
+            service?.rename(combo.id, input.value);
+            render();
+        };
+        // the game never sees a key typed here
+        for (const type of ['keydown', 'keyup', 'keypress'] as const) {
+            input.addEventListener(type, (event) => {
+                event.stopPropagation();
+                if (type === 'keydown' && event.key === 'Enter') done();
+                if (type === 'keydown' && event.key === 'Escape') {
+                    renaming = false;
+                    render();
+                }
+            });
+        }
+        input.addEventListener('blur', done);
+        head.append(input);
+        window.setTimeout(() => {
+            input.focus();
+            input.select();
+        }, 0);
+        return head;
+    }
+
+    function startRename(): void {
+        renaming = true;
+        render();
+    }
+
+    function protectionsSwitch(): HTMLButtonElement {
+        const on = page?.isOn('kasp_comboprotections') ?? true;
+        const sw = el('button', 'kasp-cb-switch');
+        sw.type = 'button';
+        sw.setAttribute('role', 'switch');
+        sw.setAttribute('aria-checked', String(on));
+        sw.title = say('protectionsToo');
+        sw.setAttribute('aria-label', sw.title);
+        sw.append(el('i'));
+        // saved by the switch service in the extension's world (the one place a switch is written), which answers at once
+        sw.addEventListener('click', () => {
+            window.postMessage({ type: 'kasp:combo-protections', on: !on }, window.location.origin);
+            sw.setAttribute('aria-checked', String(!on));
+            window.setTimeout(render, 50);
+        });
+        return sw;
+    }
+
+    function equipButton(combo: KaspCombo): HTMLButtonElement {
+        const b = el('button', 'kasp-cb-equip', equipping ? say('equipping') : say('equip'));
+        b.type = 'button';
+        b.disabled = equipping;
+        const wait = service?.cooldownMs() ?? 0;
+        if (wait > 0 && !equipping) {
+            const seconds = Math.ceil(wait / 1000);
+            b.textContent = say('wait');
+            b.classList.add('kasp-cb-cool');
+            b.style.setProperty('--kasp-cb-from', String(seconds));
+            b.style.animationDuration = `${seconds}s`;
+            b.addEventListener('animationend', (event) => {
+                if (event.animationName === 'kasp-cb-countdown') render();
+            });
+        }
+        b.addEventListener('click', () => {
+            if (equipping || b.classList.contains('kasp-cb-cool')) return;
+            void onEquip(combo.id);
+        });
+        return b;
+    }
+
+    // one line over the switch: a save that did not happen, or an equip that sent nothing
+    function messageLine(combo: KaspCombo): HTMLDivElement | null {
+        const r = report !== null && report.id === combo.id ? report.report : null;
+        const text =
+            note ??
+            (r?.reason === 'busy' || r?.reason === 'missing' ? say(r.reason) : null) ??
+            (r?.garage === 'not-loaded' ? say('notLoaded') : null);
+        return text === null ? null : el('div', 'kasp-cb-msg', text);
+    }
+
+    function deleteButton(combo: KaspCombo): HTMLButtonElement {
+        const del = el('button', 'kasp-cb-delete');
+        del.type = 'button';
+        del.title = say('delete');
+        del.setAttribute('aria-label', del.title);
+        del.addEventListener('click', () => askDelete(combo));
+        return del;
+    }
+
+    // The delete question: the game's own dialog (its shade, box, title and two buttons, measured from its exit question in
+    // shop-quick-buy.md), inside our screen, so it goes with it. Delete confirms, Cancel, the cross, the shade and Escape cancel,
+    // Enter confirms; no key reaches the game while it is up.
+    function askDelete(combo: KaspCombo): void {
+        if (screen === null) return;
+        closeDialog();
+        const shade = el('div', 'kasp-cb-shade');
+        const box = el('div', 'kasp-cb-dialog');
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        const cross = el('button', 'kasp-cb-x');
+        cross.type = 'button';
+        cross.setAttribute('aria-label', say('cancel'));
+        const head = el('h1', undefined, say('deleteTitle'));
+        const text = el('span', 'kasp-cb-dtext', say('deleteText').replace('{name}', combo.name));
+        const foot = el('div', 'kasp-cb-dfoot');
+        const cancel = el('button', 'kasp-cb-dno', say('cancel'));
+        cancel.type = 'button';
+        const ok = el('button', 'kasp-cb-dyes', say('delete'));
+        ok.type = 'button';
+        foot.append(cancel, ok);
+        box.append(cross, head, text, foot);
+        shade.append(box);
+        const confirm = (): void => {
+            closeDialog();
+            service?.remove(combo.id);
+            picked = null;
+            report = null;
+            render();
+        };
+        cross.addEventListener('click', closeDialog);
+        cancel.addEventListener('click', closeDialog);
+        ok.addEventListener('click', confirm);
+        shade.addEventListener('click', (event) => {
+            if (event.target === shade) closeDialog();
+        });
+        dialogKeys = (event: KeyboardEvent): void => {
+            event.stopPropagation();
+            if (event.type !== 'keydown') return;
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                closeDialog();
+            } else if (event.key === 'Enter') {
+                event.preventDefault();
+                // Enter presses the focused button (Delete unless the player moved to Cancel or the cross)
+                if (document.activeElement === cancel || document.activeElement === cross) closeDialog();
+                else confirm();
+            }
+        };
+        for (const type of ['keydown', 'keyup', 'keypress'] as const) window.addEventListener(type, dialogKeys, true);
+        dialog = shade;
+        screen.append(shade);
+        ok.focus();
+    }
+
+    function closeDialog(): void {
+        if (dialogKeys !== null) for (const type of ['keydown', 'keyup', 'keypress'] as const) window.removeEventListener(type, dialogKeys, true);
+        dialogKeys = null;
+        dialog?.remove();
+        dialog = null;
+    }
+
+    // ---- actions ----
+
+    // the Save card's click when what is worn is already saved: pick that combo, bring its card into view and flash it once
+    function showKnown(id: string): void {
+        picked = id;
+        flashing = id;
+        note = null;
+        renaming = false;
+        render();
+        row?.querySelector<HTMLElement>(`.kasp-cb-card[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+    }
+
+    let saving = false;
+    async function onSave(): Promise<void> {
+        if (service === undefined || saving) return;
+        saving = true;
+        let result: Awaited<ReturnType<KaspComboService['save']>>;
+        try {
+            result = await service.save();
+        } finally {
+            saving = false;
+        }
+        renaming = false;
+        report = null;
+        if (result.ok) {
+            picked = result.combo.id;
+            note = null;
+        } else {
+            note = say({ 'not-loaded': 'notLoaded', empty: 'nothing', storage: 'storage' }[result.reason]);
+        }
+        render();
+    }
+
+    async function onEquip(id: string): Promise<void> {
+        if (service === undefined) return;
+        equipping = true;
+        note = null;
+        render();
+        try {
+            // the equip show around the equip (combo_anim.ts), unless it is switched off or this combo is worn already
+            const anim = window.__kaspComboAnim;
+            const show = window.__kaspPage?.isOn('kasp_comboshow') ?? true;
+            const equip = (): Promise<KaspComboReport> => service.equip(id);
+            report = { id, report: await (anim !== undefined && show && service.worn() !== id ? anim.run(equip) : equip()) };
+        } finally {
+            equipping = false;
+            render();
+        }
+    }
+
+    // ---- the card row: the wheel glide and dragging a card to a new place ----
+
+    function hookRow(row: HTMLDivElement): void {
+        const glide = window.__kaspGlide?.glider(false) ?? null;
+        row.addEventListener(
+            'wheel',
+            (event) => {
+                if (event.ctrlKey) return;
+                event.preventDefault();
+                event.stopPropagation();
+                if (glide !== null) glide.notch(row, false, event);
+                else row.scrollLeft += event.deltaY;
+            },
+            { passive: false },
+        );
+        row.addEventListener('dragstart', (event) => {
+            const card = event.target instanceof Element ? event.target.closest<HTMLElement>('.kasp-cb-card[data-id]') : null;
+            if (card === null) return;
+            dragId = card.dataset['id'] ?? null;
+            card.classList.add('kasp-cb-drag');
+            event.dataTransfer?.setData('text/plain', dragId ?? '');
+        });
+        row.addEventListener('dragover', (event) => {
+            if (dragId !== null) event.preventDefault();
+        });
+        row.addEventListener('drop', (event) => {
+            event.preventDefault();
+            const target = event.target instanceof Element ? event.target.closest<HTMLElement>('.kasp-cb-card[data-id]') : null;
+            const moving = dragId;
+            dragId = null;
+            if (moving === null || target === null || target.dataset['id'] === moving) {
+                render();
+                return;
+            }
+            const ids = (service?.list() ?? []).map((c) => c.id).filter((id) => id !== moving);
+            const at = ids.indexOf(target.dataset['id'] ?? '');
+            const rect = target.getBoundingClientRect();
+            ids.splice(event.clientX > rect.left + rect.width / 2 ? at + 1 : at, 0, moving);
+            service?.reorder(ids);
+            render();
+        });
+        row.addEventListener('dragend', () => {
+            if (dragId !== null) {
+                dragId = null;
+                render();
+            }
+        });
+    }
+})();

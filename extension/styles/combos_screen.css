@@ -1,0 +1,934 @@
+/* The garage's Combos screen (build-plan 31b, the owner's idea C of blueprint/reference/combo-ideas/ideas.html, 2026-12-01), drawn by
+   src/modules/garage/combos_screen.ts. The Combos tab is one of the game's own (the injector adds it, last, to the garage bar's list),
+   so the game draws and lights it like its other tabs and the column (showroom_tabs.css) places it with them; here it only gets its
+   icon, as the 8th tab by place. Its screen is the game's own empty garage frame (the category INVISIBLE, which has no screen of
+   its own), so nothing of the game's is hidden here: our column and card row only fill that frame. Glass: showroom_panels.css's
+   --kasp-gl-* (always loaded with it), no backdrop-filter. Only with item 25's switch (data-kasp-showroom-floor). No script runs for
+   any of it while playing. */
+
+/* the Combos tab's icon: four squares */
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .MenuComponentStyle-blockButtonsQECommunity .MenuComponentStyle-mainMenuItem:nth-child(8 of .MenuComponentStyle-mainMenuItem) {
+    --kasp-showroom-tab-shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2H5a2 2 0 01-2-2zM13 5a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2h-4a2 2 0 01-2-2zM3 15a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2H5a2 2 0 01-2-2zM13 15a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2h-4a2 2 0 01-2-2z' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
+/* the tab column, while the Combos screen is up: the anchor our column is placed from (it faces it, same top and height) */
+html[data-kasp-showroom-floor][data-kasp-combos] .GarageCommonStyle-garageContainer .MenuComponentStyle-blockButtonsQECommunity {
+    anchor-name: --kasp-cb-tabs;
+}
+
+/* ---------- our screen: the combo's column on the left, the cards along the bottom ---------- */
+
+/* the equip animation's light (combo_anim.ts, the tractor beam, made to look real): the room's light dropping round a clear middle
+   over the tank, the pool of light the beam makes on the floor, the beam (a baked picture of light through haze, a mirrored copy
+   shimmering over it, haze drifting inside its shape), the soft glow where it comes in at the top of the screen,
+   and the dust clouds. Light adds to the picture (plus-lighter), as real light does. Over the game's 3D picture and under our
+   panels. combo_anim.ts moves them by transform and opacity only; the shimmer and the haze drift are CSS animations. No blur. */
+html[data-kasp-showroom-floor] #kasp-combos :is(.kasp-cb-dim, .kasp-cb-pool, .kasp-cb-beam, .kasp-cb-glow, .kasp-cb-dust) {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    will-change: transform, opacity;
+}
+
+/* the dim: clear for its first 400px round the middle (scaled to the tank), the room's light lower beyond */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-dim {
+    width: 8000px;
+    height: 8000px;
+    margin: -4000px 0 0 -4000px;
+    background: radial-gradient(circle, transparent 0 400px, rgb(0 4 12 / 0.45) 900px, rgb(0 3 10 / 0.6) 2200px);
+}
+
+/* the pool: bright where the beam lands, the light spilling wider and fainter round it */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-pool {
+    width: 1000px;
+    height: 1000px;
+    margin: -500px 0 0 -500px;
+    border-radius: 50%;
+    mix-blend-mode: plus-lighter;
+    background: radial-gradient(closest-side, rgb(150 185 215 / 0.55), rgb(95 135 175 / 0.32) 40%, rgb(60 100 150 / 0.14) 70%, transparent);
+}
+
+/* the beam: its picture fills its 1000px box (the tip at the top middle) */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-beam {
+    width: 1000px;
+    height: 1000px;
+    margin-left: -500px;
+    transform-origin: 500px 0;
+    mix-blend-mode: plus-lighter;
+    background: url("chrome-extension://__MSG_@@extension_id__/showroom/ufo-beam.png") center / 100% 100% no-repeat;
+}
+
+/* a mirrored copy of the picture over it, its strength wavering a little (the light's own shimmer) */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-shimmer {
+    position: absolute;
+    inset: 0;
+    background: url("chrome-extension://__MSG_@@extension_id__/showroom/ufo-beam.png") center / 100% 100% no-repeat;
+    transform: scaleX(-1);
+    opacity: 0.35;
+    animation: kasp-cb-shimmer 1.7s ease-in-out infinite alternate;
+}
+
+/* the haze drifting up inside the beam's shape (the beam's picture as its mask) */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-hazeclip {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    -webkit-mask: url("chrome-extension://__MSG_@@extension_id__/showroom/ufo-beam.png") center / 100% 100% no-repeat;
+    mask: url("chrome-extension://__MSG_@@extension_id__/showroom/ufo-beam.png") center / 100% 100% no-repeat;
+}
+
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-haze {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 200%;
+    opacity: 0.5;
+    background: url("chrome-extension://__MSG_@@extension_id__/showroom/ufo-haze.png") 0 0 / 100% 500px repeat-y;
+    animation: kasp-cb-haze 6s linear infinite;
+}
+
+/* the energy pulse: a bright band in the beam's shape (inside the haze's mask), run down it once by combo_anim.ts */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-pulse {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 16%;
+    opacity: 0;
+    background: linear-gradient(transparent, rgb(240 250 255 / 0.95) 50%, transparent);
+}
+
+/* the glow where the beam comes in (its box is placed there, on the top edge): a soft bloom, taller than wide, so it runs down into
+   the beam's head (owner, 2026-12-01: no flat lens streak across the top) */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-glow {
+    mix-blend-mode: plus-lighter;
+}
+
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-glow::before {
+    content: "";
+    position: absolute;
+    left: -240px;
+    top: -380px;
+    width: 480px;
+    height: 760px;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgb(215 235 255 / 0.4), rgb(140 185 235 / 0.16) 40%, rgb(90 140 210 / 0.05) 70%, transparent);
+}
+
+/* a dust cloud (its place, turn and size set by its own animation) */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-dust {
+    width: 180px;
+    height: 180px;
+    margin: -90px 0 0 -90px;
+    background: url("chrome-extension://__MSG_@@extension_id__/showroom/ufo-dust.png") center / 100% 100% no-repeat;
+}
+
+@keyframes kasp-cb-shimmer {
+    0% { opacity: 0.25; }
+    40% { opacity: 0.45; }
+    60% { opacity: 0.3; }
+    100% { opacity: 0.5; }
+}
+
+@keyframes kasp-cb-haze {
+    from { transform: translateY(0); }
+    to { transform: translateY(-500px); }
+}
+
+html[data-kasp-showroom-floor] #kasp-combos {
+    --kasp-cb-green: #76ff33;
+    --kasp-cb-muted: rgb(215 225 245 / 0.72);
+    --kasp-cb-red: #ff6b6b;
+    --kasp-cb-yellow: #ffcf5a;
+    color: #fff;
+
+    & .kasp-cb-glass {
+        background:
+            linear-gradient(var(--kasp-gl-inner-light), var(--kasp-gl-inner-light)) top / 100% 1px no-repeat,
+            linear-gradient(180deg, var(--kasp-gl-fill-top), var(--kasp-gl-fill) 45%),
+            var(--kasp-gl-shade);
+        border: 1px solid var(--kasp-gl-edge);
+        border-radius: 1.1em;
+    }
+
+    & button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+    }
+
+    /* the column (owner, 2026-12-01): the same gap from the left edge as the garage's tab column has from the right (that column sits
+       in a game box that moves where a fixed block is placed from, so its edge is read from it with CSS anchor positioning; without
+       the anchor, 1em); in the middle of the free height between the header and the card row, as tall as it needs (a fit-content
+       height between a top and a bottom, auto margins); only a window too short for it scrolls the parts. */
+    & .kasp-cb-col {
+        position: fixed;
+        z-index: 3;
+        left: calc(100% - anchor(--kasp-cb-tabs right, calc(100% - 1em)));
+        top: 6.4em;
+        bottom: 12.6em;
+        height: fit-content;
+        max-height: calc(100vh - 19em);
+        margin: auto 0;
+        width: 30em;
+        box-sizing: border-box;
+        padding: 1.1em 1.3em 1.1em;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6em;
+        animation: kasp-showroom-from-left 0.2s ease-out;
+    }
+
+    & .kasp-cb-cap {
+        font-size: 0.75em;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--kasp-cb-muted);
+    }
+
+    & .kasp-cb-title {
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+        min-height: 1.6em;
+        font-size: 1.5em;
+        font-weight: 800;
+        text-transform: uppercase;
+        line-height: 1.1;
+        overflow-wrap: anywhere;
+    }
+
+    & .kasp-cb-title input {
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+        padding: 0.1em 0.3em;
+        font: inherit;
+        color: #fff;
+        text-transform: uppercase;
+        background: rgb(0 0 0 / 0.25);
+        border: 1px solid var(--kasp-gl-edge-hover);
+        border-radius: 0.3em;
+        outline: none;
+    }
+
+    & .kasp-cb-pencil {
+        flex: none;
+        width: 1.1em;
+        height: 1.1em;
+        padding: 0;
+        border: 0;
+        background: var(--kasp-cb-muted);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75z'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 17.25V21h3.75L17.81 9.94l-3.75-3.75zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-pencil:hover {
+        background: #fff;
+    }
+
+    /* the parts: a card per group (the owner's design C, 2026-12-01); a small window scrolls them */
+    & .kasp-cb-boxes {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        margin-right: -1em;
+        padding-right: 1em;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6em;
+    }
+
+    /* the scroll bar, only on a short window: thin, in the column's right padding, a 15 % white handle with round ends, no track */
+    & .kasp-cb-boxes::-webkit-scrollbar {
+        width: 0.3em;
+    }
+
+    & .kasp-cb-boxes::-webkit-scrollbar-track {
+        background: none;
+    }
+
+    & .kasp-cb-boxes::-webkit-scrollbar-thumb {
+        border: 0;
+        border-radius: 5px;
+        background: rgb(255 255 255 / 0.15);
+    }
+
+    & .kasp-cb-box {
+        flex: none;
+        padding: 0.6em 0.7em;
+        border-radius: 0.9em;
+        background: var(--kasp-gl-cell);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    }
+
+    & .kasp-cb-box > .kasp-cb-cap {
+        display: block;
+        margin-bottom: 0.55em;
+    }
+
+    /* the turret or hull card: its picture (in the combo's skin) fills the left half; its name and its augment, skin and shot colour
+       one below the other on the right */
+    & .kasp-cb-owner {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.6em;
+    }
+
+    & .kasp-cb-main {
+        position: relative;
+        min-height: 5em;
+        display: flex;
+        border-radius: 0.6em;
+        background: rgb(0 0 0 / 0.2);
+    }
+
+    & .kasp-cb-big {
+        flex: 1;
+        min-width: 0;
+        width: 100%;
+        object-fit: contain;
+    }
+
+    & .kasp-cb-side {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.35em;
+    }
+
+    & .kasp-cb-mainname {
+        display: block;
+        padding: 0.1em 0.1em 0.15em;
+        font-size: 1.06em;
+        font-weight: 800;
+        text-transform: uppercase;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    & .kasp-cb-side .kasp-cb-chip {
+        flex: none;
+    }
+
+    /* a chip: a small picture and the name; the chips of a row share it evenly */
+    & .kasp-cb-chip {
+        position: relative;
+        flex: 1 1 0;
+        min-width: 0;
+        height: 2.1em;
+        display: flex;
+        align-items: center;
+        gap: 0.45em;
+        padding: 0 0.5em 0 0.2em;
+        border-radius: 0.55em;
+        background: rgb(0 0 0 / 0.18);
+    }
+
+    & .kasp-cb-pic {
+        flex: none;
+        width: 2.15em;
+        height: 1.65em;
+        border-radius: 0.35em;
+        object-fit: contain;
+    }
+
+    & .kasp-cb-chip b {
+        display: block;
+        min-width: 0;
+        font-size: 0.78em;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* the equipment and the protections side by side, as tall as each other */
+    & .kasp-cb-pair {
+        flex: none;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.6em;
+    }
+
+    /* the equipment: grenade and drone side by side, the paint across under them, filling the card; each its picture over its name */
+    & .kasp-cb-gear {
+        display: flex;
+        flex-direction: column;
+    }
+
+    & .kasp-cb-tiles {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr;
+        gap: 0.4em;
+    }
+
+    & .kasp-cb-tile {
+        position: relative;
+        min-width: 0;
+        min-height: 3.3em;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.2em;
+        padding: 0.3em;
+        border-radius: 0.55em;
+        background: rgb(0 0 0 / 0.18);
+    }
+
+    & .kasp-cb-tile.kasp-cb-paint {
+        grid-column: 1 / -1;
+    }
+
+    & .kasp-cb-tile img {
+        width: 2.4em;
+        height: 1.8em;
+        object-fit: contain;
+    }
+
+    & .kasp-cb-tile b {
+        max-width: 100%;
+        font-size: 0.78em;
+        font-weight: 600;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* the protections: the game's 4 slots in two rows, filling the card; each only its picture, big */
+    & .kasp-cb-prots {
+        display: flex;
+        flex-direction: column;
+    }
+
+    & .kasp-cb-slots {
+        flex: 1;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 1fr 1fr;
+        gap: 0.4em;
+    }
+
+    & .kasp-cb-slot {
+        position: relative;
+        min-height: 3.3em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.55em;
+        background: rgb(0 0 0 / 0.18);
+    }
+
+    & .kasp-cb-slot img {
+        width: 78%;
+        height: 78%;
+        object-fit: contain;
+    }
+
+    /* the switch off: the slots dimmed (the switch and the title stay) */
+    & .kasp-cb-prots.kasp-cb-off .kasp-cb-slots {
+        opacity: 0.4;
+        filter: grayscale(1);
+        transition: opacity 0.2s ease;
+    }
+
+    /* the card's title with the Equip protections switch on its right */
+    & .kasp-cb-captop {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5em;
+        margin-bottom: 0.55em;
+    }
+
+    & .kasp-cb-captop .kasp-cb-switch {
+        font-size: 0.78em;
+    }
+
+    & .kasp-cb-slot.kasp-cb-free {
+        background: none;
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    }
+
+    /* standard and locked: the game's own picture, the word muted */
+    & :is(.kasp-cb-chip, .kasp-cb-tile):is(.kasp-cb-standard, .kasp-cb-locked) b {
+        color: var(--kasp-cb-muted);
+    }
+
+    & .kasp-cb-chip:is(.kasp-cb-standard, .kasp-cb-locked) .kasp-cb-pic {
+        padding: 0.25em;
+        box-sizing: border-box;
+    }
+
+    & :is(.kasp-cb-chip, .kasp-cb-main, .kasp-cb-mainname, .kasp-cb-slot, .kasp-cb-tile).kasp-cb-gone {
+        opacity: 0.45;
+    }
+
+    /* what the last equip did: a dot in the part's corner (the word shows with the mouse on the part) */
+    & .kasp-cb-dot {
+        flex: none;
+        width: 0.45em;
+        height: 0.45em;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    & :is(.kasp-cb-chip, .kasp-cb-main, .kasp-cb-slot, .kasp-cb-tile) > .kasp-cb-dot {
+        position: absolute;
+        right: 0.35em;
+        top: 0.35em;
+    }
+
+    & .kasp-cb-dot.kasp-cb-st-applied {
+        box-shadow: 0 0 0.5em rgb(118 255 51 / 0.7);
+    }
+
+    & .kasp-cb-dot.kasp-cb-st-unchanged {
+        color: rgb(205 222 245 / 0.35);
+    }
+
+    /* the last equip's summary, over the buttons */
+    & .kasp-cb-sum {
+        flex: none;
+        display: flex;
+        gap: 0.8em;
+        font-size: 0.75em;
+        color: var(--kasp-cb-muted);
+        white-space: nowrap;
+    }
+
+    & .kasp-cb-sum span {
+        display: flex;
+        align-items: center;
+        gap: 0.35em;
+    }
+
+    & .kasp-cb-sum b {
+        font-weight: 700;
+        color: #fff;
+    }
+
+    & .kasp-cb-switch {
+        display: flex;
+        align-items: center;
+        gap: 0.7em;
+        padding: 0;
+        border: 0;
+        background: none;
+        font-size: 0.9em;
+        text-align: left;
+    }
+
+    & .kasp-cb-switch i {
+        flex: none;
+        position: relative;
+        width: 2.4em;
+        height: 1.3em;
+        border-radius: 0.65em;
+        background: rgb(255 255 255 / 0.18);
+        transition: background 0.2s ease;
+    }
+
+    & .kasp-cb-switch i::after {
+        content: "";
+        position: absolute;
+        left: 0.15em;
+        top: 0.15em;
+        width: 1em;
+        height: 1em;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.2s ease;
+    }
+
+    & .kasp-cb-switch[aria-checked="true"] i {
+        background: var(--kasp-cb-green);
+    }
+
+    & .kasp-cb-switch[aria-checked="true"] i::after {
+        transform: translateX(1.1em);
+    }
+
+    & .kasp-cb-actions {
+        flex: none;
+        height: 3.6em;
+        display: flex;
+        gap: 0.6em;
+    }
+
+    & .kasp-cb-equip {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        border-radius: 0.8em;
+        font-weight: 700;
+        font-size: 1.05em;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--kasp-cb-green);
+        background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05));
+        border: 2px solid rgb(118 255 51 / 0.55);
+    }
+
+    & .kasp-cb-equip:hover {
+        background: linear-gradient(90deg, rgb(118 255 51 / 0.26), rgb(118 255 51 / 0.08));
+    }
+
+    & .kasp-cb-equip[disabled] {
+        cursor: default;
+        opacity: 0.7;
+    }
+
+    /* the cooldown: the time left counted down by the animation (no clock), shown as m:ss */
+    & .kasp-cb-equip.kasp-cb-cool {
+        color: var(--kasp-cb-red);
+        border-color: rgb(255 107 107 / 0.55);
+        background: linear-gradient(90deg, rgb(255 107 107 / 0.14), rgb(255 107 107 / 0.04));
+        animation-name: kasp-cb-countdown;
+        animation-timing-function: linear;
+        animation-fill-mode: forwards;
+        counter-reset: kasp-cb-m var(--kasp-cb-m) kasp-cb-s var(--kasp-cb-s);
+    }
+
+    & .kasp-cb-equip.kasp-cb-cool::after {
+        content: counter(kasp-cb-m) ":" counter(kasp-cb-s, decimal-leading-zero);
+        margin-left: 0.5em;
+    }
+
+    & .kasp-cb-msg {
+        flex: none;
+        font-size: 0.85em;
+        line-height: 1.4;
+        color: var(--kasp-cb-yellow);
+    }
+
+    & .kasp-cb-st-applied { color: var(--kasp-cb-green); }
+    & .kasp-cb-st-unchanged { color: var(--kasp-cb-muted); }
+    & .kasp-cb-st-not-owned { color: var(--kasp-cb-yellow); }
+    & .kasp-cb-st-failed { color: var(--kasp-cb-red); }
+
+    /* the delete button: the Equip button's look (2px edge, tinted fill, same height) in red, an icon, as wide as it is tall; its
+       first click fills it (the message line says to click again) */
+    & .kasp-cb-delete {
+        flex: none;
+        width: 3.6em;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.8em;
+        background: linear-gradient(90deg, rgb(255 107 107 / 0.16), rgb(255 107 107 / 0.05));
+        border: 2px solid rgb(255 107 107 / 0.55);
+    }
+
+    & .kasp-cb-delete::before {
+        content: "";
+        width: 1.3em;
+        height: 1.3em;
+        background: var(--kasp-cb-red);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-delete:hover {
+        background: linear-gradient(90deg, rgb(255 107 107 / 0.26), rgb(255 107 107 / 0.08));
+    }
+
+    /* the delete dialog: the game's own (shop-quick-buy.md, its exit question): a half black shade over the whole window, the navy
+       box with the red glow of a question that removes something, an upper case title, a centred text, a grey Cancel and the game's
+       green confirm button; in the game colour */
+    & .kasp-cb-shade {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgb(0 0 0 / 0.5);
+        animation: kasp-cb-fade 0.15s ease-out;
+    }
+
+    & .kasp-cb-dialog {
+        position: relative;
+        width: 35.625em;
+        min-height: 14.125em;
+        box-sizing: border-box;
+        padding: 2em;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1.4em;
+        background:
+            radial-gradient(ellipse 70% 90% at 50% 0%, rgb(255 60 60 / 0.28), transparent 70%),
+            hsl(from rgb(0 25 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+        box-shadow: 0 0.313em 1.25em rgb(0 0 0 / 0.25);
+        outline: 0.063em solid rgb(255 255 255 / 0.25);
+        border-radius: 0.75em;
+    }
+
+    & .kasp-cb-dialog h1 {
+        margin: 0;
+        font-size: 1.5em;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: #fff;
+    }
+
+    & .kasp-cb-dtext {
+        font-size: 1em;
+        line-height: 1.45;
+        text-align: center;
+        color: #fff;
+        overflow-wrap: anywhere;
+    }
+
+    & .kasp-cb-x {
+        position: absolute;
+        right: 0.75em;
+        top: 0.75em;
+        width: 1.5em;
+        height: 1.5em;
+        padding: 0;
+        border: 0;
+        background: rgb(255 255 255 / 0.7);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 6l12 12M18 6L6 18' stroke='black' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-x:hover {
+        background: #fff;
+    }
+
+    & .kasp-cb-dfoot {
+        display: flex;
+        gap: 1.25em;
+    }
+
+    & .kasp-cb-dfoot button {
+        min-width: 12.375em;
+        height: 3.125em;
+        padding: 0.2em 1.8em;
+        border: 0;
+        border-radius: 0.75em;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    & .kasp-cb-dno {
+        background: rgb(255 255 255 / 0.15);
+        color: #fff;
+    }
+
+    & .kasp-cb-dno:hover {
+        background: rgb(255 255 255 / 0.25);
+    }
+
+    & .kasp-cb-dyes {
+        background: #76ff33;
+        color: hsl(from rgb(0 25 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    }
+
+    & .kasp-cb-dyes:hover {
+        background: #8dff57;
+    }
+
+    & .kasp-cb-empty {
+        font-size: 0.95em;
+        line-height: 1.5;
+        color: var(--kasp-cb-muted);
+    }
+
+    /* the card row: a little padding so the cards' outer rings are not cut */
+    & .kasp-cb-row {
+        position: fixed;
+        z-index: 3;
+        left: 1.2em;
+        right: 1.2em;
+        bottom: 1.2em;
+        height: 10.4em;
+        box-sizing: border-box;
+        padding: 0.2em;
+        display: flex;
+        gap: 1em;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+        animation: kasp-cb-from-bottom 0.2s ease-out;
+    }
+
+    /* each card: the game's item card (the Turrets and Hulls cards, showroom_items.css): its glass, no border, and the game's
+       ring as its box-shadow (a thin pale one; the picked card a white one) */
+    & .kasp-cb-card {
+        position: relative;
+        flex: none;
+        width: 18.5em;
+        height: 100%;
+        box-sizing: border-box;
+        padding: 0;
+        text-align: left;
+        overflow: hidden;
+        border: 0;
+        box-shadow: 0 0 0 0.063em rgb(191 213 255 / 0.3);
+        transition: background 0.3s ease;
+    }
+
+    & .kasp-cb-card:hover {
+        background:
+            linear-gradient(var(--kasp-gl-inner-light), var(--kasp-gl-inner-light)) top / 100% 1px no-repeat,
+            linear-gradient(180deg, var(--kasp-gl-fill-hover), var(--kasp-gl-fill) 60%),
+            var(--kasp-gl-shade);
+    }
+
+    & .kasp-cb-card.kasp-cb-picked {
+        box-shadow: 0 0 0 0.125em #fff;
+    }
+
+    & .kasp-cb-card b {
+        position: absolute;
+        left: 1em;
+        top: 0.8em;
+        right: 2.8em;
+        font-size: 1.05em;
+        font-weight: 700;
+        text-transform: uppercase;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    & .kasp-cb-card img {
+        position: absolute;
+        top: 2.7em;
+        width: 8.8em;
+        height: 6.8em;
+        object-fit: contain;
+    }
+
+    & .kasp-cb-card img:first-of-type {
+        left: 0.4em;
+    }
+
+    & .kasp-cb-card img:last-of-type {
+        right: 0.4em;
+    }
+
+    & .kasp-cb-card.kasp-cb-worn::after {
+        content: "";
+        position: absolute;
+        right: 0.9em;
+        top: 0.8em;
+        width: 1.4em;
+        height: 1.4em;
+        background: var(--kasp-cb-green);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='3.2'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='3.2'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-card.kasp-cb-drag {
+        opacity: 0.4;
+    }
+
+    & .kasp-cb-save {
+        width: 12.5em;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4em;
+        text-align: center;
+        color: var(--kasp-cb-green);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    & .kasp-cb-save::before {
+        content: "+";
+        font-size: 2.2em;
+        line-height: 1;
+        font-weight: 400;
+    }
+
+    /* what is worn is already saved: the card dimmed, a tick for the plus, the combo's name under it */
+    & .kasp-cb-save.kasp-cb-known {
+        color: var(--kasp-cb-muted);
+    }
+
+    & .kasp-cb-save.kasp-cb-known::before {
+        content: "\2713";
+        font-size: 1.7em;
+    }
+
+    /* the card the Save card points at: one flash of light over it */
+    & .kasp-cb-card.kasp-cb-flash::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        background: rgb(255 255 255 / 0.4);
+        opacity: 0;
+        pointer-events: none;
+        animation: kasp-cb-flash 0.9s ease-out;
+    }
+
+    & .kasp-cb-save small {
+        font-size: 0.7em;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        text-transform: none;
+        color: var(--kasp-cb-muted);
+    }
+}
+
+@property --kasp-cb-left {
+    syntax: "<integer>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --kasp-cb-m {
+    syntax: "<integer>";
+    inherits: true;
+    initial-value: 0;
+}
+
+@property --kasp-cb-s {
+    syntax: "<integer>";
+    inherits: true;
+    initial-value: 0;
+}
+
+/* the seconds left go from --kasp-cb-from to 0; minutes and seconds are worked out from them (an integer rounds, so -30 floors) */
+html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-equip.kasp-cb-cool {
+    --kasp-cb-m: calc((var(--kasp-cb-left) - 30) / 60);
+    --kasp-cb-s: calc(var(--kasp-cb-left) - var(--kasp-cb-m) * 60);
+}
+
+@keyframes kasp-cb-countdown {
+    from { --kasp-cb-left: var(--kasp-cb-from); }
+    to { --kasp-cb-left: 0; }
+}
+
+@keyframes kasp-cb-fade {
+    from { opacity: 0; }
+}
+
+@keyframes kasp-cb-flash {
+    25% { opacity: 1; }
+    to { opacity: 0; }
+}
+
+@keyframes kasp-cb-from-bottom {
+    from { opacity: 0; translate: 0 2em; }
+    to { opacity: 1; translate: 0 0; }
+}

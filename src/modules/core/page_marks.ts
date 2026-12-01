@@ -130,6 +130,8 @@
         now[name] = value;
         if (value === null) root.removeAttribute(name);
         else root.setAttribute(name, value);
+        // the garage's Combos screen (build-plan 31b) closes when the lit tab leaves it: another tab, the main screen, no garage
+        if (name === 'data-kasp-garage-tab') window.__kaspCombosTab?.seen(value);
     }
     const mark = (name: string, on: boolean): void => note(name, on ? '' : null);
 

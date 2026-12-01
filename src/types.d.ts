@@ -312,11 +312,43 @@ interface KaspShowroomParts {
     readonly supplies: boolean;
 }
 
+// The tank model's parts the combo equip animation moves (build-plan 31), read from the bundle by the injector: the hull, turret and
+// drone fields, each with its copy under the floor (drawn upside down: its height is turned over), and a part's place and axes.
+interface KaspShowroomModel {
+    readonly hull: string;
+    readonly hullMirror: string;
+    readonly turret: string;
+    readonly turretMirror: string;
+    readonly drone: string;
+    readonly droneMirror: string;
+    readonly place: string;
+    // a part's turn (its z is the turn round the up axis) and its size (the floor copy's z size is -1)
+    readonly turn: string;
+    readonly size: string;
+    readonly x: string;
+    readonly y: string;
+    readonly z: string;
+}
+
 interface KaspShowroom {
     // Called by the injector once its garage edits went in: makes the floor and its calm copy.
     readonly start: () => void;
     readonly camera: (tankHeight: number, photo: boolean, model?: unknown, parts?: KaspShowroomParts) => KaspShowroomCamera | null;
     readonly drone: () => KaspShowroomDrone | null;
+    // Each garage frame, after the drone moved: the tank model and its parts' names (the combo equip animation).
+    readonly parts: (model: unknown, names: KaspShowroomModel) => void;
+}
+
+// The combo equip animation (build-plan 31, combo_anim.ts): run(equip) plays the show around the combo service's equip and answers
+// with its report once the parts are back. showroom.ts asks it each garage frame for the drone's extra move (in the floor's axes,
+// from the drone's home place in screen terms), lets it shake the camera (camera) and move the hull and turret (frame, with the
+// camera and the tank's floor height).
+interface KaspComboAnim {
+    readonly run: (equip: () => Promise<KaspComboReport>) => Promise<KaspComboReport>;
+    readonly drone: (angle: number, home: { readonly right: number; readonly toward: number }) => { readonly x: number; readonly y: number; readonly z: number } | null;
+    readonly frame: (model: unknown, names: KaspShowroomModel, camera: KaspShowroomCamera, ground: number) => void;
+    // the show's rumble and jolt: changes showroom.ts's camera answer for this frame in place
+    readonly camera: (answer: KaspShowroomCamera) => void;
 }
 
 // The game's own names the lobby needs (build-plan 26), found by src/injector.ts in the game's code at start and handed to
@@ -1099,6 +1131,9 @@ interface KaspComboNames {
     readonly preview: string;
     readonly mountedSkin: string;
     readonly mountedShotSkin: string;
+    readonly skinPreview: string;
+    readonly availableSkins: string;
+    readonly availableShotSkins: string;
     readonly base: string;
     readonly mk: string;
     readonly deviceId: string;
@@ -1114,6 +1149,8 @@ interface KaspComboNames {
 // action was given to the game's store (MAIN world only).
 interface KaspCombosHook {
     readonly names: KaspComboNames;
+    // the game's own pictures (addresses read from its bundle), null when not found
+    readonly icons: Readonly<Record<'standardSkin' | 'standardShot' | 'noAugment' | 'noAugmentHull' | 'locked', string | null>>;
     readonly garage: () => unknown;
     readonly mount: (item: unknown) => boolean;
     readonly protect: (item: unknown, slot: number) => boolean;
@@ -1168,13 +1205,32 @@ interface KaspComboReport {
 interface KaspComboService {
     readonly ready: () => boolean;
     readonly read: () => KaspCombo | null;
-    readonly save: () => { readonly ok: true; readonly combo: KaspCombo } | { readonly ok: false; readonly reason: 'not-loaded' | 'empty' | 'storage' };
+    readonly save: () => Promise<{ readonly ok: true; readonly combo: KaspCombo } | { readonly ok: false; readonly reason: 'not-loaded' | 'empty' | 'storage' }>;
     readonly list: () => readonly KaspCombo[];
     readonly equip: (id: string) => Promise<KaspComboReport>;
     readonly rename: (id: string, name: string) => boolean;
     readonly remove: (id: string) => boolean;
     readonly reorder: (ids: readonly string[]) => boolean;
     readonly cooldownMs: () => number;
+    // 31b: a saved combo's parts as they are now in the game (null before the garage was opened), and the saved combo fully worn now
+    readonly describe: (id: string) => readonly KaspComboView[] | null;
+    readonly worn: () => string | null;
+    // 31b: the saved combo that is exactly what is worn now (the Save card says it is already saved), or null
+    readonly same: () => string | null;
+}
+
+// One part of a saved combo as it is now (31b): its name and picture read live from the game, whether the player still owns it
+// (an augment whose list the game has not sent yet counts as owned) and whether it is worn now. slot: a KaspComboSlot, or
+// `protection` for each protection.
+interface KaspComboView {
+    readonly slot: string;
+    readonly name: string;
+    readonly picture: string | null;
+    readonly owned: boolean;
+    readonly worn: boolean;
+    // a slot the combo left on standard (no augment, the standard skin or shot colour), or locked (the turret or hull has no skins
+    // or shot colours at all): the line shows the game's own picture for it
+    readonly state?: 'standard' | 'locked';
 }
 
 interface Window {
@@ -1194,6 +1250,16 @@ interface Window {
     // The combo manager (31): the injector's hook in the game's garage module, and the service combos.ts makes of it.
     __kaspCombos?: KaspCombosHook;
     __kaspComboService?: KaspComboService;
+    // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
+    // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows; and
+    // page_marks.ts, which tells it each change of the lit garage tab.
+    __kaspCombosTab?: {
+        readonly label: () => string;
+        readonly index: (game: number, category: unknown) => number;
+        readonly title: (category: unknown) => string;
+        readonly shows: (category: unknown) => boolean;
+        readonly seen: (tab: string | null) => void;
+    };
     __kaspLobbyPass?: KaspLobbyPassApi;
     // The one lobby look list (lobby_looks.ts), in the page's world only; missing if that file did not run.
     __kaspLobbyLooks?: typeof KASP_LOBBY_LOOKS;
@@ -1205,6 +1271,7 @@ interface Window {
     __kaspDroneRoasts?: ReadonlyArray<Readonly<Record<KaspLanguageCode, string>>>;
     __kaspHangarPictures?: KaspHangarPictures;
     __kaspShowroom?: KaspShowroom;
+    __kaspComboAnim?: KaspComboAnim;
     __kaspShowroomParts?: KaspShowroomParts;
     __kaspSendAction?: (className: string, obj: unknown) => void;
     __kaspSendKill?: (className: string, obj: unknown) => void;
