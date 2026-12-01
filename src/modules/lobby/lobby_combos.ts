@@ -90,10 +90,24 @@
         foot = el('div', 'kasp-lc-foot');
         win.append(head, box, foot);
         document.body.append(win);
+        if (back === null) {
+            back = el('button', 'kasp-lc-back');
+            back.type = 'button';
+            back.addEventListener('click', () => {
+                const dock = window.__kaspDock;
+                if (dock !== undefined) dock.close('combos');
+                else close();
+            });
+            document.body.append(back);
+        }
         document.documentElement.setAttribute(MARK, '');
         report = null;
         render();
     }
+
+    // the way back to the lobby (owner 2026-12-01): a round arrow on the right, seen only while the window is open (lobby_combos.css);
+    // a press anywhere else leaves the window open (lobby_ui.ts)
+    let back: HTMLButtonElement | null = null;
 
     function close(): void {
         document.documentElement.removeAttribute(MARK);
@@ -203,8 +217,16 @@
         if (service === undefined) return;
         equipping = true;
         renderFoot(true);
+        // the equip show on the hangar's rings (31c2, lobby.ts), as the garage's: not for the combo already worn, and off with the
+        // garage's equip show switch
+        const svc = service;
+        const fresh = svc.worn() !== id;
+        const lobby = window.__kaspLobby;
         try {
-            report = { id, report: await service.equip(id) };
+            // with the show, the equip goes out once the old tank is gone (so a new tank already loaded is never seen early)
+            const equip = (): Promise<KaspComboReport> => svc.equip(id);
+            const run = fresh && lobby !== undefined && (window.__kaspPage?.isOn('kasp_comboshow') ?? true) ? lobby.equipShow(equip) : equip();
+            report = { id, report: await run };
         } finally {
             equipping = false;
             render();
@@ -244,12 +266,11 @@
         const cell = sample.classList.contains(MENU) ? item : item.appendChild(document.createElement('div'));
         cell.classList.add(MENU, 'kasp-lc-button');
         cell.append(el('div'));
+        // open only: the window is left by its back arrow
         item.addEventListener('click', () => {
+            if (isOpen()) return;
             const dock = window.__kaspDock;
-            if (isOpen()) {
-                if (dock !== undefined) dock.close('combos');
-                else close();
-            } else if (dock !== undefined) dock.swapTo('combos');
+            if (dock !== undefined) dock.swapTo('combos');
             else open();
         });
         const clanItem = clan?.closest('ul > *') ?? null;

@@ -303,6 +303,62 @@ html[data-kasp-lobby-combos-on] .kasp-dock-tab[data-tab="combos"] {
 .kasp-dock-tab[data-tab="combos"]::after { content: 'COMBOS'; }
 html:lang(ru) .kasp-dock-tab[data-tab="combos"]::after { content: 'КОМБО'; }
 
+/* ---------- the way back to the lobby (owner 2026-12-01): a round glass arrow on the right, in the look of the modes row's arrows,
+   seen only while the window is open, fading in and out with the right block; a press anywhere else leaves the window open ---------- */
+.kasp-lc-back {
+    display: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-lc-back {
+    position: fixed;
+    z-index: 30;
+    right: calc(var(--kasp-lu-right) + 1em);
+    top: 50%;
+    translate: 0 -50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.2em;
+    height: 4.2em;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 50%;
+    background: var(--kasp-lu-glass);
+    box-shadow: inset 0 1px 0 var(--kasp-lu-inner);
+    font: inherit;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.35s ease, visibility 0s linear 0.35s, background 0.2s, border-color 0.2s;
+}
+
+html[data-kasp-lobby-ui][data-kasp-lobby-combos] .kasp-lc-back {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.35s ease, visibility 0s, background 0.2s, border-color 0.2s;
+}
+
+html[data-kasp-dock-closing][data-kasp-lobby-ui][data-kasp-lobby-combos] .kasp-lc-back {
+    opacity: 0;
+}
+
+html[data-kasp-lobby-ui] .kasp-lc-back:hover {
+    background: var(--kasp-lu-glass-hover);
+    border-color: var(--kasp-lu-edge-hover);
+}
+
+/* the arrow: a chevron pointing right, toward where the lobby's block comes back from */
+html[data-kasp-lobby-ui] .kasp-lc-back::before {
+    content: '';
+    width: 1em;
+    height: 1em;
+    border-top: 3px solid #fff;
+    border-right: 3px solid #fff;
+    transform: translateX(-0.2em) rotate(45deg);
+}
+
 /* ---------- the lobby's right block steps away while the window is open (the tank glides into its place) ----------
    The battle modes row's two arrows go with it (owner 2026-12-01); they keep their own fade (lobby_ui.css). */
 html[data-kasp-lobby-ui] :is(.MainScreenComponentStyle-playButtonContainer, .kasp-modes, .PrimaryMenuItemComponentStyle-menuItemContainer, .BattlePassLobbyComponentStyle-menuBattlePass, .AnnouncementHomeScreenComponentStyle-mainContainer) {

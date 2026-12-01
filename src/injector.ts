@@ -1696,6 +1696,9 @@
                 ? { hull: hullSetter.part, hullMirror: hullSetter.mirror, turret: turretSetter.part, turretMirror: turretSetter.mirror, drone: droneSetter.part, droneMirror: droneSetter.mirror, place: dronePlace, turn: turning[4], size, x: xAxis, y: yAxis, z: zAxis }
                 : null;
         if (modelNames === null) warn(`${LOG} could not find the garage tank's parts in this bundle, the combo equip animation is off`);
+        // known at once (not only after the garage's first frame): the lobby equip show's spring (31c2, lobby.ts) sizes the lobby tank's
+        // nodes by the same node fields
+        else window.__kaspShowroomModel = modelNames;
         const partsCall = modelNames === null ? '' : `;window.__kaspShowroom&&window.__kaspShowroom.parts&&window.__kaspShowroom.parts(this,window.__kaspShowroomModel||(window.__kaspShowroomModel=${JSON.stringify(modelNames)}))`;
         // With the grenade part, the camera also gets the tank model and the field names (one object, made on the first frame).
         const grenadeArguments = grenade === null ? '' : `,this.${modelField},window.__kaspShowroomParts||(window.__kaspShowroomParts=${JSON.stringify(grenade.parts)})`;

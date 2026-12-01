@@ -560,8 +560,8 @@
     // friends list or the requests; it has no close sheet, so it is closed through its own back button (its top bar is hidden by
     // the stylesheet, a press on the hidden button still runs the game's handler), and a press off it is caught below.
     // Combos is the fourth (build-plan 31c, lobby_combos.ts): our own window, opened and closed by window.__kaspLobbyCombos (its
-    // closer, a button not on the page, closes it at once), with its own button on the bottom bar; a press off it closes it like
-    // friends, a press on one of the game's bar buttons switches to that one (the game opens it, ours closes at once).
+    // closer, a button not on the page, closes it at once), with its own button on the bottom bar; only its back arrow closes it (a
+    // press off it and Esc do not), a press on one of the game's bar buttons switches to that one (ours closes once it is drawn).
     const FRIENDS_BOX = '.-container:has(> .GarageMenuComponentStyle-garageMenuContainer):has([class*="FriendListComponentStyle-"], [class*="FriendRequestComponentStyle-"])';
     const DOCK = {
         news: { window: 'NewsComponentStyle-newsWindow', close: 'NewsComponentStyle-closeArea', button: 'FooterComponentStyle-newsButton' },
@@ -685,8 +685,9 @@
             if (closing === null && target instanceof HTMLElement) closeAnimated(key, target);
             return;
         }
-        // combos: a press on one of the game's bar buttons switches to that one (the game opens it, ours closes at once); a press off
-        // it (not in it, not on the tabs or its button, not in a pop-up of the game) closes it, as friends below
+        // combos: a press on one of the game's bar buttons switches to that one (the game opens it, ours closes once it is drawn); a
+        // press anywhere else goes on to the game and leaves it open: only its back arrow on the right goes back to the lobby (owner
+        // 2026-12-01: a stray click closed it, the camera gliding away mid equip show)
         const combos = combosWindow();
         if (combos !== undefined && combos.isOpen()) {
             if (target.closest('#kasp-lobby-combos, .kasp-dock-tabs, .kasp-lc-button, #modal-root') !== null) return;
@@ -696,11 +697,7 @@
                 markSwap();
                 if (key !== undefined) closeCombosOnceOpen(key);
                 else combos.close();
-                return;
             }
-            event.stopImmediatePropagation();
-            event.preventDefault();
-            if (closing === null) closeAnimated('combos', combos.closer);
             return;
         }
         // friends has no close sheet: a press off it (not in its box, not on our tabs, not in a pop-up of the game) closes it the same
@@ -718,6 +715,12 @@
         // the chat lies over the news (the game's layers), so it is the one Esc closes first
         const key = (['chat', 'news', 'friends', 'combos'] as const).find(isOpen);
         if (key === undefined) return;
+        // Combos is left only by its back arrow: Esc does nothing there (and does not reach the game)
+        if (key === 'combos') {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            return;
+        }
         const sheet = closerOf(key);
         if (sheet === null) return;
         event.stopImmediatePropagation();

@@ -132,6 +132,9 @@
         else root.setAttribute(name, value);
         // the garage's Combos screen (build-plan 31b) closes when the lit tab leaves it: another tab, the main screen, no garage
         if (name === 'data-kasp-garage-tab') window.__kaspCombosTab?.seen(value);
+        // the lobby's Combos window (31c) closes when the lobby goes (a battle, the garage, any other screen): only its back arrow
+        // closes it on the lobby itself
+        if (name === 'data-kasp-at-play' && value === null) window.__kaspLobbyCombos?.close();
     }
     const mark = (name: string, on: boolean): void => note(name, on ? '' : null);
 

@@ -387,7 +387,10 @@
         const j = smooth01(combosGo);
         const mix = (p: KaspLobbyVector, q: KaspLobbyVector, w: number): KaspLobbyVector => ({ x: lerp(p.x, q.x, w), y: lerp(p.y, q.y, w), z: lerp(p.z, q.z, w) });
         // the lobby's own shot, glided toward the Combos window's, then toward the search's
-        const own = j <= 0 ? { c: s.want.c, t: s.want.t } : { c: mix(s.want.c, s.combosWant.c, j), t: mix(s.want.t, s.combosWant.t, j) };
+        const shot = j <= 0 ? { c: s.want.c, t: s.want.t } : { c: mix(s.want.c, s.combosWant.c, j), t: mix(s.want.t, s.combosWant.t, j) };
+        // the lobby equip show's jolt at its two hits (31c2): the whole shot bounces a little
+        const jolt = equipJolt(performance.now());
+        const own = jolt === 0 ? shot : { c: { ...shot.c, z: shot.c.z + jolt }, t: { ...shot.t, z: shot.t.z + jolt * 0.6 } };
         if (k <= 0) return own;
         const b = s.searchWant;
         return { c: mix(own.c, b.c, k), t: mix(own.t, b.t, k) };
@@ -719,6 +722,8 @@
                 checkParts(scene, n);
             }
             writeLook(scene, n);
+            equipStep(scene, n);
+            sizeStep(scene, n);
             droneApi?.fly(scene, n, now, dt);
         } catch {
             broken = true;
@@ -2615,6 +2620,7 @@
                     : null,
             siren: std === null ? ((sirenWhy = 'no hangar model'), null) : sirenFrame(std.lamps),
             room: roomFrame(box, pos),
+            equip: equipFrame(std, pos, ps.offset),
             nightx:
                 night > 0.01 && (L.streetLamps !== null || L.search !== null || L.cones !== null || L.red !== null)
                     ? (() => {
@@ -3333,6 +3339,291 @@
         });
     }
 
+    // ---- the lobby equip show (31c2) ----
+    // The owner's beam (2026-12-01): on Equip in the lobby's Combos window a beam of light fills the platform's ring up to the lamp ring
+    // and turns the tank into light; it charges up until it is solid light, the parts are swapped unseen inside it, it lets go with a
+    // flash and the new tank stands in it, and it slides down and gives it back; drawn by the lobby pass on the hangar's real rings:
+    //   charge (CHARGE ms): a light laps the plate's edge once, the tank crouches a little;
+    //   rise (RISE ms): the beam rises from the plate to the lamp ring, easing in at the top; below its top the tank turns into light
+    //     (a broken edge climbing it, its own light and shade kept in blues, bands running up it, its outline brightest); the beam's
+    //     light on the floor, the railings and the walls round it; the tank stretches a little;
+    //   densify (DENSIFY ms): the beam thickens into solid light, nothing of the tank seen through it; only now the equip goes out
+    //     (sent at the press, a new tank already loaded came in before anything covered it: live recording 2026-12-01), so the swap is
+    //     never seen;
+    //   wait: the beam stands solid, its strands rising, until the game has swapped the parts (at least WAIT ms);
+    //   release (RELEASE ms): a flash and the beam thins back out, the new tank standing in it as light, popping a little in size
+    //     (all three ways alike: stretching it one way bent it out of shape, live 2026-12-01); HOLD ms;
+    //   down (DOWN ms): the beam's top slides back down, slowing as it goes, giving the new tank back from the top; what it uncovers
+    //     keeps a blue glow that cools off (COOL ms);
+    //   land: the beam has reached the plate and fades; the tank lands with a springy bounce; the camera jolts at the release and here.
+    // No rings on the plate at the hits, no lamps flaring (owner 2026-12-01: they looked made by a machine). The release comes once
+    // the game has answered and, when the answer changed the turret or the hull (or a skin on them), the new one is in the scene: the
+    // game keeps the tank's hull and turret nodes and puts the new model inside them (about 1.1 s after the answer), so what is inside
+    // them is watched (SWAP_WAIT ms at most after the answer, SETTLE ms after the change); an answer with nothing changed releases the
+    // same tank. The tank's place cannot be moved (the game puts it back in every update, live 2026-12-01), only its size.
+    const SHOW = { charge: 250, rise: 400, densify: 300, wait: 150, release: 260, hold: 150, down: 700, cool: 500, bounce: 480, settle: 150, swapWait: 2000, other: 300, most: 8000 } as const;
+    const COVER_AT = SHOW.charge + SHOW.rise;
+    const SEND_AT = COVER_AT + SHOW.densify;
+    interface Show {
+        readonly start: number;
+        send: () => void;
+        sentAt: number | null;
+        relAt: number | null;
+        downAt: number | null;
+        report: KaspComboReport | null;
+        reportAt: number;
+        inside: Bag[] | null;
+        changedAt: number | null;
+    }
+    let show: Show | null = null;
+    // what is inside the tank's hull and turret nodes (their children, three levels down), in order: a new model there is new objects
+    function insideOf(s: Scene, n: KaspLobbyNames, p: KaspLobbyPassNames): Bag[] {
+        const out: Bag[] = [];
+        const walk = (node: Bag, depth: number): void => {
+            const list = node[p.children];
+            if (!isBag(list)) return;
+            const count = invoke(list, p.size, []);
+            if (typeof count !== 'number') return;
+            for (let k = 0; k < count; k++) {
+                const kid = invoke(list, p.at, [k]);
+                if (!isBag(kid)) continue;
+                out.push(kid);
+                if (depth < 3) walk(kid, depth + 1);
+            }
+        };
+        for (const node of tankNodes(s, n, p)) {
+            out.push(node);
+            walk(node, 0);
+        }
+        return out;
+    }
+    // the tank's hull and turret nodes, found by name under the world's scene root
+    function tankNodes(s: Scene, n: KaspLobbyNames, p: KaspLobbyPassNames): Bag[] {
+        const world = invoke(s.system, n.world, []);
+        if (!isBag(world)) return [];
+        const found: Bag[] = [];
+        const walk = (node: Bag, depth: number): void => {
+            const list = node[p.children];
+            if (!isBag(list)) return;
+            const count = invoke(list, p.size, []);
+            if (typeof count !== 'number') return;
+            for (let k = 0; k < count; k++) {
+                const kid = invoke(list, p.at, [k]);
+                if (!isBag(kid)) continue;
+                const name = kid[p.nodeName];
+                if (typeof name === 'string' && /^(hull|turret)$/i.test(name)) found.push(kid);
+                else if (depth < 4) walk(kid, depth + 1);
+            }
+        };
+        walk(bag(world, p.root), 0);
+        return found;
+    }
+    const sameList = (a: readonly Bag[], b: readonly Bag[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+    // Whether a show can play now (the lobby drawn, the pass and the rings there); else the equip goes out at once with no show.
+    function canShow(): boolean {
+        const n = names;
+        return n !== null && n.pass !== undefined && scene !== null && !broken && !passBroken && standard !== null && standard.rings !== null && performance.now() - lobbyTickAt < 250;
+    }
+    function startShow(equip: () => Promise<KaspComboReport>): Promise<KaspComboReport> {
+        if (!canShow()) return equip();
+        return new Promise<KaspComboReport>((resolve, reject) => {
+            const S: Show = {
+                start: performance.now(),
+                send: () => {
+                    if (S.sentAt !== null) return;
+                    S.sentAt = performance.now();
+                    equip().then(
+                        (report) => {
+                            S.report = report;
+                            S.reportAt = performance.now();
+                            resolve(report);
+                        },
+                        (error: unknown) => {
+                            S.report = { ok: false, garage: 'not-loaded', cooldownMs: 0, parts: [] };
+                            S.reportAt = performance.now();
+                            reject(error instanceof Error ? error : new Error(String(error)));
+                        },
+                    );
+                },
+                sentAt: null,
+                relAt: null,
+                downAt: null,
+                report: null,
+                reportAt: 0,
+                inside: null,
+                changedAt: null,
+            };
+            show = S;
+            // the lobby's frames may stop (another screen): the equip goes out anyway
+            window.setTimeout(() => S.send(), SEND_AT + 400);
+        });
+    }
+    function equipStep(s: Scene, n: KaspLobbyNames): void {
+        const S = show;
+        if (S === null) return;
+        const now = performance.now();
+        const p = n.pass;
+        const t = now - S.start;
+        if (S.sentAt === null && t >= SEND_AT) {
+            // the beam is solid: what is inside the tank's nodes now, then the equip
+            if (p !== undefined) S.inside = insideOf(s, n, p);
+            S.send();
+        }
+        if (p !== undefined && S.sentAt !== null && S.relAt === null && S.report !== null && S.changedAt === null) {
+            const inside = insideOf(s, n, p);
+            if (S.inside === null) S.inside = inside;
+            else if (!sameList(S.inside, inside)) S.changedAt = now;
+        }
+        if (S.relAt === null && S.sentAt !== null && t >= SEND_AT + SHOW.wait && releaseNow(S, now)) {
+            S.relAt = now;
+            S.downAt = now + SHOW.release + SHOW.hold;
+        }
+        if (S.downAt !== null && now - S.downAt > SHOW.down + Math.max(SHOW.cool, SHOW.bounce)) show = null;
+    }
+    // whether the beam lets go now (the new parts are in, or nothing changed)
+    function releaseNow(S: Show, now: number): boolean {
+        if (now - S.start > SHOW.most) return true;
+        const R = S.report;
+        if (R === null) return false;
+        const applied = R.parts.filter((q) => q.status === 'applied');
+        if (applied.length === 0) return true;
+        const model = applied.some((q) => ['hull', 'hullSkin', 'turret', 'turretSkin'].includes(q.slot));
+        if (!model) return now - S.reportAt > SHOW.other;
+        if (S.changedAt !== null) return now - S.changedAt > SHOW.settle;
+        return now - S.reportAt > SHOW.swapWait;
+    }
+    // a number along timed keys (ms, value), eased between them
+    function along(t: number, keys: ReadonlyArray<readonly [number, number]>): number {
+        if (t <= keys[0][0]) return keys[0][1];
+        for (let i = 1; i < keys.length; i++) {
+            const [t1, v1] = keys[i];
+            const [t0, v0] = keys[i - 1];
+            if (t <= t1) return lerp(v0, v1, smooth01((t - t0) / (t1 - t0)));
+        }
+        return keys[keys.length - 1][1];
+    }
+    const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
+    // the show's two hits (the release and the landing), each a time and a strength
+    function hits(S: Show): Array<{ readonly at: number; readonly k: number }> {
+        const out: Array<{ readonly at: number; readonly k: number }> = [];
+        if (S.relAt !== null) out.push({ at: S.relAt, k: 0.6 });
+        if (S.downAt !== null) out.push({ at: S.downAt + SHOW.down, k: 0.8 });
+        return out;
+    }
+    // The camera's jolt at the two hits (a short, fading bounce), added to the lobby's shot.
+    function equipJolt(now: number): number {
+        const S = show;
+        if (S === null) return 0;
+        let z = 0;
+        for (const h of hits(S)) {
+            const age = now - h.at;
+            if (age >= 0 && age < 400) z += 2.5 * h.k * Math.exp(-age / 110) * Math.sin(age * 0.075);
+        }
+        return z;
+    }
+    function equipFrame(std: KaspLobbyStandard | null, pos: KaspLobbyVector, off: readonly number[]): KaspLobbyPassFrame['equip'] {
+        const S = show;
+        if (S === null || std === null || std.rings === null) return null;
+        const R = std.rings;
+        const now = performance.now();
+        const t = now - S.start;
+        const bottom = R.centre[2];
+        const high = R.lamp[2];
+        const d = S.downAt === null ? -1 : now - S.downAt;
+        const landed = d < 0 ? -1 : d - SHOW.down;
+        const g = S.relAt === null ? -1 : now - S.relAt;
+        // the beam's top: up after the charge, easing in at the lamp ring; down after the release, slowing toward the plate
+        const up = clamp01((t - SHOW.charge) / SHOW.rise);
+        const down = clamp01(d / SHOW.down);
+        const top = d < 0 ? lerp(bottom, high, 1 - Math.pow(1 - up, 3)) : lerp(high, bottom, 1 - Math.pow(1 - down, 2.2));
+        const rising = t >= SHOW.charge && t < COVER_AT;
+        const beam = t < SHOW.charge ? 0 : landed < 0 ? 1 : Math.max(0, 1 - landed / 300);
+        const edge = rising || (d >= 0 && landed < 0) ? 1 : landed >= 0 ? 0 : 0.3;
+        const energy = t < SHOW.charge ? 0 : landed < 0 ? 1 : 0;
+        // how solid the beam is: thickening once it covers the tank, solid while the parts are swapped, thinning at the release
+        const dense = g < 0 ? along(t, [[COVER_AT, 0], [SEND_AT, 1]]) * (t > SEND_AT ? 0.97 + 0.03 * Math.sin(now / 60) : 1) : along(g, [[0, 1], [60, 1], [SHOW.release, 0]]);
+        const flash = g >= 0 ? 0.9 * Math.exp(-g / 150) : 0;
+        const share = clamp01((top - bottom) / Math.max(1, high - bottom));
+        const light = (0.45 + 0.3 * dense) * share * beam + flash * 0.5;
+        // the uncovered new tank's glow, cooling off
+        const cool = d < 0 ? 0 : along(d, [[0, 0.8], [SHOW.down, 0.55], [SHOW.down + SHOW.cool, 0]]);
+        // the lap round the plate's edge during the charge, starting on the side facing the camera; both edges lit while the beam
+        // stands, out as it comes down (no flash at the landing)
+        const from = Math.atan2(pos.y - (R.centre[1] + off[1]), pos.x - (R.centre[0] + off[0]));
+        const trav = smooth01(clamp01(t / SHOW.charge)) * Math.PI * 2;
+        const lapA = t < SHOW.charge ? Math.max(0, Math.min(1, t / 40, (SHOW.charge - t) / 30)) : 0;
+        const rims = d < 0 ? along(t, [[0, 0], [SHOW.charge, 0.45]]) : 0.45 * (1 - smooth01(down));
+        const size = tankScale(now);
+        const drone = scene === null ? [0, 0, 0, 0] : droneKeep(scene);
+        return {
+            rings: R,
+            b: [top, beam, edge, (now % 3600000) / 1000],
+            e: [energy, flash, light, cool],
+            l: [from + trav, lapA, trav, rims],
+            k: [size === null ? 1 : size.xy, size === null ? 1 : size.z, dense, 0],
+            drone: [drone[0], drone[1], drone[2], drone[3] > 0 ? 110 : 0],
+        };
+    }
+
+    // ---- the show's sizes on the tank (31c2) ----
+    // The tank's hull and turret nodes (found by name) sized round their base: xy across, z up. A small crouch in the charge and a
+    // stretch as the beam rises; at the release the new tank pops a little, all three ways alike; a springy bounce as the beam lands
+    // (taller or shorter with the width the other way). Sizes only (the game puts the tank's places back in every update, but leaves
+    // its sizes; it keeps the turret on the hull); written back exactly at the end.
+    function tankScale(now: number): { readonly xy: number; readonly z: number } | null {
+        const S = show;
+        if (S === null) return null;
+        const t = now - S.start;
+        const squash = (z: number): { readonly xy: number; readonly z: number } => ({ xy: 1 / Math.sqrt(z), z });
+        if (S.relAt === null) {
+            if (t < SHOW.charge) return squash(along(t, [[0, 1], [SHOW.charge, 0.96]]));
+            if (t < COVER_AT) return squash(along(t - SHOW.charge, [[0, 0.96], [140, 1.03], [SHOW.rise, 1]]));
+            return { xy: 1, z: 1 };
+        }
+        const g = now - S.relAt;
+        if (g < 420) {
+            const k = along(g, [[0, 0.94], [200, 1.03], [420, 1]]);
+            return { xy: k, z: k };
+        }
+        const landed = S.downAt === null ? -1 : now - S.downAt - SHOW.down;
+        if (landed < 0) return { xy: 1, z: 1 };
+        return squash(along(landed, [[0, 1], [90, 0.92], [220, 1.05], [360, 0.985], [SHOW.bounce, 1]]));
+    }
+    const sizeParts = new Map<Bag, KaspLobbyVector>();
+    let sizeInfo = 'not played';
+    function sizeStep(s: Scene, n: KaspLobbyNames): void {
+        const z = tankScale(performance.now());
+        if (sizeParts.size === 0 && (z === null || (z.xy === 1 && z.z === 1))) return;
+        const p = n.pass;
+        const M = window.__kaspShowroomModel;
+        const putBack = (): void => {
+            for (const [node, size] of sizeParts) {
+                try {
+                    if (M !== undefined) writeVector(bag(node, M.size), n, size);
+                } catch {
+                    // that part is gone
+                }
+            }
+            sizeParts.clear();
+        };
+        if (p === undefined || M === undefined || M.turn !== n.rotation) {
+            sizeInfo = 'off: the node names are not known';
+            putBack();
+            return;
+        }
+        if (z === null) {
+            putBack();
+            return;
+        }
+        const nodes = tankNodes(s, n, p);
+        for (const node of nodes) {
+            if (!sizeParts.has(node)) sizeParts.set(node, readVector(bag(node, M.size), n));
+            const o = sizeParts.get(node);
+            if (o !== undefined) writeVector(bag(node, M.size), n, { x: o.x * z.xy, y: o.y * z.xy, z: o.z * z.z });
+        }
+        sizeInfo = `${nodes.length} parts: ${nodes.map((node) => String(node[p.nodeName])).join(', ')}`;
+    }
+
     // Right after the game's own picture: our pass, for the lobby world's camera only, in a tick where the lobby frame came through.
     function afterPicture(camera: unknown): void {
         const n = names;
@@ -3420,6 +3711,7 @@
         removedTag,
         frame,
         drone: (system: unknown): void => droneApi?.drone(system),
+        equipShow: startShow,
         get frames() {
             return frames;
         },
@@ -3436,6 +3728,8 @@
                 passBroken,
                 passParts: passScene === null ? 0 : passScene.parts.length,
                 hangarModel: standard !== null ? 'ready' : standardState,
+                rings: standard === null ? null : standard.rings,
+                equipSizes: sizeInfo,
                 look: lookName,
                 nightPictures: nightPics !== null ? `ready in ${nightMs} ms` : nightState,
                 lensPictures: lensAsset !== null ? 'ready' : lensState,

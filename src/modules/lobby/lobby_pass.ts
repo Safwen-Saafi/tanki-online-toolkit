@@ -117,6 +117,120 @@ void main(){vec4 c=texture(uTex,vT);
  if(uMode==2){o=vec4(c.rgb*uBright*c.a*uAlpha,c.a*uAlpha);return;}
  if(uMode==4){float e=smoothstep(.62,.85,c.g)*smoothstep(.8,.95,c.r)*(1.-smoothstep(.35,.55,c.b));o=vec4(vec3(1.,.62,.2)*e*uAmt,0.);return;}
  o=vec4(mix(vec3(1.),c.rgb,uAmt),1.);}`;
+    // 31c2: the lobby equip show, the owner's beam (lobby_combos.ts's Equip; lobby.ts runs its phases and sizes the tank), on the
+    // hangar's real rings (findRings), each part where it really is by the picture's depth (uK.z: how solid the beam is, solid while
+    // the parts are swapped inside it). Two draws:
+    //  uMode 0, light (multiplied, like real light on the surfaces): the beam's light on everything round it, falling off with the
+    //    distance out of its wall, more on surfaces facing it;
+    //  uMode 1, over the picture (premultiplied): the tank turned into light below the beam's top, its own light and shade kept (read
+    //    from a copy of the picture, uCol): dark parts deep blue, lit parts electric blue, only its brightest parts and its outline near
+    //    white, thin bands running up it, a thin broken edge where it turns, and above the edge, as the beam goes down, a blue glow
+    //    cooling off; the beam (a cone from the plate's edge to its top: thin strands rising straight up with darker gaps, a gentle
+    //    wave of light running up it, a body of light that thickens into solid light, a soft top with a thin ring that fades out
+    //    before the plate); on the plate the lap, both
+    //    edges and its glow under the beam. Kept below white everywhere; no rings at the hits, no lamps (owner 2026-12-01).
+    // "The tank" is every surface over the plate within the longest barrel's reach (560 from the middle, 330 high, times the tank's
+    // size across and up), leaving out the platform's railings and the drone (a ball round it).
+    // uC = the plate's middle and top, uRims = how far the plate and the band round it reach, uLR = the lamp ring (middle, height,
+    // radius), uB = (the beam's top, how strong it is, the edge's light, the time), uE = (the tank's light, the flash, the beam's light
+    // on the hangar, the cooling glow), uL = (the lap's head angle, its strength, how far round it has gone, both edges' light),
+    // uK = (the tank's size across, up, how solid the beam is), uDrone = the drone's ball, uHasCol = the copy was made.
+    const EQUIP_FS = `#version 300 es
+${DEPTH_GLSL}
+uniform vec3 uC;uniform vec2 uRims;uniform vec4 uLR,uB,uE,uL,uK,uDrone;uniform int uMode;uniform float uHasCol;out vec4 o;
+uniform highp sampler2D uCol;
+float line(float d,float w){return exp(-d*d/(w*w))+.25*exp(-abs(d)/(3.*w));}
+float tankPart(vec3 p){
+ vec2 q=p.xy-uC.xy;float r=length(q);float dz=p.z-uC.z;
+ float R=560.*max(uK.x,.08)+20.,H=330.*max(uK.y,1.);
+ float w=smoothstep(3.,9.,dz)*(1.-smoothstep(H-30.,H,dz))*(1.-smoothstep(R-40.,R,r));
+ if(dz<95.&&r>uRims.y+5.&&r<uRims.y+32.)w=0.;
+ if(uDrone.w>0.&&distance(p,uDrone.xyz)<uDrone.w)w=0.;
+ return w;}
+void main(){
+ Px x=look();
+ float t=uB.w;
+ float m=(uLR.w-uRims.x)/max(uLR.z-uC.z,1.);
+ vec3 c=uCam;vec3 d=x.dir;
+ bool solid=x.d<.99999;
+ vec3 nn=cross(dFdx(x.p),dFdy(x.p));float ln=length(nn);vec3 n=ln>0.?nn/ln:vec3(0.,0.,1.);if(dot(n,uCam-x.p)<0.)n=-n;
+ if(uMode==0){
+  if(!solid)discard;
+  vec3 p=x.p;
+  float top=max(uB.x,uC.z);
+  float zc=clamp(p.z,uC.z,top);vec2 q=p.xy-uC.xy;float ra=length(q);float Rz=uRims.x+(zc-uC.z)*m;
+  float dOut=max(0.,ra-Rz)+max(0.,p.z-top)*.8;
+  vec3 toAxis=normalize(vec3(-q,zc-p.z)+vec3(0.,0.,.001));
+  float face=clamp(dot(n,toAxis)*.7+.3,0.,1.);
+  float L=uE.z*face/(1.+dOut*dOut/(300.*300.))*(1.-smoothstep(1400.,2600.,dOut));
+  o=vec4(vec3(.42,.72,1.)*L*(1.-x.k),1.);return;}
+ vec3 add=vec3(0.);
+ vec3 tc=vec3(0.);float ta=0.;
+ if(solid){
+  float w=tankPart(x.p);
+  if(w>0.&&(uE.x>0.||uE.w>0.)){
+   float lineZ=uB.x+(noise3(vec3(x.p.xy*.045,t*1.7))-.5)*22.;
+   float below=1.-smoothstep(lineZ-4.,lineZ+4.,x.p.z);
+   float e=below*uE.x*w;
+   float fres=1.-abs(dot(n,d));
+   float scan=pow(.5+.5*sin(x.p.z*.13-t*15.),12.);
+   float flow=noise3(vec3(x.p.xy*.018,x.p.z*.028-t*2.4));
+   float lum=uHasCol>.5?dot(texture(uCol,gl_FragCoord.xy/uViewport).rgb,vec3(.3,.59,.11)):.3;
+   float v=clamp(lum*1.25+fres*.45+scan*.3+flow*.12,0.,1.);
+   vec3 ec=mix(vec3(.02,.09,.26),vec3(.12,.5,1.),smoothstep(0.,.55,v));
+   ec=mix(ec,vec3(.78,.93,1.),smoothstep(.62,1.,v));
+   ec*=1.+uE.y*.9;
+   ta=e*.93;
+   tc=ec*ta;
+   add+=vec3(.55,.88,1.)*exp(-pow((x.p.z-lineZ)/4.,2.))*uB.z*w*uE.x*(.9+1.1*noise3(vec3(x.p.xy*.08,t*4.)));
+   // what the beam has uncovered keeps a blue glow for a moment, cooling off (strongest on its outline)
+   add+=vec3(.25,.6,1.)*(1.-below)*w*uE.w*(.12+.55*fres*fres+.2*scan);}
+  vec2 q=x.p.xy-uC.xy;float r=length(q);float dz=x.p.z-uC.z;
+  float onTop=1.-smoothstep(12.,30.,abs(dz));
+  float wl=max(2.5,x.dist*.0032);
+  float behind=mod(uL.x-atan(q.y,q.x),6.2831853);
+  add+=vec3(.5,.82,1.)*onTop*line(r-uRims.x,wl)*exp(-behind*1.4)*step(behind,uL.z+.05)*uL.y*1.2;
+  add+=vec3(.5,.82,1.)*onTop*(line(r-uRims.x,wl)+line(r-uRims.y,wl))*uL.w*.8;
+  add+=vec3(.3,.62,1.)*onTop*step(r,uRims.x)*(.05+.22*smoothstep(.3*uRims.x,uRims.x,r))*uB.y*(.5+.5*min(uE.z*2.,1.));}
+ vec3 be=vec3(0.);float ba=0.;
+ float top=uB.x;
+ if(uB.y>0.&&top>uC.z+1.){
+  vec2 b=c.xy-uC.xy;float A=uRims.x+(c.z-uC.z)*m,B=d.z*m;
+  float qa=dot(d.xy,d.xy)-B*B,qb=2.*(dot(d.xy,b)-A*B),qc=dot(b,b)-A*A;float disc=qb*qb-4.*qa*qc;
+  if(disc>0.&&abs(qa)>1e-6){
+   float sq=sqrt(disc);float t1=(-qb-sq)/(2.*qa),t2=(-qb+sq)/(2.*qa);if(t1>t2){float k=t1;t1=t2;t2=k;}
+   float lo=0.,hi=x.dist;
+   if(abs(d.z)>1e-5){float za=(uC.z-c.z)/d.z,zb=(top-c.z)/d.z;lo=max(lo,min(za,zb));hi=min(hi,max(za,zb));}
+   else if(c.z<uC.z||c.z>top)hi=-1.;
+   float s0=max(t1,lo),s1=min(t2,hi);
+   if(s1>s0){
+    float L=s1-s0;
+    vec3 pf=c+d*s0;vec3 pm=c+d*((s0+s1)*.5);
+    // thin strands rising straight up: sharp ridges of the noise, darker gaps between them
+    float af=atan(pf.y-uC.y,pf.x-uC.x),am=atan(pm.y-uC.y,pm.x-uC.x);
+    float s1n=1.-abs(noise3(vec3(af*13.,pf.z*.006-t*1.3,1.))*2.-1.);
+    float s2n=1.-abs(noise3(vec3(am*27.,pm.z*.012-t*2.1,7.))*2.-1.);
+    float st=pow(s1n,9.)*1.2+pow(s2n,14.)*1.1;
+    // a gentle wave of light running up it
+    float wave=.9+.1*sin(pm.z*.02-t*6.);
+    float walls=(t1>=lo&&t1<=hi?1.:0.)+(t2>=lo&&t2<=hi?1.:0.);
+    float thick=clamp(L/(2.*uRims.x),0.,1.);
+    float soft=smoothstep(0.,70.,top-pm.z)*smoothstep(0.,25.,pm.z-uC.z+25.);
+    float glow=(thick*.2+walls*.05+(1.-thick)*.14+st*.6)*wave;
+    vec3 bc=mix(vec3(.1,.42,1.),vec3(.8,.95,1.),clamp(st*.85+(1.-thick)*.2,0.,1.));
+    // its body: denser than a haze; solid (uK.z) while the parts are swapped, blue at its edges, paler in its thick middle, the
+    // strands still running through it
+    float baL=clamp((1.-exp(-L/900.))*.45+walls*.04,0.,.45);
+    float baD=clamp(1.-exp(-L/200.),0.,.97);
+    float dn=clamp(uK.z,0.,1.);
+    ba=mix(baL,baD,dn)*uB.y*soft;
+    vec3 dc=mix(vec3(.16,.48,1.),vec3(.66,.88,1.),clamp(thick*.7+st*.45,0.,1.))*(.88+.2*wave)+vec3(.85,.95,1.)*st*.25;
+    be=mix(bc*glow*.75*(1.+uE.y*.7),dc*mix(baL,baD,dn)*(1.+uE.y*.5),dn)*uB.y*soft;}}
+  // its top: a thin ring with a soft halo, fading out before the plate (no ring on it at the landing)
+  if(abs(d.z)>1e-4){float tt=(top-c.z)/d.z;
+   if(tt>0.&&tt<x.dist){vec2 q=c.xy+d.xy*tt-uC.xy;float R=uRims.x+(top-uC.z)*m;float dr=length(q)-R;
+    add+=vec3(.6,.88,1.)*(line(dr,max(2.,tt*.0024))*.8+exp(-abs(dr)/(14.+tt*.01))*.12)*uB.y*(.8+.5*uB.z)*smoothstep(0.,80.,top-uC.z);}}}
+ o=vec4(be+tc*(1.-ba)+add,ba+ta*(1.-ba));}`;
     const LAMP_FS = `#version 300 es
 ${DEPTH_GLSL}
 uniform vec3 uLamp[8];uniform int uN,uMode;uniform float uPower,uReach,uGlow;uniform vec3 uCol;uniform mat4 uVP;out vec4 o;
@@ -1406,11 +1520,13 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const modelUrl = folder + '/object.3ds';
         const fileOf = (pic: string): string => folder + '/' + pic;
         const model = await sharedModel(modelUrl);
+        const lamps = findLamps(model);
         const stdBatches = batchesOf(model, ['room0', 'floor0'], fileOf);
         const groundBatches = batchesOf(model, ['bg0'], fileOf, (_name, _c, n, zTop) => zTop < 160 && Math.abs(n[2]) > 0.6).filter((b) => b.mode !== 2);
         const [stdPics, groundPics] = await Promise.all([pictures(stdBatches), pictures(batchesOf(model, ['bg0'], fileOf))]);
         return {
-            lamps: findLamps(model),
+            lamps,
+            rings: findRings(model, lamps),
             std: { key: 'standard', batches: stdBatches, pics: stdPics },
             ground: { key: 'standard:ground', batches: groundBatches, pics: groundPics, back: 600, fwd: 6200 },
         };
@@ -1997,6 +2113,78 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             .map((g) => [g.c[0] / g.n, g.c[1] / g.n, g.c[2] / g.n - 15]);
     }
 
+    // The lobby equip show's two rings (31c2), measured on the hangar model so its light sits exactly on them: the plate the tank
+    // stands on (tnk_base: its middle, its top, how far its top reaches) with the ring band round it (tnk_plat: how far its points
+    // level with the plate's top reach), and the ring of lamps above (room0's points round the four lamps' height, fitted to a circle
+    // three times, each time keeping the points within 25 of the last circle). Null when one of them is not in the model.
+    function findRings(model: Model, lamps: number[][]): KaspLobbyRings | null {
+        const base = model.objects.find((o) => o.name === 'tnk_base')?.v ?? null;
+        const plat = model.objects.find((o) => o.name === 'tnk_plat')?.v ?? null;
+        const room = model.objects.find((o) => o.name === 'room0')?.v ?? null;
+        if (base === null || plat === null || room === null || lamps.length < 3) return null;
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, top = -Infinity;
+        for (let i = 0; i < base.length; i += 3) {
+            minX = Math.min(minX, base[i]);
+            maxX = Math.max(maxX, base[i]);
+            minY = Math.min(minY, base[i + 1]);
+            maxY = Math.max(maxY, base[i + 1]);
+            top = Math.max(top, base[i + 2]);
+        }
+        const cx = (minX + maxX) / 2;
+        const cy = (minY + maxY) / 2;
+        let plate = 0;
+        for (let i = 0; i < base.length; i += 3) if (base[i + 2] > top - 10) plate = Math.max(plate, Math.hypot(base[i] - cx, base[i + 1] - cy));
+        let band = 0;
+        for (let i = 0; i < plat.length; i += 3) if (Math.abs(plat[i + 2] - top) < 6) band = Math.max(band, Math.hypot(plat[i] - cx, plat[i + 1] - cy));
+        // the lamps' list holds a point 15 under each lens
+        const lx = lamps.reduce((s, l) => s + l[0], 0) / lamps.length;
+        const ly = lamps.reduce((s, l) => s + l[1], 0) / lamps.length;
+        const lz = lamps.reduce((s, l) => s + l[2], 0) / lamps.length + 15;
+        const lr = lamps.reduce((s, l) => s + Math.hypot(l[0] - lx, l[1] - ly), 0) / lamps.length;
+        let pts: number[][] = [];
+        for (let i = 0; i < room.length; i += 3) {
+            const d = Math.hypot(room[i] - lx, room[i + 1] - ly);
+            if (room[i + 2] > lz - 40 && room[i + 2] < lz + 30 && d > lr * 0.8 && d < lr * 1.6) pts.push([room[i], room[i + 1], room[i + 2]]);
+        }
+        // a circle through points: x^2 + y^2 + D x + E y + F = 0 by least squares
+        const circle = (p: number[][]): [number, number, number] | null => {
+            const A = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]];
+            for (const [x, y] of p) {
+                const row = [x, y, 1];
+                for (let i = 0; i < 3; i++) {
+                    for (let j = 0; j < 3; j++) A[i][j] += row[i] * row[j];
+                    A[i][3] -= row[i] * (x * x + y * y);
+                }
+            }
+            for (let i = 0; i < 3; i++) {
+                let m = i;
+                for (let k = i + 1; k < 3; k++) if (Math.abs(A[k][i]) > Math.abs(A[m][i])) m = k;
+                [A[i], A[m]] = [A[m], A[i]];
+                if (Math.abs(A[i][i]) < 1e-9) return null;
+                for (let k = 0; k < 3; k++) {
+                    if (k === i) continue;
+                    const f = A[k][i] / A[i][i];
+                    for (let j = i; j < 4; j++) A[k][j] -= f * A[i][j];
+                }
+            }
+            const x0 = -A[0][3] / A[0][0] / 2;
+            const y0 = -A[1][3] / A[1][1] / 2;
+            const rr = x0 * x0 + y0 * y0 - A[2][3] / A[2][2];
+            return rr > 0 ? [x0, y0, Math.sqrt(rr)] : null;
+        };
+        let c: [number, number, number] | null = null;
+        for (let pass = 0; pass < 3; pass++) {
+            if (pts.length < 12) return null;
+            c = circle(pts);
+            if (c === null) return null;
+            const [x0, y0, r0] = c;
+            pts = pts.filter((q) => Math.abs(Math.hypot(q[0] - x0, q[1] - y0) - r0) < 25);
+        }
+        if (c === null || pts.length < 12 || plate <= 0 || band <= plate) return null;
+        const ringZ = pts.reduce((s, q) => s + q[2], 0) / pts.length;
+        return { centre: [cx, cy, top], plate, band, lamp: [c[0], c[1], ringZ, c[2]] };
+    }
+
     // ---- the GPU pass ----
     function invert4(m: Float32Array, out: Float32Array): boolean {
         const a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3], a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7];
@@ -2132,6 +2320,13 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             sirenState = 'refused: ' + String(e instanceof Error ? e.message : e).slice(0, 300);
         }
         const sirenLamps = new Float32Array(24);
+        // The lobby equip show (31c2), made on its own the same way.
+        let equipProg: Program | null = null;
+        try {
+            equipProg = program(FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uDrone', 'uMode', 'uCol', 'uHasCol']);
+        } catch {
+            equipProg = null;
+        }
         // The waiting room (26d step 10), made on its own the same way.
         let roomProg: Program | null = null;
         try {
@@ -2823,6 +3018,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     f.lamps ||
                     (f.siren && sirenProg) ||
                     (f.room && roomProg) ||
+                    (f.equip && equipProg) ||
                     f.wet ||
                     f.fogx
                 );
@@ -3890,6 +4086,48 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.bindSampler(PANO, null);
                     gl.uniform1i(uni(pr, 'uLogo'), PANO);
                     gl.uniform1f(uni(pr, 'uHasLogo'), logoTex !== null ? 1 : 0);
+                    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                }
+                // 6. the lobby equip show (31c2), last: its light on the hangar (multiplied), then the picture copied (the tank's own light
+                // and shade for its light form) and the tank's light, the beam and the rest over it
+                if (depthOk && f.equip && equipProg) {
+                    const E = f.equip;
+                    const pr = equipProg;
+                    const off = f.offset;
+                    const R = E.rings;
+                    const setUp = (): void => {
+                        gl.bindVertexArray(vao);
+                        gl.activeTexture(gl.TEXTURE0 + UNIT);
+                        gl.bindTexture(gl.TEXTURE_2D, depthTex);
+                        gl.bindSampler(UNIT, null);
+                        gl.useProgram(pr.p);
+                        depthUniforms(pr, f, W, H);
+                        gl.uniform3f(uni(pr, 'uC'), R.centre[0] + off[0], R.centre[1] + off[1], R.centre[2] + off[2]);
+                        gl.uniform2f(uni(pr, 'uRims'), R.plate, R.band);
+                        gl.uniform4f(uni(pr, 'uLR'), R.lamp[0] + off[0], R.lamp[1] + off[1], R.lamp[2] + off[2], R.lamp[3]);
+                        gl.uniform4f(uni(pr, 'uB'), E.b[0] + off[2], E.b[1], E.b[2], E.b[3]);
+                        gl.uniform4fv(uni(pr, 'uE'), E.e);
+                        gl.uniform4fv(uni(pr, 'uL'), E.l);
+                        gl.uniform4fv(uni(pr, 'uK'), E.k);
+                        gl.uniform4fv(uni(pr, 'uDrone'), E.drone);
+                        gl.uniform1i(uni(pr, 'uCol'), PANO);
+                    };
+                    setUp();
+                    gl.uniform1i(uni(pr, 'uMode'), 0);
+                    gl.uniform1f(uni(pr, 'uHasCol'), 0);
+                    gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                    const hasCol = st.draw === null && copyColour(W, H);
+                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, st.draw);
+                    gl.viewport(0, 0, W, H);
+                    setUp();
+                    gl.activeTexture(gl.TEXTURE0 + PANO);
+                    gl.bindTexture(gl.TEXTURE_2D, hasCol ? colTex : null);
+                    gl.bindSampler(PANO, null);
+                    gl.activeTexture(gl.TEXTURE0 + UNIT);
+                    gl.uniform1i(uni(pr, 'uMode'), 1);
+                    gl.uniform1f(uni(pr, 'uHasCol'), hasCol ? 1 : 0);
                     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
                     gl.drawArrays(gl.TRIANGLES, 0, 3);
                 }

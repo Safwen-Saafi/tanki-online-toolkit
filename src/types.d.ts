@@ -546,6 +546,30 @@ interface KaspLobbyStandard {
     readonly ground: KaspLobbyAsset;
     // A point just under each ring lamp's lens (26f2).
     readonly lamps: ReadonlyArray<readonly number[]>;
+    // The platform's and the lamp ring's measures for the lobby equip show (31c2); null when the model lacks one of them.
+    readonly rings: KaspLobbyRings | null;
+}
+
+// One frame of the lobby equip show (31c2, lobby.ts for lobby_pass.ts), in the model's units: the rings, b = (the beam's top, how
+// strong it is, the edge's light, the time in seconds), e = (the tank's light, the flash, the beam's light on the hangar, the cooling
+// glow), l = (the lap's head angle, its strength, how far round it has gone, both edges' light), k = (the tank's size across, up, how
+// solid the beam is, 0), drone = the drone's ball (world place, radius; radius 0 = none).
+interface KaspLobbyEquipShow {
+    readonly rings: KaspLobbyRings;
+    readonly b: readonly [number, number, number, number];
+    readonly e: readonly [number, number, number, number];
+    readonly l: readonly [number, number, number, number];
+    readonly k: readonly [number, number, number, number];
+    readonly drone: readonly [number, number, number, number];
+}
+
+// The hangar's two rings (31c2, lobby_pass.ts findRings), in the model's units: the plate's middle and top (x, y, z), how far the plate
+// and the ring band round it reach from that middle, and the lamp ring above (its middle x, y, its height, its radius).
+interface KaspLobbyRings {
+    readonly centre: readonly [number, number, number];
+    readonly plate: number;
+    readonly band: number;
+    readonly lamp: readonly [number, number, number, number];
 }
 
 // The street side of the hangar: o = outward from the door, l = sideways, wall = the door line along o, the ground, the top of the
@@ -758,6 +782,8 @@ interface KaspLobbyPassFrame {
     readonly siren: KaspLobbySiren | null;
     // Stage 5 (26d step 10): the waiting room while the game searches, laid over everything but the tank; null otherwise.
     readonly room: KaspLobbyRoom | null;
+    // Stage 6 (31c2): the lobby equip show on the hangar's rings; null while it does not play.
+    readonly equip: KaspLobbyEquipShow | null;
     // Stage 2a2 (26f4b): the night's lights out on the street, the street lamps and the red warning light; null by day.
     readonly nightx: KaspLobbyStreetLights | null;
     // Stage 2a2b (26f4a): the clear night's extras, the town's lit windows and the shooting star; null by day.
@@ -1034,6 +1060,9 @@ interface KaspLobby {
     readonly removedTag: () => string;
     // Called by the game's drone system as the last thing of its own update (26c).
     readonly drone: (system: unknown) => void;
+    // The lobby equip show (31c2): lobby_combos.ts hands it the equip when a combo is equipped from the lobby's Combos window; the
+    // show sends it once the old tank is gone (at once when no show can play) and answers its report.
+    readonly equipShow: (equip: () => Promise<KaspComboReport>) => Promise<KaspComboReport>;
     // Read-only, for the owner's console checks.
     readonly frames: number;
     readonly game: KaspLobbyRecord | null;
@@ -1281,6 +1310,9 @@ interface Window {
     __kaspHangarPictures?: KaspHangarPictures;
     __kaspShowroom?: KaspShowroom;
     __kaspComboAnim?: KaspComboAnim;
+    // The garage tank's field names (src/injector.ts, also written by the garage's camera function): the node fields the lobby equip
+    // show's spring uses too (31c2).
+    __kaspShowroomModel?: KaspShowroomModel;
     // The lobby's Combos window (31c, lobby_combos.ts): opened and closed by the dock (lobby_ui.ts), its closer pressed to close it.
     __kaspLobbyCombos?: KaspLobbyCombos;
     // The lobby dock (lobby_ui.ts) for the Combos window's bar button: switch to a member, or close one with the closing animation.
