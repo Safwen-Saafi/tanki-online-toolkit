@@ -1082,6 +1082,101 @@ interface KaspGlide {
     readonly stopOnPress: (selector: string, glider: KaspGlider) => void;
 }
 
+// The combo manager (build-plan 31). The game's names for its garage, read by the injector from the game's toString texts: the
+// state's lists and flags, an item's fields, its Mk data (ModificationCC), an augment's (GarageDevice) fields, and the picture getter.
+interface KaspComboNames {
+    readonly items: string;
+    readonly devices: string;
+    readonly isLoaded: string;
+    readonly delay: string;
+    readonly id: string;
+    readonly name: string;
+    readonly category: string;
+    readonly owned: string;
+    readonly mounted: string;
+    readonly mountIndex: string;
+    readonly modification: string;
+    readonly preview: string;
+    readonly mountedSkin: string;
+    readonly mountedShotSkin: string;
+    readonly base: string;
+    readonly mk: string;
+    readonly deviceId: string;
+    readonly deviceBase: string;
+    readonly installed: string;
+    readonly deviceOwned: string;
+    readonly deviceName: string;
+    readonly devicePicture: string;
+    readonly url: string;
+}
+
+// Added to the game's garage module by the injector (patchCombos): the garage state and the game's own actions, each true when the
+// action was given to the game's store (MAIN world only).
+interface KaspCombosHook {
+    readonly names: KaspComboNames;
+    readonly garage: () => unknown;
+    readonly mount: (item: unknown) => boolean;
+    readonly protect: (item: unknown, slot: number) => boolean;
+    readonly unprotect: (item: unknown) => boolean;
+    readonly select: (id: unknown) => boolean;
+    readonly loadDevices: (item: unknown) => boolean;
+    readonly removeDevice: (device: unknown, item: unknown) => boolean;
+    readonly insertDevice: (device: unknown, item: unknown) => boolean;
+    readonly skin: (skin: unknown, item: unknown) => boolean;
+    readonly shot: (shot: unknown, item: unknown) => boolean;
+}
+
+// One saved part of a combo (load-bearing: the stored list and the export file, 31d). id: the game's item or augment id as text;
+// base: its item family (for an augment, its turret's or hull's family), so the highest Mk owned is equipped; name and picture as
+// last seen (the picture only as an https address on a tankionline.com host).
+interface KaspComboPart {
+    readonly id: string;
+    readonly base: string;
+    readonly name: string;
+    readonly picture: string | null;
+}
+
+type KaspComboSlot = 'turret' | 'hull' | 'grenade' | 'drone' | 'paint' | 'turretAugment' | 'hullAugment' | 'turretSkin' | 'hullSkin' | 'turretShot';
+
+// One saved combo (load-bearing). protections: exactly 4 slots, or null when the combo leaves protections alone.
+type KaspCombo = { readonly id: string; readonly name: string; readonly order: number; readonly protections: readonly (KaspComboPart | null)[] | null } & {
+    readonly [slot in KaspComboSlot]: KaspComboPart | null;
+};
+
+// What an equip did to each part (load-bearing for 31b and 31c).
+interface KaspComboReportPart {
+    readonly slot: string;
+    readonly name: string;
+    readonly status: 'applied' | 'unchanged' | 'not-owned' | 'failed';
+    readonly reason?: string;
+}
+
+interface KaspComboReport {
+    readonly ok: boolean;
+    readonly garage: 'loaded' | 'not-loaded';
+    // time left of the equip cooldown when the equip was refused for it, else 0
+    readonly cooldownMs: number;
+    // why nothing was sent: the combo is not in the list, an equip is still running, or the cooldown runs
+    readonly reason?: 'missing' | 'busy' | 'cooldown';
+    readonly parts: readonly KaspComboReportPart[];
+}
+
+// Published by src/modules/garage/combos.ts (MAIN world): the combo manager's service, which 31b and 31c use. ready(): the garage's
+// items are in the game's memory (the garage was opened this session). read(): what is worn now, as a combo not saved yet (null
+// before the garage was opened). save() stores what is worn ('not-loaded' before that, 'empty' with nothing worn, 'storage' when the
+// browser refused the write). equip() resolves with the report.
+interface KaspComboService {
+    readonly ready: () => boolean;
+    readonly read: () => KaspCombo | null;
+    readonly save: () => { readonly ok: true; readonly combo: KaspCombo } | { readonly ok: false; readonly reason: 'not-loaded' | 'empty' | 'storage' };
+    readonly list: () => readonly KaspCombo[];
+    readonly equip: (id: string) => Promise<KaspComboReport>;
+    readonly rename: (id: string, name: string) => boolean;
+    readonly remove: (id: string) => boolean;
+    readonly reorder: (ids: readonly string[]) => boolean;
+    readonly cooldownMs: () => number;
+}
+
 interface Window {
     __kaspPage?: KaspPageSettings;
     __kaspGlide?: KaspGlide;
@@ -1096,6 +1191,9 @@ interface Window {
     // Added to the game's code by the injector (battle-files): starts the game's one-time opening of its battle files, which it
     // otherwise does at the first search; called by hangar_files.ts during the loading screen.
     __kaspStartBattleFiles?: () => void;
+    // The combo manager (31): the injector's hook in the game's garage module, and the service combos.ts makes of it.
+    __kaspCombos?: KaspCombosHook;
+    __kaspComboService?: KaspComboService;
     __kaspLobbyPass?: KaspLobbyPassApi;
     // The one lobby look list (lobby_looks.ts), in the page's world only; missing if that file did not run.
     __kaspLobbyLooks?: typeof KASP_LOBBY_LOOKS;

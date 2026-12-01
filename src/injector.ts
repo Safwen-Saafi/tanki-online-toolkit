@@ -2147,6 +2147,149 @@
     }
 
     // lobby.css and the later lobby parts wait for this mark on <html>, put there only once the lobby edit went into the bundle.
+    // The combo manager (build-plan 31a): window.__kaspCombos, added to the game's garage module, gives the garage state, the game's
+    // names for it, and the game's own actions to equip a combo, each given to the game's own store as a click gives it, so every check
+    // the game makes on a click runs as it does then. All the garage actions sit in one module (build of 2026-11-27, main.65064b57):
+    // GarageItemMounted is the Equip button's action (it checks the cooldown, equips, and for turrets and hulls asks for their augment
+    // list), GarageResistanceMount fits a protection in a slot (emptying that slot first), GarageResistanceUnMount takes one off, the
+    // select action turns the 3D tank to an item, GarageLoadDevicesIfNotLoaded asks for an item's augment list when it is missing,
+    // GarageRemoveDevice and GarageInsertDeviceClientAndServer take an augment off and put one on (never buying: buying is
+    // GarageBuyAndInsertDevice, never used), and two actions with no readable name put a skin or a shot colour on an item (found by
+    // the reducer branch that writes the item's mountedSkin or mountedShotSkin). The hook goes right before GarageItemMounted's
+    // constructor, at that module's top level, where every one of them is in reach. Every name is found by its shape; one piece
+    // missing skips the whole combo manager with one warning.
+    const fieldsOf = (text: string): Record<string, string> =>
+        Object.fromEntries([...text.matchAll(/([A-Za-z0-9]+)="\+(?:[\w$]+\()*this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
+
+    function patchCombos(code: string): string | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the garage's ${what} in this bundle, the combo manager is off`);
+            return null;
+        };
+        const R = String.raw;
+        const N = '[\\w$]+';
+        const sameModule = (a: number, b: number): boolean => !MODULE_BORDER.test(code.slice(Math.min(a, b), Math.max(a, b)));
+        // the names a data class's toString spells out, in their order
+        const dataFields = (label: string): Record<string, string> | null => {
+            const found = exactlyOne(code, new RegExp(R`toString=function\(\)\{return"${label}\(([^}]*?)"\}`, 'g'));
+            return found === null ? null : fieldsOf(found[1]);
+        };
+        const states = [...code.matchAll(/return"Garage\(([^}]*?)"\}/g)].filter((m) => m[1].includes('mountedItems='));
+        if (states.length !== 1) return skip('state');
+        const state = fieldsOf('itemsOnDepot=' + states[0][1]);
+        const items = dataFields('GarageItem');
+        const devices = dataFields('GarageDevice');
+        const mod = exactlyOne(code, /toString=function\(\)\{var t="ModificationCC \[";return(.*?)\}/g);
+        if (items === null || devices === null || mod === null) return skip('item, augment or Mk names');
+        const modFields = Object.fromEntries([...mod[1].matchAll(/([A-Za-z0-9]+) = "\+this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
+        // the picture's address: the one getter the game names "url"
+        const url = exactlyOne(code, new RegExp(R`\)\.(${N})=function\(\)\{var t=this\.${N};if\(null!=t\)return t;${N}\("url"\)\}`, 'g'));
+        if (url === null) return skip('picture address');
+        const names: KaspComboNames = {
+            items: state['items'],
+            devices: state['devices'],
+            isLoaded: state['isLoaded'],
+            delay: state['delayMountTimeMs'],
+            id: items['id'],
+            name: items['name'],
+            category: items['category'],
+            owned: items['owned'],
+            mounted: items['mounted'],
+            mountIndex: items['mountIndex'],
+            modification: items['modification'],
+            preview: items['preview'],
+            mountedSkin: items['mountedSkin'],
+            mountedShotSkin: items['mountedShotSkin'],
+            base: modFields['baseItemId'],
+            mk: modFields['modificationIndex'],
+            deviceId: devices['id'],
+            deviceBase: devices['baseItemId'],
+            installed: devices['installed'],
+            deviceOwned: devices['infinityLifetimeItem'],
+            deviceName: devices['name'],
+            devicePicture: devices['previewImage'],
+            url: url[1],
+        };
+        if (Object.values(names).some((name) => name === undefined)) return skip('fields');
+        // an action class by its toString, and its one constructor in the same module (a short name is used by more than one module)
+        const action = (label: string): { readonly cls: string; readonly at: number } | null => {
+            const text = exactlyOne(code, new RegExp(R`\((${N})\)\.toString=function\(\)\{return"${label}\(`, 'g'));
+            if (text === null || text.index === undefined) return null;
+            const cls = text[1];
+            const ctors = [...code.matchAll(new RegExp(`function ${asPattern(cls)}\\(`, 'g'))].filter((m) => sameModule(m.index ?? 0, text.index ?? 0));
+            return ctors.length === 1 ? { cls, at: ctors[0].index ?? 0 } : null;
+        };
+        const mount = action('GarageItemMounted');
+        if (mount === null) return skip('equip action');
+        const others = {
+            protect: action('GarageResistanceMount'),
+            unprotect: action('GarageResistanceUnMount'),
+            loadDevices: action('GarageLoadDevicesIfNotLoaded'),
+            removeDevice: action('GarageRemoveDevice'),
+            insertDevice: action('GarageInsertDeviceClientAndServer'),
+        };
+        for (const [part, found] of Object.entries(others)) {
+            if (found === null || !sameModule(found.at, mount.at)) return skip(`${part} action`);
+        }
+        // the equip action reads the cooldown at t.<root>.<garage>.<delayMountTimeMs>: the garage state's place in the store
+        const path = new RegExp(R`t\.(${N})\.(${N})\.${asPattern(names.delay)}`).exec(code.slice(mount.at, mount.at + 400));
+        if (path === null) return skip('state path');
+        const [, root, slice] = path;
+        const select = exactlyOne(code, new RegExp(R`function (${N})\(t\)\{var n;${N}\.call\(this,\(n=t,function\(t\)\{var i;if\(null!=n\)\{var r=t\.${asPattern(root)}\.${asPattern(slice)}\.${asPattern(names.items)}\.${N}\(n\);\(\(i=r\.${asPattern(names.category)}\)\.equals\(`, 'g'));
+        if (select === null || select.index === undefined || !sameModule(select.index, mount.at)) return skip('select action');
+        // The skin and shot colour actions: the reducer's two branches "instanceof X) ... .<items>.<method>(t.<a>,t.<b>)", where the
+        // method copies the item with only its mountedSkin (or mountedShotSkin) changed: as many "keep" marks before the new value as
+        // that field's place in GarageItem's toString.
+        const order = Object.keys(items);
+        const wearing = { skin: order.indexOf('mountedSkin'), shot: order.indexOf('mountedShotSkin') };
+        const branch = new RegExp(R`instanceof (${N})\)${N}=${N}\.${N}\((?:${N},){4}${N}\.${asPattern(names.items)}\.(${N})\(t\.(${N}),t\.(${N})\)\)`, 'g');
+        const wears: Partial<Record<'skin' | 'shot', string>> = {};
+        for (const b of code.matchAll(branch)) {
+            if (!sameModule(b.index ?? 0, mount.at)) continue;
+            const [, cls, method, first, second] = b;
+            const defs = [...code.matchAll(new RegExp(R`\.${asPattern(method)}=function\(t,n\)\{`, 'g'))];
+            if (defs.length !== 1) continue;
+            const copy = new RegExp(R`\.${N}\(((?:${N},)+)${N}\.${asPattern(names.id)}\)`).exec(code.slice(defs[0].index ?? 0, (defs[0].index ?? 0) + 500));
+            if (copy === null) continue;
+            const keeps = copy[1].split(',').filter((k) => k !== '');
+            if (new Set(keeps).size !== 1) continue;
+            const kind = keeps.length === wearing.skin ? 'skin' : keeps.length === wearing.shot ? 'shot' : null;
+            if (kind === null || wears[kind] !== undefined) continue;
+            const ctor = new RegExp(R`function ${asPattern(cls)}\(t,n\)\{${N}\.call\(this,n\.${asPattern(names.id)}\),this\.${asPattern(first)}=t,this\.${asPattern(second)}=n\}`).exec(code);
+            if (ctor === null || !sameModule(ctor.index, mount.at)) continue;
+            wears[kind] = cls;
+        }
+        if (wears.skin === undefined || wears.shot === undefined) return skip('skin or shot colour action');
+        const storeNamesFound = storeNames(code);
+        if (storeNamesFound === null) return skip('store names');
+        // a store holder this module calls: a one-instance getter, function X(){return null==Y&&new Z,Y}
+        const holders = new Set<string>();
+        for (const call of code.matchAll(new RegExp(R`(?<![\w$.])(${N})\(\)\.${asPattern(storeNamesFound.get)}\(\)`, 'g'))) {
+            if (!sameModule(call.index ?? 0, mount.at)) continue;
+            const getters = code.matchAll(new RegExp(R`function ${asPattern(call[1])}\(\)\{return null==(${N})&&new ${N},\1\}`, 'g'));
+            if ([...getters].some((g) => sameModule(g.index ?? 0, mount.at))) holders.add(call[1]);
+        }
+        if (holders.size !== 1) return skip('store');
+        const [holder] = holders;
+        if (code[mount.at - 1] !== '}') return skip('equip action place');
+        const store = `${holder}().${storeNamesFound.get}()`;
+        const send = (make: string): string => `try{${store}.${storeNamesFound.dispatch}(${make});return!0}catch(e){return!1}`;
+        const C = (part: keyof typeof others): string => others[part]?.cls ?? '';
+        const text =
+            `window.__kaspCombos={names:${JSON.stringify(names)},` +
+            `garage:function(){try{return ${store}.${root}.${slice}}catch(e){return null}},` +
+            `mount:function(i){${send(`new ${mount.cls}(i,!0)`)}},` +
+            `protect:function(i,x){${send(`new ${C('protect')}(i,x)`)}},` +
+            `unprotect:function(i){${send(`new ${C('unprotect')}(i,!0)`)}},` +
+            `select:function(d){${send(`new ${select[1]}(d)`)}},` +
+            `loadDevices:function(i){${send(`new ${C('loadDevices')}(i)`)}},` +
+            `removeDevice:function(d,i){${send(`new ${C('removeDevice')}(d,i)`)}},` +
+            `insertDevice:function(d,i){${send(`new ${C('insertDevice')}(d,i)`)}},` +
+            `skin:function(s,i){${send(`new ${wears.skin}(s,i)`)}},` +
+            `shot:function(s,i){${send(`new ${wears.shot}(s,i)`)}}};`;
+        return applyEdits(code, [{ at: mount.at, length: 0, text }]);
+    }
+
     function lobbyOn(names: KaspLobbyNames): void {
         document.documentElement.setAttribute('data-kasp-lobby', '');
         window.__kaspLobby?.start(names);
@@ -2284,6 +2427,13 @@
             if (answerKey !== null) {
                 result = answerKey;
                 hooked.push('answer-box-key');
+            }
+        }
+        if (isOn('kasp_combomanager')) {
+            const combos = patchCombos(result);
+            if (combos !== null) {
+                result = combos;
+                hooked.push('combos');
             }
         }
         // Last, so every other edit finds the game's code as it was.

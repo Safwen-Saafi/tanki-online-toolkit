@@ -1,0 +1,92 @@
+/* Combo manager, TEMPORARY (build-plan 31a, removed by 31b): the test box of src/modules/garage/combo_test.ts. */
+.kasp-combo-test {
+    position: fixed;
+    top: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 100000;
+    width: 420px;
+    max-height: 60vh;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(10, 16, 24, 0.82);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(10px);
+    color: #fff;
+    font: 13px/1.4 Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.kasp-combo-test[data-folded] {
+    width: auto;
+}
+
+.kasp-combo-test[data-folded] .kasp-combo-test-row,
+.kasp-combo-test[data-folded] .kasp-combo-test-list,
+.kasp-combo-test[data-folded] .kasp-combo-test-out {
+    display: none;
+}
+
+.kasp-combo-test-title {
+    font-weight: bold;
+    cursor: pointer;
+    user-select: none;
+}
+
+.kasp-combo-test-row {
+    display: flex;
+    gap: 6px;
+}
+
+.kasp-combo-test-row button {
+    flex: 1;
+    padding: 6px 4px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    font: bold 12px Arial, sans-serif;
+    cursor: pointer;
+}
+
+.kasp-combo-test-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.kasp-combo-test-item {
+    display: flex;
+}
+
+.kasp-combo-test-item button {
+    padding: 4px 8px;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    background: rgba(118, 255, 51, 0.12);
+    color: #fff;
+    font: bold 12px Arial, sans-serif;
+    cursor: pointer;
+}
+
+.kasp-combo-test-item button:first-child {
+    border-radius: 8px 0 0 8px;
+}
+
+.kasp-combo-test-item button:last-child {
+    border-radius: 0 8px 8px 0;
+    background: rgba(255, 80, 80, 0.15);
+}
+
+.kasp-combo-test-item button:hover,
+.kasp-combo-test-row button:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.kasp-combo-test-out {
+    margin: 0;
+    overflow: auto;
+    white-space: pre-wrap;
+    font: 12px/1.45 Consolas, monospace;
+}
