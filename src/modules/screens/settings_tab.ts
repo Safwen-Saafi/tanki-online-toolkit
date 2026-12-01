@@ -288,18 +288,6 @@
                 RU: 'Сохраняй всё, что стоит на танке (пушку, корпус, их устройства и скины, цвет выстрела, гранату, дрона, краску, модули защиты), как комбо, и ставь всё комбо одним нажатием со вкладки «Комбо» в гараже.',
             },
         },
-        // Read by combos.ts at each equip (build-plan 31b), so a change applies at once.
-        {
-            key: 'kasp_comboprotections',
-            group: 'garage',
-            live: true,
-            label: { EN: 'Combos: equip protections', RU: 'Комбо: ставить модули защиты' },
-            hint: {
-                EN: 'When a combo goes on, its protections go on too. Off, a combo leaves the protections you have on as they are.',
-                RU: 'Когда ставится комбо, ставятся и его модули защиты. Если выключено, комбо не трогает модули защиты, которые уже стоят.',
-            },
-            needs: 'kasp_combomanager',
-        },
         // Read by combos_screen.ts at each Equip (build-plan 31b), so a change applies at once.
         {
             key: 'kasp_comboshow',

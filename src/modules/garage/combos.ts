@@ -18,7 +18,8 @@
     const GAP_MS = 100;
     const LIST_WAIT_MS = 2000;
     const LIST_CHECK_MS = 100;
-    const MAX_NAME = 15;
+    // a name's longest length (a turret and its augment's name fit: "Scorpion Vacuum shell")
+    const MAX_NAME = 32;
     const MAX_NODES = 300000;
     const MAX_DEPTH = 40;
     // the game's category of each slot (BAZOOKA is the grenade)
@@ -455,9 +456,14 @@
         return Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e9).toString(36);
     }
 
-    function freeName(combos: readonly KaspCombo[]): string {
+    // A new combo's name (owner, 2026-12-01): its turret and the turret's augment ("Standard" with none), with a number after it when
+    // that name is taken; "Combo" with no turret.
+    function freeName(combos: readonly KaspCombo[], worn: KaspCombo): string {
+        const standard = (window.__kaspPage?.language() ?? 'EN') === 'RU' ? 'Стандарт' : 'Standard';
+        const base = (worn.turret === null ? 'Combo' : `${worn.turret.name} ${worn.turretAugment?.name ?? standard}`).trim().slice(0, MAX_NAME - 3);
         const taken = new Set(combos.map((c) => c.name));
-        for (let i = 1; ; i++) if (!taken.has(`Combo ${i}`)) return `Combo ${i}`;
+        if (!taken.has(base)) return base;
+        for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`)) return `${base} ${i}`;
     }
 
     // Saves what is worn. The worn turret's and hull's augment lists are asked for first (the game sends them only when asked), so
@@ -475,7 +481,7 @@
         // the same loadout again replaces that combo and keeps its name; a new one goes first
         const same = combos.find((c) => sameLoadout(c, worn));
         const rest = combos.filter((c) => c !== same);
-        const combo: KaspCombo = { ...worn, id: newId(), name: same?.name ?? freeName(combos), order: 0 };
+        const combo: KaspCombo = { ...worn, id: newId(), name: same?.name ?? freeName(combos, worn), order: 0 };
         return store([combo, ...rest]) ? { ok: true, combo } : { ok: false, reason: 'storage' };
     }
 

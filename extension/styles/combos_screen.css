@@ -496,7 +496,15 @@ html[data-kasp-showroom-floor] #kasp-combos {
         color: rgb(205 222 245 / 0.35);
     }
 
-    /* the last equip's summary, over the buttons */
+    /* the COMBO caption with the last equip's summary at its right */
+    & .kasp-cb-toprow {
+        flex: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.8em;
+    }
+
     & .kasp-cb-sum {
         flex: none;
         display: flex;

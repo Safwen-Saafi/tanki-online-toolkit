@@ -21,7 +21,7 @@
     const MARK = 'data-kasp-combos';
     const BOX = 'GarageCommonStyle-garageContainer';
     const ITEM = 'MenuComponentStyle-mainMenuItem';
-    const MAX_NAME = 15;
+    const MAX_NAME = 32;
 
     type Words = Readonly<Record<string, string>>;
     const EN: Words = {
@@ -272,10 +272,15 @@
             col.append(el('div', 'kasp-cb-cap', say('combo')), el('div', 'kasp-cb-empty', note ?? say('empty')));
             return;
         }
-        col.append(el('div', 'kasp-cb-cap', say('combo')), title(combo));
-        const shown = service?.describe(combo.id) ?? savedViews(combo);
-        // after an equip of this combo: what it did to each part (a dot on the part, its word when the mouse is on it, a summary line)
+        // after an equip of this combo: what it did to each part (a dot on the part, its word when the mouse is on it), and the summary
+        // on the COMBO caption's row, at its right (owner, 2026-12-01)
         const done = report !== null && report.id === combo.id ? report.report.parts : [];
+        const top = el('div', 'kasp-cb-toprow');
+        top.append(el('div', 'kasp-cb-cap', say('combo')));
+        const sum = summary(done);
+        if (sum !== null) top.append(sum);
+        col.append(top, title(combo));
+        const shown = service?.describe(combo.id) ?? savedViews(combo);
         // a locked slot (no skins or shot colours at all) has nothing of its own to change: it shows its turret's or hull's dot
         const did = (v: KaspComboView): KaspComboReportPart | undefined => {
             const slot = v.state === 'locked' ? (v.slot.startsWith('turret') ? 'turret' : 'hull') : v.slot;
@@ -358,8 +363,6 @@
         col.append(cards);
         const message = messageLine(combo);
         if (message !== null) col.append(message);
-        const sum = summary(done);
-        if (sum !== null) col.append(sum);
         const actions = el('div', 'kasp-cb-actions');
         actions.append(equipButton(combo), deleteButton(combo));
         col.append(actions);
