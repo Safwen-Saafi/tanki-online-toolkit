@@ -747,11 +747,16 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
     };
     const isSearchPoint = (w: Waypoint | undefined): boolean => isEscort(w) || (w !== undefined && w.kind === 'world' && w.hold === true);
 
+    // The lobby's Combos window (31c, lobby_combos.ts marks <html> while it is open) sends it there the same way, straight away: no tour,
+    // no hello, no roast while the player picks a combo (owner 2026-12-01).
+    const COMBOS_MARK = 'data-kasp-lobby-combos';
+
     function escortStep(s: Scene, n: KaspLobbyNames, f: Flight): void {
         const S = window.__kaspSearch;
         const on = S !== undefined && S.on && S.drone;
+        const combos = document.documentElement.hasAttribute(COMBOS_MARK);
         // once at (or on the way to) the escort place it stays there until the search ends
-        const want = !on ? 'none' : f.search !== 'home' && env.roomComing() ? 'hold' : 'home';
+        const want = combos ? 'home' : !on ? 'none' : f.search !== 'home' && env.roomComing() ? 'hold' : 'home';
         if (want === f.search) return;
         f.search = want;
         f.escort = want !== 'none';

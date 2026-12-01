@@ -35,6 +35,11 @@
     // to face the player, faceTime seconds to turn); the hangar on alert: the key light dimmer, the fill dimmer, the ring lamps turning
     // faster; the hangar sounds silent. glideIn / glideOut = seconds to go there and back.
     const SEARCH_POSE: Pose = { near: 115, orbit: 20, left: 24, up: 4, aim: -32, turn: 32, lens: 62 };
+    // The Combos window (31c, lobby_combos.ts marks <html> while it is open): the camera glides so the tank stands on the right half of
+    // the screen, beside the window in the dock on the left, and back when it closes (glide = seconds each way).
+    const COMBOS_POSE: Pose = { near: 130, orbit: 26, left: -22, up: 20, aim: -40, turn: 32, lens: 66 };
+    const COMBOS_MARK = 'data-kasp-lobby-combos';
+    const COMBOS_GLIDE = 0.8;
     const SEARCH_FX = {
         glideIn: 1.6,
         glideOut: 1.2,
@@ -207,6 +212,8 @@
         readonly want: Want;
         // The search's ready shot (26d step 9).
         readonly searchWant: Want;
+        // The Combos window's shot (31c).
+        readonly combosWant: Want;
         // The hangar's own drone place (26c), null without the drone flight.
         readonly droneHome: KaspLobbyVector | null;
     }
@@ -259,7 +266,7 @@
             sharpness: rendererRecord.sharpness,
         });
         const droneHome = n.drone === undefined ? null : Object.freeze(readVector(bag(system, n.drone.home), n));
-        return { system, renderer, record, rendererRecord, want: computeCamera(record, POSE), searchWant: computeCamera(record, SEARCH_POSE), droneHome };
+        return { system, renderer, record, rendererRecord, want: computeCamera(record, POSE), searchWant: computeCamera(record, SEARCH_POSE), combosWant: computeCamera(record, COMBOS_POSE), droneHome };
     }
 
     // Once per scene: the platform turned to face the camera plus the owner's turn (the player's drag turns it from there), and the
@@ -368,16 +375,22 @@
         searchFx.rise = (searchFx.rise + searchFx.lift * dt) % 16000;
         searchFx.cam = smooth01(searchFx.camGo);
         searchFx.alert = smooth01(searchFx.alertGo);
+        const combos = document.documentElement.hasAttribute(COMBOS_MARK);
+        combosGo = snap ? (combos ? 1 : 0) : Math.max(0, Math.min(1, combosGo + (combos ? dt : -dt) / COMBOS_GLIDE));
     }
+    // how far the camera has glided to the Combos window's shot (0 to 1, eased where it is used)
+    let combosGo = 0;
 
     // The camera point and look-at of this frame: the lobby's own shot, glided toward the ready shot.
     function searchShot(s: Scene): { readonly c: KaspLobbyVector; readonly t: KaspLobbyVector } {
         const k = searchFx.cam;
-        const a = s.want;
-        if (k <= 0) return { c: a.c, t: a.t };
+        const j = smooth01(combosGo);
+        const mix = (p: KaspLobbyVector, q: KaspLobbyVector, w: number): KaspLobbyVector => ({ x: lerp(p.x, q.x, w), y: lerp(p.y, q.y, w), z: lerp(p.z, q.z, w) });
+        // the lobby's own shot, glided toward the Combos window's, then toward the search's
+        const own = j <= 0 ? { c: s.want.c, t: s.want.t } : { c: mix(s.want.c, s.combosWant.c, j), t: mix(s.want.t, s.combosWant.t, j) };
+        if (k <= 0) return own;
         const b = s.searchWant;
-        const place = (p: KaspLobbyVector, q: KaspLobbyVector): KaspLobbyVector => ({ x: lerp(p.x, q.x, k), y: lerp(p.y, q.y, k), z: lerp(p.z, q.z, k) });
-        return { c: place(a.c, b.c), t: place(a.t, b.t) };
+        return { c: mix(own.c, b.c, k), t: mix(own.t, b.t, k) };
     }
 
     // While the game searches the tank turns to face the player head on and stays so (the drag cannot turn it then); after the

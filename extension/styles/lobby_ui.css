@@ -1982,7 +1982,7 @@ html[data-kasp-lobby-ui][data-kasp-at-chat] .FooterComponentStyle-chatButton {
 
 /* the friends part counts only over the lobby (its PLAY on the page): the clan page has the same tab bar, and its Members and
    Requests tabs hold the friends screens' classes (owner 2026-11-26: the dock tabs showed there, FRIENDS lit) */
-html[data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat]) .kasp-dock-tabs,
+html[data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat], [data-kasp-lobby-combos]) .kasp-dock-tabs,
 html[data-kasp-lobby-ui][data-kasp-at-play][data-kasp-at-friends] .kasp-dock-tabs {
     position: fixed;
     left: calc(var(--kasp-dock-left) + 2px + 0.7em);
@@ -2008,8 +2008,15 @@ html[data-kasp-lobby-ui][data-kasp-at-chat] .kasp-dock-tabs {
     z-index: 103 !important;
 }
 
+/* a tab press: in place at once, as the window. Leaving Combos takes the tabs off for a frame (its mark goes at once, the chat's or
+   news' comes with the next frame), and their opening played again, its cut uncovering them only at its end (owner 2026-12-01: the
+   tabs were gone while the camera glided back). */
+html[data-kasp-dock-swap][data-kasp-lobby-ui] .kasp-dock-tabs {
+    animation-duration: 0s !important;
+}
+
 /* closing: with the dock (owner 2026-11-23: they stayed after it; this rule was weaker than the one above, so it never took) */
-html[data-kasp-dock-closing][data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat]) .kasp-dock-tabs,
+html[data-kasp-dock-closing][data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat], [data-kasp-lobby-combos]) .kasp-dock-tabs,
 html[data-kasp-dock-closing][data-kasp-lobby-ui][data-kasp-at-play][data-kasp-at-friends] .kasp-dock-tabs {
     animation: kasp-dock-shrink 0.5s var(--kasp-dock-ease) forwards;
 }
@@ -2035,7 +2042,8 @@ html[data-kasp-dock-closing][data-kasp-lobby-ui][data-kasp-at-play][data-kasp-at
 
 html[data-kasp-at-news] .kasp-dock-tab[data-tab="news"],
 html[data-kasp-at-chat] .kasp-dock-tab[data-tab="chat"],
-html[data-kasp-at-play][data-kasp-at-friends] .kasp-dock-tab[data-tab="friends"] {
+html[data-kasp-at-play][data-kasp-at-friends] .kasp-dock-tab[data-tab="friends"],
+html[data-kasp-lobby-combos] .kasp-dock-tab[data-tab="combos"] {
     color: #fff;
     background: rgb(255 255 255 / 0.14);
     cursor: default;

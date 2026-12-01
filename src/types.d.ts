@@ -339,6 +339,15 @@ interface KaspShowroom {
     readonly parts: (model: unknown, names: KaspShowroomModel) => void;
 }
 
+interface KaspLobbyCombos {
+    readonly open: () => void;
+    readonly close: () => void;
+    readonly isOpen: () => boolean;
+    readonly closer: HTMLButtonElement;
+    // page_marks.ts: the lobby's bottom bar drawn anew (null: none), so the window's button goes back into it
+    readonly footer: (bar: Element | null) => void;
+}
+
 // The combo equip animation (build-plan 31, combo_anim.ts): run(equip) plays the show around the combo service's equip and answers
 // with its report once the parts are back. showroom.ts asks it each garage frame for the drone's extra move (in the floor's axes,
 // from the drone's home place in screen terms), lets it shake the camera (camera) and move the hull and turret (frame, with the
@@ -1272,6 +1281,10 @@ interface Window {
     __kaspHangarPictures?: KaspHangarPictures;
     __kaspShowroom?: KaspShowroom;
     __kaspComboAnim?: KaspComboAnim;
+    // The lobby's Combos window (31c, lobby_combos.ts): opened and closed by the dock (lobby_ui.ts), its closer pressed to close it.
+    __kaspLobbyCombos?: KaspLobbyCombos;
+    // The lobby dock (lobby_ui.ts) for the Combos window's bar button: switch to a member, or close one with the closing animation.
+    __kaspDock?: { readonly swapTo: (key: string) => void; readonly close: (key: string) => void };
     __kaspShowroomParts?: KaspShowroomParts;
     __kaspSendAction?: (className: string, obj: unknown) => void;
     __kaspSendKill?: (className: string, obj: unknown) => void;
