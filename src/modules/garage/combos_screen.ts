@@ -202,9 +202,13 @@
     const KIND: Readonly<Record<string, string>> = { turretAugment: 'augment', hullAugment: 'augment', turretSkin: 'skin', hullSkin: 'skin' };
 
     let screen: HTMLDivElement | null = null;
-    // the column and the card row: made once when the screen opens (so their slide-in plays then only), refilled by render()
+    // the column and the card row: made once when the screen opens (so their slide-in plays then only), refilled by render(). The
+    // row (owner 2026-12-02): the Save and file cards held still on the left, the combos in a list that scrolls beside them, with
+    // the game's own card row arrows at its ends (made once too, so the list keeps its place across drawings)
     let col: HTMLDivElement | null = null;
     let row: HTMLDivElement | null = null;
+    let held: HTMLDivElement | null = null;
+    let list: HTMLDivElement | null = null;
     let picked: string | null = null;
     let report: { readonly id: string; readonly report: KaspComboReport } | null = null;
     // the last import's report (31d1), shown in the equip summary's place until the next equip, save or import
@@ -271,9 +275,15 @@
         screen.id = SCREEN_ID;
         col = el('div', 'kasp-cb-col kasp-cb-glass');
         row = el('div', 'kasp-cb-row');
-        hookRow(row);
+        held = el('div', 'kasp-cb-held');
+        list = el('div', 'kasp-cb-list');
+        const track = el('div', 'kasp-cb-track');
+        track.append(list, arrow(-1), arrow(1));
+        row.append(held, track);
+        hookRow(row, list);
         screen.append(col, row);
         owner.append(screen);
+        window.addEventListener('resize', edges);
         document.documentElement.setAttribute(MARK, '');
         note = null;
         report = null;
@@ -293,6 +303,9 @@
         screen = null;
         col = null;
         row = null;
+        held = null;
+        list = null;
+        window.removeEventListener('resize', edges);
     }
 
     window.__kaspCombosTab = {
@@ -314,7 +327,7 @@
     // ---- drawing ----
 
     function render(): void {
-        if (col === null || row === null) return;
+        if (col === null || held === null || list === null) return;
         const combos = service?.list() ?? [];
         // the garage read once for the whole drawing (the service's snapshot), never per card
         const snap = service?.snapshot() ?? null;
@@ -328,14 +341,16 @@
             hint.append(el('b', undefined, String(selecting.size)), document.createTextNode(` ${say('selected')}`));
             screen?.append(hint);
         }
-        row.replaceChildren();
+        held.replaceChildren();
+        list.replaceChildren();
         col.replaceChildren();
-        drawRow(row, combos, worn, snap);
+        drawRow(held, list, combos, worn, snap);
+        edges();
         drawColumn(col, combos.find((c) => c.id === picked) ?? null, snap);
         flashing = null;
     }
 
-    function drawRow(row: HTMLDivElement, combos: readonly KaspCombo[], worn: string | null, snap: KaspComboSnapshot | null): void {
+    function drawRow(held: HTMLDivElement, list: HTMLDivElement, combos: readonly KaspCombo[], worn: string | null, snap: KaspComboSnapshot | null): void {
         // what is worn is already a saved combo (exactly): the Save card says so, and a click shows that combo instead of saving
         const same = snap?.same ?? null;
         const known = combos.find((c) => c.id === same) ?? null;
@@ -344,7 +359,7 @@
         save.append(el('small', undefined, known === null ? say('saveWhat') : known.name));
         save.disabled = selecting !== null;
         save.addEventListener('click', () => (known === null ? void onSave() : showKnown(known.id)));
-        row.append(save, fileCard(combos));
+        held.append(save, fileCard(combos));
         for (const combo of combos) {
             const card = el('button', 'kasp-cb-card kasp-cb-glass');
             card.type = 'button';
@@ -370,7 +385,7 @@
                 renaming = false;
                 render();
             });
-            row.append(card);
+            list.append(card);
         }
     }
 
@@ -896,7 +911,7 @@
         note = null;
         renaming = false;
         render();
-        row?.querySelector<HTMLElement>(`.kasp-cb-card[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
+        list?.querySelector<HTMLElement>(`.kasp-cb-card[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'nearest' });
     }
 
     let saving = false;
@@ -941,32 +956,58 @@
         }
     }
 
-    // ---- the card row: the wheel glide and dragging a card to a new place ----
+    // ---- the card row: its arrows, the wheel glide and dragging a card to a new place ----
 
-    function hookRow(row: HTMLDivElement): void {
+    // one of the game's card row arrows (its ListItems row: a strip at each end, shown only while the list can go that way, a click
+    // moves it three cards, smoothly); mouse only, as the game's
+    function arrow(way: -1 | 1): HTMLButtonElement {
+        const b = el('button', `kasp-cb-arrow ${way < 0 ? 'kasp-cb-arrow-left' : 'kasp-cb-arrow-right'}`);
+        b.type = 'button';
+        b.tabIndex = -1;
+        b.setAttribute('aria-hidden', 'true');
+        b.addEventListener('click', () => {
+            const card = list?.querySelector<HTMLElement>('.kasp-cb-card');
+            if (list === null || card === null || card === undefined) return;
+            const step = card.offsetWidth + (parseFloat(getComputedStyle(list).columnGap) || 0);
+            list.scrollBy({ left: way * 3 * step, behavior: 'smooth' });
+        });
+        return b;
+    }
+
+    // which arrows show: the list's place now (after each drawing, each scroll and each window resize)
+    function edges(): void {
+        if (row === null || list === null) return;
+        const most = list.scrollWidth - list.clientWidth;
+        row.classList.toggle('kasp-cb-at-start', list.scrollLeft <= 1);
+        row.classList.toggle('kasp-cb-at-end', list.scrollLeft >= most - 1);
+    }
+
+    function hookRow(row: HTMLDivElement, list: HTMLDivElement): void {
         const glide = window.__kaspGlide?.glider(false) ?? null;
+        // the wheel anywhere on the row (the held cards too) moves the list
         row.addEventListener(
             'wheel',
             (event) => {
                 if (event.ctrlKey) return;
                 event.preventDefault();
                 event.stopPropagation();
-                if (glide !== null) glide.notch(row, false, event);
-                else row.scrollLeft += event.deltaY;
+                if (glide !== null) glide.notch(list, false, event);
+                else list.scrollLeft += event.deltaY;
             },
             { passive: false },
         );
-        row.addEventListener('dragstart', (event) => {
+        list.addEventListener('scroll', edges, { passive: true });
+        list.addEventListener('dragstart', (event) => {
             const card = event.target instanceof Element ? event.target.closest<HTMLElement>('.kasp-cb-card[data-id]') : null;
             if (card === null) return;
             dragId = card.dataset['id'] ?? null;
             card.classList.add('kasp-cb-drag');
             event.dataTransfer?.setData('text/plain', dragId ?? '');
         });
-        row.addEventListener('dragover', (event) => {
+        list.addEventListener('dragover', (event) => {
             if (dragId !== null) event.preventDefault();
         });
-        row.addEventListener('drop', (event) => {
+        list.addEventListener('drop', (event) => {
             event.preventDefault();
             const target = event.target instanceof Element ? event.target.closest<HTMLElement>('.kasp-cb-card[data-id]') : null;
             const moving = dragId;
@@ -982,7 +1023,7 @@
             service?.reorder(ids);
             render();
         });
-        row.addEventListener('dragend', () => {
+        list.addEventListener('dragend', () => {
             if (dragId !== null) {
                 dragId = null;
                 render();

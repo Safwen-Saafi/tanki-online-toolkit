@@ -756,22 +756,101 @@ html[data-kasp-showroom-floor] #kasp-combos {
         color: var(--kasp-cb-muted);
     }
 
-    /* the card row: a little padding so the cards' outer rings are not cut */
+    /* the card row (owner 2026-12-02: as the game's card row): the Save and file cards held still on the left, the combos in a list
+       that scrolls beside them. The game's row (ListItemsComponentStyle, its sizes in its own px / 16 = em): the cards 1.5em from
+       the screen's sides, a 3em strip at each end of the list holding its arrow. A little padding so the cards' rings are not cut. */
     & .kasp-cb-row {
         position: fixed;
         z-index: 3;
-        left: 1.2em;
-        right: 1.2em;
+        left: 0;
+        right: 0;
         bottom: 1.2em;
         height: 10.4em;
-        box-sizing: border-box;
-        padding: 0.2em;
+        display: flex;
+        animation: kasp-cb-from-bottom 0.2s ease-out;
+    }
+
+    & .kasp-cb-held {
+        flex: none;
         display: flex;
         gap: 1em;
+        height: 100%;
+        box-sizing: border-box;
+        padding: 0.2em 0 0.2em 1.5em;
+    }
+
+    & .kasp-cb-track {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+    }
+
+    & .kasp-cb-list {
+        display: flex;
+        gap: 1em;
+        height: 100%;
+        box-sizing: border-box;
+        padding: 0.2em 1.5em;
         overflow-x: auto;
         overflow-y: hidden;
         scrollbar-width: none;
-        animation: kasp-cb-from-bottom 0.2s ease-out;
+        /* a card brought into view (the Save card pointing at it) stops clear of the arrows */
+        scroll-padding-inline: 3em;
+    }
+
+    /* once the list has moved, the cards fade out where they pass under the held cards' side, instead of a straight cut
+       (owner 2026-12-02); at the start the first card stays whole */
+    & .kasp-cb-row:not(.kasp-cb-at-start) .kasp-cb-list {
+        -webkit-mask-image: linear-gradient(90deg, transparent 0.4em, #000 4.5em);
+        mask-image: linear-gradient(90deg, transparent 0.4em, #000 4.5em);
+    }
+
+    /* the game's arrows as our showroom shows them on its own card row (showroom_items.css): the game's picture (its white chevron
+       with a soft green glow, arrow.svg in its files), no dark fade behind, bigger, whiter and a little bolder; hidden while the
+       list cannot go that way, as the game's */
+    & .kasp-cb-arrow {
+        position: absolute;
+        z-index: 1;
+        top: 0;
+        bottom: 0;
+        width: 3em;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        transition: opacity 0.2s ease;
+    }
+
+    & .kasp-cb-arrow::before {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: calc(3.8em * 21 / 43);
+        height: 3.8em;
+        translate: -50% -50%;
+        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21 43'%3E%3Cfilter id='g' x='0' y='0' width='21' height='43' filterUnits='userSpaceOnUse'%3E%3CfeGaussianBlur in='SourceAlpha' stdDeviation='3'/%3E%3CfeColorMatrix values='0 0 0 0 0.47 0 0 0 0 0.97 0 0 0 0 0.23 0 0 0 0.5 0'/%3E%3CfeMerge%3E%3CfeMergeNode/%3E%3CfeMergeNode in='SourceGraphic'/%3E%3C/feMerge%3E%3C/filter%3E%3Cpath filter='url(%23g)' fill='white' d='M14.88 22.18C15.04 21.74 15.04 21.26 14.88 20.82L8.85 6.98C8.27 5.38 6.03 5.88 6 7.45C6 7.63 6.05 7.81 6.13 7.98L11.78 20.97C11.85 21.14 11.91 21.32 11.91 21.5C11.91 21.68 11.85 21.86 11.78 22.03L6.13 35.02C6.05 35.19 6 35.37 6 35.55C6.03 37.12 8.27 37.62 8.85 36.02L14.88 22.18Z'/%3E%3C/svg%3E") center / contain no-repeat;
+        opacity: 0.95;
+        filter: brightness(1.5) saturate(0.4) drop-shadow(0 0 0.05em rgb(255 255 255 / 0.9)) drop-shadow(0 0 0.05em rgb(255 255 255 / 0.5));
+    }
+
+    & .kasp-cb-arrow-left {
+        left: 0;
+    }
+
+    & .kasp-cb-arrow-left::before {
+        rotate: 180deg;
+    }
+
+    & .kasp-cb-arrow-right {
+        right: 0;
+    }
+
+    & .kasp-cb-at-start .kasp-cb-arrow-left,
+    & .kasp-cb-at-end .kasp-cb-arrow-right {
+        opacity: 0;
+        pointer-events: none;
     }
 
     /* each card: the game's item card (the Turrets and Hulls cards, showroom_items.css): its glass, no border, and the game's
