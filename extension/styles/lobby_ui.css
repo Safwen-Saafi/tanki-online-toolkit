@@ -1340,9 +1340,17 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .UserScoreComponentStyle-addRubyCrys
     cursor: pointer !important;
 }
 
-html[data-kasp-lobby-ui][data-kasp-at-play] .UserScoreComponentStyle-addRubyCrystal:hover {
+/* lit while the mouse is on its row: the game makes the whole row (picture, number, +) its button and lets the mouse pass through the
+   + picture to it, so the + itself never counts as under the mouse (owner 2026-12-02: the + was not lit like the other tiles) */
+html[data-kasp-lobby-ui][data-kasp-at-play] .HeaderCommonStyle-icons:hover > .UserScoreComponentStyle-addRubyCrystal {
     background: var(--kasp-lu-glass-hover) !important;
     border-color: var(--kasp-lu-edge-hover) !important;
+}
+
+/* the Ruby exchange window (the rubies' +), its corners rounded like the lobby's tiles (owner 2026-12-02); its edge is an outline,
+   which follows the rounding */
+html[data-kasp-lobby-ui] .ConverterDialogComponentStyle-modal {
+    border-radius: var(--kasp-lu-radius) !important;
 }
 
 /* the XP numbers' tiny animation: its start (each time the game draws them) wakes lobby_ui.ts to read them for the ring */
@@ -1678,7 +1686,8 @@ html[data-kasp-lobby-ui] .BreadcrumbsComponentStyle-rightButtonsContainer :is(.U
     cursor: pointer !important;
 }
 
-html[data-kasp-lobby-ui] .BreadcrumbsComponentStyle-rightButtonsContainer :is(.UserScoreComponentStyle-addRubyCrystal, .UserScoreComponentStyle-addCoins):hover {
+/* lit while the mouse is on its row, as in the lobby (the + picture lets the mouse pass through to its row) */
+html[data-kasp-lobby-ui] .BreadcrumbsComponentStyle-rightButtonsContainer .HeaderCommonStyle-icons:hover > :is(.UserScoreComponentStyle-addRubyCrystal, .UserScoreComponentStyle-addCoins) {
     background: var(--kasp-lu-glass-hover) !important;
     border-color: var(--kasp-lu-edge-hover) !important;
 }
