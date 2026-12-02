@@ -117,27 +117,30 @@ void main(){vec4 c=texture(uTex,vT);
  if(uMode==2){o=vec4(c.rgb*uBright*c.a*uAlpha,c.a*uAlpha);return;}
  if(uMode==4){float e=smoothstep(.62,.85,c.g)*smoothstep(.8,.95,c.r)*(1.-smoothstep(.35,.55,c.b));o=vec4(vec3(1.,.62,.2)*e*uAmt,0.);return;}
  o=vec4(mix(vec3(1.),c.rgb,uAmt),1.);}`;
-    // 31c2: the lobby equip show, the owner's beam (lobby_combos.ts's Equip; lobby.ts runs its phases and sizes the tank), on the
-    // hangar's real rings (findRings), each part where it really is by the picture's depth (uK.z: how solid the beam is, solid while
-    // the parts are swapped inside it). Two draws:
+    // 31c2: the lobby equip show, the owner's beam (lobby_combos.ts's Equip; lobby.ts runs its phases), on the hangar's real rings
+    // (findRings), each part where it really is by the picture's depth. Two draws:
     //  uMode 0, light (multiplied, like real light on the surfaces): the beam's light on everything round it, falling off with the
     //    distance out of its wall, more on surfaces facing it;
     //  uMode 1, over the picture (premultiplied): the tank turned into light below the beam's top, its own light and shade kept (read
-    //    from a copy of the picture, uCol): dark parts deep blue, lit parts electric blue, only its brightest parts and its outline near
-    //    white, thin bands running up it, a thin broken edge where it turns, and above the edge, as the beam goes down, a blue glow
-    //    cooling off; the beam (a cone from the plate's edge to its top: thin strands rising straight up with darker gaps, a gentle
-    //    wave of light running up it, a body of light that thickens into solid light, a soft top with a thin ring that fades out
-    //    before the plate); on the plate the lap, both
-    //    edges and its glow under the beam. Kept below white everywhere; no rings at the hits, no lamps (owner 2026-12-01).
-    // "The tank" is every surface over the plate within the longest barrel's reach (560 from the middle, 330 high, times the tank's
-    // size across and up), leaving out the platform's railings and the drone (a ball round it).
+    //    from a copy of the picture, uCol) in deep blues, bands running up it, a thin broken edge where it turns; over it, while the
+    //    parts are swapped, its phase skin (the way sci-fi shields and teleports are built: a hexagon grid with crisp glowing edges
+    //    and pulsing cells, electricity crawling over it, its outline lit, built up from the bottom with a bright leading edge, broken
+    //    apart cell by cell at the boom, the cells simply going), only on the tank and only inside the beam; the beam itself,
+    //    dense deep blue from its start (owner 2026-12-02: no see-through layer), thicker the longer the view's way through it, so its
+    //    border fades by itself, strands rising on its wall, its inner threads only up to the tank's height, a thin ring at its top;
+    //    on the plate the lap, both edges and its glow.
+    // No stair steps: a surface's facing is taken from its neighbour on the same surface, the tank's light is softened over the pixel
+    // and its four neighbours, and the skin's lines are cut one pixel soft (worked out with no branch, so fwidth is known).
+    // "The tank" is every surface over the plate within the longest barrel's reach (560 from the middle, 330 high), leaving out the
+    // platform's railings and the drone (a ball round it).
     // uC = the plate's middle and top, uRims = how far the plate and the band round it reach, uLR = the lamp ring (middle, height,
     // radius), uB = (the beam's top, how strong it is, the edge's light, the time), uE = (the tank's light, the flash, the beam's light
-    // on the hangar, the cooling glow), uL = (the lap's head angle, its strength, how far round it has gone, both edges' light),
-    // uK = (the tank's size across, up, how solid the beam is), uDrone = the drone's ball, uHasCol = the copy was made.
+    // on the hangar), uL = (the lap's head angle, its strength, how far round it has gone, both edges' light), uK = (the tank's size
+    // across, up), uO = (the skin, its building front's height, how far it has broken apart), uDrone = the drone's ball, uHasCol = the
+    // copy was made.
     const EQUIP_FS = `#version 300 es
 ${DEPTH_GLSL}
-uniform vec3 uC;uniform vec2 uRims;uniform vec4 uLR,uB,uE,uL,uK,uDrone;uniform int uMode;uniform float uHasCol;out vec4 o;
+uniform vec3 uC;uniform vec2 uRims;uniform vec4 uLR,uB,uE,uL,uK,uO,uDrone;uniform int uMode;uniform float uHasCol;out vec4 o;
 uniform highp sampler2D uCol;
 float line(float d,float w){return exp(-d*d/(w*w))+.25*exp(-abs(d)/(3.*w));}
 float tankPart(vec3 p){
@@ -147,13 +150,27 @@ float tankPart(vec3 p){
  if(dz<95.&&r>uRims.y+5.&&r<uRims.y+32.)w=0.;
  if(uDrone.w>0.&&distance(p,uDrone.xyz)<uDrone.w)w=0.;
  return w;}
+vec3 posAt(ivec2 ip){ip=clamp(ip,ivec2(0),ivec2(uViewport)-1);float dd=texelFetch(uDepth,ip,0).r;
+ vec2 nd=(vec2(ip)+.5)/uViewport*2.-1.;vec4 w=uInv*vec4(nd,dd*2.-1.,1.);return w.xyz/w.w;}
+// a hexagon grid: the point's place in its cell (xy) and the cell (zw)
+vec4 hexCell(vec2 p){const vec2 s=vec2(1.,1.7320508);
+ vec4 hc=floor(vec4(p,p-vec2(.5,1.))/s.xyxy)+.5;
+ vec4 h=vec4(p-hc.xy*s,p-(hc.zw+.5)*s);
+ return dot(h.xy,h.xy)<dot(h.zw,h.zw)?vec4(h.xy,hc.xy):vec4(h.zw,hc.zw+.5);}
+// how far inside its hexagon a point is: 0 on the edge, .5 in the middle
+float hexIn(vec2 q){q=abs(q);return .5-max(dot(q,vec2(.5,.8660254)),q.x);}
+float h21(vec2 v){return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453);}
 void main(){
  Px x=look();
  float t=uB.w;
  float m=(uLR.w-uRims.x)/max(uLR.z-uC.z,1.);
  vec3 c=uCam;vec3 d=x.dir;
  bool solid=x.d<.99999;
- vec3 nn=cross(dFdx(x.p),dFdy(x.p));float ln=length(nn);vec3 n=ln>0.?nn/ln:vec3(0.,0.,1.);if(dot(n,uCam-x.p)<0.)n=-n;
+ ivec2 ip=ivec2(gl_FragCoord.xy);
+ vec3 pR=posAt(ip+ivec2(1,0)),pL=posAt(ip-ivec2(1,0)),pU=posAt(ip+ivec2(0,1)),pD=posAt(ip-ivec2(0,1));
+ vec3 ex=distance(pR,x.p)<distance(x.p,pL)?pR-x.p:x.p-pL;
+ vec3 ey=distance(pU,x.p)<distance(x.p,pD)?pU-x.p:x.p-pD;
+ vec3 nn=cross(ex,ey);float ln=length(nn);vec3 n=ln>0.?nn/ln:vec3(0.,0.,1.);if(dot(n,uCam-x.p)<0.)n=-n;
  if(uMode==0){
   if(!solid)discard;
   vec3 p=x.p;
@@ -163,35 +180,65 @@ void main(){
   vec3 toAxis=normalize(vec3(-q,zc-p.z)+vec3(0.,0.,.001));
   float face=clamp(dot(n,toAxis)*.7+.3,0.,1.);
   float L=uE.z*face/(1.+dOut*dOut/(300.*300.))*(1.-smoothstep(1400.,2600.,dOut));
-  o=vec4(vec3(.42,.72,1.)*L*(1.-x.k),1.);return;}
+  o=vec4(vec3(.36,.68,1.)*L*(1.-x.k),1.);return;}
+ // ---- the phase skin's pattern, for every pixel (no branch): hexagons laid on the surface from the three directions, each by how
+ // much the surface faces it; electricity along the noise's level lines ----
+ vec3 lp=x.p-uC;
+ vec3 wt=pow(abs(n),vec3(4.));wt/=max(wt.x+wt.y+wt.z,1e-4);
+ vec4 hx=hexCell(lp.yz/26.),hy=hexCell(lp.xz/26.),hz=hexCell(lp.xy/26.);
+ float ix=hexIn(hx.xy),iy=hexIn(hy.xy),iz=hexIn(hz.xy);
+ float fx=fwidth(ix)+.004,fy=fwidth(iy)+.004,fz=fwidth(iz)+.004;
+ float stroke=(1.-smoothstep(.035-fx,.035+fx,ix))*wt.x+(1.-smoothstep(.035-fy,.035+fy,iy))*wt.y+(1.-smoothstep(.035-fz,.035+fz,iz))*wt.z;
+ float inner=ix*wt.x+iy*wt.y+iz*wt.z;
+ vec2 cid=wt.x>wt.y&&wt.x>wt.z?hx.zw+vec2(17.,0.):wt.y>wt.z?hy.zw+vec2(0.,29.):hz.zw;
+ float hc=h21(cid);
+ float an=noise3(lp*.03+vec3(0.,0.,-t*3.2))+.5*noise3(lp*.07+vec3(t*2.,0.,0.));
+ float ad=abs(an-.75);float fa=fwidth(ad)+.002;
+ float arc=(1.-smoothstep(.015-fa,.015+fa,ad))*smoothstep(.5,.72,noise3(lp*.011+vec3(t*.8)));
  vec3 add=vec3(0.);
- vec3 tc=vec3(0.);float ta=0.;
+ vec3 tc=vec3(0.);float ta=0.;vec3 sc=vec3(0.);float sa=0.;
  if(solid){
-  float w=tankPart(x.p);
-  if(w>0.&&(uE.x>0.||uE.w>0.)){
-   float lineZ=uB.x+(noise3(vec3(x.p.xy*.045,t*1.7))-.5)*22.;
-   float below=1.-smoothstep(lineZ-4.,lineZ+4.,x.p.z);
-   float e=below*uE.x*w;
-   float fres=1.-abs(dot(n,d));
+  float lineZ=uB.x+(noise3(vec3(x.p.xy*.045,t*1.7))-.5)*22.;
+  float w0=tankPart(x.p),wR=tankPart(pR),wL=tankPart(pL),wU=tankPart(pU),wD=tankPart(pD);
+  float bl0=1.-smoothstep(lineZ-4.,lineZ+4.,x.p.z);
+  float bR=1.-smoothstep(lineZ-4.,lineZ+4.,pR.z),bL=1.-smoothstep(lineZ-4.,lineZ+4.,pL.z),bU=1.-smoothstep(lineZ-4.,lineZ+4.,pU.z),bD=1.-smoothstep(lineZ-4.,lineZ+4.,pD.z);
+  float wAll=(w0*2.+wR+wL+wU+wD)/6.;
+  float eAll=(w0*bl0*2.+wR*bR+wL*bL+wU*bU+wD*bD)/6.;
+  float fres=1.-abs(dot(n,d));
+  if(wAll>0.&&uE.x>0.){
    float scan=pow(.5+.5*sin(x.p.z*.13-t*15.),12.);
    float flow=noise3(vec3(x.p.xy*.018,x.p.z*.028-t*2.4));
    float lum=uHasCol>.5?dot(texture(uCol,gl_FragCoord.xy/uViewport).rgb,vec3(.3,.59,.11)):.3;
-   float v=clamp(lum*1.25+fres*.45+scan*.3+flow*.12,0.,1.);
-   vec3 ec=mix(vec3(.02,.09,.26),vec3(.12,.5,1.),smoothstep(0.,.55,v));
-   ec=mix(ec,vec3(.78,.93,1.),smoothstep(.62,1.,v));
+   float v=clamp(lum*1.25+fres*.4+scan*.3+flow*.12,0.,1.);
+   vec3 ec=mix(vec3(.01,.06,.22),vec3(.06,.42,1.),smoothstep(0.,.55,v));
+   ec=mix(ec,vec3(.6,.88,1.),smoothstep(.66,1.,v));
    ec*=1.+uE.y*.9;
-   ta=e*.93;
+   ta=eAll*uE.x*.94;
    tc=ec*ta;
-   add+=vec3(.55,.88,1.)*exp(-pow((x.p.z-lineZ)/4.,2.))*uB.z*w*uE.x*(.9+1.1*noise3(vec3(x.p.xy*.08,t*4.)));
-   // what the beam has uncovered keeps a blue glow for a moment, cooling off (strongest on its outline)
-   add+=vec3(.25,.6,1.)*(1.-below)*w*uE.w*(.12+.55*fres*fres+.2*scan);}
+   add+=vec3(.5,.85,1.)*exp(-pow((x.p.z-lineZ)/4.,2.))*uB.z*wAll*uE.x*(.9+1.1*noise3(vec3(x.p.xy*.08,t*4.)));}
+  // the phase skin: only on the tank, only inside the beam
+  float top0=max(uB.x,uC.z);float zc2=clamp(x.p.z,uC.z,top0);float Rz2=uRims.x+(zc2-uC.z)*m;
+  float inB=(1.-smoothstep(Rz2-25.,Rz2,length(x.p.xy-uC.xy)))*(1.-smoothstep(top0-10.,top0+4.,x.p.z));
+  float M=wAll*inB*uO.x;
+  if(M>0.){
+   float built=1.-smoothstep(uO.y-6.,uO.y+6.,x.p.z);
+   float front=exp(-pow((x.p.z-uO.y)/7.,2.));
+   float alive=smoothstep(uO.z,uO.z+.08,hc);
+   float pulse=.5+.5*sin(t*7.+hc*40.);
+   vec3 skin=vec3(.06,.36,1.)*(.35+.5*pulse*pulse+.6*inner)+vec3(.6,.92,1.)*stroke*1.5+vec3(.9,.98,1.)*arc*1.7+vec3(.35,.75,1.)*pow(fres,3.)*1.1;
+   skin*=1.+uE.y*1.2;
+   sa=M*built*alive*.93;
+   sc=skin*sa;
+   add+=vec3(.7,.95,1.)*front*1.3*wAll*inB*uO.x*(1.-uO.z)+skin*sa*.3;}
   vec2 q=x.p.xy-uC.xy;float r=length(q);float dz=x.p.z-uC.z;
   float onTop=1.-smoothstep(12.,30.,abs(dz));
   float wl=max(2.5,x.dist*.0032);
   float behind=mod(uL.x-atan(q.y,q.x),6.2831853);
-  add+=vec3(.5,.82,1.)*onTop*line(r-uRims.x,wl)*exp(-behind*1.4)*step(behind,uL.z+.05)*uL.y*1.2;
-  add+=vec3(.5,.82,1.)*onTop*(line(r-uRims.x,wl)+line(r-uRims.y,wl))*uL.w*.8;
-  add+=vec3(.3,.62,1.)*onTop*step(r,uRims.x)*(.05+.22*smoothstep(.3*uRims.x,uRims.x,r))*uB.y*(.5+.5*min(uE.z*2.,1.));}
+  add+=vec3(.45,.8,1.)*onTop*line(r-uRims.x,wl)*exp(-behind*1.4)*step(behind,uL.z+.05)*uL.y*1.2;
+  add+=vec3(.45,.8,1.)*onTop*(line(r-uRims.x,wl)+line(r-uRims.y,wl))*uL.w*.8;
+  add+=vec3(.2,.55,1.)*onTop*step(r,uRims.x)*(.05+.22*smoothstep(.3*uRims.x,uRims.x,r))*uB.y*(.5+.5*min(uE.z*2.,1.));}
+ vec3 surf=sc+tc*(1.-sa);float surfA=sa+ta*(1.-sa);
+ // the beam: dense deep blue from its start, thicker the longer the view's way through it
  vec3 be=vec3(0.);float ba=0.;
  float top=uB.x;
  if(uB.y>0.&&top>uC.z+1.){
@@ -206,31 +253,21 @@ void main(){
    if(s1>s0){
     float L=s1-s0;
     vec3 pf=c+d*s0;vec3 pm=c+d*((s0+s1)*.5);
-    // thin strands rising straight up: sharp ridges of the noise, darker gaps between them
     float af=atan(pf.y-uC.y,pf.x-uC.x),am=atan(pm.y-uC.y,pm.x-uC.x);
     float s1n=1.-abs(noise3(vec3(af*13.,pf.z*.006-t*1.3,1.))*2.-1.);
     float s2n=1.-abs(noise3(vec3(am*27.,pm.z*.012-t*2.1,7.))*2.-1.);
-    float st=pow(s1n,9.)*1.2+pow(s2n,14.)*1.1;
-    // a gentle wave of light running up it
+    // the inner threads stop at the tank's height (owner 2026-12-02: they cover the tank, none rise on to the lamp ring)
+    float st=pow(s1n,9.)*1.2+pow(s2n,14.)*1.1*(1.-smoothstep(190.,250.,pm.z-uC.z));
     float wave=.9+.1*sin(pm.z*.02-t*6.);
-    float walls=(t1>=lo&&t1<=hi?1.:0.)+(t2>=lo&&t2<=hi?1.:0.);
     float thick=clamp(L/(2.*uRims.x),0.,1.);
     float soft=smoothstep(0.,70.,top-pm.z)*smoothstep(0.,25.,pm.z-uC.z+25.);
-    float glow=(thick*.2+walls*.05+(1.-thick)*.14+st*.6)*wave;
-    vec3 bc=mix(vec3(.1,.42,1.),vec3(.8,.95,1.),clamp(st*.85+(1.-thick)*.2,0.,1.));
-    // its body: denser than a haze; solid (uK.z) while the parts are swapped, blue at its edges, paler in its thick middle, the
-    // strands still running through it
-    float baL=clamp((1.-exp(-L/900.))*.45+walls*.04,0.,.45);
-    float baD=clamp(1.-exp(-L/200.),0.,.97);
-    float dn=clamp(uK.z,0.,1.);
-    ba=mix(baL,baD,dn)*uB.y*soft;
-    vec3 dc=mix(vec3(.16,.48,1.),vec3(.66,.88,1.),clamp(thick*.7+st*.45,0.,1.))*(.88+.2*wave)+vec3(.85,.95,1.)*st*.25;
-    be=mix(bc*glow*.75*(1.+uE.y*.7),dc*mix(baL,baD,dn)*(1.+uE.y*.5),dn)*uB.y*soft;}}
-  // its top: a thin ring with a soft halo, fading out before the plate (no ring on it at the landing)
+    ba=clamp(1.-exp(-L/200.),0.,.97)*uB.y*soft;
+    vec3 dc=mix(vec3(.08,.36,1.),vec3(.55,.85,1.),clamp(thick*.65+st*.45,0.,1.))*(.88+.2*wave)+vec3(.8,.95,1.)*st*.22;
+    be=dc*ba*(1.+uE.y*.5);}}
   if(abs(d.z)>1e-4){float tt=(top-c.z)/d.z;
    if(tt>0.&&tt<x.dist){vec2 q=c.xy+d.xy*tt-uC.xy;float R=uRims.x+(top-uC.z)*m;float dr=length(q)-R;
-    add+=vec3(.6,.88,1.)*(line(dr,max(2.,tt*.0024))*.8+exp(-abs(dr)/(14.+tt*.01))*.12)*uB.y*(.8+.5*uB.z)*smoothstep(0.,80.,top-uC.z);}}}
- o=vec4(be+tc*(1.-ba)+add,ba+ta*(1.-ba));}`;
+    add+=vec3(.55,.86,1.)*(line(dr,max(2.,tt*.0024))*.8+exp(-abs(dr)/(14.+tt*.01))*.12)*uB.y*(.8+.5*uB.z)*smoothstep(0.,80.,top-uC.z);}}}
+ o=vec4(be+surf*(1.-ba)+add,ba+surfA*(1.-ba));}`;
     const LAMP_FS = `#version 300 es
 ${DEPTH_GLSL}
 uniform vec3 uLamp[8];uniform int uN,uMode;uniform float uPower,uReach,uGlow;uniform vec3 uCol;uniform mat4 uVP;out vec4 o;
@@ -2323,7 +2360,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // The lobby equip show (31c2), made on its own the same way.
         let equipProg: Program | null = null;
         try {
-            equipProg = program(FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uDrone', 'uMode', 'uCol', 'uHasCol']);
+            equipProg = program(FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uO', 'uDrone', 'uMode', 'uCol', 'uHasCol']);
         } catch {
             equipProg = null;
         }
@@ -4110,6 +4147,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                         gl.uniform4fv(uni(pr, 'uE'), E.e);
                         gl.uniform4fv(uni(pr, 'uL'), E.l);
                         gl.uniform4fv(uni(pr, 'uK'), E.k);
+                        gl.uniform4f(uni(pr, 'uO'), E.o[0], E.o[1] + off[2], E.o[2], E.o[3]);
                         gl.uniform4fv(uni(pr, 'uDrone'), E.drone);
                         gl.uniform1i(uni(pr, 'uCol'), PANO);
                     };

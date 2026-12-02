@@ -1,0 +1,8 @@
+Lobby combo equip show sound (src/modules/lobby/lobby.ts, build-plan 31c2): picked and downloaded by the owner on 2026-12-02, played
+through the whole beam show, at the Lobby sounds slider's loudness.
+
+equip-beam.mp3 = "Force Field" (Pixabay file 14688, by freesound_community, the file's own name), Pixabay Content License
+                 (https://pixabay.com/service/license-summary/), no credit required; kept here anyway.
+                 Changes: cut to 0.15 s to 11.15 s of the 30 s file, faded out over its last 0.6 s, re-encoded as MP3 (128 kbit/s). At the
+                 show's boom it is turned up for a moment, then lowered in pitch, closed off in its high sounds and faded out (in the page,
+                 not in the file).

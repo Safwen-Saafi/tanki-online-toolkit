@@ -551,15 +551,17 @@ interface KaspLobbyStandard {
 }
 
 // One frame of the lobby equip show (31c2, lobby.ts for lobby_pass.ts), in the model's units: the rings, b = (the beam's top, how
-// strong it is, the edge's light, the time in seconds), e = (the tank's light, the flash, the beam's light on the hangar, the cooling
-// glow), l = (the lap's head angle, its strength, how far round it has gone, both edges' light), k = (the tank's size across, up, how
-// solid the beam is, 0), drone = the drone's ball (world place, radius; radius 0 = none).
+// strong it is, the edge's light, the time in seconds), e = (the tank's light, the flash, the beam's light on the hangar, 0), l = (the
+// lap's head angle, its strength, how far round it has gone, both edges' light), k = (the tank's size across, up, 0, 0), o = (the
+// phase skin, its building front's height, how far it has broken apart, 0), drone = the drone's ball (world place, radius; radius 0 =
+// none).
 interface KaspLobbyEquipShow {
     readonly rings: KaspLobbyRings;
     readonly b: readonly [number, number, number, number];
     readonly e: readonly [number, number, number, number];
     readonly l: readonly [number, number, number, number];
     readonly k: readonly [number, number, number, number];
+    readonly o: readonly [number, number, number, number];
     readonly drone: readonly [number, number, number, number];
 }
 
@@ -1063,6 +1065,8 @@ interface KaspLobby {
     // The lobby equip show (31c2): lobby_combos.ts hands it the equip when a combo is equipped from the lobby's Combos window; the
     // show sends it once the old tank is gone (at once when no show can play) and answers its report.
     readonly equipShow: (equip: () => Promise<KaspComboReport>) => Promise<KaspComboReport>;
+    // Called when the Combos window opens: the show's sound is read once.
+    readonly equipPrepare: () => void;
     // Read-only, for the owner's console checks.
     readonly frames: number;
     readonly game: KaspLobbyRecord | null;

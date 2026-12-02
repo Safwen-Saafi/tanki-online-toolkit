@@ -101,6 +101,8 @@
             document.body.append(back);
         }
         document.documentElement.setAttribute(MARK, '');
+        // the equip show's sound read once (31c2, lobby.ts)
+        window.__kaspLobby?.equipPrepare();
         report = null;
         render();
     }

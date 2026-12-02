@@ -3340,30 +3340,29 @@
     }
 
     // ---- the lobby equip show (31c2) ----
-    // The owner's beam (2026-12-01): on Equip in the lobby's Combos window a beam of light fills the platform's ring up to the lamp ring
-    // and turns the tank into light; it charges up until it is solid light, the parts are swapped unseen inside it, it lets go with a
-    // flash and the new tank stands in it, and it slides down and gives it back; drawn by the lobby pass on the hangar's real rings:
-    //   charge (CHARGE ms): a light laps the plate's edge once, the tank crouches a little;
-    //   rise (RISE ms): the beam rises from the plate to the lamp ring, easing in at the top; below its top the tank turns into light
-    //     (a broken edge climbing it, its own light and shade kept in blues, bands running up it, its outline brightest); the beam's
-    //     light on the floor, the railings and the walls round it; the tank stretches a little;
-    //   densify (DENSIFY ms): the beam thickens into solid light, nothing of the tank seen through it; only now the equip goes out
-    //     (sent at the press, a new tank already loaded came in before anything covered it: live recording 2026-12-01), so the swap is
-    //     never seen;
-    //   wait: the beam stands solid, its strands rising, until the game has swapped the parts (at least WAIT ms);
-    //   release (RELEASE ms): a flash and the beam thins back out, the new tank standing in it as light, popping a little in size
-    //     (all three ways alike: stretching it one way bent it out of shape, live 2026-12-01); HOLD ms;
-    //   down (DOWN ms): the beam's top slides back down, slowing as it goes, giving the new tank back from the top; what it uncovers
-    //     keeps a blue glow that cools off (COOL ms);
-    //   land: the beam has reached the plate and fades; the tank lands with a springy bounce; the camera jolts at the release and here.
-    // No rings on the plate at the hits, no lamps flaring (owner 2026-12-01: they looked made by a machine). The release comes once
-    // the game has answered and, when the answer changed the turret or the hull (or a skin on them), the new one is in the scene: the
-    // game keeps the tank's hull and turret nodes and puts the new model inside them (about 1.1 s after the answer), so what is inside
-    // them is watched (SWAP_WAIT ms at most after the answer, SETTLE ms after the change); an answer with nothing changed releases the
-    // same tank. The tank's place cannot be moved (the game puts it back in every update, live 2026-12-01), only its size.
-    const SHOW = { charge: 250, rise: 400, densify: 300, wait: 150, release: 260, hold: 150, down: 700, cool: 500, bounce: 480, settle: 150, swapWait: 2000, other: 300, most: 8000 } as const;
+    // The owner's beam (2026-12-01): on Equip in the lobby's Combos window a dense deep-blue beam of light fills the platform's ring up
+    // to the lamp ring and turns the tank into light; a phase skin builds up over the tank, the parts are swapped unseen under it, it
+    // breaks apart at the boom, and the beam slides down and gives the new tank back; drawn by the lobby pass on the hangar's real rings:
+    //   charge (CHARGE ms): a light laps the plate's edge once;
+    //   rise (RISE ms): the beam rises from the plate to the lamp ring, dense deep blue from its start (owner 2026-12-02), easing in at
+    //     the top; below its top the tank turns into light (a broken edge climbing it, its own light and shade kept in blues); the
+    //     beam's light on the floor, the railings and the walls round it; the tank stretches a little;
+    //   build (BUILD ms): the phase skin builds up over the tank from the bottom, a bright front climbing it (the way sci-fi shields
+    //     and teleports are built: a hexagon grid with glowing edges and pulsing cells, electricity crawling over it, its outline lit),
+    //     only on the tank and only inside the beam; only now the equip goes out (sent at the press, a new tank already loaded came in
+    //     before anything covered it: live recording 2026-12-01), so the swap is never seen;
+    //   wait: the skin shimmers until the game has swapped the parts (at least WAIT ms);
+    //   boom (RELEASE ms): a flash, then the skin breaks apart cell by cell, each cell flaring as it goes; HOLD ms;
+    //   down (DOWN ms): the beam's top slides back down, slowing as it goes, giving the new tank back from the top, and fades.
+    // No rings on the plate at the hits, no lamps flaring (owner 2026-12-01), no glow round the tank (owner 2026-12-02: only on the
+    // tank, only inside the beam). The boom comes once the game has answered and, when the answer changed the turret or the hull (or
+    // a skin on them), the new one is in the scene: the game keeps the tank's hull and turret nodes and puts the new model inside them
+    // (about 1.1 s after the answer), so what is inside them is watched (SWAP_WAIT ms at most after the answer, SETTLE ms after the
+    // change); an answer with nothing changed booms the same tank. The tank's place cannot be moved (the game puts it back in every
+    // update, live 2026-12-01), only its size: it only stretches a little as the beam rises (owner 2026-12-02).
+    const SHOW = { charge: 250, rise: 400, build: 400, wait: 150, release: 420, hold: 100, down: 600, settle: 150, swapWait: 2000, other: 300, most: 8000 } as const;
     const COVER_AT = SHOW.charge + SHOW.rise;
-    const SEND_AT = COVER_AT + SHOW.densify;
+    const SEND_AT = COVER_AT + SHOW.build;
     interface Show {
         readonly start: number;
         send: () => void;
@@ -3419,6 +3418,92 @@
         return found;
     }
     const sameList = (a: readonly Bag[], b: readonly Bag[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
+
+    // ---- the show's sound: the owner's recording (extension/sounds/equip-beam.mp3, credits in EQUIP-SOUNDS-CREDITS.txt) ----
+    // One force-field sound for the whole show: its swell plays from the press (the beam rising, the skin building), its steady hum
+    // through the wait (11 s of it, longer than any show), and at the boom it punches up for a moment, then powers down: its pitch
+    // drops, its high sounds close off and it fades out as the beam goes down. Its own sound, made in the Equip click; the file is
+    // read the first time the Combos window opens (equipPrepare). At the Lobby sounds slider's loudness (none at 0%), its peak
+    // brought to the same level as the others, then set by BEAM_LEVEL.
+    const BEAM_FILE = 'equip-beam.mp3';
+    const BEAM_LEVEL = 0.55;
+    let beamAudio: AudioContext | null = null;
+    let beamBuffer: { readonly buf: AudioBuffer; readonly norm: number } | 'loading' | 'failed' | null = null;
+    let beamVoice: { readonly source: AudioBufferSourceNode; readonly gain: GainNode; readonly tone: BiquadFilterNode } | null = null;
+    function equipPrepare(): void {
+        const base = document.documentElement.getAttribute('data-kasp-sounds-base');
+        if (base === null || beamBuffer !== null || typeof AudioContext === 'undefined') return;
+        try {
+            beamAudio ??= new AudioContext();
+        } catch {
+            return;
+        }
+        beamBuffer = 'loading';
+        loadBuffer(beamAudio, base, BEAM_FILE).then(
+            (buf) => {
+                let peak = 0;
+                for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+                    const data = buf.getChannelData(ch);
+                    for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
+                }
+                beamBuffer = { buf, norm: 0.9 / (peak || 1) };
+            },
+            () => {
+                beamBuffer = 'failed';
+            },
+        );
+    }
+    // at the press (inside the Equip click): the sound from its start
+    function beamSoundOn(): void {
+        beamSoundOff(0);
+        const ctx = beamAudio;
+        const b = beamBuffer;
+        const volume = volumeNow();
+        if (ctx === null || b === null || typeof b === 'string' || volume <= 0) return;
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const source = ctx.createBufferSource();
+        source.buffer = b.buf;
+        const tone = ctx.createBiquadFilter();
+        tone.type = 'lowpass';
+        tone.frequency.value = 18000;
+        const gain = ctx.createGain();
+        gain.gain.value = b.norm * BEAM_LEVEL * volume;
+        source.connect(tone).connect(gain).connect(ctx.destination);
+        source.start();
+        beamVoice = { source, gain, tone };
+    }
+    // at the boom: a short punch, then the power-down (pitch down, highs closing, fading out) over `fade` seconds
+    function beamSoundBoom(fade: number): void {
+        const v = beamVoice;
+        const ctx = beamAudio;
+        if (v === null || ctx === null) return;
+        const t = ctx.currentTime;
+        const level = v.gain.gain.value;
+        v.gain.gain.cancelScheduledValues(t);
+        v.gain.gain.setValueAtTime(level, t);
+        v.gain.gain.linearRampToValueAtTime(level * 1.4, t + 0.06);
+        v.gain.gain.linearRampToValueAtTime(level * 0.9, t + 0.2);
+        v.gain.gain.linearRampToValueAtTime(0, t + fade);
+        v.tone.frequency.setValueAtTime(18000, t + 0.06);
+        v.tone.frequency.exponentialRampToValueAtTime(300, t + fade);
+        v.source.playbackRate.setValueAtTime(1, t + 0.06);
+        v.source.playbackRate.linearRampToValueAtTime(0.72, t + fade);
+        v.source.stop(t + fade + 0.05);
+        beamVoice = null;
+    }
+    // the show gone some other way: out in `fade` seconds
+    function beamSoundOff(fade: number): void {
+        const v = beamVoice;
+        const ctx = beamAudio;
+        beamVoice = null;
+        if (v === null || ctx === null) return;
+        const t = ctx.currentTime;
+        v.gain.gain.cancelScheduledValues(t);
+        v.gain.gain.setValueAtTime(v.gain.gain.value, t);
+        v.gain.gain.linearRampToValueAtTime(0, t + Math.max(0.01, fade));
+        v.source.stop(t + Math.max(0.01, fade) + 0.05);
+    }
+
     // Whether a show can play now (the lobby drawn, the pass and the rings there); else the equip goes out at once with no show.
     function canShow(): boolean {
         const n = names;
@@ -3426,6 +3511,7 @@
     }
     function startShow(equip: () => Promise<KaspComboReport>): Promise<KaspComboReport> {
         if (!canShow()) return equip();
+        beamSoundOn();
         return new Promise<KaspComboReport>((resolve, reject) => {
             const S: Show = {
                 start: performance.now(),
@@ -3476,9 +3562,13 @@
         }
         if (S.relAt === null && S.sentAt !== null && t >= SEND_AT + SHOW.wait && releaseNow(S, now)) {
             S.relAt = now;
+            beamSoundBoom((SHOW.release + SHOW.hold + SHOW.down) / 1000);
             S.downAt = now + SHOW.release + SHOW.hold;
         }
-        if (S.downAt !== null && now - S.downAt > SHOW.down + Math.max(SHOW.cool, SHOW.bounce)) show = null;
+        if (S.downAt !== null && now - S.downAt > SHOW.down + 250) {
+            show = null;
+            beamSoundOff(0.2);
+        }
     }
     // whether the beam lets go now (the new parts are in, or nothing changed)
     function releaseNow(S: Show, now: number): boolean {
@@ -3539,14 +3629,16 @@
         const rising = t >= SHOW.charge && t < COVER_AT;
         const beam = t < SHOW.charge ? 0 : landed < 0 ? 1 : Math.max(0, 1 - landed / 300);
         const edge = rising || (d >= 0 && landed < 0) ? 1 : landed >= 0 ? 0 : 0.3;
+        // the tank as light until the boom, then its own colours back at once
         const energy = t < SHOW.charge ? 0 : landed < 0 ? 1 : 0;
-        // how solid the beam is: thickening once it covers the tank, solid while the parts are swapped, thinning at the release
-        const dense = g < 0 ? along(t, [[COVER_AT, 0], [SEND_AT, 1]]) * (t > SEND_AT ? 0.97 + 0.03 * Math.sin(now / 60) : 1) : along(g, [[0, 1], [60, 1], [SHOW.release, 0]]);
-        const flash = g >= 0 ? 0.9 * Math.exp(-g / 150) : 0;
+        // the phase skin: on once the beam covers the tank, its front climbing it; whole while the parts are swapped; broken apart
+        // cell by cell at the boom
+        const skin = g < 0 ? along(t, [[COVER_AT, 0], [COVER_AT + 150, 1]]) : along(g, [[0, 1], [SHOW.release, 1], [SHOW.release + 60, 0]]);
+        const front = lerp(bottom - 10, bottom + 360, clamp01((t - COVER_AT) / SHOW.build));
+        const broken = g < 0 ? 0 : along(g, [[0, 0], [80, 0], [SHOW.release, 1]]);
+        const flash = g >= 0 ? Math.exp(-g / 120) : 0;
         const share = clamp01((top - bottom) / Math.max(1, high - bottom));
-        const light = (0.45 + 0.3 * dense) * share * beam + flash * 0.5;
-        // the uncovered new tank's glow, cooling off
-        const cool = d < 0 ? 0 : along(d, [[0, 0.8], [SHOW.down, 0.55], [SHOW.down + SHOW.cool, 0]]);
+        const light = 0.45 * share * beam + 0.25 * skin + flash * 0.5;
         // the lap round the plate's edge during the charge, starting on the side facing the camera; both edges lit while the beam
         // stands, out as it comes down (no flash at the landing)
         const from = Math.atan2(pos.y - (R.centre[1] + off[1]), pos.x - (R.centre[0] + off[0]));
@@ -3558,36 +3650,25 @@
         return {
             rings: R,
             b: [top, beam, edge, (now % 3600000) / 1000],
-            e: [energy, flash, light, cool],
+            e: [energy, flash, light, 0],
             l: [from + trav, lapA, trav, rims],
-            k: [size === null ? 1 : size.xy, size === null ? 1 : size.z, dense, 0],
+            k: [size === null ? 1 : size.xy, size === null ? 1 : size.z, 0, 0],
+            o: [skin, front, broken, 0],
             drone: [drone[0], drone[1], drone[2], drone[3] > 0 ? 110 : 0],
         };
     }
 
     // ---- the show's sizes on the tank (31c2) ----
-    // The tank's hull and turret nodes (found by name) sized round their base: xy across, z up. A small crouch in the charge and a
-    // stretch as the beam rises; at the release the new tank pops a little, all three ways alike; a springy bounce as the beam lands
-    // (taller or shorter with the width the other way). Sizes only (the game puts the tank's places back in every update, but leaves
-    // its sizes; it keeps the turret on the hull); written back exactly at the end.
+    // The tank's hull and turret nodes (found by name) stretched up a little while the beam rises, and back (taller, the width the
+    // other way); nothing else (owner 2026-12-02: no squash, no pop, no bounce). Sizes only (the game puts the tank's places back in
+    // every update, but leaves its sizes; it keeps the turret on the hull); written back exactly after it.
     function tankScale(now: number): { readonly xy: number; readonly z: number } | null {
         const S = show;
         if (S === null) return null;
-        const t = now - S.start;
-        const squash = (z: number): { readonly xy: number; readonly z: number } => ({ xy: 1 / Math.sqrt(z), z });
-        if (S.relAt === null) {
-            if (t < SHOW.charge) return squash(along(t, [[0, 1], [SHOW.charge, 0.96]]));
-            if (t < COVER_AT) return squash(along(t - SHOW.charge, [[0, 0.96], [140, 1.03], [SHOW.rise, 1]]));
-            return { xy: 1, z: 1 };
-        }
-        const g = now - S.relAt;
-        if (g < 420) {
-            const k = along(g, [[0, 0.94], [200, 1.03], [420, 1]]);
-            return { xy: k, z: k };
-        }
-        const landed = S.downAt === null ? -1 : now - S.downAt - SHOW.down;
-        if (landed < 0) return { xy: 1, z: 1 };
-        return squash(along(landed, [[0, 1], [90, 0.92], [220, 1.05], [360, 0.985], [SHOW.bounce, 1]]));
+        const t = now - S.start - SHOW.charge;
+        if (t < 0 || t > SHOW.rise) return null;
+        const z = along(t, [[0, 1], [140, 1.03], [SHOW.rise, 1]]);
+        return { xy: 1 / Math.sqrt(z), z };
     }
     const sizeParts = new Map<Bag, KaspLobbyVector>();
     let sizeInfo = 'not played';
@@ -3712,6 +3793,7 @@
         frame,
         drone: (system: unknown): void => droneApi?.drone(system),
         equipShow: startShow,
+        equipPrepare,
         get frames() {
             return frames;
         },
