@@ -1982,7 +1982,7 @@ html[data-kasp-lobby-ui][data-kasp-at-chat] .FooterComponentStyle-chatButton {
 
 /* the friends part counts only over the lobby (its PLAY on the page): the clan page has the same tab bar, and its Members and
    Requests tabs hold the friends screens' classes (owner 2026-11-26: the dock tabs showed there, FRIENDS lit) */
-html[data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat]) .kasp-dock-tabs,
+html[data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat], [data-kasp-lobby-combos]) .kasp-dock-tabs,
 html[data-kasp-lobby-ui][data-kasp-at-play][data-kasp-at-friends] .kasp-dock-tabs {
     position: fixed;
     left: calc(var(--kasp-dock-left) + 2px + 0.7em);
@@ -2008,8 +2008,15 @@ html[data-kasp-lobby-ui][data-kasp-at-chat] .kasp-dock-tabs {
     z-index: 103 !important;
 }
 
+/* a tab press: in place at once, as the window. Leaving Combos takes the tabs off for a frame (its mark goes at once, the chat's or
+   news' comes with the next frame), and their opening played again, its cut uncovering them only at its end (owner 2026-12-01: the
+   tabs were gone while the camera glided back). */
+html[data-kasp-dock-swap][data-kasp-lobby-ui] .kasp-dock-tabs {
+    animation-duration: 0s !important;
+}
+
 /* closing: with the dock (owner 2026-11-23: they stayed after it; this rule was weaker than the one above, so it never took) */
-html[data-kasp-dock-closing][data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat]) .kasp-dock-tabs,
+html[data-kasp-dock-closing][data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat], [data-kasp-lobby-combos]) .kasp-dock-tabs,
 html[data-kasp-dock-closing][data-kasp-lobby-ui][data-kasp-at-play][data-kasp-at-friends] .kasp-dock-tabs {
     animation: kasp-dock-shrink 0.5s var(--kasp-dock-ease) forwards;
 }
@@ -2035,7 +2042,8 @@ html[data-kasp-dock-closing][data-kasp-lobby-ui][data-kasp-at-play][data-kasp-at
 
 html[data-kasp-at-news] .kasp-dock-tab[data-tab="news"],
 html[data-kasp-at-chat] .kasp-dock-tab[data-tab="chat"],
-html[data-kasp-at-play][data-kasp-at-friends] .kasp-dock-tab[data-tab="friends"] {
+html[data-kasp-at-play][data-kasp-at-friends] .kasp-dock-tab[data-tab="friends"],
+html[data-kasp-lobby-combos] .kasp-dock-tab[data-tab="combos"] {
     color: #fff;
     background: rgb(255 255 255 / 0.14);
     cursor: default;
@@ -2853,6 +2861,85 @@ html[data-kasp-lobby-ui] .ChatComponentStyle-timeContainer {
     font-size: 0.75em !important;
     line-height: 1.4 !important;
     color: var(--kasp-lu-muted) !important;
+}
+
+/* a message holding a combo's chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): the code's
+   long run of letters breaks inside the bubble, and a green "+ Add combo" pill sits under the text (lobby_ui.ts); after a click it
+   says what happened: green with a tick when added, yellow when not */
+html[data-kasp-lobby-ui] .ChatComponentStyle-messageRow:has(> .kasp-chat-add) {
+    overflow-wrap: anywhere !important;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add {
+    clear: both;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    width: fit-content;
+    height: 2em;
+    margin-top: 0.5em;
+    padding: 0 0.9em 0 0.7em;
+    border-radius: 1em;
+    border: 2px solid rgb(118 255 51 / 0.55);
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05));
+    font: inherit;
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: #76ff33;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add::before {
+    content: "";
+    flex: none;
+    width: 1.1em;
+    height: 1.1em;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* while lobby_ui.ts asks whether the combo is saved already (a moment): kept in place, not shown */
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-checking {
+    visibility: hidden;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add:hover:not(:disabled) {
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.26), rgb(118 255 51 / 0.08));
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add:disabled {
+    cursor: default;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-added {
+    border-color: rgb(118 255 51 / 0.3);
+    background: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-added::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E");
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-bad {
+    color: #ffcf5a;
+    border-color: rgb(255 207 90 / 0.45);
+    background: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-known {
+    color: var(--kasp-lu-muted);
+    border-color: rgb(255 255 255 / 0.16);
+    background: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add:is(.kasp-chat-bad, .kasp-chat-known)::before {
+    content: none;
 }
 
 /* notices (a ban, a warning): a soft yellow note in the middle */

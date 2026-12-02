@@ -332,12 +332,16 @@
             fresh.push({ row: child, name, me: getComputedStyle(first).cursor !== 'pointer', to: labels.length > 1 });
         }
         // write: the marks, then the runs over the whole list
+        const codes: { readonly button: HTMLButtonElement; readonly line: string }[] = [];
         for (const { row, name, me, to } of fresh) {
             row.dataset.kaspChatWho = me ? '\u0000me' : name;
             row.toggleAttribute('data-kasp-chat-me', me);
             row.toggleAttribute('data-kasp-chat-to', to);
             if (!me) row.style.setProperty('--kasp-face', faceOf(name));
+            const code = me ? null : addComboButton(row);
+            if (code !== null) codes.push(code);
         }
+        if (codes.length > 0) markSaved(codes);
         let prev: HTMLElement | null = null;
         for (const child of list.children) {
             const row = child instanceof HTMLElement && child.classList.contains(CHAT_ROW) ? child : null;
@@ -348,6 +352,106 @@
             prev = row;
         }
         prev?.toggleAttribute('data-kasp-chat-more', false);
+    }
+
+    // A combo's chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): a message from someone else
+    // holding one gets a green "+ Add combo" under its text, put in when the row is marked above (no watcher of its own). Its click
+    // adds the combo through the combo service (the garage asked for first when it is not loaded) and the button then says what
+    // happened. Only with the combo manager on (its service); the code is looked for in the message's own text (the names and the time
+    // left out, as the time stands right after the text).
+    const CHAT_LABELS = 'ChatComponentStyle-chatUserLabelsContainer';
+    const CHAT_TIME = 'ChatComponentStyle-timeContainer';
+    const COMBO_WORDS: Readonly<Record<'EN' | 'RU', Readonly<Record<string, string>>>> = {
+        EN: {
+            add: 'Add combo',
+            loading: 'Loading combos...',
+            added: 'Added',
+            addedLeft: 'Added · left out: {n}',
+            'not-code': 'Not a combo code',
+            broken: 'Broken code',
+            newer: 'Update the extension',
+            known: 'Already saved',
+            nothing: 'Nothing of it is in your game',
+            'not-loaded': 'Combos did not load, try again',
+            storage: 'The browser refused to save',
+        },
+        RU: {
+            add: 'Добавить комбо',
+            loading: 'Загружаю комбо...',
+            added: 'Добавлено',
+            addedLeft: 'Добавлено · пропущено: {n}',
+            'not-code': 'Это не код комбо',
+            broken: 'Код повреждён',
+            newer: 'Обнови расширение',
+            known: 'Уже сохранено',
+            nothing: 'Ничего из этого нет в твоей игре',
+            'not-loaded': 'Комбо не загрузились, попробуй ещё раз',
+            storage: 'Браузер не дал сохранить',
+        },
+    };
+    const comboSay = (key: string): string => COMBO_WORDS[(window.__kaspPage?.language() ?? 'EN') === 'RU' ? 'RU' : 'EN'][key] ?? key;
+
+    function messageText(row: HTMLElement): string {
+        const parts: string[] = [];
+        const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
+            const owner = node.parentElement;
+            if (owner?.closest(`.${CHAT_LABELS}, .${CHAT_TIME}`) == null) parts.push(node.textContent ?? '');
+        }
+        return parts.join(' ');
+    }
+
+    function addComboButton(row: HTMLElement): { readonly button: HTMLButtonElement; readonly line: string } | null {
+        const service = window.__kaspComboService;
+        if (service === undefined || row.getElementsByClassName('kasp-chat-add').length > 0) return null;
+        const line = service.findCode(messageText(row));
+        if (line === null) return null;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'kasp-chat-add';
+        b.textContent = comboSay('add');
+        // the press stays ours: the game's row and name menu never see it
+        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'] as const) b.addEventListener(type, (event) => event.stopPropagation());
+        b.addEventListener('click', () => void addFromChat(b, line));
+        // hidden until markSaved has asked whether it is saved already, so it never shows "Add combo" for a moment first
+        b.classList.add('kasp-chat-checking');
+        row.append(b);
+        return { button: b, line };
+    }
+
+    // The buttons of the rows just marked: a combo already saved, a broken code or a newer one says so at once (owner 2026-12-02: after
+    // the chat was opened again it said Add combo for a combo he had added, and for a code the chat had broken), one ask of the combo
+    // service for all of them
+    function markSaved(codes: readonly { readonly button: HTMLButtonElement; readonly line: string }[]): void {
+        const service = window.__kaspComboService;
+        const show = (states: readonly KaspComboCodeState[]): void => {
+            codes.forEach(({ button }, i) => {
+                button.classList.remove('kasp-chat-checking');
+                const state = states[i] ?? 'new';
+                if (state === 'new') return;
+                // the answers Add would give, before any click: already saved (grey), a broken or newer code (yellow)
+                button.classList.add(state === 'saved' ? 'kasp-chat-known' : 'kasp-chat-bad');
+                button.textContent = comboSay(state === 'saved' ? 'known' : state);
+                button.disabled = true;
+            });
+        };
+        if (service === undefined) show([]);
+        else service.codeStates(codes.map((c) => c.line)).then(show, () => show([]));
+    }
+
+    async function addFromChat(b: HTMLButtonElement, line: string): Promise<void> {
+        const service = window.__kaspComboService;
+        if (service === undefined || b.disabled) return;
+        b.disabled = true;
+        b.classList.remove('kasp-chat-added', 'kasp-chat-bad', 'kasp-chat-known');
+        if (!service.ready()) b.textContent = comboSay('loading');
+        const r: KaspComboCodeAdd = (await service.loadGarage()) ? await service.addCode(line) : { ok: false, reason: 'not-loaded' };
+        b.classList.toggle('kasp-chat-added', r.ok);
+        b.classList.toggle('kasp-chat-bad', !r.ok && r.reason !== 'known');
+        b.classList.toggle('kasp-chat-known', !r.ok && r.reason === 'known');
+        b.textContent = r.ok ? (r.left > 0 ? comboSay('addedLeft').replace('{n}', String(r.left)) : comboSay('added')) : comboSay(r.reason);
+        // a garage that did not load, or a refused write, can be tried again; every other answer stays
+        b.disabled = r.ok || (r.reason !== 'not-loaded' && r.reason !== 'storage');
     }
 
     function watchChat(list: HTMLElement): void {
@@ -559,14 +663,18 @@
     // patchFriendsOverLobby (the lobby and its 3D hangar stay). Its box is the game's -container holding the garage's tab bar and the
     // friends list or the requests; it has no close sheet, so it is closed through its own back button (its top bar is hidden by
     // the stylesheet, a press on the hidden button still runs the game's handler), and a press off it is caught below.
+    // Combos is the fourth (build-plan 31c, lobby_combos.ts): our own window, opened and closed by window.__kaspLobbyCombos (its
+    // closer, a button not on the page, closes it at once), with its own button on the bottom bar; only its back arrow closes it (a
+    // press off it and Esc do not), a press on one of the game's bar buttons switches to that one (ours closes once it is drawn).
     const FRIENDS_BOX = '.-container:has(> .GarageMenuComponentStyle-garageMenuContainer):has([class*="FriendListComponentStyle-"], [class*="FriendRequestComponentStyle-"])';
     const DOCK = {
         news: { window: 'NewsComponentStyle-newsWindow', close: 'NewsComponentStyle-closeArea', button: 'FooterComponentStyle-newsButton' },
         chat: { window: 'ChatComponentStyle-chatWindow', close: 'ChatComponentStyle-closeArea', button: 'FooterComponentStyle-chatButton' },
         friends: { window: '', close: '', button: 'FooterComponentStyle-friendButton' },
     } as const;
-    type DockKey = keyof typeof DOCK;
-    const DOCK_KEYS = Object.keys(DOCK) as DockKey[];
+    type DockKey = keyof typeof DOCK | 'combos';
+    const DOCK_KEYS: readonly DockKey[] = [...(Object.keys(DOCK) as (keyof typeof DOCK)[]), 'combos'];
+    const combosWindow = (): KaspLobbyCombos | undefined => window.__kaspLobbyCombos;
     const SWAP_MARK = 'data-kasp-dock-swap';
     const SWAP_MS = 600;
     let swapTimer = 0;
@@ -580,9 +688,11 @@
     // press there was taken for a press off the friends dock (owner 2026-11-26, the dock tabs showed on the clan page)
     const playBoxes = document.getElementsByClassName(PLAY_BOX);
     const friendsBox = (): Element | null => (tabBars.length === 0 || playBoxes.length === 0 ? null : document.querySelector(FRIENDS_BOX));
-    const isOpen = (key: DockKey): boolean => (key === 'friends' ? friendsBox() !== null : document.getElementsByClassName(DOCK[key].window).length > 0);
-    // what closes it: the close sheet, or for friends its back button
+    const isOpen = (key: DockKey): boolean =>
+        key === 'combos' ? (combosWindow()?.isOpen() ?? false) : key === 'friends' ? friendsBox() !== null : document.getElementsByClassName(DOCK[key].window).length > 0;
+    // what closes it: the close sheet, for friends its back button, for combos its closer
     function closerOf(key: DockKey): HTMLElement | null {
+        if (key === 'combos') return combosWindow()?.closer ?? null;
         const el = key === 'friends' ? friendsBox()?.querySelector('.BreadcrumbsComponentStyle-backButton') : document.getElementsByClassName(DOCK[key].close)[0];
         return el instanceof HTMLElement ? el : null;
     }
@@ -600,13 +710,42 @@
         if (closing !== null || isOpen(key)) return;
         const open = DOCK_KEYS.find((k) => k !== key && isOpen(k));
         const close = open === undefined ? null : closerOf(open);
+        // combos opens through its own window (nothing open: just open it); the others through the game's bar button
+        const combos = combosWindow();
+        if (key === 'combos') {
+            if (combos === undefined) return;
+            if (close !== null) markSwap();
+            combos.open();
+            if (close !== null) passClick(close);
+            return;
+        }
         const button = document.getElementsByClassName(DOCK[key].button)[0];
         if (close === null || !(button instanceof HTMLElement)) return;
+        markSwap();
+        passClick(button);
+        if (open === 'combos') closeCombosOnceOpen(key);
+        else passClick(close);
+    }
+
+    // Leaving Combos for news, chat or friends: ours stays until the game has drawn the new one (a frame or a few later), then goes in
+    // that same frame, so the dock is never empty in between (owner 2026-12-01: closed at once, the dock and its tabs were gone for 3
+    // frames and the lobby flashed through). At most a second, as the closing waits.
+    function closeCombosOnceOpen(key: DockKey): void {
+        const combos = combosWindow();
+        if (combos === undefined) return;
+        const end = performance.now() + GONE_WAIT_MS;
+        const step = (): void => {
+            if (!combos.isOpen()) return;
+            if (isOpen(key) || performance.now() > end) combos.close();
+            else requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+    }
+
+    function markSwap(): void {
         window.clearTimeout(swapTimer);
         document.documentElement.setAttribute(SWAP_MARK, '');
         swapTimer = window.setTimeout(() => document.documentElement.removeAttribute(SWAP_MARK), SWAP_MS);
-        passClick(button);
-        passClick(close);
     }
 
     // The closing animation (owner 2026-11-23: it only had one for opening). The game takes a window off the page the moment it closes,
@@ -643,11 +782,26 @@
     function onDockClick(event: MouseEvent): void {
         if (passing || !(event.target instanceof Element)) return;
         const target = event.target;
-        const key = DOCK_KEYS.find((k) => k !== 'friends' && target.classList.contains(DOCK[k].close));
+        const key = DOCK_KEYS.find((k) => k !== 'friends' && k !== 'combos' && target.classList.contains(DOCK[k].close));
         if (key !== undefined) {
             event.stopImmediatePropagation();
             event.preventDefault();
             if (closing === null && target instanceof HTMLElement) closeAnimated(key, target);
+            return;
+        }
+        // combos: a press on one of the game's bar buttons switches to that one (the game opens it, ours closes once it is drawn); a
+        // press anywhere else goes on to the game and leaves it open: only its back arrow on the right goes back to the lobby (owner
+        // 2026-12-01: a stray click closed it, the camera gliding away mid equip show)
+        const combos = combosWindow();
+        if (combos !== undefined && combos.isOpen()) {
+            if (target.closest('#kasp-lobby-combos, .kasp-dock-tabs, .kasp-lc-button, #modal-root') !== null) return;
+            if (target.closest('.FooterComponentStyle-footer') !== null) {
+                // news, chat or friends: ours goes once the game has drawn it; anything else on the bar (the clan): at once
+                const key = DOCK_KEYS.find((k) => k !== 'combos' && target.closest(`.${DOCK[k].button}`) !== null);
+                markSwap();
+                if (key !== undefined) closeCombosOnceOpen(key);
+                else combos.close();
+            }
             return;
         }
         // friends has no close sheet: a press off it (not in its box, not on our tabs, not in a pop-up of the game) closes it the same
@@ -663,8 +817,16 @@
     function onDockKey(event: KeyboardEvent): void {
         if (event.key !== 'Escape' || passing) return;
         // the chat lies over the news (the game's layers), so it is the one Esc closes first
-        const key = (['chat', 'news', 'friends'] as const).find(isOpen);
+        const key = (['chat', 'news', 'friends', 'combos'] as const).find(isOpen);
         if (key === undefined) return;
+        // Combos is left only by its back arrow: Esc does nothing there (and does not reach the game); an Esc typed in one of its own
+        // fields (the paste line) goes on to that field, which closes the line and keeps the key from the game
+        if (key === 'combos') {
+            if (event.target instanceof Element && event.target.closest('#kasp-lobby-combos') !== null) return;
+            event.stopImmediatePropagation();
+            event.preventDefault();
+            return;
+        }
         const sheet = closerOf(key);
         if (sheet === null) return;
         event.stopImmediatePropagation();
@@ -692,6 +854,19 @@
     // are added after this script)
     document.addEventListener('click', onDockClick, true);
     window.addEventListener('keydown', onDockKey, true);
+    // for the Combos window's bar button (lobby_combos.ts): switch to it, or close it with the dock's closing animation
+    window.__kaspDock = {
+        swapTo: (key) => {
+            if (DOCK_KEYS.includes(key as DockKey)) {
+                if (!DOCK_KEYS.some((k) => k !== key && isOpen(k)) && key === 'combos') combosWindow()?.open();
+                else swapTo(key as DockKey);
+            }
+        },
+        close: (key) => {
+            const sheet = DOCK_KEYS.includes(key as DockKey) ? closerOf(key as DockKey) : null;
+            if (sheet !== null && closing === null) closeAnimated(key as DockKey, sheet);
+        },
+    };
     // the news and chat lists' glide: hooked on each list the first time the mouse comes over it; a press on a list stops its glide
     const glides = window.__kaspGlide;
     if (glides !== undefined) glides.hookLists(DOCK_LISTS, glides.glider(true));

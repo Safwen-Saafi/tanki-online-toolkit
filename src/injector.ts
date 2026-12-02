@@ -1618,7 +1618,8 @@
         const supplies = pictureCategory('"GarageSuppliesPreviewComponentStyle"');
         const withSupplies = supplies !== null && supplies.category === category && Math.abs(shows.index - supplies.index) <= SHOWROOM_SWITCH_RANGE;
         if (!withSupplies) warn(`${LOG} could not find the garage supplies picture in this bundle, the Supplies screen keeps the game's look`);
-        const shown = `${category}.equals(${getter}())${withSupplies ? `||${category}.equals(${supplies.getter}())` : ''}`;
+        // the Combos screen (build-plan 31b) is the empty INVISIBLE category: it keeps the tank shown too
+        const shown = `${category}.equals(${getter}())${withSupplies ? `||${category}.equals(${supplies.getter}())` : ''}||(window.__kaspCombosTab?window.__kaspCombosTab.shows(${category}):!1)`;
         return {
             edits: [{ at: shows.index, length: switchHead.length, text: `switch(${shown}?${firstCase[1]}:${category}.${shows[1]})` }],
             parts: { turret: turret[2], grenade: grenade[2], turn: turret[4], place, x, y, z, supplies: withSupplies },
@@ -1667,9 +1668,38 @@
         const light = exactlyOne(code, new RegExp(`function ${asPattern(lightClass[1])}\\((${N}),(${N}),${N},${N}\\)\\{var ${N},${N};if\\(\\1=\\1===(${N})\\?(${N})\\(100,100,100\\):\\1,\\2=\\2===\\3\\?\\4\\(200,200,200\\):\\2,`, 'g'));
         if (light === null) return skip('light colours');
 
+        // The tank model's parts (build-plan 31, the combo equip animation): the hull, turret and drone, each with its copy under the
+        // floor, found by the shape their three setters share (drop the old part and its copy, keep the new data). The drone's is the
+        // update's drone; the turret's the camera's turret when the grenade part found it, else the setter after the hull's (the game's
+        // order). Each frame, after the drone moved, the model and these names go to showroom.ts (window.__kaspShowroom.parts). Missing:
+        // no animation, the rest of the showroom stays.
+        const setters = [...code.matchAll(new RegExp(String.raw`\.${N}=function\(t\)\{if\(${N}\(this\.${N},t\)\)return ${N};(?:this\.${N}=null;)?var n=this\.(${N});null==n\|\|\(this\.${N}\.${N}\(\),this\.(${N})\(n\)\);var i=this\.(${N});null==i\|\|this\.\2\(i\),this\.${N}=t;`, 'g'))]
+            .filter((s) => !MODULE_BORDER.test(code.slice(Math.min(s.index ?? 0, update.index), Math.max(s.index ?? 0, update.index))))
+            .map((s) => {
+                // the setter's floor copy is turned over by its size: <copy>.<size>.<z> = -1 * <copy>.<size>.<z>, the size field's name
+                const after = code.slice((s.index ?? 0) + s[0].length, (s.index ?? 0) + s[0].length + 800);
+                const size = new RegExp(String.raw`(${N})=${N}\.(${N});\1\.${asPattern(zAxis)}=-1\*\1\.${asPattern(zAxis)}`).exec(after);
+                return { part: s[1], mirror: s[3], size: size?.[2] };
+            });
+        const droneSetter = setters.find((s) => s.part === droneField);
+        const others = setters.filter((s) => s !== droneSetter);
         const move = (part: string, sign: string): string =>
             `${part}&&(${part}.${dronePlace}.${xAxis}+=$kaspDrone.x,${part}.${dronePlace}.${yAxis}+=$kaspDrone.y,${part}.${dronePlace}.${zAxis}${sign}=$kaspDrone.z,${part}.${show}($kaspDrone.shown))`;
         const grenade = findShowroomGrenade(code, modelField, placeField, [xAxis, yAxis, zAxis], code.slice(bodyAt, bodyEnd));
+        const turretSetter = others.find((s) => s.part === grenade?.parts.turret) ?? (grenade === null && others.length === 2 ? others[1] : undefined);
+        const hullSetter = others.length === 2 ? others.find((s) => s !== turretSetter) : undefined;
+        // a part's turn: the camera function turns the turret every frame (<turret>.<turn>.<z> = the turret's angle)
+        const turning = new RegExp(String.raw`var (${N})=this\.${asPattern(modelField)}\.(${N}),(${N})=null==\1\?null:\1\.(${N});null==\3\|\|\(\3\.${asPattern(zAxis)}=${N}\)`).exec(code.slice(bodyAt, bodyEnd));
+        const size = hullSetter?.size;
+        const modelNames: KaspShowroomModel | null =
+            setters.length === 3 && droneSetter !== undefined && turretSetter !== undefined && hullSetter !== undefined && turning !== null && turning[2] === turretSetter.part && size !== undefined && turretSetter.size === size
+                ? { hull: hullSetter.part, hullMirror: hullSetter.mirror, turret: turretSetter.part, turretMirror: turretSetter.mirror, drone: droneSetter.part, droneMirror: droneSetter.mirror, place: dronePlace, turn: turning[4], size, x: xAxis, y: yAxis, z: zAxis }
+                : null;
+        if (modelNames === null) warn(`${LOG} could not find the garage tank's parts in this bundle, the combo equip animation is off`);
+        // known at once (not only after the garage's first frame): the lobby equip show's spring (31c2, lobby.ts) sizes the lobby tank's
+        // nodes by the same node fields
+        else window.__kaspShowroomModel = modelNames;
+        const partsCall = modelNames === null ? '' : `;window.__kaspShowroom&&window.__kaspShowroom.parts&&window.__kaspShowroom.parts(this,window.__kaspShowroomModel||(window.__kaspShowroomModel=${JSON.stringify(modelNames)}))`;
         // With the grenade part, the camera also gets the tank model and the field names (one object, made on the first frame).
         const grenadeArguments = grenade === null ? '' : `,this.${modelField},window.__kaspShowroomParts||(window.__kaspShowroomParts=${JSON.stringify(grenade.parts)})`;
         const edited = applyEdits(code, [
@@ -1683,7 +1713,7 @@
             {
                 at: update.index + update[0].length - 1,
                 length: 0,
-                text: `;var $kaspDrone=window.__kaspShowroom&&window.__kaspShowroom.drone();$kaspDrone&&(${move(droneVar, '+')},${move(mirrorVar, '-')})`,
+                text: `;var $kaspDrone=window.__kaspShowroom&&window.__kaspShowroom.drone();$kaspDrone&&(${move(droneVar, '+')},${move(mirrorVar, '-')})${partsCall}`,
             },
             { at: light.index + light[0].indexOf('(100,100,100)'), length: '(100,100,100)'.length, text: '(255,255,255)' },
             { at: light.index + light[0].indexOf('(200,200,200)'), length: '(200,200,200)'.length, text: '(115,115,115)' },
@@ -2147,6 +2177,253 @@
     }
 
     // lobby.css and the later lobby parts wait for this mark on <html>, put there only once the lobby edit went into the bundle.
+    // The combo manager (build-plan 31a): window.__kaspCombos, added to the game's garage module, gives the garage state, the game's
+    // names for it, and the game's own actions to equip a combo, each given to the game's own store as a click gives it, so every check
+    // the game makes on a click runs as it does then. All the garage actions sit in one module (build of 2026-11-27, main.65064b57):
+    // GarageItemMounted is the Equip button's action (it checks the cooldown, equips, and for turrets and hulls asks for their augment
+    // list), GarageResistanceMount fits a protection in a slot (emptying that slot first), GarageResistanceUnMount takes one off, the
+    // select action turns the 3D tank to an item, GarageLoadDevicesIfNotLoaded asks for an item's augment list when it is missing,
+    // GarageRemoveDevice and GarageInsertDeviceClientAndServer take an augment off and put one on (never buying: buying is
+    // GarageBuyAndInsertDevice, never used), and two actions with no readable name put a skin or a shot colour on an item (found by
+    // the reducer branch that writes the item's mountedSkin or mountedShotSkin). The hook goes right before GarageItemMounted's
+    // constructor, at that module's top level, where every one of them is in reach. Every name is found by its shape; one piece
+    // missing skips the whole combo manager with one warning.
+    const fieldsOf = (text: string): Record<string, string> =>
+        Object.fromEntries([...text.matchAll(/([A-Za-z0-9]+)="\+(?:[\w$]+\()*this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
+
+    function patchCombos(code: string): string | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the garage's ${what} in this bundle, the combo manager is off`);
+            return null;
+        };
+        const R = String.raw;
+        const N = '[\\w$]+';
+        const sameModule = (a: number, b: number): boolean => !MODULE_BORDER.test(code.slice(Math.min(a, b), Math.max(a, b)));
+        // the names a data class's toString spells out, in their order
+        const dataFields = (label: string): Record<string, string> | null => {
+            const found = exactlyOne(code, new RegExp(R`toString=function\(\)\{return"${label}\(([^}]*?)"\}`, 'g'));
+            return found === null ? null : fieldsOf(found[1]);
+        };
+        const states = [...code.matchAll(/return"Garage\(([^}]*?)"\}/g)].filter((m) => m[1].includes('mountedItems='));
+        if (states.length !== 1) return skip('state');
+        const state = fieldsOf('itemsOnDepot=' + states[0][1]);
+        const items = dataFields('GarageItem');
+        const devices = dataFields('GarageDevice');
+        const mod = exactlyOne(code, /toString=function\(\)\{var t="ModificationCC \[";return(.*?)\}/g);
+        if (items === null || devices === null || mod === null) return skip('item, augment or Mk names');
+        const modFields = Object.fromEntries([...mod[1].matchAll(/([A-Za-z0-9]+) = "\+this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
+        // the picture's address: the one getter the game names "url"
+        const url = exactlyOne(code, new RegExp(R`\)\.(${N})=function\(\)\{var t=this\.${N};if\(null!=t\)return t;${N}\("url"\)\}`, 'g'));
+        if (url === null) return skip('picture address');
+        const names: KaspComboNames = {
+            items: state['items'],
+            devices: state['devices'],
+            isLoaded: state['isLoaded'],
+            delay: state['delayMountTimeMs'],
+            id: items['id'],
+            name: items['name'],
+            category: items['category'],
+            owned: items['owned'],
+            mounted: items['mounted'],
+            mountIndex: items['mountIndex'],
+            modification: items['modification'],
+            preview: items['preview'],
+            mountedSkin: items['mountedSkin'],
+            mountedShotSkin: items['mountedShotSkin'],
+            skinPreview: items['skinPreview'],
+            availableSkins: items['availableSkins'],
+            availableShotSkins: items['availableShotSkins'],
+            base: modFields['baseItemId'],
+            mk: modFields['modificationIndex'],
+            deviceId: devices['id'],
+            deviceBase: devices['baseItemId'],
+            installed: devices['installed'],
+            deviceOwned: devices['infinityLifetimeItem'],
+            deviceName: devices['name'],
+            devicePicture: devices['previewImage'],
+            url: url[1],
+        };
+        if (Object.values(names).some((name) => name === undefined)) return skip('fields');
+        // an action class by its toString, and its one constructor in the same module (a short name is used by more than one module)
+        const action = (label: string): { readonly cls: string; readonly at: number } | null => {
+            const text = exactlyOne(code, new RegExp(R`\((${N})\)\.toString=function\(\)\{return"${label}\(`, 'g'));
+            if (text === null || text.index === undefined) return null;
+            const cls = text[1];
+            const ctors = [...code.matchAll(new RegExp(`function ${asPattern(cls)}\\(`, 'g'))].filter((m) => sameModule(m.index ?? 0, text.index ?? 0));
+            return ctors.length === 1 ? { cls, at: ctors[0].index ?? 0 } : null;
+        };
+        const mount = action('GarageItemMounted');
+        if (mount === null) return skip('equip action');
+        const others = {
+            protect: action('GarageResistanceMount'),
+            unprotect: action('GarageResistanceUnMount'),
+            loadDevices: action('GarageLoadDevicesIfNotLoaded'),
+            removeDevice: action('GarageRemoveDevice'),
+            insertDevice: action('GarageInsertDeviceClientAndServer'),
+        };
+        for (const [part, found] of Object.entries(others)) {
+            if (found === null || !sameModule(found.at, mount.at)) return skip(`${part} action`);
+        }
+        // the equip action reads the cooldown at t.<root>.<garage>.<delayMountTimeMs>: the garage state's place in the store
+        const path = new RegExp(R`t\.(${N})\.(${N})\.${asPattern(names.delay)}`).exec(code.slice(mount.at, mount.at + 400));
+        if (path === null) return skip('state path');
+        const [, root, slice] = path;
+        const select = exactlyOne(code, new RegExp(R`function (${N})\(t\)\{var n;${N}\.call\(this,\(n=t,function\(t\)\{var i;if\(null!=n\)\{var r=t\.${asPattern(root)}\.${asPattern(slice)}\.${asPattern(names.items)}\.${N}\(n\);\(\(i=r\.${asPattern(names.category)}\)\.equals\(`, 'g'));
+        if (select === null || select.index === undefined || !sameModule(select.index, mount.at)) return skip('select action');
+        // The skin and shot colour actions: the reducer's two branches "instanceof X) ... .<items>.<method>(t.<a>,t.<b>)", where the
+        // method copies the item with only its mountedSkin (or mountedShotSkin) changed: as many "keep" marks before the new value as
+        // that field's place in GarageItem's toString.
+        const order = Object.keys(items);
+        const wearing = { skin: order.indexOf('mountedSkin'), shot: order.indexOf('mountedShotSkin') };
+        const branch = new RegExp(R`instanceof (${N})\)${N}=${N}\.${N}\((?:${N},){4}${N}\.${asPattern(names.items)}\.(${N})\(t\.(${N}),t\.(${N})\)\)`, 'g');
+        const wears: Partial<Record<'skin' | 'shot', string>> = {};
+        for (const b of code.matchAll(branch)) {
+            if (!sameModule(b.index ?? 0, mount.at)) continue;
+            const [, cls, method, first, second] = b;
+            const defs = [...code.matchAll(new RegExp(R`\.${asPattern(method)}=function\(t,n\)\{`, 'g'))];
+            if (defs.length !== 1) continue;
+            const copy = new RegExp(R`\.${N}\(((?:${N},)+)${N}\.${asPattern(names.id)}\)`).exec(code.slice(defs[0].index ?? 0, (defs[0].index ?? 0) + 500));
+            if (copy === null) continue;
+            const keeps = copy[1].split(',').filter((k) => k !== '');
+            if (new Set(keeps).size !== 1) continue;
+            const kind = keeps.length === wearing.skin ? 'skin' : keeps.length === wearing.shot ? 'shot' : null;
+            if (kind === null || wears[kind] !== undefined) continue;
+            const ctor = new RegExp(R`function ${asPattern(cls)}\(t,n\)\{${N}\.call\(this,n\.${asPattern(names.id)}\),this\.${asPattern(first)}=t,this\.${asPattern(second)}=n\}`).exec(code);
+            if (ctor === null || !sameModule(ctor.index, mount.at)) continue;
+            wears[kind] = cls;
+        }
+        if (wears.skin === undefined || wears.shot === undefined) return skip('skin or shot colour action');
+        const storeNamesFound = storeNames(code);
+        if (storeNamesFound === null) return skip('store names');
+        // a store holder this module calls: a one-instance getter, function X(){return null==Y&&new Z,Y}
+        const holders = new Set<string>();
+        for (const call of code.matchAll(new RegExp(R`(?<![\w$.])(${N})\(\)\.${asPattern(storeNamesFound.get)}\(\)`, 'g'))) {
+            if (!sameModule(call.index ?? 0, mount.at)) continue;
+            const getters = code.matchAll(new RegExp(R`function ${asPattern(call[1])}\(\)\{return null==(${N})&&new ${N},\1\}`, 'g'));
+            if ([...getters].some((g) => sameModule(g.index ?? 0, mount.at))) holders.add(call[1]);
+        }
+        if (holders.size !== 1) return skip('store');
+        const [holder] = holders;
+        if (code[mount.at - 1] !== '}') return skip('equip action place');
+        const store = `${holder}().${storeNamesFound.get}()`;
+        const send = (make: string): string => `try{${store}.${storeNamesFound.dispatch}(${make});return!0}catch(e){return!1}`;
+        // The game's own "load the garage" request (spike, 2026-12-02). The Garage button runs a thunk of the game's "load with the
+        // lobby loader" kind, (navigate, request, isLoaded): request = dispatch(<load>), a data-less action the lobby layout model
+        // answers with the server's showGarage (the server then sends the garage, which fills the garage state); navigate = the switch
+        // to the "Garage" screen, client-only (leaving the garage sends the server nothing). The in-battle garage key sends the same
+        // <load>. Found by the button's thunk: the switch to the "Garage" screen class, then the request. Missing: no lobby loading,
+        // the old "open the garage once" note stays.
+        const D = asPattern(storeNamesFound.dispatch);
+        const garageScreen = exactlyOne(code, new RegExp(R`function (${N})\(t\)\{t=t===${N}\?${N}\(\)\.${N}:t,${N}\.call\(this\),this\.${N}=t,this\.${N}="Garage"\}`, 'g'));
+        const opener =
+            garageScreen === null
+                ? null
+                : exactlyOne(
+                      code,
+                      new RegExp(
+                          R`return function\(\)\{return t\.${D}\(new ${N}\(new ${asPattern(garageScreen[1])}\(n\)\)\),${N}\}\}\(t,n\),r=function\(t\)\{return function\(\)\{return t\.${D}\((${N})\),${N}\}\}\(t\);t\.${D}\(new ${N}\(i,r,`,
+                          'g',
+                      ),
+                  );
+        const load = opener !== null && opener.index !== undefined && sameModule(opener.index, mount.at) ? opener[1] : null;
+        if (load === null) warn(`${LOG} could not find the game's garage loading in this bundle, the lobby's combos need one garage visit`);
+        const C = (part: keyof typeof others): string => others[part]?.cls ?? '';
+        // The game's own pictures the turret and hull screen shows in its augment, skin and shot colour buttons (its code, 2026-12-01):
+        // standard skin, standard shot colour, no augment (turret, hull), and the lock for a turret with no skins or shot colours. Each
+        // file's address read from the bundle's text (its name keeps a build hash); one not found is null (the line shows no picture).
+        const publicPath = /\.p="(https:\/\/[a-z0-9.-]*tankionline\.com\/)"/.exec(code)?.[1] ?? null;
+        const iconFiles = { standardSkin: 'ic_standard', standardShot: 'ic_standard_shot', noAugment: 'ic_no_device', noAugmentHull: 'ic_no_device_hulls', locked: 'lockField' };
+        const icons = Object.fromEntries(
+            Object.entries(iconFiles).map(([key, file]) => {
+                const path = new RegExp(R`"(static/images/${file}\.[0-9a-f]{6,}\.svg)"`).exec(code)?.[1];
+                return [key, publicPath === null || path === undefined ? null : publicPath + path];
+            }),
+        );
+        const text =
+            `window.__kaspCombos={names:${JSON.stringify(names)},icons:${JSON.stringify(icons)},` +
+            `garage:function(){try{return ${store}.${root}.${slice}}catch(e){return null}},` +
+            `mount:function(i){${send(`new ${mount.cls}(i,!0)`)}},` +
+            `protect:function(i,x){${send(`new ${C('protect')}(i,x)`)}},` +
+            `unprotect:function(i){${send(`new ${C('unprotect')}(i,!0)`)}},` +
+            `select:function(d){${send(`new ${select[1]}(d)`)}},` +
+            `loadDevices:function(i){${send(`new ${C('loadDevices')}(i)`)}},` +
+            `removeDevice:function(d,i){${send(`new ${C('removeDevice')}(d,i)`)}},` +
+            `insertDevice:function(d,i){${send(`new ${C('insertDevice')}(d,i)`)}},` +
+            `skin:function(s,i){${send(`new ${wears.skin}(s,i)`)}},` +
+            `shot:function(s,i){${send(`new ${wears.shot}(s,i)`)}},` +
+            `load:function(){${load === null ? 'return!1' : send(load)}}};`;
+        return applyEdits(code, [{ at: mount.at, length: 0, text }]);
+    }
+
+    // The garage's Combos tab (build-plan 31b; the owner, 2026-12-01: the same logic as the game's own tabs, no hiding). A garage tab
+    // is one category: its click picks that category and opens that category's screen, the game's own two actions
+    // (lDn(t,category): SetCategory, then GoTo(ItemInfo(category))); the garage then draws its tab bar and, for that category, its
+    // screen, chosen by the category's number, and shows or hides the 3D tank by the same number. The game's category list has
+    // values with no screen at all; INVISIBLE (9) is one of them (no item uses it in the garage), so its screen is the garage's own
+    // frame with nothing in it. The Combos tab is that category:
+    // - the tab bar's list (built from the game's 7 categories) gets one more item, last, whose click is the game's own lDn with
+    //   INVISIBLE: the game unmounts the screen before and opens the empty one, and leaving it is the game's own tab change;
+    // - the lit tab: the game lights the list's index of the current category, which INVISIBLE is not in (-1); index() answers our
+    //   place for it;
+    // - the screen title (the category's name, empty for a category with no screen) says Combos (title());
+    // - the 3D tank's show switch sends INVISIBLE down "show" (with the grenades and supplies, in findShowroomGrenade).
+    // combos_screen.ts puts our column and cards in that empty frame while our tab is lit. The INVISIBLE value comes from the module
+    // that exports the categories, reached the way the tab bar reaches WEAPON. Missing: the garage keeps its 7 tabs, one warning.
+    const COMBO_TAB = new RegExp(String.raw`n\.items=function\(t\)\{for\(var n=([\w$]+)\(\)\.([\w$]+),i=[\w$]+\([\w$]+\(n,10\)\),r=n\.[\w$]+\(\);r\.[\w$]+\(\);\)\{var e=r\.[\w$]+\(\),u=[\w$]+\(e\),s=([\w$]+)\(t,e\),o=t\.[\w$]+\.[\w$]+\.[\w$]+\(e\),_=new ([\w$]+)\(u,([\w$]+),s,null!=o&&o\);i\.([\w$]+)\(_\)\}return i\}\(t\),n\.defaultSelectIndex=(\1\(\)\.\2\.[\w$]+\((t\.[\w$]+\.[\w$]+)\))`, 'g');
+    const MODULE_START = ':(t,n,i)=>{!function(';
+    // the category name of the screen title: switch(...,t.<ordinal>){case 0:return ...;...;default:return""}
+    const CATEGORY_TITLE = /(function [\w$]+\(t\)\{switch\([\w$]+\(\),t\.[\w$]+\)\{(?:case \d+:return [\w$]+\(\)\.[\w$]+\([\w$]+\(\)\.[\w$]+\(\)\);)+)default:return""\}\}/g;
+
+    // INVISIBLE as the tab bar's module reaches it: <categories module>.$_$.<key>(), and its number
+    function invisibleCategory(code: string, listAt: number, field: string): { readonly value: string; readonly ordinal: string } | null {
+        const N = '[\\w$]+';
+        const own = code.lastIndexOf(MODULE_START, listAt);
+        const list = new RegExp(String.raw`this\.${asPattern(field)}=${N}\(\[(${N})\(\),(?:${N}\(\),){5,}${N}\(\)\]\)`).exec(code.slice(own, listAt));
+        if (own < 0 || list === null) return null;
+        // the first category's import: <name>=<module>.$_$.<key>, in the module's head
+        const head = new RegExp(String.raw`[,;\s]${asPattern(list[1])}=(${N})\.\$_\$\.(${N})[,;]`).exec(code.slice(own, own + 400000));
+        if (head === null) return null;
+        const [, module, weaponKey] = head;
+        // the module that exports that key and declares the category list with INVISIBLE
+        const found: Array<{ readonly key: string; readonly ordinal: string }> = [];
+        for (const exported of code.matchAll(new RegExp(String.raw`t\.\$_\$\.${asPattern(weaponKey)}=(${N})[,}]`, 'g'))) {
+            const at = exported.index ?? 0;
+            const start = code.lastIndexOf(MODULE_START, at);
+            const end = code.indexOf('}(t.exports', at);
+            const body = code.slice(start, end < 0 ? at : end);
+            const invisible = new RegExp(String.raw`(${N})=new (${N})\("INVISIBLE",(\d+)\)`).exec(body);
+            if (invisible === null || !body.includes(`new ${invisible[2]}("WEAPON",0)`)) continue;
+            const getter = new RegExp(String.raw`function (${N})\(\)\{return ${N}\(\),${asPattern(invisible[1])}\}`).exec(body);
+            const key = getter === null ? null : new RegExp(String.raw`t\.\$_\$\.(${N})=${asPattern(getter[1])}[,}]`).exec(body);
+            if (key !== null) found.push({ key: key[1], ordinal: invisible[3] });
+        }
+        return found.length === 1 ? { value: `${module}.$_$.${found[0].key}()`, ordinal: found[0].ordinal } : null;
+    }
+
+    function patchComboTab(code: string): string | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the garage's ${what} in this bundle, the garage has no Combos tab`);
+            return null;
+        };
+        const found = exactlyOne(code, COMBO_TAB);
+        if (found === null || found.index === undefined) return skip('tab list');
+        const [whole, , field, click, item, keep, add, index, category] = found;
+        const invisible = invisibleCategory(code, found.index, field);
+        if (invisible === null) return skip('empty category');
+        const tab = 'window.__kaspCombosTab';
+        const text = whole
+            .replace(`i.${add}(_)}return i}`, `i.${add}(_)}return ${tab}&&i.${add}(new ${item}(${tab}.label(),${keep},${click}(t,${invisible.value}),!1)),i}`)
+            .replace(`n.defaultSelectIndex=${index}`, `n.defaultSelectIndex=${tab}?${tab}.index(${index},${category}):${index}`);
+        const edits: Edit[] = [{ at: found.index, length: whole.length, text }];
+        const title = exactlyOne(code, CATEGORY_TITLE);
+        if (title !== null && title.index !== undefined) {
+            edits.push({ at: title.index, length: title[0].length, text: `${title[1]}default:return ${tab}?${tab}.title(t):""}}` });
+        } else {
+            warn(`${LOG} could not find the garage's screen title in this bundle, the Combos screen has no title`);
+        }
+        return applyEdits(code, edits);
+    }
+
     function lobbyOn(names: KaspLobbyNames): void {
         document.documentElement.setAttribute('data-kasp-lobby', '');
         window.__kaspLobby?.start(names);
@@ -2161,6 +2438,88 @@
         window.__kaspShowroom?.start();
     }
 
+    // The game's lookups by class (owner's trace 2026-12-02): the game keeps its parts in tables keyed by a class (its model
+    // registry, which it asks for every garage item when the garage loads, among others). A class's hash code is the hash of its
+    // name, and the game is built with every class of its own named "" (about 316 of them), so they all have the hash code 0: each
+    // table becomes one long chain, and every lookup compares its way along it. Loading the garage did about 280 ms of that in one
+    // block (the lobby stopped for half a second when the Combos window loaded it). The hash code becomes a number of the class's
+    // own (one per JS class, kept in a WeakMap, so equal classes keep equal codes and a class's code never changes), which the
+    // tables spread out; nothing else changes (the tables keep their order, which is the order things were put in).
+    //   Vr(Zo).hashCode=function(){var t=this.o(),n=null==t?null:Gr(t);return null==n?0:n}
+    // ->Vr(Zo).hashCode=(function(){var m=new WeakMap,k=0;return function(){var c=this.cb(),h;...}})()
+    function patchClassHash(code: string): string | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const found = exactlyOne(
+            code,
+            new RegExp(
+                R`(${N})\((${N})\)\.equals=function\(t\)\{return!\(t instanceof ${N}\)&&t instanceof \2&&${N}\(this\.(${N})\(\),t\.\3\(\)\)\},\1\(\2\)\.hashCode=` +
+                    R`(function\(\)\{var t=this\.${N}\(\),n=null==t\?null:${N}\(t\);return null==n\?0:n\})`,
+                'g',
+            ),
+        );
+        if (found === null || found.index === undefined) {
+            warn(`${LOG} could not find the game's class hash in this bundle, its class lookups stay slow (the garage loading stops the lobby for a moment)`);
+            return null;
+        }
+        const [whole, , , native, old] = found;
+        const text =
+            `(function(){var m=new WeakMap,k=0;return function(){var c,h;try{c=this.${native}()}catch(e){return 0}` +
+            `if(null===c||"function"!=typeof c&&"object"!=typeof c)return 0;` +
+            `h=m.get(c);return void 0===h&&(h=k=k+1|0,m.set(c,h)),h}})()`;
+        return applyEdits(code, [{ at: found.index + whole.length - old.length, length: old.length, text }]);
+    }
+
+    // The game's server messages in slices (owner's trace 2026-12-02): the garage comes from the server as one message holding
+    // about seven commands (load the objects, the item lists, "loaded"), and the game carries them all out in one go, about 180 ms
+    // in which the page draws nothing (the lobby stopped for a moment when the Combos window loaded the garage). The game's message
+    // handler reads a message's packets and, for each command in them, decodes it and carries it out:
+    //   !function(t,n){var i=t.f7w_1,r=...;t.y7v_1.r7o(r,n),r.b2v();for(var e=Qn().x7i(ei());Ee(t).d7i(r,e);){t:for(;e.m7i_1.d2u();)
+    //   try{var u=t.x7v_1.b7j(e);...;t.z7v_1.g7p(s)}catch(n){if(n instanceof Error){...;break t}throw n}e.d3()}if(...)...}(t,ui(n))
+    // It becomes the same steps, in the same order, as a loop that can stop after a command and go on after the next frame is drawn:
+    // only while window.__kaspSocketSlices is on (combos.ts turns it on while the Combos window waits for the garage) and only once
+    // a slice has run SLICE_MS; otherwise it never stops, as the game's own. A message that comes while one is still being carried
+    // out waits behind it (the game reads the next message's bytes after the last one's leftover), so the order never changes. A
+    // command is never split (the next one can only be decoded once the last one is carried out: it may name objects it made).
+    // When the tab is hidden (no frames), the next slice goes after 100 ms at the latest.
+    function patchSocketSlices(code: string): string | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const found = exactlyOne(
+            code,
+            new RegExp(
+                R`!function\(t,n\)\{(var i=t\.${N},r=null==i\?[^;]{1,80}:i;t\.${N}\.${N}\(r,n\),r\.${N}\(\);)` +
+                    R`for\(var e=([^;]{1,60});([^;]{1,60}\(r,e\));\)\{t:for\(;(e\.${N}\.${N}\(\));\)` +
+                    R`try\{(var u=t\.${N}\.${N}\(e\);if\(null==u\)throw ${N}\("Decoded command is null"\);var s=u;t\.${N}\.${N}\(s\))\}` +
+                    R`catch\(n\)\{if\(n instanceof Error\)\{var o=n;(${N}\(\)\.${N}\(t,o\));break t\}throw n\}(e\.${N}\(\))\}` +
+                    R`(if\([^]{1,240}?)\}\(t,(${N})\(n\)\)`,
+                'g',
+            ),
+        );
+        if (found === null || found.index === undefined) {
+            warn(`${LOG} could not find the game's message handler in this bundle, the garage loading from the Combos window stops the lobby for a moment`);
+            return null;
+        }
+        const [whole, setup, packetHolder, nextPacket, hasCommand, command, logError, packetDone, finish, bytes] = found;
+        const SLICE_MS = 8;
+        const text =
+            `!function(t,n){var Q=t.__kaspQ||(t.__kaspQ={l:[],b:!1,c:null});Q.l.push(n),Q.b||function k(){` +
+            `var c,r,e,w=performance.now()+${SLICE_MS};Q.b=!0;try{for(;;){` +
+            // the next message, set up as the game sets it up
+            `if(null===Q.c){if(0===Q.l.length){Q.b=!1;return}n=Q.l.shift();${setup}Q.c={r:r,e:${packetHolder},p:!1}}` +
+            `c=Q.c,r=c.r,e=c.e;` +
+            // the next packet, or the message done (its leftover kept, as the game keeps it)
+            `if(!c.p){if(!(${nextPacket})){${finish};Q.c=null;continue}c.p=!0}` +
+            `if(!(${hasCommand})){${packetDone},c.p=!1;continue}` +
+            // one command, decoded and carried out; an error ends its packet, as in the game
+            `try{${command}}catch(n){if(!(n instanceof Error))throw n;var o=n;${logError},${packetDone},c.p=!1;continue}` +
+            // a slice's time used up while the garage loads: the rest after the next frame
+            `if(window.__kaspSocketSlices&&performance.now()>w){var g=!1,f=function(){g||(g=!0,k())};` +
+            `requestAnimationFrame(function(){setTimeout(f,0)}),setTimeout(f,100);return}` +
+            `}}catch(x){throw Q.b=!1,Q.c=null,x}}()}(t,${bytes}(n))`;
+        return applyEdits(code, [{ at: found.index, length: whole.length, text }]);
+    }
+
     // The bundle with every hook that could be added, and the labels of those hooks.
     function patchBundle(code: string): { readonly code: string; readonly hooked: string[] } {
         let result = code;
@@ -2170,6 +2529,20 @@
             if (patched === null) continue;
             result = patched;
             hooked.push(hook.label);
+        }
+        // the combo manager's two speed edits (the garage loaded from the lobby's Combos window), only while it is on: with it off,
+        // the game's class lookups and message handler stay the game's own
+        if (isOn('kasp_combomanager')) {
+            const classHash = patchClassHash(result);
+            if (classHash !== null) {
+                result = classHash;
+                hooked.push('class-hash');
+            }
+            const socketSlices = patchSocketSlices(result);
+            if (socketSlices !== null) {
+                result = socketSlices;
+                hooked.push('socket-slices');
+            }
         }
         const garage = patchGarageItem(result);
         if (garage !== null) {
@@ -2284,6 +2657,19 @@
             if (answerKey !== null) {
                 result = answerKey;
                 hooked.push('answer-box-key');
+            }
+        }
+        if (isOn('kasp_combomanager')) {
+            const combos = patchCombos(result);
+            if (combos !== null) {
+                result = combos;
+                hooked.push('combos');
+                // the garage's Combos tab, in the showroom's tab column only
+                const tab = isOn('kasp_showroom') ? patchComboTab(result) : null;
+                if (tab !== null) {
+                    result = tab;
+                    hooked.push('combo-tab');
+                }
             }
         }
         // Last, so every other edit finds the game's code as it was.

@@ -130,12 +130,25 @@
         now[name] = value;
         if (value === null) root.removeAttribute(name);
         else root.setAttribute(name, value);
+        // the garage's Combos screen (build-plan 31b) closes when the lit tab leaves it: another tab, the main screen, no garage
+        if (name === 'data-kasp-garage-tab') window.__kaspCombosTab?.seen(value);
+        // the lobby's Combos window (31c) closes when the lobby goes (a battle, the garage, any other screen): only its back arrow
+        // closes it on the lobby itself
+        if (name === 'data-kasp-at-play' && value === null) window.__kaspLobbyCombos?.close();
     }
     const mark = (name: string, on: boolean): void => note(name, on ? '' : null);
 
     // It runs in battles too (owner 2026-11-26): stopped there, the lobby came back from a battle without its marks (the game's plain
     // lobby for a moment); in a battle it costs a few live lists' answers a frame.
+    // the lobby's bottom bar: lobby_combos.ts puts its button in it each time the game draws it anew (build-plan 31c)
+    const footers = document.getElementsByClassName('FooterComponentStyle-footer');
+    let footerSeen: Element | undefined;
+
     function frame(): void {
+        if (footers[0] !== footerSeen) {
+            footerSeen = footers[0];
+            window.__kaspLobbyCombos?.footer(footerSeen ?? null);
+        }
         const atPlay = on(play);
         const atSearch = on(search);
         mark('data-kasp-at-play', atPlay);

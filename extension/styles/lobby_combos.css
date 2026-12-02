@@ -1,0 +1,704 @@
+/* The lobby's Combos window (build-plan 31c, src/modules/lobby/lobby_combos.ts): the fifth button on the bottom-left bar, our window
+   in the dock's place (the same glass, size, growing and shrinking as the game's chat, lobby_ui.css), its cards and Equip button; while
+   it is open (data-kasp-lobby-combos on <html>) the lobby's right block fades away (lobby.ts glides the tank to the right half). Only
+   with the lobby screen restyle (its dock) and the combo manager (data-kasp-lobby-combos-on). No script runs for any of it. */
+
+/* ---------- the bottom bar's button: an item of the game's own list (lobby_combos.ts), before the clan button ----------
+   It takes the game's menu cell class, so lobby_ui.css dresses it as the others (size, hover, its icon box white); only its icon and its
+   lit look while the window is open (the news' and chat's) are here. The icon (owner's pick C of blueprint/reference/lobby-ideas/
+   combos-icons.html, 2026-12-01): two arrows chasing each other round a dot, drawn like the game's icons on their 32 x 32 grid, edge to
+   edge, so it fills the icon box as theirs do. */
+html[data-kasp-lobby-ui] .kasp-lc-button > div {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='black' stroke-width='5' stroke-linecap='round'%3E%3Cpath d='M4.6 13.2A11.8 11.8 0 0 1 24.4 7.6'/%3E%3Cpath d='M27.4 18.8A11.8 11.8 0 0 1 7.6 24.4'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M28.6 3.4L20.2 11.8L29.6 13.4Z'/%3E%3Cpath d='M3.4 28.6L11.8 20.2L2.4 18.6Z'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='4'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='black' stroke-width='5' stroke-linecap='round'%3E%3Cpath d='M4.6 13.2A11.8 11.8 0 0 1 24.4 7.6'/%3E%3Cpath d='M27.4 18.8A11.8 11.8 0 0 1 7.6 24.4'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M28.6 3.4L20.2 11.8L29.6 13.4Z'/%3E%3Cpath d='M3.4 28.6L11.8 20.2L2.4 18.6Z'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+html[data-kasp-lobby-ui] .kasp-lc-button {
+    cursor: pointer;
+}
+
+html[data-kasp-lobby-ui][data-kasp-lobby-combos] .kasp-lc-button {
+    background: var(--kasp-lu-cell-hover) !important;
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.5) !important;
+}
+
+/* ---------- the window: the dock's place, glass and size, growing out of the bar and shrinking back (lobby_ui.css) ---------- */
+#kasp-lobby-combos {
+    display: none;
+}
+
+html[data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
+    position: fixed;
+    z-index: 30;
+    left: var(--kasp-dock-left);
+    top: var(--kasp-dock-top);
+    width: var(--kasp-dock-width);
+    height: var(--kasp-dock-h);
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    color: #fff;
+    background: var(--kasp-dock-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+    box-shadow: inset 0 1px 0 var(--kasp-lu-inner);
+    overflow: hidden;
+    clip-path: inset(calc((1 - var(--kasp-dock-p)) * 100%) 0 0 0 round var(--kasp-lu-radius));
+    animation: kasp-dock-grow 0.5s var(--kasp-dock-ease) backwards;
+
+    & > :not(.kasp-lc-head) {
+        animation: kasp-dock-fade 0.25s ease 0.25s backwards;
+    }
+
+    & button {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+    }
+
+    /* the title bar: the dock's tabs lie over its left part (lobby_ui.ts), the last equip's summary on its right */
+    & .kasp-lc-head {
+        flex: none;
+        height: var(--kasp-dock-head);
+        box-sizing: border-box;
+        padding: 0 1.1em 0 calc(var(--kasp-dock-tabs) + 1.4em);
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        border-bottom: 1px solid rgb(255 255 255 / 0.08);
+    }
+
+    /* the file icons (31d1, the owner's pick B of blueprint/reference/combo-ideas/file-buttons.html, 2026-12-02): two small squares at
+       the title bar's right end, after the summary: arrow up = Export, arrow down = Import, the word as a tip */
+    & .kasp-lc-head {
+        gap: 0.5em;
+    }
+
+    & .kasp-lc-head > .kasp-lc-sum {
+        margin-right: 0.4em;
+    }
+
+    & .kasp-lc-fbtn {
+        flex: none;
+        width: 2.3em;
+        height: 2.3em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        border-radius: 0.6em;
+        border: 2px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.06);
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    & .kasp-lc-fbtn::before {
+        content: "";
+        width: 1.2em;
+        height: 1.2em;
+        background: #fff;
+        -webkit-mask: var(--kasp-lc-icon) center / contain no-repeat;
+        mask: var(--kasp-lc-icon) center / contain no-repeat;
+    }
+
+    & .kasp-lc-out {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M7 8l5-5 5 5'/%3E%3Cpath d='M4 14v5a2 2 0 002 2h12a2 2 0 002-2v-5'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-sel {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l2 2 3-3M3 13l2 2 3-3'/%3E%3Cpath d='M11 7h10M11 14h10M11 20h10'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-in {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10l5 5 5-5'/%3E%3Cpath d='M4 14v5a2 2 0 002 2h12a2 2 0 002-2v-5'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-fbtn:hover:not(:disabled) {
+        border-color: var(--kasp-lu-edge-hover);
+        background: rgb(255 255 255 / 0.12);
+    }
+
+    & .kasp-lc-fbtn:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    /* the import's report may be longer than the equip's: it wraps to a second line in the title bar (two fit), never cut; a refused
+       file's reason in yellow */
+    & .kasp-lc-head > .kasp-lc-sum {
+        min-width: 0;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        row-gap: 0.15em;
+        line-height: 1.2;
+        text-align: right;
+        white-space: normal;
+    }
+
+    & .kasp-lc-head > .kasp-lc-sum span {
+        white-space: nowrap;
+    }
+
+    & .kasp-lc-sum.kasp-lc-filebad {
+        color: #ffcf5a;
+    }
+
+    /* the chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): Share (a chat bubble with an
+       arrow, and the word) and a square Copy code beside Equip in the foot, Equip's height and the Cancel button's glass; Paste code a
+       fourth icon in the title bar after a thin line, opening a glass line under the title bar */
+    & .kasp-lc-codeok {
+        color: #76ff33;
+    }
+
+    & .kasp-lc-side {
+        flex: none;
+        height: 3.4em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5em;
+        padding: 0 1.1em;
+        border-radius: 0.8em;
+        font-weight: 700;
+        font-size: 1.05em;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        border: 2px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.06);
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    & .kasp-lc-side::before {
+        content: "";
+        flex: none;
+        width: 1.3em;
+        height: 1.3em;
+        background: #fff;
+        -webkit-mask: var(--kasp-lc-icon) center / contain no-repeat;
+        mask: var(--kasp-lc-icon) center / contain no-repeat;
+    }
+
+    & .kasp-lc-side:hover:not(:disabled) {
+        border-color: var(--kasp-lu-edge-hover);
+        background: rgb(255 255 255 / 0.12);
+    }
+
+    & .kasp-lc-side:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    & .kasp-lc-copy {
+        width: 3.4em;
+        padding: 0;
+    }
+
+    & .kasp-lc-share {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12.5a7.5 7.5 0 01-11 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1120 12.5z'/%3E%3Cpath d='M9 12.5h6M12.5 9.5l3 3-3 3'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-copy {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='13' height='13' rx='2.5'/%3E%3Cpath d='M16 8V5.5A2.5 2.5 0 0013.5 3h-8A2.5 2.5 0 003 5.5v8A2.5 2.5 0 005.5 16H8'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-paste {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4h6v3H9z'/%3E%3Cpath d='M15 5h2.5A2.5 2.5 0 0120 7.5v11a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 18.5v-11A2.5 2.5 0 016.5 5H9'/%3E%3Cpath d='M8.5 12h7M8.5 16h5'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-sep {
+        flex: none;
+        width: 1px;
+        height: 1.6em;
+        margin: 0 0.15em;
+        background: rgb(255 255 255 / 0.14);
+    }
+
+    & .kasp-lc-pasteline {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+        margin: 0.7em 0.9em 0;
+        padding: 0.45em 0.5em 0.45em 1em;
+        border-radius: 1.2em;
+        border: 1px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.05);
+    }
+
+    & .kasp-lc-pasteline input {
+        flex: 1;
+        min-width: 0;
+        height: 2.3em;
+        box-sizing: border-box;
+        padding: 0 1em;
+        border: 0;
+        border-radius: 1.2em;
+        outline: none;
+        font: inherit;
+        font-size: 0.85em;
+        color: #fff;
+        background: rgb(0 0 0 / 0.35);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+    }
+
+    & .kasp-lc-pasteline input::placeholder {
+        color: var(--kasp-lu-muted);
+    }
+
+    & .kasp-lc-pasteline input:focus {
+        box-shadow: inset 0 0 0 2px rgb(118 255 51 / 0.5);
+    }
+
+    & .kasp-lc-pill {
+        flex: none;
+        height: 2.3em;
+        padding: 0 1.1em;
+        border-radius: 1.2em;
+        border: 2px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.06);
+        font-size: 0.8em;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    & .kasp-lc-pill.kasp-lc-go {
+        color: #76ff33;
+        border-color: rgb(118 255 51 / 0.55);
+        background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05));
+    }
+
+    & .kasp-lc-pill:hover:not(:disabled) {
+        border-color: var(--kasp-lu-edge-hover);
+    }
+
+    & .kasp-lc-pill:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    /* Select mode (31d1, the owner's pick of blueprint/reference/combo-ideas/export-select.html, 2026-12-02): a round tick box on
+       every card (a ticked one green with its edge), "N selected" and All / None in the title bar, Cancel and Export N in the foot */
+    &.kasp-lc-selecting .kasp-lc-card::before {
+        content: "";
+        position: absolute;
+        right: 0.7em;
+        top: 0.6em;
+        width: 1.5em;
+        height: 1.5em;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border: 2px solid rgb(255 255 255 / 0.7);
+        background: rgb(0 0 0 / 0.3) center / 1.05em no-repeat;
+    }
+
+    &.kasp-lc-selecting .kasp-lc-card.kasp-lc-ticked::before {
+        border-color: #76ff33;
+        background-color: #76ff33;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='%230b1a0b' stroke-width='3.6'/%3E%3C/svg%3E");
+    }
+
+    &.kasp-lc-selecting .kasp-lc-card.kasp-lc-worn::after {
+        display: none;
+    }
+
+    &.kasp-lc-selecting .kasp-lc-card.kasp-lc-picked {
+        box-shadow: inset 0 0 0 0.063em rgb(191 213 255 / 0.3);
+    }
+
+    &.kasp-lc-selecting .kasp-lc-card.kasp-lc-ticked {
+        box-shadow: inset 0 0 0 0.125em #76ff33, 0 0 1.2em rgb(118 255 51 / 0.2);
+    }
+
+    & .kasp-lc-count {
+        margin-right: 0.3em;
+        font-size: 0.85em;
+        color: var(--kasp-lu-muted);
+        white-space: nowrap;
+    }
+
+    & .kasp-lc-count b {
+        color: #76ff33;
+    }
+
+    & .kasp-lc-all {
+        flex: none;
+        height: 2.3em;
+        padding: 0 0.9em;
+        border-radius: 0.6em;
+        border: 2px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.06);
+        font-size: 0.8em;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+    }
+
+    & .kasp-lc-all:hover {
+        border-color: var(--kasp-lu-edge-hover);
+    }
+
+    & .kasp-lc-footrow {
+        display: flex;
+        gap: 0.6em;
+    }
+
+    & .kasp-lc-footrow > .kasp-lc-equip {
+        flex: 1;
+    }
+
+    & .kasp-lc-cancel {
+        flex: none;
+        width: 9em;
+        height: 3.4em;
+        border-radius: 0.8em;
+        font-weight: 700;
+        font-size: 1.05em;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        border: 2px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.06);
+    }
+
+    & .kasp-lc-cancel:hover {
+        border-color: var(--kasp-lu-edge-hover);
+    }
+
+    & .kasp-lc-sum {
+        display: flex;
+        gap: 0.8em;
+        font-size: 0.78em;
+        color: var(--kasp-lu-muted);
+        white-space: nowrap;
+    }
+
+    & .kasp-lc-sum span {
+        display: flex;
+        align-items: center;
+        gap: 0.35em;
+    }
+
+    & .kasp-lc-sum b {
+        font-weight: 700;
+        color: #fff;
+    }
+
+    & .kasp-lc-dot {
+        width: 0.45em;
+        height: 0.45em;
+        border-radius: 50%;
+        background: currentColor;
+    }
+
+    & .kasp-lc-st-applied { color: #76ff33; box-shadow: 0 0 0.5em rgb(118 255 51 / 0.7); }
+    & .kasp-lc-st-unchanged { color: rgb(205 222 245 / 0.35); }
+    & .kasp-lc-st-not-owned { color: #ffcf5a; }
+    & .kasp-lc-st-failed { color: #ff6b6b; }
+
+    /* the cards, two a row, scrolling as the friends list does (lobby_ui.css): the same padding, 0.9em clear of the foot, its top and
+       bottom edges faded by the box round it. Its scroll bar is the friends list's, copied from the game's overflowScrollFriends style
+       (the game puts that style on the page only once the friends list has been drawn, so it cannot be borrowed: owner 2026-12-01): a
+       thin bar, its handle white at 15 %, no track. Chrome draws these two over the game's ::-webkit-scrollbar rules. */
+    & .kasp-lc-box {
+        flex: 1 1 auto;
+        min-height: 0;
+        display: flex;
+        -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 0.8em, #000 calc(100% - 2.5em), transparent calc(100% - 0.9em));
+        mask-image: linear-gradient(180deg, transparent 0, #000 0.8em, #000 calc(100% - 2.5em), transparent calc(100% - 0.9em));
+    }
+
+    & .kasp-lc-list {
+        flex: 1 1 auto;
+        min-width: 0;
+        min-height: 0;
+        margin: 0 0 0.9em;
+        padding: 0.8em 0.9em 1.6em;
+        box-sizing: border-box;
+        overflow-x: hidden;
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: rgb(255 255 255 / 0.15) transparent;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-auto-rows: 9em;
+        gap: 0.8em;
+        align-content: start;
+    }
+
+    /* a card: the garage's (its glass, the game's thin ring, the picked one's white ring, the worn one's green tick) */
+    & .kasp-lc-card {
+        position: relative;
+        min-width: 0;
+        padding: 0;
+        text-align: left;
+        overflow: hidden;
+        border: 0;
+        border-radius: 1.1em;
+        background:
+            linear-gradient(var(--kasp-lu-inner), var(--kasp-lu-inner)) top / 100% 1px no-repeat,
+            linear-gradient(180deg, var(--kasp-lu-fill-top), var(--kasp-lu-fill) 45%),
+            rgb(0 0 0 / 0.2);
+        box-shadow: inset 0 0 0 0.063em rgb(191 213 255 / 0.3);
+        transition: background 0.3s ease;
+    }
+
+    & .kasp-lc-card:hover {
+        background:
+            linear-gradient(var(--kasp-lu-inner), var(--kasp-lu-inner)) top / 100% 1px no-repeat,
+            linear-gradient(180deg, var(--kasp-lu-fill-hover), var(--kasp-lu-fill) 60%),
+            rgb(0 0 0 / 0.2);
+    }
+
+    & .kasp-lc-card.kasp-lc-picked {
+        box-shadow: inset 0 0 0 0.125em #fff;
+    }
+
+    & .kasp-lc-card b {
+        position: absolute;
+        left: 0.9em;
+        top: 0.7em;
+        right: 2.6em;
+        font-size: 1em;
+        font-weight: 700;
+        text-transform: uppercase;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    & .kasp-lc-card img {
+        position: absolute;
+        top: 2.3em;
+        width: 8.2em;
+        height: 6.2em;
+        object-fit: contain;
+    }
+
+    & .kasp-lc-card img:first-of-type {
+        left: 0.3em;
+    }
+
+    & .kasp-lc-card img:last-of-type {
+        right: 0.3em;
+    }
+
+    & .kasp-lc-card.kasp-lc-worn::after {
+        content: "";
+        position: absolute;
+        right: 0.8em;
+        top: 0.7em;
+        width: 1.3em;
+        height: 1.3em;
+        background: #76ff33;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='3.2'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='3.2'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-lc-empty {
+        grid-column: 1 / -1;
+        padding: 1em 0.2em;
+        font-size: 0.95em;
+        line-height: 1.5;
+        color: var(--kasp-lu-muted);
+    }
+
+    /* the foot: a note, the Equip button */
+    & .kasp-lc-foot {
+        flex: none;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6em;
+        padding: 0.4em 1em 1em;
+    }
+
+    & .kasp-lc-note {
+        font-size: 0.85em;
+        line-height: 1.4;
+        color: #ffcf5a;
+    }
+
+    & .kasp-lc-equip {
+        height: 3.4em;
+        border-radius: 0.8em;
+        font-weight: 700;
+        font-size: 1.05em;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #76ff33;
+        background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05));
+        border: 2px solid rgb(118 255 51 / 0.55);
+    }
+
+    & .kasp-lc-equip:hover:not([disabled]) {
+        background: linear-gradient(90deg, rgb(118 255 51 / 0.26), rgb(118 255 51 / 0.08));
+    }
+
+    & .kasp-lc-equip[disabled] {
+        cursor: default;
+        opacity: 0.5;
+    }
+
+    /* the cooldown: the time left counted down by the animation (combos_screen.css's countdown and its numbers), shown as m:ss */
+    & .kasp-lc-equip.kasp-lc-cool {
+        color: #ff6b6b;
+        border-color: rgb(255 107 107 / 0.55);
+        background: linear-gradient(90deg, rgb(255 107 107 / 0.14), rgb(255 107 107 / 0.04));
+        animation-name: kasp-cb-countdown;
+        animation-timing-function: linear;
+        animation-fill-mode: forwards;
+        --kasp-cb-m: calc((var(--kasp-cb-left) - 30) / 60);
+        --kasp-cb-s: calc(var(--kasp-cb-left) - var(--kasp-cb-m) * 60);
+        counter-reset: kasp-cb-m var(--kasp-cb-m) kasp-cb-s var(--kasp-cb-s);
+    }
+
+    & .kasp-lc-equip.kasp-lc-cool::after {
+        content: counter(kasp-cb-m) ":" counter(kasp-cb-s, decimal-leading-zero);
+        margin-left: 0.5em;
+    }
+
+    /* the garage loading (owner 2026-12-02): a cover over the cards and the foot (under the title bar, so the dock's tabs stay
+       usable) that greys them and takes every click, a turning ring and the words in its middle. It fades away (opacity only, drawn
+       by the graphics card) once everything is ready (lobby_combos.ts). */
+    & .kasp-lc-wait {
+        position: absolute;
+        inset: var(--kasp-dock-head) 0 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1em;
+        background: rgb(0 0 0 / 0.3);
+        -webkit-backdrop-filter: grayscale(1) brightness(0.6);
+        backdrop-filter: grayscale(1) brightness(0.6);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        text-shadow: 0 1px 0.4em rgb(0 0 0 / 0.6);
+        animation: kasp-dock-fade 0.2s ease backwards;
+    }
+
+    & .kasp-lc-wait.kasp-lc-out {
+        pointer-events: none;
+        animation: kasp-dock-fade-out 0.3s ease forwards;
+    }
+
+    & .kasp-lc-wait i {
+        width: 2.6em;
+        height: 2.6em;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border: 0.25em solid rgb(255 255 255 / 0.15);
+        border-top-color: #76ff33;
+        animation: kasp-lc-turn 0.8s linear infinite;
+    }
+}
+
+@keyframes kasp-lc-turn {
+    to { transform: rotate(1turn); }
+}
+
+/* a tab press: the window stands in place at once (the dock's swap); closing: the dock's shrink */
+html[data-kasp-dock-swap][data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
+    animation-duration: 0s;
+
+    & > :not(.kasp-lc-head) {
+        animation-delay: 0s;
+    }
+}
+
+html[data-kasp-dock-closing][data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
+    animation: kasp-dock-shrink 0.5s var(--kasp-dock-ease) forwards;
+
+    & > :not(.kasp-lc-head) {
+        animation: kasp-dock-fade-out 0.25s ease forwards;
+    }
+}
+
+/* ---------- the dock's tab row: four tabs with COMBOS ----------
+   The dock grows by the fourth tab's width (each tab stays 6.2em), so the chat's channel picker and CLAN CHAT keep the room they had
+   beside three tabs (owner 2026-12-01: they ran into the tab row). */
+html[data-kasp-lobby-ui][data-kasp-lobby-combos-on] {
+    --kasp-dock-tabs: 24.8em;
+    --kasp-dock-width: 46.2em;
+}
+
+.kasp-dock-tab[data-tab="combos"] {
+    display: none;
+}
+
+html[data-kasp-lobby-combos-on] .kasp-dock-tab[data-tab="combos"] {
+    display: block;
+}
+
+.kasp-dock-tab[data-tab="combos"]::after { content: 'COMBOS'; }
+html:lang(ru) .kasp-dock-tab[data-tab="combos"]::after { content: 'КОМБО'; }
+
+/* ---------- the way back to the lobby (owner 2026-12-01): a round glass arrow on the right, in the look of the modes row's arrows,
+   seen only while the window is open, fading in and out with the right block; a press anywhere else leaves the window open ---------- */
+.kasp-lc-back {
+    display: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-lc-back {
+    position: fixed;
+    z-index: 30;
+    right: calc(var(--kasp-lu-right) + 1em);
+    top: 50%;
+    translate: 0 -50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.2em;
+    height: 4.2em;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 50%;
+    background: var(--kasp-lu-glass);
+    box-shadow: inset 0 1px 0 var(--kasp-lu-inner);
+    font: inherit;
+    cursor: pointer;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.35s ease, visibility 0s linear 0.35s, background 0.2s, border-color 0.2s;
+}
+
+html[data-kasp-lobby-ui][data-kasp-lobby-combos] .kasp-lc-back {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.35s ease, visibility 0s, background 0.2s, border-color 0.2s;
+}
+
+html[data-kasp-dock-closing][data-kasp-lobby-ui][data-kasp-lobby-combos] .kasp-lc-back {
+    opacity: 0;
+}
+
+html[data-kasp-lobby-ui] .kasp-lc-back:hover {
+    background: var(--kasp-lu-glass-hover);
+    border-color: var(--kasp-lu-edge-hover);
+}
+
+/* the arrow: a chevron pointing right, toward where the lobby's block comes back from */
+html[data-kasp-lobby-ui] .kasp-lc-back::before {
+    content: '';
+    width: 1em;
+    height: 1em;
+    border-top: 3px solid #fff;
+    border-right: 3px solid #fff;
+    transform: translateX(-0.2em) rotate(45deg);
+}
+
+/* ---------- the lobby's right block steps away while the window is open (the tank glides into its place) ----------
+   The battle modes row's two arrows go with it (owner 2026-12-01); they keep their own fade (lobby_ui.css). It comes back as soon as
+   the window starts to close (the dock's closing mark), with the window's shrink, not after it (owner 2026-12-02). */
+html[data-kasp-lobby-ui] :is(.MainScreenComponentStyle-playButtonContainer, .kasp-modes, .PrimaryMenuItemComponentStyle-menuItemContainer, .BattlePassLobbyComponentStyle-menuBattlePass, .AnnouncementHomeScreenComponentStyle-mainContainer) {
+    transition: opacity 0.35s ease;
+}
+
+html[data-kasp-lobby-ui][data-kasp-lobby-combos]:not([data-kasp-dock-closing]) :is(.MainScreenComponentStyle-playButtonContainer, .kasp-modes, .kasp-modes-arrow, .PrimaryMenuItemComponentStyle-menuItemContainer, .BattlePassLobbyComponentStyle-menuBattlePass, .AnnouncementHomeScreenComponentStyle-mainContainer) {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}

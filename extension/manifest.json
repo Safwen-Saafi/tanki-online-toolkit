@@ -25,7 +25,11 @@
         "js/modules/lobby/lobby.js",
         "js/modules/lobby/hangar_files.js",
         "js/modules/lobby/lobby_ui.js",
-        "js/modules/lobby/lobby_search.js"
+        "js/modules/lobby/lobby_search.js",
+        "js/modules/garage/combos.js",
+        "js/modules/garage/combos_screen.js",
+        "js/modules/garage/combo_anim.js",
+        "js/modules/lobby/lobby_combos.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
@@ -77,7 +81,9 @@
         "styles/showroom_supplies.css",
         "styles/showroom_paints.css",
         "styles/lobby.css",
-        "styles/lobby_ui.css"
+        "styles/lobby_ui.css",
+        "styles/combos_screen.css",
+        "styles/lobby_combos.css"
       ],
       "run_at": "document_start"
     }

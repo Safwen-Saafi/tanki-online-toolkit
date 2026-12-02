@@ -277,6 +277,29 @@
             },
             clip: { EN: 'A walk through the garage: main screen, Turrets, a list scrolling sideways', RU: 'Проход по гаражу: главный экран, Пушки, прокрутка списка вбок' },
         },
+        // Read by the injector when the game starts: the combo manager's hook in the garage's code (build-plan 31, a change needs a reload).
+        {
+            key: 'kasp_combomanager',
+            group: 'garage',
+            live: false,
+            label: { EN: 'Combo manager', RU: 'Менеджер комбо' },
+            hint: {
+                EN: 'Save everything your tank wears (turret, hull, their augments and skins, shot colour, grenade, drone, paint, protections) as a combo, and put a whole combo back on in one click: from the Combos tab in the garage (with Showroom garage on) or from the Combos button at the bottom left of the lobby (with Lobby buttons on). Share a combo with friends as a file, or as a short code in the chat that they add with one click.',
+                RU: 'Сохраняй всё, что стоит на танке (пушку, корпус, их устройства и скины, цвет выстрела, гранату, дрона, краску, модули защиты), как комбо, и ставь всё комбо одним нажатием: со вкладки «Комбо» в гараже (если включён «Гараж-витрина») или с кнопки комбо внизу слева в лобби (если включены «Кнопки лобби»). Делись комбо с друзьями файлом или коротким кодом в чате, который они добавят одним нажатием.',
+            },
+        },
+        // Read by combos_screen.ts and lobby_combos.ts at each Equip (build-plan 31b and 31c2), so a change applies at once.
+        {
+            key: 'kasp_comboshow',
+            group: 'garage',
+            live: true,
+            label: { EN: 'Combos: equip show', RU: 'Комбо: анимация установки' },
+            hint: {
+                EN: 'When you equip a combo in the garage, a UFO beam takes your tank away and brings the new one down (about 6 seconds, with sound). In the lobby, a beam of light covers your tank while the new parts go on (about 3 seconds, with sound). Off, the combo goes on at once.',
+                RU: 'Когда ставишь комбо в гараже, луч НЛО забирает твой танк и опускает новый (около 6 секунд, со звуком). В лобби луч света накрывает танк, пока ставятся новые части (около 3 секунд, со звуком). Если выключить, комбо ставится сразу.',
+            },
+            needs: 'kasp_combomanager',
+        },
         // Read by the injector when the game starts: the lobby's camera and the hangar's light (build-plan 26a, a change needs a reload).
         {
             key: 'kasp_lobby',
@@ -651,8 +674,8 @@
             needs: 'kasp_lobby',
             label: { EN: 'Lobby sounds', RU: 'Звуки лобби' },
             hint: {
-                EN: 'How loud the lobby sounds play: the weather, the city, the night and holiday sounds. At 0% they are off.',
-                RU: 'Громкость звуков лобби: погода, город, ночные и праздничные звуки. На 0% звуков нет.',
+                EN: 'How loud the lobby sounds play: the weather, the city, the night and holiday sounds, and the UFO of the combo equip show. At 0% they are off.',
+                RU: 'Громкость звуков лобби: погода, город, ночные и праздничные звуки и НЛО при установке комбо. На 0% звуков нет.',
             },
         },
         {
@@ -1783,6 +1806,12 @@
         if (window.kaspSwitches === undefined) console.warn(`${LOG} the switch service is missing, no switch can be saved`);
         console.log(`${LOG} ready`);
     }
+
+    // The garage Combos screen's own "Equip protections" switch (build-plan 31b, combos_screen.ts, the page's world): it asks here,
+    // since this file is the one place a switch is saved. Only that one key, only a true or false.
+    window.kaspMessages?.on('kasp:combo-protections', (data) => {
+        if (typeof data['on'] === 'boolean') window.kaspSwitches?.set('kasp_comboprotections', data['on']);
+    });
 
 
     if (document.readyState === 'complete') start();
