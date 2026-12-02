@@ -394,12 +394,13 @@ html[data-kasp-lobby-ui] .kasp-lc-back::before {
 }
 
 /* ---------- the lobby's right block steps away while the window is open (the tank glides into its place) ----------
-   The battle modes row's two arrows go with it (owner 2026-12-01); they keep their own fade (lobby_ui.css). */
+   The battle modes row's two arrows go with it (owner 2026-12-01); they keep their own fade (lobby_ui.css). It comes back as soon as
+   the window starts to close (the dock's closing mark), with the window's shrink, not after it (owner 2026-12-02). */
 html[data-kasp-lobby-ui] :is(.MainScreenComponentStyle-playButtonContainer, .kasp-modes, .PrimaryMenuItemComponentStyle-menuItemContainer, .BattlePassLobbyComponentStyle-menuBattlePass, .AnnouncementHomeScreenComponentStyle-mainContainer) {
     transition: opacity 0.35s ease;
 }
 
-html[data-kasp-lobby-ui][data-kasp-lobby-combos] :is(.MainScreenComponentStyle-playButtonContainer, .kasp-modes, .kasp-modes-arrow, .PrimaryMenuItemComponentStyle-menuItemContainer, .BattlePassLobbyComponentStyle-menuBattlePass, .AnnouncementHomeScreenComponentStyle-mainContainer) {
+html[data-kasp-lobby-ui][data-kasp-lobby-combos]:not([data-kasp-dock-closing]) :is(.MainScreenComponentStyle-playButtonContainer, .kasp-modes, .kasp-modes-arrow, .PrimaryMenuItemComponentStyle-menuItemContainer, .BattlePassLobbyComponentStyle-menuBattlePass, .AnnouncementHomeScreenComponentStyle-mainContainer) {
     opacity: 0 !important;
     pointer-events: none !important;
 }

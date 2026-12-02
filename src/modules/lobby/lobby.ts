@@ -39,6 +39,7 @@
     // the screen, beside the window in the dock on the left, and back when it closes (glide = seconds each way).
     const COMBOS_POSE: Pose = { near: 130, orbit: 26, left: -22, up: 20, aim: -40, turn: 32, lens: 66 };
     const COMBOS_MARK = 'data-kasp-lobby-combos';
+    const DOCK_CLOSING_MARK = 'data-kasp-dock-closing';
     const COMBOS_GLIDE = 0.8;
     const SEARCH_FX = {
         glideIn: 1.6,
@@ -375,7 +376,10 @@
         searchFx.rise = (searchFx.rise + searchFx.lift * dt) % 16000;
         searchFx.cam = smooth01(searchFx.camGo);
         searchFx.alert = smooth01(searchFx.alertGo);
-        const combos = document.documentElement.hasAttribute(COMBOS_MARK);
+        // back as soon as the window starts to close (lobby_ui.ts's closing mark), so the glide and the window's shrink run together
+        // (owner 2026-12-02: the camera waited for the window to be gone)
+        const root = document.documentElement;
+        const combos = root.hasAttribute(COMBOS_MARK) && !root.hasAttribute(DOCK_CLOSING_MARK);
         combosGo = snap ? (combos ? 1 : 0) : Math.max(0, Math.min(1, combosGo + (combos ? dt : -dt) / COMBOS_GLIDE));
     }
     // how far the camera has glided to the Combos window's shot (0 to 1, eased where it is used)

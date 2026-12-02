@@ -754,7 +754,9 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
     function escortStep(s: Scene, n: KaspLobbyNames, f: Flight): void {
         const S = window.__kaspSearch;
         const on = S !== undefined && S.on && S.drone;
-        const combos = document.documentElement.hasAttribute(COMBOS_MARK);
+        // free as soon as the window starts to close (lobby_ui.ts's closing mark), with the camera's glide back
+        const root = document.documentElement;
+        const combos = root.hasAttribute(COMBOS_MARK) && !root.hasAttribute('data-kasp-dock-closing');
         // once at (or on the way to) the escort place it stays there until the search ends
         const want = combos ? 'home' : !on ? 'none' : f.search !== 'home' && env.roomComing() ? 'hold' : 'home';
         if (want === f.search) return;
