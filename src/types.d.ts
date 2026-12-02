@@ -354,7 +354,7 @@ interface KaspLobbyCombos {
 // camera and the tank's floor height).
 interface KaspComboAnim {
     readonly run: (equip: () => Promise<KaspComboReport>) => Promise<KaspComboReport>;
-    readonly drone: (angle: number, home: { readonly right: number; readonly toward: number }) => { readonly x: number; readonly y: number; readonly z: number } | null;
+    readonly drone: (angle: number) => { readonly x: number; readonly y: number; readonly z: number } | null;
     readonly frame: (model: unknown, names: KaspShowroomModel, camera: KaspShowroomCamera, ground: number) => void;
     // the show's rumble and jolt: changes showroom.ts's camera answer for this frame in place
     readonly camera: (answer: KaspShowroomCamera) => void;
@@ -1256,13 +1256,10 @@ interface KaspComboService {
     readonly remove: (id: string) => boolean;
     readonly reorder: (ids: readonly string[]) => boolean;
     readonly cooldownMs: () => number;
-    // 31b: a saved combo's parts as they are now in the game (null before the garage was opened), and the saved combo fully worn now
-    readonly describe: (id: string) => readonly KaspComboView[] | null;
+    // 31b: the saved combo fully worn now, or null
     readonly worn: () => string | null;
-    // 31b: the saved combo that is exactly what is worn now (the Save card says it is already saved), or null
-    readonly same: () => string | null;
-    // describe() for every saved combo, worn() and same(), from one read of the garage (a screen's drawing asks once, never per
-    // card); null before the garage is loaded
+    // each saved combo's parts as they are now in the game, the one fully worn and the one exactly worn (the Save card says it is
+    // already saved), from one read of the garage (a screen's drawing asks once, never per card); null before the garage is loaded
     readonly snapshot: () => KaspComboSnapshot | null;
     // the garage's data from the lobby (spike 2026-12-02): sends the game's own garage request when the garage is not loaded and
     // waits for the data (when the lobby's Combos window opens, or a press of Equip after a failed try, up to 30 s); true once the

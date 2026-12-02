@@ -361,13 +361,7 @@
     }
 
     // A saved combo's parts as they are now: each one's name and picture read live from the game (in its language), whether it is
-    // owned and whether it is worn. Null before the garage was opened this session, or for a combo no longer in the list.
-    function describe(id: string): KaspComboView[] | null {
-        const combo = load().find((c) => c.id === id);
-        const r = reading();
-        return combo === undefined || r === null ? null : describeWith(r, combo);
-    }
-
+    // owned and whether it is worn.
     function describeWith(r: Reading, combo: KaspCombo): KaspComboView[] {
         const { g, now } = r;
         const n = g.names;
@@ -443,8 +437,8 @@
         return items && others && (saved.protections === null || !protectionsOn() || sameProtections(saved.protections, now.protections));
     }
 
-    // Everything a screen draws, from one read of the garage: each saved combo's parts, the one fully worn and the one exactly worn
-    // (see worn() and same()). Null before the garage is loaded.
+    // Everything a screen draws, from one read of the garage: each saved combo's parts, the one fully worn (see worn()) and the one
+    // exactly worn (what Save would replace). Null before the garage is loaded.
     function snapshot(): KaspComboSnapshot | null {
         const r = reading();
         if (r === null) return null;
@@ -466,16 +460,6 @@
         const now = read();
         if (now === null) return null;
         return load().find((c) => isWorn(c, now))?.id ?? null;
-    }
-
-    // the id of the saved combo that is exactly what is worn now (what Save would replace), or null
-    function same(): string | null {
-        const g = readGarage();
-        if (g === null) return null;
-        const wornOwners = g.items.filter((item) => item[g.names.mounted] === true && ['WEAPON', 'ARMOR'].includes(categoryOf(g, item)));
-        if (!wornOwners.every((owner) => augmentsKnown(g, owner))) return null;
-        const now = wornCombo(g);
-        return load().find((c) => sameLoadout(c, now))?.id ?? null;
     }
 
     // ---- the service ----
@@ -986,9 +970,10 @@
     }
 
     // What each of these chat lines is before any click (the chat's Add combo button says it at once, owner 2026-12-02): 'broken'
-    // (its letters or check fail), 'newer' (a later version), 'saved' (a combo already saved), or 'new'. Saved: its 14 ids against each saved combo's, a slot the saved combo left empty matching an id this game does not list
-    // (a part Add left out). Without the garage loaded only an exact match counts (the button's click then checks fully). One read of
-    // the garage for all the lines, nothing written.
+    // (its letters or check fail), 'newer' (a later version), 'saved' (a combo already saved), or 'new'. Saved is judged as Add judges
+    // it (sameLoadout): the turret, hull, grenade, drone and paint by family (any Mk), the augments, skins and shot colour by id, the
+    // protections as a set; a part this game does not list counts as left out (Add leaves it out). Without the garage loaded only an
+    // exact match counts (the button's click then checks fully). One read of the garage for all the lines, nothing written.
     async function codeStates(lines: readonly string[]): Promise<KaspComboCodeState[]> {
         const decoded = await Promise.all(
             lines.map(async (line): Promise<string[] | 'broken' | 'newer'> => {
@@ -1011,16 +996,25 @@
             const list = devices.filter((d) => text(d[g.names.deviceBase]) === owner);
             return list.length > 0 && !list.some((d) => text(d[g.names.deviceId]) === id);
         };
-        return decoded.map((ids) =>
-            !Array.isArray(ids)
-                ? ids
-                : saved.some((combo) => {
-                    const have = [...CODE_SLOTS.map((slot) => combo[slot]?.id ?? ''), ...[0, 1, 2, 3].map((i) => combo.protections?.[i]?.id ?? '')];
-                    return ids.every((id, i) => have[i] === id || (have[i] === '' && id !== '' && lacks(combo, i, id)));
-                })
-              ? 'saved'
-              : 'new',
-        );
+        // an item id's family in this game, or null (an empty slot, or a part this game does not list)
+        const familyIn = (id: string): string | null => {
+            const item = g === null || id === '' ? undefined : g.byId.get(id);
+            return g === null || item === undefined ? null : baseOf(g, item);
+        };
+        const isItem = (slot: KaspComboSlot): boolean => ITEM_SLOTS.some(([s]) => s === slot);
+        const matches = (combo: KaspCombo, ids: readonly string[]): boolean => {
+            const have = [...CODE_SLOTS.map((slot) => combo[slot]?.id ?? ''), ...[0, 1, 2, 3].map((i) => combo.protections?.[i]?.id ?? '')];
+            if (g === null) return ids.every((id, i) => have[i] === id);
+            const sameSlots = CODE_SLOTS.every((slot, i) => {
+                const id = ids[i] ?? '';
+                if (isItem(slot)) return (combo[slot]?.base ?? null) === familyIn(id);
+                return have[i] === id || (have[i] === '' && id !== '' && lacks(combo, i, id));
+            });
+            const codeSet = ids.slice(CODE_SLOTS.length).map(familyIn).filter((b): b is string => b !== null).sort();
+            const savedSet = (combo.protections ?? []).filter((p): p is KaspComboPart => p !== null).map((p) => p.base).sort();
+            return sameSlots && codeSet.length === savedSet.length && codeSet.every((b, i) => b === savedSet[i]);
+        };
+        return decoded.map((ids) => (!Array.isArray(ids) ? ids : saved.some((combo) => matches(combo, ids)) ? 'saved' : 'new'));
     }
 
     // a name for the chat line: no line break, and no colon (the line's names end at the first ": ")
@@ -1099,6 +1093,6 @@
     // the hook comes with the game's code, later; the service is there from the start while the switch is on (applies at the next start)
     if (!(window.__kaspPage?.isOn('kasp_combomanager') ?? true)) return;
     window.__kaspComboService = {
-        ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, describe, worn, same, snapshot, loadGarage, exportFile, chooseFile, importFile, shareLine, findCode, addCode, codeStates,
+        ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, worn, snapshot, loadGarage, exportFile, chooseFile, importFile, shareLine, findCode, addCode, codeStates,
     };
 })();

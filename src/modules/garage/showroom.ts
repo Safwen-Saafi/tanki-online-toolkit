@@ -1018,8 +1018,6 @@
         z: DRONE_UP - GAME_DRONE.z,
     });
     const stillDrone = droneAt(TURN);
-    // the drone's home in screen terms (the combo animation flies it from there)
-    const DRONE_HOME = { right: DRONE_RIGHT, toward: DRONE_FRONT };
     const droneAnswer: { x: number; y: number; z: number; shown: boolean } = { ...stillDrone, shown: false };
 
     // The Drones tab is read with the other tabs in camera(), which runs just before this in the same frame. On the Combos screen the
@@ -1028,7 +1026,7 @@
         if (!framed) return null;
         framed = false;
         const at = dronePose === 'combos' ? droneAt(poseNow) : stillDrone;
-        const flight = dronePose === 'combos' ? (window.__kaspComboAnim?.drone(cameraAnswer.angle, DRONE_HOME) ?? null) : null;
+        const flight = dronePose === 'combos' ? (window.__kaspComboAnim?.drone(cameraAnswer.angle) ?? null) : null;
         droneAnswer.x = at.x + (flight?.x ?? 0);
         droneAnswer.y = at.y + (flight?.y ?? 0);
         droneAnswer.z = at.z + (flight?.z ?? 0);

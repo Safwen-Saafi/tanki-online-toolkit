@@ -608,7 +608,12 @@
         }
         if (phase === 'idle') return;
         if (showModel === null) showModel = model;
-        if (model !== showModel) return;
+        if (model !== showModel) {
+            // the garage drew another tank model and not the show's for a while (the garage was left and made anew): the show's tank
+            // is gone with its poses, so the show ends here without putting anything back
+            if (performance.now() - lastFrameAt > LIVE_MS) drop();
+            return;
+        }
         lastFrameAt = performance.now();
         if (ending || !document.documentElement.hasAttribute(SCREEN_MARK)) {
             end(model, n, 0.3);
@@ -663,6 +668,11 @@
         pose('turretMirror', model[n.turretMirror], n, null, 0, true, true);
         pose('drone', model[n.drone], n, null, 0, false, false);
         pose('droneMirror', model[n.droneMirror], n, null, 0, true, false);
+        drop(soundFade);
+    }
+
+    // the show's state, light and sound let go (end() puts the parts back first)
+    function drop(soundFade = 0.3): void {
         phase = 'idle';
         ending = false;
         rumble = 0;
@@ -695,8 +705,13 @@
         lastFrameAt = performance.now();
         await sleep(TAKE_MS);
         if (current() !== 'take' || performance.now() - lastFrameAt > LIVE_MS) {
-            // the parts go back at the garage's next frame (none may come now)
-            if (current() !== 'idle') ending = true;
+            // the parts go back at the garage's next frame (none may come now); the sound stops now, so the beam's hum never keeps
+            // looping on another screen
+            if (current() !== 'idle') {
+                ending = true;
+                rumble = 0;
+                soundOff(0.3);
+            }
             return equip();
         }
         setPhase('load');

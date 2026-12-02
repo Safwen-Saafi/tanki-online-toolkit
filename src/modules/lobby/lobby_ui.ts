@@ -364,7 +364,7 @@
     const COMBO_WORDS: Readonly<Record<'EN' | 'RU', Readonly<Record<string, string>>>> = {
         EN: {
             add: 'Add combo',
-            loading: 'Loading garage...',
+            loading: 'Loading combos...',
             added: 'Added',
             addedLeft: 'Added · left out: {n}',
             'not-code': 'Not a combo code',
@@ -372,12 +372,12 @@
             newer: 'Update the extension',
             known: 'Already saved',
             nothing: 'Nothing of it is in your game',
-            'not-loaded': 'Garage did not load, try again',
+            'not-loaded': 'Combos did not load, try again',
             storage: 'The browser refused to save',
         },
         RU: {
             add: 'Добавить комбо',
-            loading: 'Загружаю гараж...',
+            loading: 'Загружаю комбо...',
             added: 'Добавлено',
             addedLeft: 'Добавлено · пропущено: {n}',
             'not-code': 'Это не код комбо',
@@ -385,7 +385,7 @@
             newer: 'Обнови расширение',
             known: 'Уже сохранено',
             nothing: 'Ничего из этого нет в твоей игре',
-            'not-loaded': 'Гараж не загрузился, попробуй ещё раз',
+            'not-loaded': 'Комбо не загрузились, попробуй ещё раз',
             storage: 'Браузер не дал сохранить',
         },
     };
@@ -819,8 +819,10 @@
         // the chat lies over the news (the game's layers), so it is the one Esc closes first
         const key = (['chat', 'news', 'friends', 'combos'] as const).find(isOpen);
         if (key === undefined) return;
-        // Combos is left only by its back arrow: Esc does nothing there (and does not reach the game)
+        // Combos is left only by its back arrow: Esc does nothing there (and does not reach the game); an Esc typed in one of its own
+        // fields (the paste line) goes on to that field, which closes the line and keeps the key from the game
         if (key === 'combos') {
+            if (event.target instanceof Element && event.target.closest('#kasp-lobby-combos') !== null) return;
             event.stopImmediatePropagation();
             event.preventDefault();
             return;

@@ -4,11 +4,11 @@
 // (lobby_ui.ts treats it as the dock's fourth member: switching to and from it, a press off it, Esc and the closing animation).
 // While it is open <html> carries data-kasp-lobby-combos: lobby.ts glides the camera so the tank stands on the right half, and the
 // stylesheet fades the lobby's right block away. Inside: the saved combos as cards (the garage's cards: name, turret and hull in
-// their skins, the green tick on the worn one), a click picks one, Equip puts it on through the combo service (combos.ts), instant
-// (no equip show in the lobby), with the last equip's summary in the title bar and the cooldown counted down on the button. Before the
+// their skins, the green tick on the worn one), a click picks one, Equip puts it on through the combo service (combos.ts), inside the
+// lobby equip show (31c2, lobby.ts), with the last equip's summary in the title bar and the cooldown counted down on the button. Before the
 // garage is loaded (after the login and after every battle the game has not sent, or has thrown away, the garage's items) the cards
 // still show, bright, from the saved combos, with the worn mark as last seen, and opening the window asks the game for the garage
-// (the combo service's loadGarage(), the Garage button's own request, owner's pick 2026-12-02), "Loading garage..." meanwhile; a
+// (the combo service's loadGarage(), the Garage button's own request, owner's pick 2026-12-02), "Loading combos..." meanwhile; a
 // press of Equip before it has come waits for it and equips then.
 // The window is built once when it opens (its parts' opening animations play then only); a pick only moves the white edge, an equip
 // refreshes the parts that change. Its list scrolls as the friends list does (the game's own overflowScrollFriends style, the same
@@ -28,8 +28,8 @@
         equip: 'Equip',
         equipping: 'Equipping...',
         wait: 'Wait',
-        loading: 'Loading garage...',
-        loadFailed: 'The garage did not load. Try again.',
+        loading: 'Loading combos...',
+        loadFailed: 'The combos did not load. Try again.',
         empty: "No combos yet. Save one on the garage's Combos screen.",
         sumApplied: 'changed',
         sumUnchanged: 'already on',
@@ -53,7 +53,7 @@
         'file-damaged': 'This file is damaged or was changed',
         'file-newer': 'This file is from a newer version of the extension',
         'file-too-big': 'This file is too big',
-        'file-not-loaded': 'The garage did not load. Try again.',
+        'file-not-loaded': 'The combos did not load. Try again.',
         'file-storage': 'The browser refused to save',
         share: 'Share',
         shareTip: "Put this combo's code into the chat box (you pick who gets it and press Enter)",
@@ -70,15 +70,15 @@
         'code-newer': 'This code is from a newer version of the extension',
         'code-known': 'Already saved',
         'code-nothing': 'Nothing in this code is in your game',
-        'code-not-loaded': 'The garage did not load. Try again.',
+        'code-not-loaded': 'The combos did not load. Try again.',
         'code-storage': 'The browser refused to save',
     };
     const RU: Words = {
         equip: 'Установить',
         equipping: 'Устанавливаю...',
         wait: 'Жди',
-        loading: 'Загружаю гараж...',
-        loadFailed: 'Гараж не загрузился. Попробуй ещё раз.',
+        loading: 'Загружаю комбо...',
+        loadFailed: 'Комбо не загрузились. Попробуй ещё раз.',
         empty: 'Комбо пока нет. Сохрани комбо на экране комбо в гараже.',
         sumApplied: 'заменено',
         sumUnchanged: 'уже стоит',
@@ -102,7 +102,7 @@
         'file-damaged': 'Файл повреждён или изменён',
         'file-newer': 'Файл из более новой версии расширения',
         'file-too-big': 'Файл слишком большой',
-        'file-not-loaded': 'Гараж не загрузился. Попробуй ещё раз.',
+        'file-not-loaded': 'Комбо не загрузились. Попробуй ещё раз.',
         'file-storage': 'Браузер не дал сохранить',
         share: 'В чат',
         shareTip: 'Вставить код этого комбо в чат (кому отправить и Enter — решаешь ты)',
@@ -119,7 +119,7 @@
         'code-newer': 'Код из более новой версии расширения',
         'code-known': 'Уже сохранено',
         'code-nothing': 'Ничего из этого кода нет в твоей игре',
-        'code-not-loaded': 'Гараж не загрузился. Попробуй ещё раз.',
+        'code-not-loaded': 'Комбо не загрузились. Попробуй ещё раз.',
         'code-storage': 'Браузер не дал сохранить',
     };
     const say = (key: string): string => ((page?.language() ?? 'EN') === 'RU' ? RU : EN)[key] ?? key;
@@ -214,7 +214,7 @@
     }
 
     // While the garage loads (owner 2026-12-02): a cover over the cards and the foot, greying them and taking every click, with a
-    // turning ring and "Loading garage..." in its middle (lobby_combos.css); the title bar (the dock's tabs) stays usable. The cover
+    // turning ring and "Loading combos..." in its middle (lobby_combos.css); the title bar (the dock's tabs) stays usable. The cover
     // stays until everything is ready (owner 2026-12-02): the game unpacks the garage's items for about half a second once they have
     // come (its own work, which its loading screen hides after the Garage button), then the cards are redrawn and their pictures
     // decoded under it, and only then it fades away.

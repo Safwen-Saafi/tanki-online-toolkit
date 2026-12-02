@@ -3377,8 +3377,17 @@
         reportAt: number;
         inside: Bag[] | null;
         changedAt: number | null;
+        // the last lobby frame that stepped it
+        stepAt: number;
     }
     let show: Show | null = null;
+    // no lobby frame for this long: the lobby was left mid-show, which then ends quietly (never played on the way back)
+    const SHOW_LOST_MS = 1500;
+    function dropShow(S: Show): void {
+        if (show !== S) return;
+        show = null;
+        beamSoundOff(0.3);
+    }
     // what is inside the tank's hull and turret nodes (their children, three levels down), in order: a new model there is new objects
     function insideOf(s: Scene, n: KaspLobbyNames, p: KaspLobbyPassNames): Bag[] {
         const out: Bag[] = [];
@@ -3542,16 +3551,25 @@
                 reportAt: 0,
                 inside: null,
                 changedAt: null,
+                stepAt: performance.now(),
             };
             show = S;
-            // the lobby's frames may stop (another screen): the equip goes out anyway
+            // the lobby's frames may stop (another screen): the equip goes out anyway, and the show (its sound) ends by its latest end
             window.setTimeout(() => S.send(), SEND_AT + 400);
+            window.setTimeout(() => {
+                if (performance.now() - S.stepAt > SHOW_LOST_MS) dropShow(S);
+            }, SHOW.most + SHOW.release + SHOW.hold + SHOW.down + 500);
         });
     }
     function equipStep(s: Scene, n: KaspLobbyNames): void {
         const S = show;
         if (S === null) return;
         const now = performance.now();
+        if (now - S.stepAt > SHOW_LOST_MS) {
+            dropShow(S);
+            return;
+        }
+        S.stepAt = now;
         const p = n.pass;
         const t = now - S.start;
         if (S.sentAt === null && t >= SEND_AT) {

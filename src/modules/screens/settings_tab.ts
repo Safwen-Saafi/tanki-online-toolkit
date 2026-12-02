@@ -284,19 +284,19 @@
             live: false,
             label: { EN: 'Combo manager', RU: 'Менеджер комбо' },
             hint: {
-                EN: 'Save everything your tank wears (turret, hull, their augments and skins, shot colour, grenade, drone, paint, protections) as a combo, and put a whole combo back on in one click from the Combos tab in the garage.',
-                RU: 'Сохраняй всё, что стоит на танке (пушку, корпус, их устройства и скины, цвет выстрела, гранату, дрона, краску, модули защиты), как комбо, и ставь всё комбо одним нажатием со вкладки «Комбо» в гараже.',
+                EN: 'Save everything your tank wears (turret, hull, their augments and skins, shot colour, grenade, drone, paint, protections) as a combo, and put a whole combo back on in one click: from the Combos tab in the garage (with Showroom garage on) or from the Combos button at the bottom left of the lobby (with Lobby buttons on). Share a combo with friends as a file, or as a short code in the chat that they add with one click.',
+                RU: 'Сохраняй всё, что стоит на танке (пушку, корпус, их устройства и скины, цвет выстрела, гранату, дрона, краску, модули защиты), как комбо, и ставь всё комбо одним нажатием: со вкладки «Комбо» в гараже (если включён «Гараж-витрина») или с кнопки комбо внизу слева в лобби (если включены «Кнопки лобби»). Делись комбо с друзьями файлом или коротким кодом в чате, который они добавят одним нажатием.',
             },
         },
-        // Read by combos_screen.ts at each Equip (build-plan 31b), so a change applies at once.
+        // Read by combos_screen.ts and lobby_combos.ts at each Equip (build-plan 31b and 31c2), so a change applies at once.
         {
             key: 'kasp_comboshow',
             group: 'garage',
             live: true,
             label: { EN: 'Combos: equip show', RU: 'Комбо: анимация установки' },
             hint: {
-                EN: 'When you equip a combo on the Combos screen, a UFO beam takes your tank away and brings the new one down (about 6 seconds, with sound). Off, the combo goes on at once.',
-                RU: 'Когда ставишь комбо на экране комбо, луч НЛО забирает твой танк и опускает новый (около 6 секунд, со звуком). Если выключить, комбо ставится сразу.',
+                EN: 'When you equip a combo in the garage, a UFO beam takes your tank away and brings the new one down (about 6 seconds, with sound). In the lobby, a beam of light covers your tank while the new parts go on (about 3 seconds, with sound). Off, the combo goes on at once.',
+                RU: 'Когда ставишь комбо в гараже, луч НЛО забирает твой танк и опускает новый (около 6 секунд, со звуком). В лобби луч света накрывает танк, пока ставятся новые части (около 3 секунд, со звуком). Если выключить, комбо ставится сразу.',
             },
             needs: 'kasp_combomanager',
         },

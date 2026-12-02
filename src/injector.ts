@@ -2530,15 +2530,19 @@
             result = patched;
             hooked.push(hook.label);
         }
-        const classHash = patchClassHash(result);
-        if (classHash !== null) {
-            result = classHash;
-            hooked.push('class-hash');
-        }
-        const socketSlices = patchSocketSlices(result);
-        if (socketSlices !== null) {
-            result = socketSlices;
-            hooked.push('socket-slices');
+        // the combo manager's two speed edits (the garage loaded from the lobby's Combos window), only while it is on: with it off,
+        // the game's class lookups and message handler stay the game's own
+        if (isOn('kasp_combomanager')) {
+            const classHash = patchClassHash(result);
+            if (classHash !== null) {
+                result = classHash;
+                hooked.push('class-hash');
+            }
+            const socketSlices = patchSocketSlices(result);
+            if (socketSlices !== null) {
+                result = socketSlices;
+                hooked.push('socket-slices');
+            }
         }
         const garage = patchGarageItem(result);
         if (garage !== null) {
