@@ -784,7 +784,144 @@
         return { ok: parts.every((p) => p.status !== 'failed'), garage: 'loaded', cooldownMs: 0, parts };
     }
 
+    // ---- the file (31d1) ----
+    // { app, v, exported, combos, check }: each combo without its id and order (given on import), check = SHA-256 of the combos array
+    // exactly as written. The check catches a damaged or hand-changed file, not someone who works it out again on purpose: the part
+    // checks and the game check below are what keep a bad combo out. A file is untrusted (it may come from anyone).
+
+    const FILE_APP = 'tanki-online-toolkit-combos';
+    const FILE_VERSION = 1;
+    const FILE_MAX_BYTES = 1_000_000;
+    const FILE_MAX_COMBOS = 200;
+
+    async function checkValue(combos: unknown): Promise<string> {
+        const bytes = new TextEncoder().encode(JSON.stringify(combos));
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+        return [...hash].map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // these saved combos (in the list's order) in one file: one combo is named after it (combo-railgun-scout.json), several are counted
+    // (tanki-combos-3-2026-12-02.json)
+    async function exportFile(ids: readonly string[]): Promise<boolean> {
+        const wanted = new Set(ids);
+        const combos = load().filter((c) => wanted.has(c.id));
+        const text = await fileText(combos);
+        if (text === null) return false;
+        const slug = combos[0]?.name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'combo';
+        const day = new Date().toISOString().slice(0, 10);
+        const address = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = address;
+        link.download = combos.length === 1 ? `combo-${slug}.json` : `tanki-combos-${combos.length}-${day}.json`;
+        link.click();
+        window.setTimeout(() => URL.revokeObjectURL(address), 1000);
+        return true;
+    }
+
+    function chooseFile(): Promise<File | null> {
+        return new Promise((done) => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json,application/json';
+            input.addEventListener('change', () => done(input.files?.[0] ?? null), { once: true });
+            input.addEventListener('cancel', () => done(null), { once: true });
+            input.click();
+        });
+    }
+
+    async function fileText(combos: readonly KaspCombo[]): Promise<string | null> {
+        if (combos.length === 0) return null;
+        const out = combos.map((c) => {
+            const combo: Record<string, unknown> = { name: c.name };
+            for (const slot of SLOTS) combo[slot] = c[slot];
+            combo['protections'] = c.protections;
+            return combo;
+        });
+        const file = { app: FILE_APP, v: FILE_VERSION, exported: new Date().toISOString(), combos: out, check: await checkValue(out) };
+        return JSON.stringify(file, null, 2);
+    }
+
+    // A combo against the game: a part the game lists must be in the right category for its slot (and a turret, hull, grenade, drone,
+    // paint or protection of the family saved); a part the game does not list is kept (the equip skips it as not owned). An augment
+    // belongs to its turret's or hull's family; no protection twice.
+    function fitsGame(g: Garage, combo: KaspCombo): boolean {
+        const item = (part: KaspComboPart, category: string): boolean => {
+            const known = g.byId.get(part.id);
+            return known === undefined || (categoryOf(g, known) === category && baseOf(g, known) === part.base);
+        };
+        for (const [slot, category] of ITEM_SLOTS) {
+            const part = combo[slot];
+            if (part !== null && !item(part, category)) return false;
+        }
+        // a skin or shot colour the game lists must be one of its turret's or hull's own (the lists the game's Skins tabs show)
+        const skins = [['turretSkin', 'turret', g.names.availableSkins], ['hullSkin', 'hull', g.names.availableSkins], ['turretShot', 'turret', g.names.availableShotSkins]] as const;
+        for (const [slot, owner, field] of skins) {
+            const part = combo[slot];
+            const ownerPart = combo[owner];
+            if (part === null || !g.byId.has(part.id)) continue;
+            const ownerItem = ownerPart === null ? undefined : g.byId.get(ownerPart.id);
+            const list = ownerItem === undefined ? null : listIds(ownerItem[field]);
+            if (ownerPart === null || (list !== null && !list.includes(part.id))) return false;
+        }
+        const owners = [['turretAugment', 'turret'], ['hullAugment', 'hull']] as const;
+        if (owners.some(([augment, owner]) => combo[augment] !== null && combo[augment]?.base !== combo[owner]?.base)) return false;
+        const protections = (combo.protections ?? []).filter((p): p is KaspComboPart => p !== null);
+        if (protections.some((p) => !item(p, PROTECTION))) return false;
+        return new Set(protections.map((p) => p.base)).size === protections.length;
+    }
+
+    // Adds a file's combos: the whole file checked first, then each combo whole (a broken one skipped, never half added), one already
+    // saved skipped, the names kept (a number after a taken one), the added ones first in the file's order, in one write. Only adds.
+    async function importFile(file: Blob): Promise<KaspComboImport> {
+        if (file.size > FILE_MAX_BYTES) return { ok: false, reason: 'too-big' };
+        let raw: unknown;
+        try {
+            raw = JSON.parse(await file.text());
+        } catch {
+            return { ok: false, reason: 'not-ours' };
+        }
+        if (!isObject(raw) || raw['app'] !== FILE_APP || typeof raw['v'] !== 'number') return { ok: false, reason: 'not-ours' };
+        if (raw['v'] > FILE_VERSION) return { ok: false, reason: 'newer' };
+        if (raw['v'] !== FILE_VERSION || !Array.isArray(raw['combos']) || typeof raw['check'] !== 'string') return { ok: false, reason: 'not-ours' };
+        if (raw['combos'].length > FILE_MAX_COMBOS) return { ok: false, reason: 'too-big' };
+        if ((await checkValue(raw['combos'])) !== raw['check']) return { ok: false, reason: 'damaged' };
+        const g = readGarage();
+        if (g === null) return { ok: false, reason: 'not-loaded' };
+        const had = load();
+        const added: KaspCombo[] = [];
+        let known = 0;
+        let broken = 0;
+        const taken = new Set(had.map((c) => c.name));
+        for (const entry of raw['combos']) {
+            const combo = isObject(entry) ? checkCombo({ ...entry, id: newId(), order: 0 }) : null;
+            if (combo === null || !fitsGame(g, combo)) {
+                broken++;
+                continue;
+            }
+            if ([...had, ...added].some((c) => sameLoadout(c, combo))) {
+                known++;
+                continue;
+            }
+            let name = combo.name;
+            if (taken.has(name)) {
+                const base = name.slice(0, MAX_NAME - 3);
+                for (let i = 2; ; i++) {
+                    if (!taken.has(`${base} ${i}`)) {
+                        name = `${base} ${i}`;
+                        break;
+                    }
+                }
+            }
+            taken.add(name);
+            added.push({ ...combo, name });
+        }
+        if (added.length > 0 && !store([...added, ...had])) return { ok: false, reason: 'storage' };
+        return { ok: true, added: added.length, known, broken };
+    }
+
     // the hook comes with the game's code, later; the service is there from the start while the switch is on (applies at the next start)
     if (!(window.__kaspPage?.isOn('kasp_combomanager') ?? true)) return;
-    window.__kaspComboService = { ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, describe, worn, same, snapshot, loadGarage };
+    window.__kaspComboService = {
+        ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, describe, worn, same, snapshot, loadGarage, exportFile, chooseFile, importFile,
+    };
 })();

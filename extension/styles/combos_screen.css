@@ -896,6 +896,149 @@ html[data-kasp-showroom-floor] #kasp-combos {
         text-transform: none;
         color: var(--kasp-cb-muted);
     }
+
+    /* the file card after the Save card (31d1, the owner's picks of blueprint/reference/combo-ideas/file-buttons.html and
+       export-select.html, 2026-12-02): Export, Select and Import stacked, each an icon and its word; in Select mode All / None,
+       Export N and Cancel */
+    & .kasp-cb-file {
+        width: 9em;
+        display: flex;
+        flex-direction: column;
+        gap: 0.45em;
+        padding: 0.5em;
+    }
+
+    & .kasp-cb-fbtn {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5em;
+        padding: 0;
+        border-radius: 0.65em;
+        border: 2px solid var(--kasp-gl-edge);
+        background: rgb(255 255 255 / 0.06);
+        font-size: 0.82em;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    & .kasp-cb-fbtn:is(.kasp-cb-out, .kasp-cb-in, .kasp-cb-sel, .kasp-cb-cancel)::before {
+        content: "";
+        flex: none;
+        width: 1.3em;
+        height: 1.3em;
+        background: currentColor;
+        -webkit-mask: var(--kasp-cb-icon) center / contain no-repeat;
+        mask: var(--kasp-cb-icon) center / contain no-repeat;
+    }
+
+    & .kasp-cb-out {
+        --kasp-cb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V3M7 8l5-5 5 5'/%3E%3Cpath d='M4 14v5a2 2 0 002 2h12a2 2 0 002-2v-5'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-cb-in {
+        --kasp-cb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v12M7 10l5 5 5-5'/%3E%3Cpath d='M4 14v5a2 2 0 002 2h12a2 2 0 002-2v-5'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-cb-sel {
+        --kasp-cb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l2 2 3-3M3 13l2 2 3-3'/%3E%3Cpath d='M11 7h10M11 14h10M11 20h10'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-cb-cancel {
+        --kasp-cb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-cb-fbtn.kasp-cb-go {
+        color: var(--kasp-cb-green);
+        background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05));
+        border-color: rgb(118 255 51 / 0.55);
+    }
+
+    & .kasp-cb-fbtn:hover:not(:disabled) {
+        border-color: var(--kasp-gl-edge-hover);
+        background: rgb(255 255 255 / 0.12);
+    }
+
+    & .kasp-cb-fbtn:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    /* Select mode: a round tick box on every card, a ticked card's edge green; the column and the Save card dimmed and off; a glass
+       line over the card row says what to do and how many are ticked */
+    & .kasp-cb-tick {
+        position: absolute;
+        right: 0.7em;
+        top: 0.6em;
+        width: 1.5em;
+        height: 1.5em;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border: 2px solid rgb(255 255 255 / 0.7);
+        background: rgb(0 0 0 / 0.3);
+    }
+
+    & .kasp-cb-ticked .kasp-cb-tick {
+        border-color: var(--kasp-cb-green);
+        background: var(--kasp-cb-green);
+    }
+
+    & .kasp-cb-ticked .kasp-cb-tick::after {
+        content: "";
+        position: absolute;
+        inset: 0.18em;
+        background: #0b1a0b;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='3.6'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='3.6'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    &.kasp-cb-selecting .kasp-cb-card.kasp-cb-worn::after {
+        display: none;
+    }
+
+    &.kasp-cb-selecting .kasp-cb-card.kasp-cb-picked:not(.kasp-cb-ticked) {
+        box-shadow: 0 0 0 0.063em rgb(191 213 255 / 0.3);
+    }
+
+    &.kasp-cb-selecting .kasp-cb-card.kasp-cb-ticked {
+        box-shadow: 0 0 0 0.125em var(--kasp-cb-green), 0 0 1.2em rgb(118 255 51 / 0.2);
+    }
+
+    &.kasp-cb-selecting :is(.kasp-cb-col, .kasp-cb-save) {
+        opacity: 0.35;
+        pointer-events: none;
+        transition: opacity 0.2s ease;
+    }
+
+    & .kasp-cb-hint {
+        position: fixed;
+        z-index: 3;
+        left: 50%;
+        /* in its own 0.9em letters: 12.4em of the screen's, 0.8em over the card row's top (1.2em + 10.4em) (owner 2026-12-02: it
+           touched the cards) */
+        bottom: calc(12.4em / 0.9);
+        translate: -50% 0;
+        padding: 0.55em 1.2em;
+        border-radius: 2em;
+        font-size: 0.9em;
+        white-space: nowrap;
+    }
+
+    & .kasp-cb-hint b {
+        color: var(--kasp-cb-green);
+    }
+
+    /* a refused file: its reason in one line, yellow, wrapping when long */
+    & .kasp-cb-sum.kasp-cb-filebad {
+        flex: 0 1 auto;
+        color: var(--kasp-cb-yellow);
+        white-space: normal;
+        text-align: right;
+    }
 }
 
 @property --kasp-cb-left {

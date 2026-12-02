@@ -1268,7 +1268,17 @@ interface KaspComboService {
     // waits for the data (when the lobby's Combos window opens, or a press of Equip after a failed try, up to 30 s); true once the
     // garage is loaded
     readonly loadGarage: () => Promise<boolean>;
+    // 31d1: these saved combos saved as one file through the browser's download (false when none of them is saved); the browser's file
+    // picker (null when closed without a file; call it from the click itself); a file's combos added (needs the garage loaded)
+    readonly exportFile: (ids: readonly string[]) => Promise<boolean>;
+    readonly chooseFile: () => Promise<File | null>;
+    readonly importFile: (file: Blob) => Promise<KaspComboImport>;
 }
+
+// What an import did (load-bearing for 31d2): the counts, or why the whole file was refused (nothing added then)
+type KaspComboImport =
+    | { readonly ok: true; readonly added: number; readonly known: number; readonly broken: number }
+    | { readonly ok: false; readonly reason: 'not-ours' | 'damaged' | 'newer' | 'too-big' | 'not-loaded' | 'storage' };
 
 interface KaspComboSnapshot {
     readonly worn: string | null;

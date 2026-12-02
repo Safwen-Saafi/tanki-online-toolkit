@@ -68,6 +68,26 @@
         protection: 'Protection',
         gear: 'Equipment',
         protections: 'Protections',
+        export: 'Export',
+        import: 'Import',
+        exportTip: 'Save this combo in a file',
+        select: 'Select',
+        selectTip: 'Select combos to export',
+        all: 'All',
+        none: 'None',
+        selectHint: 'Click the combos to put in the file',
+        selected: 'selected',
+        importTip: 'Add the combos of a file',
+        fileAdded: 'added',
+        fileKnown: 'already saved',
+        fileBroken: 'broken, skipped',
+        fileNothing: 'No combos in this file',
+        'file-not-ours': 'This is not a combos file',
+        'file-damaged': 'This file is damaged or was changed',
+        'file-newer': 'This file is from a newer version of the extension',
+        'file-too-big': 'This file is too big',
+        'file-not-loaded': 'Open the garage first',
+        'file-storage': 'The browser refused to save',
     };
     // the game's own words where it has them (устройство, модуль защиты, установить), players' words for the rest
     const RU: Words = {
@@ -114,6 +134,26 @@
         protection: 'Модуль защиты',
         gear: 'Снаряжение',
         protections: 'Модули защиты',
+        export: 'Экспорт',
+        import: 'Импорт',
+        exportTip: 'Сохранить это комбо в файл',
+        select: 'Выбрать',
+        selectTip: 'Выбрать комбо для экспорта',
+        all: 'Все',
+        none: 'Снять все',
+        selectHint: 'Нажми на комбо, которые нужно сохранить в файл',
+        selected: 'выбрано',
+        importTip: 'Добавить комбо из файла',
+        fileAdded: 'добавлено',
+        fileKnown: 'уже есть',
+        fileBroken: 'сломано, пропущено',
+        fileNothing: 'В файле нет комбо',
+        'file-not-ours': 'Это не файл с комбо',
+        'file-damaged': 'Файл повреждён или изменён',
+        'file-newer': 'Файл из более новой версии расширения',
+        'file-too-big': 'Файл слишком большой',
+        'file-not-loaded': 'Сначала открой гараж',
+        'file-storage': 'Браузер не дал сохранить',
     };
     const say = (key: string): string => ((page?.language() ?? 'EN') === 'RU' ? RU : EN)[key] ?? key;
 
@@ -135,6 +175,11 @@
     let row: HTMLDivElement | null = null;
     let picked: string | null = null;
     let report: { readonly id: string; readonly report: KaspComboReport } | null = null;
+    // the last import's report (31d1), shown in the equip summary's place until the next equip, save or import
+    let fileReport: KaspComboImport | null = null;
+    let importing = false;
+    // Select mode (31d1, owner 2026-12-02): the combos ticked for one file, or null when not selecting
+    let selecting: Set<string> | null = null;
     let note: string | null = null;
     // the delete dialog while it is up, and its key catcher (the game sees no key while it is up)
     let dialog: HTMLDivElement | null = null;
@@ -195,12 +240,15 @@
         document.documentElement.setAttribute(MARK, '');
         note = null;
         report = null;
+        fileReport = null;
+        selecting = null;
         renaming = false;
         render();
     }
 
     function close(): void {
         closeDialog();
+        selecting = null;
         document.documentElement.removeAttribute(MARK);
         screen?.remove();
         screen = null;
@@ -233,6 +281,14 @@
         const snap = service?.snapshot() ?? null;
         const worn = snap?.worn ?? null;
         if (picked === null || !combos.some((c) => c.id === picked)) picked = worn ?? combos[0]?.id ?? null;
+        if (selecting !== null) selecting = new Set(combos.filter((c) => selecting?.has(c.id)).map((c) => c.id));
+        screen?.classList.toggle('kasp-cb-selecting', selecting !== null);
+        screen?.querySelector('.kasp-cb-hint')?.remove();
+        if (selecting !== null) {
+            const hint = el('div', 'kasp-cb-hint kasp-cb-glass', `${say('selectHint')} · `);
+            hint.append(el('b', undefined, String(selecting.size)), document.createTextNode(` ${say('selected')}`));
+            screen?.append(hint);
+        }
         row.replaceChildren();
         col.replaceChildren();
         drawRow(row, combos, worn, snap);
@@ -247,20 +303,30 @@
         const save = el('button', `kasp-cb-card kasp-cb-save kasp-cb-glass${known === null ? '' : ' kasp-cb-known'}`, known === null ? say('save') : say('known'));
         save.type = 'button';
         save.append(el('small', undefined, known === null ? say('saveWhat') : known.name));
+        save.disabled = selecting !== null;
         save.addEventListener('click', () => (known === null ? void onSave() : showKnown(known.id)));
-        row.append(save);
+        row.append(save, fileCard(combos));
         for (const combo of combos) {
             const card = el('button', 'kasp-cb-card kasp-cb-glass');
             card.type = 'button';
             card.dataset['id'] = combo.id;
-            card.draggable = true;
+            card.draggable = selecting === null;
             card.classList.toggle('kasp-cb-picked', combo.id === picked);
             card.classList.toggle('kasp-cb-worn', combo.id === worn);
             card.classList.toggle('kasp-cb-flash', combo.id === flashing);
             const views = snap?.views.get(combo.id) ?? null;
             const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
             card.append(el('b', undefined, combo.name), picture(look('turret')), picture(look('hull')));
+            if (selecting !== null) {
+                card.classList.toggle('kasp-cb-ticked', selecting.has(combo.id));
+                card.append(el('i', 'kasp-cb-tick'));
+            }
             card.addEventListener('click', () => {
+                if (selecting !== null) {
+                    if (!selecting.delete(combo.id)) selecting.add(combo.id);
+                    render();
+                    return;
+                }
                 picked = combo.id;
                 renaming = false;
                 render();
@@ -271,7 +337,10 @@
 
     function drawColumn(col: HTMLDivElement, combo: KaspCombo | null, snap: KaspComboSnapshot | null): void {
         if (combo === null) {
-            col.append(el('div', 'kasp-cb-cap', say('combo')), el('div', 'kasp-cb-empty', note ?? say('empty')));
+            const top = el('div', 'kasp-cb-toprow');
+            top.append(el('div', 'kasp-cb-cap', say('combo')));
+            if (fileReport !== null) top.append(fileSummary(fileReport));
+            col.append(top, el('div', 'kasp-cb-empty', note ?? say('empty')));
             return;
         }
         // after an equip of this combo: what it did to each part (a dot on the part, its word when the mouse is on it), and the summary
@@ -279,7 +348,7 @@
         const done = report !== null && report.id === combo.id ? report.report.parts : [];
         const top = el('div', 'kasp-cb-toprow');
         top.append(el('div', 'kasp-cb-cap', say('combo')));
-        const sum = summary(done);
+        const sum = fileReport !== null ? fileSummary(fileReport) : summary(done);
         if (sum !== null) top.append(sum);
         col.append(top, title(combo));
         const shown = snap?.views.get(combo.id) ?? savedViews(combo);
@@ -387,6 +456,97 @@
             part.append(el('i', `kasp-cb-dot kasp-cb-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
             out.append(part);
         }
+        return out;
+    }
+
+    // ---- the file (31d1): the Export and Import card after the Save card (the owner's pick A of
+    // blueprint/reference/combo-ideas/file-buttons.html, 2026-12-02) ----
+
+    // Export (the picked combo), Select (Select mode for several) and Import; in Select mode: All / None, Export N and Cancel (the
+    // owner's pick of blueprint/reference/combo-ideas/export-select.html, 2026-12-02)
+    function fileCard(combos: readonly KaspCombo[]): HTMLDivElement {
+        const card = el('div', 'kasp-cb-card kasp-cb-file kasp-cb-glass');
+        const button = (cls: string, word: string, tip: string | null, click: () => void): HTMLButtonElement => {
+            const b = el('button', `kasp-cb-fbtn ${cls}`, word);
+            b.type = 'button';
+            if (tip !== null) b.title = tip;
+            b.addEventListener('click', click);
+            return b;
+        };
+        const chosen = selecting;
+        if (chosen !== null) {
+            const every = combos.length > 0 && chosen.size === combos.length;
+            const all = button('', say(every ? 'none' : 'all'), null, () => {
+                selecting = new Set(every ? [] : combos.map((c) => c.id));
+                render();
+            });
+            const out = button('kasp-cb-out kasp-cb-go', `${say('export')} ${chosen.size}`, null, () => {
+                void service?.exportFile([...chosen]);
+                selecting = null;
+                render();
+            });
+            out.disabled = chosen.size === 0;
+            const cancel = button('kasp-cb-cancel', say('cancel'), null, () => {
+                selecting = null;
+                render();
+            });
+            card.append(all, out, cancel);
+            return card;
+        }
+        const id = picked;
+        const out = button('kasp-cb-out', say('export'), say('exportTip'), () => {
+            if (id !== null) void service?.exportFile([id]);
+        });
+        out.disabled = id === null;
+        const select = button('kasp-cb-sel', say('select'), say('selectTip'), () => {
+            selecting = new Set();
+            renaming = false;
+            render();
+        });
+        select.disabled = combos.length === 0;
+        const into = button('kasp-cb-in', say('import'), say('importTip'), () => void onImport());
+        into.disabled = importing;
+        card.append(out, select, into);
+        return card;
+    }
+
+    async function onImport(): Promise<void> {
+        if (service === undefined || importing) return;
+        // the picker opened from the click itself (the browser allows it only then)
+        const file = await service.chooseFile();
+        if (file === null) return;
+        importing = true;
+        try {
+            fileReport = await service.importFile(file);
+        } finally {
+            importing = false;
+        }
+        report = null;
+        note = null;
+        renaming = false;
+        render();
+    }
+
+    // the import's report in one line: how many combos were added, already saved, or broken and skipped; or why the file was refused
+    function fileSummary(r: KaspComboImport): HTMLDivElement {
+        const out = el('div', 'kasp-cb-sum');
+        if (!r.ok) {
+            out.classList.add('kasp-cb-filebad');
+            out.textContent = say(`file-${r.reason}`);
+            return out;
+        }
+        const counts: Array<[number, string, string]> = [
+            [r.added, 'applied', 'fileAdded'],
+            [r.known, 'unchanged', 'fileKnown'],
+            [r.broken, 'failed', 'fileBroken'],
+        ];
+        for (const [count, status, word] of counts) {
+            if (count === 0) continue;
+            const part = el('span');
+            part.append(el('i', `kasp-cb-dot kasp-cb-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
+            out.append(part);
+        }
+        if (out.childElementCount === 0) out.textContent = say('fileNothing');
         return out;
     }
 
@@ -594,6 +754,7 @@
         }
         renaming = false;
         report = null;
+        fileReport = null;
         if (result.ok) {
             picked = result.combo.id;
             note = null;
@@ -607,6 +768,7 @@
         if (service === undefined) return;
         equipping = true;
         note = null;
+        fileReport = null;
         render();
         try {
             // the equip show around the equip (combo_anim.ts), unless it is switched off or this combo is worn already

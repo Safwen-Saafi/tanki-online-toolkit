@@ -37,6 +37,24 @@
         sumFailed: 'failed',
         busy: 'Still equipping the last one',
         missing: 'This combo is gone',
+        exportTip: 'Export: save this combo in a file',
+        selectTip: 'Select combos to export',
+        export: 'Export',
+        all: 'All',
+        none: 'None',
+        cancel: 'Cancel',
+        selected: 'selected',
+        importTip: 'Import: add the combos of a file',
+        fileAdded: 'added',
+        fileKnown: 'already saved',
+        fileBroken: 'broken, skipped',
+        fileNothing: 'No combos in this file',
+        'file-not-ours': 'This is not a combos file',
+        'file-damaged': 'This file is damaged or was changed',
+        'file-newer': 'This file is from a newer version of the extension',
+        'file-too-big': 'This file is too big',
+        'file-not-loaded': 'The garage did not load. Try again.',
+        'file-storage': 'The browser refused to save',
     };
     const RU: Words = {
         equip: 'Установить',
@@ -51,6 +69,24 @@
         sumFailed: 'не вышло',
         busy: 'Ещё ставлю прошлое комбо',
         missing: 'Этого комбо больше нет',
+        exportTip: 'Экспорт: сохранить это комбо в файл',
+        selectTip: 'Выбрать комбо для экспорта',
+        export: 'Экспорт',
+        all: 'Все',
+        none: 'Снять все',
+        cancel: 'Отмена',
+        selected: 'выбрано',
+        importTip: 'Импорт: добавить комбо из файла',
+        fileAdded: 'добавлено',
+        fileKnown: 'уже есть',
+        fileBroken: 'сломано, пропущено',
+        fileNothing: 'В файле нет комбо',
+        'file-not-ours': 'Это не файл с комбо',
+        'file-damaged': 'Файл повреждён или изменён',
+        'file-newer': 'Файл из более новой версии расширения',
+        'file-too-big': 'Файл слишком большой',
+        'file-not-loaded': 'Гараж не загрузился. Попробуй ещё раз.',
+        'file-storage': 'Браузер не дал сохранить',
     };
     const say = (key: string): string => ((page?.language() ?? 'EN') === 'RU' ? RU : EN)[key] ?? key;
 
@@ -61,6 +97,11 @@
     let picked: string | null = null;
     let report: { readonly id: string; readonly report: KaspComboReport } | null = null;
     let equipping = false;
+    // the last import's report (31d1), shown in the equip summary's place until the next equip or import
+    let fileReport: KaspComboImport | null = null;
+    let importing = false;
+    // Select mode (31d1, owner 2026-12-02): the combos ticked for one file, or null when not selecting
+    let selecting: Set<string> | null = null;
     // whether the last request for the garage (on opening, or by a press of Equip) failed
     let loadFailed = false;
     // the worn combo as last seen with the garage loaded (the mark while the garage is not loaded)
@@ -113,6 +154,8 @@
         // the equip show's sound read once (31c2, lobby.ts)
         window.__kaspLobby?.equipPrepare();
         report = null;
+        fileReport = null;
+        selecting = null;
         loadFailed = false;
         render();
         void loadOnOpen();
@@ -186,8 +229,13 @@
         if (snap !== null) lastWorn = snap.worn;
         const worn = lastWorn;
         if (picked === null || !combos.some((c) => c.id === picked)) picked = worn ?? combos[0]?.id ?? null;
-        const sum = summary();
-        head.replaceChildren(...(sum === null ? [] : [sum]));
+        if (selecting !== null) selecting = new Set(combos.filter((c) => selecting?.has(c.id)).map((c) => c.id));
+        win?.classList.toggle('kasp-lc-selecting', selecting !== null);
+        if (selecting !== null) head.replaceChildren(...selectHead(combos));
+        else {
+            const sum = fileReport !== null ? fileSummary(fileReport) : summary();
+            head.replaceChildren(...(sum === null ? [] : [sum]), ...fileButtons(combos.length > 0));
+        }
         const had = new Map<string, HTMLButtonElement>();
         for (const card of list.children) if (card instanceof HTMLButtonElement && card.dataset['id'] !== undefined) had.set(card.dataset['id'], card);
         const cards: HTMLElement[] = [];
@@ -210,6 +258,7 @@
             if (hull instanceof HTMLImageElement) show(hull, look('hull'));
             card.classList.toggle('kasp-lc-picked', combo.id === picked);
             card.classList.toggle('kasp-lc-worn', combo.id === worn);
+            card.classList.toggle('kasp-lc-ticked', selecting?.has(combo.id) ?? false);
             cards.push(card);
         }
         // the list's children replaced only when they are not already these, in this order
@@ -227,6 +276,11 @@
 
     // a pick: only the white edge moves, and the foot follows
     function pick(id: string): void {
+        if (selecting !== null) {
+            if (!selecting.delete(id)) selecting.add(id);
+            render();
+            return;
+        }
         picked = id;
         for (const card of list?.children ?? []) if (card instanceof HTMLElement) card.classList.toggle('kasp-lc-picked', card.dataset['id'] === id);
         renderFoot(service?.ready() ?? false);
@@ -234,6 +288,27 @@
 
     function renderFoot(ready: boolean): void {
         if (foot === null) return;
+        if (selecting !== null) {
+            const chosen = selecting;
+            const cancel = el('button', 'kasp-lc-cancel', say('cancel'));
+            cancel.type = 'button';
+            cancel.addEventListener('click', () => {
+                selecting = null;
+                render();
+            });
+            const out = el('button', 'kasp-lc-equip', `${say('export')} ${chosen.size}`);
+            out.type = 'button';
+            out.disabled = chosen.size === 0;
+            out.addEventListener('click', () => {
+                void service?.exportFile([...chosen]);
+                selecting = null;
+                render();
+            });
+            const row = el('div', 'kasp-lc-footrow');
+            row.append(cancel, out);
+            foot.replaceChildren(row);
+            return;
+        }
         const note = message(ready);
         foot.replaceChildren(...(note === null ? [] : [el('div', 'kasp-lc-note', note)]), equipButton(picked !== null, ready));
     }
@@ -256,6 +331,93 @@
             part.append(el('i', `kasp-lc-dot kasp-lc-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
             out.append(part);
         }
+        return out;
+    }
+
+    // ---- the file (31d1): two small icons at the title bar's right end (the owner's pick B of
+    // blueprint/reference/combo-ideas/file-buttons.html, 2026-12-02) ----
+
+    // Export (the picked combo), Select (Select mode for several) and Import (the owner's pick of
+    // blueprint/reference/combo-ideas/export-select.html, 2026-12-02)
+    function fileButtons(any: boolean): HTMLButtonElement[] {
+        const icon = (cls: string, tip: string, click: () => void): HTMLButtonElement => {
+            const b = el('button', `kasp-lc-fbtn ${cls}`);
+            b.type = 'button';
+            b.title = tip;
+            b.setAttribute('aria-label', tip);
+            b.addEventListener('click', click);
+            return b;
+        };
+        const out = icon('kasp-lc-out', say('exportTip'), () => {
+            if (picked !== null) void service?.exportFile([picked]);
+        });
+        out.disabled = picked === null;
+        const select = icon('kasp-lc-sel', say('selectTip'), () => {
+            selecting = new Set();
+            render();
+        });
+        select.disabled = !any;
+        const into = icon('kasp-lc-in', say('importTip'), () => void onImport());
+        into.disabled = importing;
+        return [out, select, into];
+    }
+
+    // Select mode's title bar: how many are ticked, and All (None once all are ticked)
+    function selectHead(combos: readonly KaspCombo[]): HTMLElement[] {
+        const count = el('div', 'kasp-lc-count');
+        count.append(el('b', undefined, String(selecting?.size ?? 0)), document.createTextNode(` ${say('selected')}`));
+        const every = combos.length > 0 && selecting?.size === combos.length;
+        const all = el('button', 'kasp-lc-all', say(every ? 'none' : 'all'));
+        all.type = 'button';
+        all.addEventListener('click', () => {
+            selecting = new Set(every ? [] : combos.map((c) => c.id));
+            render();
+        });
+        return [count, all];
+    }
+
+    // the file picked first (the browser opens its picker only from the click itself), then the garage asked for when it is not
+    // loaded (with the window's cover, as Equip), then the import
+    async function onImport(): Promise<void> {
+        if (service === undefined || importing) return;
+        const file = await service.chooseFile();
+        if (file === null || win === null) return;
+        importing = true;
+        render();
+        const cover = !service.ready();
+        try {
+            if (cover) showLoading();
+            const ok = await service.loadGarage();
+            loadFailed = !ok;
+            fileReport = ok ? await service.importFile(file) : { ok: false, reason: 'not-loaded' };
+            report = null;
+        } finally {
+            importing = false;
+            render();
+            if (cover) await hideLoading();
+        }
+    }
+
+    // the import's report in one line: how many combos were added, already saved, or broken and skipped; or why the file was refused
+    function fileSummary(r: KaspComboImport): HTMLDivElement {
+        const out = el('div', 'kasp-lc-sum');
+        if (!r.ok) {
+            out.classList.add('kasp-lc-filebad');
+            out.textContent = say(`file-${r.reason}`);
+            return out;
+        }
+        const counts: Array<[number, string, string]> = [
+            [r.added, 'applied', 'fileAdded'],
+            [r.known, 'unchanged', 'fileKnown'],
+            [r.broken, 'failed', 'fileBroken'],
+        ];
+        for (const [count, status, word] of counts) {
+            if (count === 0) continue;
+            const part = el('span');
+            part.append(el('i', `kasp-lc-dot kasp-lc-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
+            out.append(part);
+        }
+        if (out.childElementCount === 0) out.textContent = say('fileNothing');
         return out;
     }
 
@@ -293,6 +455,7 @@
         if (service === undefined) return;
         equipping = true;
         loadFailed = false;
+        fileReport = null;
         // the garage not loaded yet: the opening's request waited for (or, after a failed one, asked for again), then the equip goes
         // on by itself
         if (!service.ready()) {
