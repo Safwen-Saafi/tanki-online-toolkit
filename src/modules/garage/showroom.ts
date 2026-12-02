@@ -16,8 +16,9 @@
 // grenade, read from the tank model the game passes in, so it finds a grenade on the right or the left side of any turret.
 // On the Protection tab (25f3) the camera goes round the tank's right side to its back, easing in and out like the other moves.
 // On the Supplies screen (25f4) the game keeps the tank shown (the same injector edit) and the camera faces the tank's front.
-// On the Paints tab (25d1) the tank moves further left, and a drag turns the whole view round it, all the way round (the floor's
-// camera follows); a 360 icon under the tank and a round button that turns the view back show there (styles/showroom_paints.css).
+// On the Paints tab (25d1) the tank moves further left, and a drag turns the whole view round it, all the way round, and up over it
+// to straight above or down to near the floor, and the mouse wheel moves it nearer or further, never through the room's walls (the
+// floor's camera follows); a 360 icon under the tank and a round button that turns the view back show there (styles/showroom_paints.css).
 // Nothing watches the page: no observer, no interval. Work happens only inside the frames the game draws for a 3D tank; the mouse
 // listener and Paints' pointer listeners take themselves away on the first mouse move after the garage stopped drawing, and come
 // back with the garage.
@@ -85,6 +86,22 @@
     const PAINTS_POSE = { side: 140, look: 163 };
     const PAINTS_DRAG = 0.01;
     const PAINTS_EASE_MS = 70;
+    // A drag up or down (owner 2026-12-02) moves the camera over the tank on a half sphere round the point it looks at, by the same
+    // PAINTS_DRAG a pixel (dragging down lifts the camera, like grabbing the view): up to 88 degrees, as good as straight above (at
+    // 90 the game's camera and the floor's both lose which way is up), down to PAINTS_FLOOR_GAP above the floor.
+    const PAINTS_TOP = (88 * Math.PI) / 180;
+    const PAINTS_FLOOR_GAP = 40;
+    // The mouse wheel (owner 2026-12-02) moves the camera nearer or further along its line to the tank: its distance times the zoom,
+    // from PAINTS_ZOOM_IN (nearer) to PAINTS_ZOOM_OUT (further), PAINTS_ZOOM_STEP a wheel pixel, eased over PAINTS_ZOOM_EASE_MS. The
+    // sideways push grows and shrinks with it, so the tank keeps its place on the screen. Further out, the camera stops
+    // PAINTS_ROOM_MARGIN (the room's units) inside the floor's room, so the walls' outside never shows.
+    const PAINTS_ZOOM_IN = 0.45;
+    const PAINTS_ZOOM_OUT = 1.6;
+    const PAINTS_ZOOM_STEP = 0.0012;
+    const PAINTS_ZOOM_EASE_MS = 120;
+    const PAINTS_ROOM_MARGIN = 0.6;
+    // a wheel in lines (deltaMode 1) instead of pixels
+    const WHEEL_LINE_PX = 33;
     // Where a drag may start: in the garage, under the header (6.04em, the game's) and left of the paints column (25d2: 14em from the
     // right edge, 27.5em wide), never on one of these (cards, buttons, links, fields, the paints screen's blocks and list, the tabs
     // column, our round button).
@@ -463,6 +480,54 @@
             return { eye: [look[0] + eyeX * cos + eyeZ * sin, eyeY, look[2] - eyeX * sin + eyeZ * cos], look };
         }
 
+        // How far a point is inside the room's walls, in its units (minus: outside), at the point's own height: the walls' feet (a
+        // rounded box round the tank) grown by how far the wall has leaned out at that height (over the walls' top, as at the top).
+        // Under the floor is out; the floor itself does not count (the camera's tilt keeps it off the floor, and near it is allowed).
+        const TOP = WALL[WALL.length - 1][1];
+        const MID_Z = (FRONT - BACK) / 2;
+        const HALF_Z = (FRONT + BACK) / 2;
+        function wallOut(y: number): number {
+            for (let i = 1; i < WALL.length; i++) {
+                const [d0, y0] = WALL[i - 1];
+                const [d1, y1] = WALL[i];
+                if (y <= y1) return d0 + ((d1 - d0) * (y - y0)) / (y1 - y0);
+            }
+            return WALL[WALL.length - 1][0];
+        }
+        function inside(point: readonly [number, number, number]): number {
+            const y = point[1];
+            if (y <= 0) return y;
+            const qx = Math.abs(point[0] - TANK_X) - (SIDES - CORNER);
+            const qz = Math.abs(point[2] - TANK_Z - MID_Z) - (HALF_Z - CORNER);
+            const box = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - CORNER;
+            return wallOut(Math.min(y, TOP)) - box;
+        }
+
+        // How far a floor camera is from showing the room's outside (minus: it shows): its eye inside the walls, and with the eye over
+        // the walls' top (the room is open above), each corner of the picture (aspect: its width over its height, fov: the whole lens
+        // angle up and down) must look down and come down past the top inside the walls; from there it can only meet the floor or a
+        // wall. Under the top, the walls round the eye fill every side, so the eye inside is enough.
+        function clear(view: RoomView, aspect: number, fov: number): number {
+            const { eye, look } = view;
+            let room = inside(eye);
+            if (eye[1] < TOP) return room;
+            // the floor drawer's own axes (matrix): back from the look point, right, up
+            const backLength = Math.hypot(eye[0] - look[0], eye[1] - look[1], eye[2] - look[2]);
+            const z = [(eye[0] - look[0]) / backLength, (eye[1] - look[1]) / backLength, (eye[2] - look[2]) / backLength];
+            const xLength = Math.hypot(z[2], z[0]);
+            const x = [z[2] / xLength, 0, -z[0] / xLength];
+            const y = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+            const up = Math.tan(fov / 2);
+            const across = up * aspect;
+            for (const [sx, sy] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) {
+                const ray = [0, 1, 2].map((i) => -z[i] + x[i] * across * sx + y[i] * up * sy);
+                if (ray[1] >= 0) return -1;
+                const reach = (eye[1] - TOP) / -ray[1];
+                room = Math.min(room, inside([eye[0] + ray[0] * reach, TOP, eye[2] + ray[2] * reach]));
+            }
+            return room;
+        }
+
         // The looks the player picks from (owner's numbers, probe v5): Website is the floor alone, as before; Stage's light sweeps.
         const LOOKS: { readonly [name: string]: RoomLights } = {
             website: {},
@@ -471,7 +536,7 @@
             stage: { pool: 0.8, rings: 0.6, strip: 1, glow: 0.9, edges: 0.8, sweep: 1, bare: 1 },
         };
 
-        return { drawer, fromGame, LOOKS };
+        return { drawer, fromGame, clear, LOOKS };
     })();
     // ROOM-END
 
@@ -500,6 +565,7 @@
         addEventListener('pointerup', endDrag, true);
         addEventListener('pointercancel', endDrag, true);
         document.addEventListener('dblclick', onDoubleClick, true);
+        addEventListener('wheel', onWheel, { capture: true, passive: true });
         listening = true;
     }
 
@@ -510,6 +576,7 @@
         removeEventListener('pointerup', endDrag, true);
         removeEventListener('pointercancel', endDrag, true);
         document.removeEventListener('dblclick', onDoubleClick, true);
+        removeEventListener('wheel', onWheel, true);
         listening = false;
         setPaints(false);
     }
@@ -780,7 +847,12 @@
     let onPaints = false;
     // The view's turn in radians: the goal from the drag, and the shown one, eased towards it every frame.
     const viewTurn = { goal: 0, shown: 0 };
+    // The camera's tilt over the tank in radians, added to the pose's own (up is more), the same way.
+    const viewTilt = { goal: 0, shown: 0 };
+    // The wheel's zoom (1: the pose's own distance), the same way.
+    const viewZoom = { goal: 1, shown: 1 };
     let dragX: number | null = null;
+    let dragY = 0;
     let turnIcon: HTMLElement | null = null;
     let turnBackButton: HTMLButtonElement | null = null;
 
@@ -788,6 +860,55 @@
     function unturn(): void {
         viewTurn.shown -= TAU * Math.round(viewTurn.shown / TAU);
         viewTurn.goal = 0;
+        viewTilt.goal = 0;
+        viewZoom.goal = 1;
+    }
+
+    // The lowest tilt for a camera this far from the point it looks at, that point this high over the floor.
+    const lowestTilt = (reach: number, look: number): number => Math.asin(Math.max(-1, Math.min(1, (PAINTS_FLOOR_GAP - look) / reach)));
+    // The Paints pose's own tilt and reach, without the mouse drift: the drag's goal is kept so the camera stays between the floor
+    // and the top.
+    const PAINTS_RISE = CAMERA_UP - PAINTS_POSE.look;
+    const PAINTS_REACH = Math.hypot(DISTANCE, PAINTS_RISE);
+    const PAINTS_TILT = Math.atan2(PAINTS_RISE, DISTANCE);
+    const TILT_LOW = lowestTilt(PAINTS_REACH, PAINTS_POSE.look) - PAINTS_TILT;
+    const TILT_HIGH = PAINTS_TOP - PAINTS_TILT;
+
+    // The answer's camera moved over the tank by the shown tilt, on its circle round the look point (the same reach), kept between
+    // the floor and the top.
+    function tiltCamera(answer: KaspShowroomCamera, ground: number): void {
+        const rise = answer.height - ground - answer.look;
+        const reach = Math.hypot(answer.distance, rise);
+        const tilt = Math.min(PAINTS_TOP, Math.max(lowestTilt(reach, answer.look), Math.atan2(rise, answer.distance) + viewTilt.shown));
+        answer.distance = reach * Math.cos(tilt);
+        answer.height = ground + answer.look + reach * Math.sin(tilt);
+    }
+
+    // The answer's camera zoomed (its distance, its height over the look point and the sideways push, all times the zoom), then
+    // tilted, so the tilt's floor limit holds for the new distance. When that puts the camera outside the floor's room, the largest
+    // zoom that keeps it inside is found and kept, and the wheel's goal comes down to it, so a wheel back in works at once.
+    function fitCamera(answer: KaspShowroomCamera, ground: number): void {
+        const distance = answer.distance;
+        const rise = answer.height - ground - answer.look;
+        const side = answer.side;
+        const put = (zoom: number): number => {
+            answer.distance = distance * zoom;
+            answer.height = ground + answer.look + rise * zoom;
+            answer.side = side * zoom;
+            tiltCamera(answer, ground);
+            return ROOM.clear(ROOM.fromGame(answer, ground, MAIN_POSE), innerWidth / innerHeight, FOV);
+        };
+        if (put(viewZoom.shown) >= PAINTS_ROOM_MARGIN) return;
+        let low = Math.min(PAINTS_ZOOM_IN, viewZoom.shown);
+        let high = viewZoom.shown;
+        for (let i = 0; i < 12; i++) {
+            const middle = (low + high) / 2;
+            if (put(middle) >= PAINTS_ROOM_MARGIN) low = middle;
+            else high = middle;
+        }
+        put(low);
+        viewZoom.shown = low;
+        viewZoom.goal = Math.min(viewZoom.goal, low);
     }
 
     function endDrag(): void {
@@ -818,6 +939,7 @@
     function onPointerDown(event: PointerEvent): void {
         if (event.button !== 0 || !dragAllowed(event)) return;
         dragX = event.clientX;
+        dragY = event.clientY;
         turnIcon?.setAttribute(DRAGGING_ATTRIBUTE, '');
         event.preventDefault();
     }
@@ -825,7 +947,15 @@
     function onPointerMove(event: PointerEvent): void {
         if (dragX === null) return;
         viewTurn.goal += (event.clientX - dragX) * PAINTS_DRAG;
+        viewTilt.goal = Math.min(TILT_HIGH, Math.max(TILT_LOW, viewTilt.goal + (event.clientY - dragY) * PAINTS_DRAG));
         dragX = event.clientX;
+        dragY = event.clientY;
+    }
+
+    function onWheel(event: WheelEvent): void {
+        if (!dragAllowed(event)) return;
+        const pixels = event.deltaMode === 1 ? event.deltaY * WHEEL_LINE_PX : event.deltaY;
+        viewZoom.goal = Math.min(PAINTS_ZOOM_OUT, Math.max(PAINTS_ZOOM_IN, viewZoom.goal * Math.exp(pixels * PAINTS_ZOOM_STEP)));
     }
 
     function onDoubleClick(event: MouseEvent): void {
@@ -948,6 +1078,10 @@
             swing.paints = goal.paints;
             viewTurn.goal = 0;
             viewTurn.shown = 0;
+            viewTilt.goal = 0;
+            viewTilt.shown = 0;
+            viewZoom.goal = 1;
+            viewZoom.shown = 1;
         } else {
             const step = frameMs / SWING_MS;
             swing.turret = towards(swing.turret, goal.turret, step);
@@ -990,13 +1124,18 @@
             grenadeTurn = null;
         }
         grenadeWhole = place !== null && swing.grenade === 1;
-        // Paints: the tank's place, and the drag's turn round the tank.
+        // Paints: the tank's place, the drag's turn round the tank and tilt over it, and the wheel's zoom.
         const paints = smooth(swing.paints);
         cameraAnswer.side += (PAINTS_POSE.side - cameraAnswer.side) * paints;
         cameraAnswer.look += (PAINTS_POSE.look - cameraAnswer.look) * paints;
         viewTurn.shown += (viewTurn.goal - viewTurn.shown) * (1 - Math.exp(-frameMs / PAINTS_EASE_MS));
         if (!onPaints && Math.abs(viewTurn.shown) < 1e-4) viewTurn.shown = 0;
         cameraAnswer.angle -= viewTurn.shown;
+        viewTilt.shown += (viewTilt.goal - viewTilt.shown) * (1 - Math.exp(-frameMs / PAINTS_EASE_MS));
+        if (!onPaints && Math.abs(viewTilt.shown) < 1e-4) viewTilt.shown = 0;
+        viewZoom.shown += (viewZoom.goal - viewZoom.shown) * (1 - Math.exp(-frameMs / PAINTS_ZOOM_EASE_MS));
+        if (!onPaints && Math.abs(viewZoom.shown - 1) < 1e-4) viewZoom.shown = 1;
+        if (viewTilt.shown !== 0 || viewZoom.shown !== 1) fitCamera(cameraAnswer, groundNow);
         if (onPaints) keepPaintsParts(garageBoxes[0]);
         // the combo equip show's rumble and jolt (the floor shakes with them, it is drawn from this answer)
         if (dronePose === 'combos') window.__kaspComboAnim?.camera(cameraAnswer);
