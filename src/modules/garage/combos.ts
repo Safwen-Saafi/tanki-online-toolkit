@@ -192,13 +192,14 @@
         while (!owners.every((owner) => augmentsKnown(g, owner)) && performance.now() < until) await sleep(LIST_CHECK_MS);
     }
 
-    function wornCombo(g: Garage): KaspCombo {
+    // `all`: the augment list when the caller has already read it (one read of the garage per drawing, see snapshot())
+    function wornCombo(g: Garage, all: readonly Raw[] = devicesOf(g)): KaspCombo {
         const n = g.names;
         const worn = g.items.filter((item) => item[n.mounted] === true);
         const inSlot = (category: string): Raw | undefined => worn.find((item) => categoryOf(g, item) === category);
         const turret = inSlot('WEAPON');
         const hull = inSlot('ARMOR');
-        const devices = devicesOf(g).filter((d) => d[n.installed] === true);
+        const devices = all.filter((d) => d[n.installed] === true);
         const augmentOn = (owner: Raw | undefined): KaspComboPart | null => {
             if (owner === undefined) return null;
             const base = baseOf(g, owner);
@@ -344,14 +345,32 @@
         return { item: best ?? any, owned: best !== null };
     }
 
+    // The garage read once for a whole drawing: its items, its augment list and what is worn. Reading the garage walks the game's
+    // whole item store, so a screen asks for one snapshot per drawing, never once per card (owner 2026-12-02: with ten combos the
+    // per-card reads came to about forty walks and froze the lobby for a moment when the window opened).
+    interface Reading {
+        readonly g: Garage;
+        readonly devices: readonly Raw[];
+        readonly now: KaspCombo;
+    }
+    function reading(): Reading | null {
+        const g = readGarage();
+        if (g === null) return null;
+        const devices = devicesOf(g);
+        return { g, devices, now: wornCombo(g, devices) };
+    }
+
     // A saved combo's parts as they are now: each one's name and picture read live from the game (in its language), whether it is
     // owned and whether it is worn. Null before the garage was opened this session, or for a combo no longer in the list.
     function describe(id: string): KaspComboView[] | null {
         const combo = load().find((c) => c.id === id);
-        const g = readGarage();
-        if (combo === undefined || g === null) return null;
+        const r = reading();
+        return combo === undefined || r === null ? null : describeWith(r, combo);
+    }
+
+    function describeWith(r: Reading, combo: KaspCombo): KaspComboView[] {
+        const { g, now } = r;
         const n = g.names;
-        const now = wornCombo(g);
         const views: KaspComboView[] = [];
         const view = (slot: string, part: KaspComboPart, item: Raw | null, owned: boolean, worn: boolean, picture?: string | null): void => {
             views.push({
@@ -395,7 +414,7 @@
             const part = combo[slot];
             if (part === null) continue;
             // the augment list of a turret or hull comes only when asked; until then its saved name, counted as owned
-            const device = devicesOf(g).find((d) => text(d[n.deviceId]) === part.id);
+            const device = r.devices.find((d) => text(d[n.deviceId]) === part.id);
             const owned = device === undefined || device[n.deviceOwned] === true;
             view(slot, part, null, owned, sameId(part, now[slot]), device === undefined ? part.picture : pictureOf(device[n.devicePicture], n.url));
             if (device !== undefined) views[views.length - 1] = { ...views[views.length - 1], name: text(device[n.deviceName]) || part.name };
@@ -424,6 +443,24 @@
         return items && others && (saved.protections === null || !protectionsOn() || sameProtections(saved.protections, now.protections));
     }
 
+    // Everything a screen draws, from one read of the garage: each saved combo's parts, the one fully worn and the one exactly worn
+    // (see worn() and same()). Null before the garage is loaded.
+    function snapshot(): KaspComboSnapshot | null {
+        const r = reading();
+        if (r === null) return null;
+        const combos = load();
+        const views = new Map<string, readonly KaspComboView[]>();
+        for (const combo of combos) views.set(combo.id, describeWith(r, combo));
+        const { g, now } = r;
+        const wornOwners = g.items.filter((item) => item[g.names.mounted] === true && ['WEAPON', 'ARMOR'].includes(categoryOf(g, item)));
+        const known = wornOwners.every((owner) => r.devices.some((d) => text(d[g.names.deviceBase]) === baseOf(g, owner)));
+        return {
+            worn: combos.find((c) => isWorn(c, now))?.id ?? null,
+            same: known ? (combos.find((c) => sameLoadout(c, now))?.id ?? null) : null,
+            views,
+        };
+    }
+
     // the id of the first saved combo that is fully on now, or null
     function worn(): string | null {
         const now = read();
@@ -445,6 +482,40 @@
 
     function ready(): boolean {
         return garage() !== null;
+    }
+
+    // ---- the garage's data from the lobby (spike, 2026-12-02) ----
+    // The garage's items come only when the server is asked for the garage, and the game asks only from its Garage button (and its
+    // in-battle garage key). Leaving a battle throws them away again (the game closes the garage on both sides), and an old copy cannot
+    // equip: the equip orders go to the server's garage, which is closed until it is asked for again. The hook's load() sends the same
+    // request as the Garage button, without its screen switch (leaving the garage sends the server nothing, so the server is left as
+    // after a garage visit). Owner's pick (2026-12-02): when the player opens the lobby's Combos window while the garage is not loaded
+    // (one request per opening, as the Garage button sends one per click; a press of Equip before it has come waits for the same
+    // one). Never sent on its own: earlier tries at the lobby's start or after each battle were dropped (requests the player did not
+    // ask for).
+    const LOAD_WAIT_MS = 30000;
+    const LOAD_CHECK_MS = 150;
+
+    // the request on its way (an opening and a press of Equip share it, so it goes out once)
+    let loadingGarage: Promise<boolean> | null = null;
+
+    function loadGarage(): Promise<boolean> {
+        if (ready()) return Promise.resolve(true);
+        loadingGarage ??= (async (): Promise<boolean> => {
+            const h = hook();
+            // the game's server messages carried out in slices while the garage comes (injector.ts, socket-slices), so the lobby keeps
+            // drawing while the game unpacks it
+            window.__kaspSocketSlices = true;
+            if (h === null || !h.load()) return false;
+            // waited for right after the click, as the game's loader waits after the Garage button
+            const until = performance.now() + LOAD_WAIT_MS;
+            while (!ready() && performance.now() < until) await sleep(LOAD_CHECK_MS);
+            return ready();
+        })().finally(() => {
+            window.__kaspSocketSlices = false;
+            loadingGarage = null;
+        });
+        return loadingGarage;
     }
 
     function read(): KaspCombo | null {
@@ -715,5 +786,5 @@
 
     // the hook comes with the game's code, later; the service is there from the start while the switch is on (applies at the next start)
     if (!(window.__kaspPage?.isOn('kasp_combomanager') ?? true)) return;
-    window.__kaspComboService = { ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, describe, worn, same };
+    window.__kaspComboService = { ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, describe, worn, same, snapshot, loadGarage };
 })();

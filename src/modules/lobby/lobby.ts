@@ -388,7 +388,7 @@
         const mix = (p: KaspLobbyVector, q: KaspLobbyVector, w: number): KaspLobbyVector => ({ x: lerp(p.x, q.x, w), y: lerp(p.y, q.y, w), z: lerp(p.z, q.z, w) });
         // the lobby's own shot, glided toward the Combos window's, then toward the search's
         const shot = j <= 0 ? { c: s.want.c, t: s.want.t } : { c: mix(s.want.c, s.combosWant.c, j), t: mix(s.want.t, s.combosWant.t, j) };
-        // the lobby equip show's jolt at its two hits (31c2): the whole shot bounces a little
+        // the lobby equip show's jolt at its hit, the release (31c2): the whole shot bounces a little (none at the end, owner 2026-12-02)
         const jolt = equipJolt(performance.now());
         const own = jolt === 0 ? shot : { c: { ...shot.c, z: shot.c.z + jolt }, t: { ...shot.t, z: shot.t.z + jolt * 0.6 } };
         if (k <= 0) return own;
@@ -3593,14 +3593,14 @@
         return keys[keys.length - 1][1];
     }
     const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
-    // the show's two hits (the release and the landing), each a time and a strength
+    // the show's hit (the release), a time and a strength; none when the beam has come down and the light goes (owner 2026-12-02:
+    // no movement at all at the end)
     function hits(S: Show): Array<{ readonly at: number; readonly k: number }> {
         const out: Array<{ readonly at: number; readonly k: number }> = [];
         if (S.relAt !== null) out.push({ at: S.relAt, k: 0.6 });
-        if (S.downAt !== null) out.push({ at: S.downAt + SHOW.down, k: 0.8 });
         return out;
     }
-    // The camera's jolt at the two hits (a short, fading bounce), added to the lobby's shot.
+    // The camera's jolt at the hit (a short, fading bounce), added to the lobby's shot.
     function equipJolt(now: number): number {
         const S = show;
         if (S === null) return 0;

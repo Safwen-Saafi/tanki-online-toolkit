@@ -6,7 +6,10 @@
 // stylesheet fades the lobby's right block away. Inside: the saved combos as cards (the garage's cards: name, turret and hull in
 // their skins, the green tick on the worn one), a click picks one, Equip puts it on through the combo service (combos.ts), instant
 // (no equip show in the lobby), with the last equip's summary in the title bar and the cooldown counted down on the button. Before the
-// garage was opened this session the game has not sent the garage's items: the cards are dimmed and Equip is off, with a note.
+// garage is loaded (after the login and after every battle the game has not sent, or has thrown away, the garage's items) the cards
+// still show, bright, from the saved combos, with the worn mark as last seen, and opening the window asks the game for the garage
+// (the combo service's loadGarage(), the Garage button's own request, owner's pick 2026-12-02), "Loading garage..." meanwhile; a
+// press of Equip before it has come waits for it and equips then.
 // The window is built once when it opens (its parts' opening animations play then only); a pick only moves the white edge, an equip
 // refreshes the parts that change. Its list scrolls as the friends list does (the game's own overflowScrollFriends style, the same
 // padding and fades). Only with the combo manager (the service) and the lobby screen restyle (the dock). Nothing runs between clicks.
@@ -25,7 +28,8 @@
         equip: 'Equip',
         equipping: 'Equipping...',
         wait: 'Wait',
-        notReady: 'Open the garage once to equip combos.',
+        loading: 'Loading garage...',
+        loadFailed: 'The garage did not load. Try again.',
         empty: "No combos yet. Save one on the garage's Combos screen.",
         sumApplied: 'changed',
         sumUnchanged: 'already on',
@@ -38,7 +42,8 @@
         equip: 'Установить',
         equipping: 'Устанавливаю...',
         wait: 'Жди',
-        notReady: 'Открой гараж один раз, чтобы ставить комбо.',
+        loading: 'Загружаю гараж...',
+        loadFailed: 'Гараж не загрузился. Попробуй ещё раз.',
         empty: 'Комбо пока нет. Сохрани комбо на экране комбо в гараже.',
         sumApplied: 'заменено',
         sumUnchanged: 'уже стоит',
@@ -56,6 +61,10 @@
     let picked: string | null = null;
     let report: { readonly id: string; readonly report: KaspComboReport } | null = null;
     let equipping = false;
+    // whether the last request for the garage (on opening, or by a press of Equip) failed
+    let loadFailed = false;
+    // the worn combo as last seen with the garage loaded (the mark while the garage is not loaded)
+    let lastWorn: string | null = null;
 
     const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
         const e = document.createElement(tag);
@@ -104,8 +113,50 @@
         // the equip show's sound read once (31c2, lobby.ts)
         window.__kaspLobby?.equipPrepare();
         report = null;
+        loadFailed = false;
         render();
+        void loadOnOpen();
     }
+
+    // the garage asked for once per opening while it is not loaded (the player's click on the Combos button), the window redrawn
+    // when it has come (the cards' pictures and the worn mark from the garage, the cooldown on the button)
+    async function loadOnOpen(): Promise<void> {
+        if (service === undefined || service.ready()) return;
+        showLoading();
+        const ok = await service.loadGarage();
+        loadFailed = !ok;
+        render();
+        await hideLoading();
+    }
+
+    // While the garage loads (owner 2026-12-02): a cover over the cards and the foot, greying them and taking every click, with a
+    // turning ring and "Loading garage..." in its middle (lobby_combos.css); the title bar (the dock's tabs) stays usable. The cover
+    // stays until everything is ready (owner 2026-12-02): the game unpacks the garage's items for about half a second once they have
+    // come (its own work, which its loading screen hides after the Garage button), then the cards are redrawn and their pictures
+    // decoded under it, and only then it fades away.
+    const REVEAL_MAX_MS = 3000;
+    function showLoading(): void {
+        if (win === null || win.querySelector('.kasp-lc-wait:not(.kasp-lc-out)') !== null) return;
+        const wait = el('div', 'kasp-lc-wait');
+        wait.append(el('i'), el('span', undefined, say('loading')));
+        win.append(wait);
+    }
+
+    async function hideLoading(): Promise<void> {
+        const wait = win?.querySelector<HTMLDivElement>('.kasp-lc-wait:not(.kasp-lc-out)') ?? null;
+        if (wait === null) return;
+        const pictures = [...(list?.querySelectorAll('img[src]') ?? [])].filter((img): img is HTMLImageElement => img instanceof HTMLImageElement);
+        await Promise.race([Promise.allSettled(pictures.map((img) => img.decode())), sleep(REVEAL_MAX_MS)]);
+        // two frames drawn with the new cards under the cover, so nothing is left to draw when it goes
+        await frame();
+        await frame();
+        wait.classList.add('kasp-lc-out');
+        wait.addEventListener('animationend', () => wait.remove(), { once: true });
+        // the cover never left behind (taking clicks) if the fade does not run
+        window.setTimeout(() => wait.remove(), 600);
+    }
+    const sleep = (ms: number): Promise<void> => new Promise((done) => window.setTimeout(done, ms));
+    const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()));
 
     // the way back to the lobby (owner 2026-12-01): a round arrow on the right, seen only while the window is open (lobby_combos.css);
     // a press anywhere else leaves the window open (lobby_ui.ts)
@@ -124,32 +175,54 @@
 
     // ---- drawing ----
 
-    // the cards (on opening and after an equip: the worn mark and the pictures may change), the summary and the foot
+    // the cards (on opening, when the garage has loaded and after an equip: the worn mark and the pictures may change), the summary
+    // and the foot. The garage is read once for the whole drawing (the service's snapshot, never per card), and a card already on
+    // screen is kept and only updated (its pictures are not loaded again), so a redraw changes only what changed.
     function render(): void {
         if (list === null || head === null) return;
-        const ready = service?.ready() ?? false;
+        const snap = service?.snapshot() ?? null;
+        const ready = snap !== null;
         const combos = service?.list() ?? [];
-        const worn = ready ? (service?.worn() ?? null) : null;
+        if (snap !== null) lastWorn = snap.worn;
+        const worn = lastWorn;
         if (picked === null || !combos.some((c) => c.id === picked)) picked = worn ?? combos[0]?.id ?? null;
         const sum = summary();
         head.replaceChildren(...(sum === null ? [] : [sum]));
-        list.classList.toggle('kasp-lc-off', !ready);
+        const had = new Map<string, HTMLButtonElement>();
+        for (const card of list.children) if (card instanceof HTMLButtonElement && card.dataset['id'] !== undefined) had.set(card.dataset['id'], card);
         const cards: HTMLElement[] = [];
         if (combos.length === 0) cards.push(el('div', 'kasp-lc-empty', say('empty')));
         for (const combo of combos) {
-            const card = el('button', 'kasp-lc-card');
-            card.type = 'button';
-            card.dataset['id'] = combo.id;
+            const views = snap?.views.get(combo.id) ?? null;
+            const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
+            let card = had.get(combo.id);
+            if (card === undefined) {
+                card = el('button', 'kasp-lc-card');
+                card.type = 'button';
+                card.dataset['id'] = combo.id;
+                card.append(el('b'), picture(null), picture(null));
+                const id = combo.id;
+                card.addEventListener('click', () => pick(id));
+            }
+            const [name, turret, hull] = card.children;
+            if (name !== undefined && name.textContent !== combo.name) name.textContent = combo.name;
+            if (turret instanceof HTMLImageElement) show(turret, look('turret'));
+            if (hull instanceof HTMLImageElement) show(hull, look('hull'));
             card.classList.toggle('kasp-lc-picked', combo.id === picked);
             card.classList.toggle('kasp-lc-worn', combo.id === worn);
-            const views = ready ? (service?.describe(combo.id) ?? null) : null;
-            const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
-            card.append(el('b', undefined, combo.name), picture(look('turret')), picture(look('hull')));
-            card.addEventListener('click', () => pick(combo.id));
             cards.push(card);
         }
-        list.replaceChildren(...cards);
+        // the list's children replaced only when they are not already these, in this order
+        const kids = [...list.children];
+        if (kids.length !== cards.length || kids.some((kid, i) => kid !== cards[i])) list.replaceChildren(...cards);
         renderFoot(ready);
+    }
+
+    // a card's picture set only when its address changes (the same address keeps the drawn picture)
+    function show(img: HTMLImageElement, address: string | null): void {
+        if (address === null || img.getAttribute('src') === address) return;
+        img.style.visibility = '';
+        img.src = address;
     }
 
     // a pick: only the white edge moves, and the foot follows
@@ -162,7 +235,7 @@
     function renderFoot(ready: boolean): void {
         if (foot === null) return;
         const note = message(ready);
-        foot.replaceChildren(...(note === null ? [] : [el('div', 'kasp-lc-note', note)]), equipButton(ready && picked !== null));
+        foot.replaceChildren(...(note === null ? [] : [el('div', 'kasp-lc-note', note)]), equipButton(picked !== null, ready));
     }
 
     // the last equip in one line: how many parts it changed, found already on, skipped (not owned) or could not change
@@ -187,17 +260,18 @@
     }
 
     function message(ready: boolean): string | null {
-        if (!ready) return say('notReady');
+        if (!ready && loadFailed) return say('loadFailed');
         const r = report?.report;
         if (r?.reason === 'busy' || r?.reason === 'missing') return say(r.reason);
         return null;
     }
 
-    function equipButton(can: boolean): HTMLButtonElement {
+    function equipButton(can: boolean, ready: boolean): HTMLButtonElement {
         const b = el('button', 'kasp-lc-equip', equipping ? say('equipping') : say('equip'));
         b.type = 'button';
         b.disabled = !can || equipping;
-        const wait = service?.cooldownMs() ?? 0;
+        // the cooldown is known only with the garage loaded (after the load, onEquip draws the foot again)
+        const wait = ready ? (service?.cooldownMs() ?? 0) : 0;
         if (can && wait > 0 && !equipping) {
             const seconds = Math.ceil(wait / 1000);
             b.textContent = say('wait');
@@ -205,7 +279,7 @@
             b.style.setProperty('--kasp-cb-from', String(seconds));
             b.style.animationDuration = `${seconds}s`;
             b.addEventListener('animationend', (event) => {
-                if (event.animationName === 'kasp-cb-countdown') renderFoot(true);
+                if (event.animationName === 'kasp-cb-countdown') renderFoot(service?.ready() ?? false);
             });
         }
         b.addEventListener('click', () => {
@@ -218,6 +292,22 @@
     async function onEquip(id: string): Promise<void> {
         if (service === undefined) return;
         equipping = true;
+        loadFailed = false;
+        // the garage not loaded yet: the opening's request waited for (or, after a failed one, asked for again), then the equip goes
+        // on by itself
+        if (!service.ready()) {
+            showLoading();
+            const ok = await service.loadGarage();
+            if (!ok || service.cooldownMs() > 0) {
+                loadFailed = !ok;
+                equipping = false;
+                render();
+                await hideLoading();
+                return;
+            }
+            render();
+            await hideLoading();
+        }
         renderFoot(true);
         // the equip show on the hangar's rings (31c2, lobby.ts), as the garage's: not for the combo already worn, and off with the
         // garage's equip show switch

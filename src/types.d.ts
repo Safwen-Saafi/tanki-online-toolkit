@@ -1203,6 +1203,8 @@ interface KaspCombosHook {
     readonly insertDevice: (device: unknown, item: unknown) => boolean;
     readonly skin: (skin: unknown, item: unknown) => boolean;
     readonly shot: (shot: unknown, item: unknown) => boolean;
+    // the game's own "load the garage" request (the Garage button's first half, without its screen switch); false when not found
+    readonly load: () => boolean;
 }
 
 // One saved part of a combo (load-bearing: the stored list and the export file, 31d). id: the game's item or augment id as text;
@@ -1259,6 +1261,19 @@ interface KaspComboService {
     readonly worn: () => string | null;
     // 31b: the saved combo that is exactly what is worn now (the Save card says it is already saved), or null
     readonly same: () => string | null;
+    // describe() for every saved combo, worn() and same(), from one read of the garage (a screen's drawing asks once, never per
+    // card); null before the garage is loaded
+    readonly snapshot: () => KaspComboSnapshot | null;
+    // the garage's data from the lobby (spike 2026-12-02): sends the game's own garage request when the garage is not loaded and
+    // waits for the data (when the lobby's Combos window opens, or a press of Equip after a failed try, up to 30 s); true once the
+    // garage is loaded
+    readonly loadGarage: () => Promise<boolean>;
+}
+
+interface KaspComboSnapshot {
+    readonly worn: string | null;
+    readonly same: string | null;
+    readonly views: ReadonlyMap<string, readonly KaspComboView[]>;
 }
 
 // One part of a saved combo as it is now (31b): its name and picture read live from the game, whether the player still owns it
@@ -1292,6 +1307,8 @@ interface Window {
     // The combo manager (31): the injector's hook in the game's garage module, and the service combos.ts makes of it.
     __kaspCombos?: KaspCombosHook;
     __kaspComboService?: KaspComboService;
+    // on while the lobby's Combos window waits for the garage: the game's server messages are carried out in slices (injector.ts)
+    __kaspSocketSlices?: boolean;
     // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
     // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows; and
     // page_marks.ts, which tells it each change of the lit garage tab.

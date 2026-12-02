@@ -198,12 +198,6 @@ html[data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='3.2'/%3E%3C/svg%3E") center / contain no-repeat;
     }
 
-    /* before the first garage visit: the cards dimmed, no picking */
-    & .kasp-lc-off .kasp-lc-card {
-        opacity: 0.45;
-        pointer-events: none;
-    }
-
     & .kasp-lc-empty {
         grid-column: 1 / -1;
         padding: 1em 0.2em;
@@ -265,6 +259,46 @@ html[data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
         content: counter(kasp-cb-m) ":" counter(kasp-cb-s, decimal-leading-zero);
         margin-left: 0.5em;
     }
+
+    /* the garage loading (owner 2026-12-02): a cover over the cards and the foot (under the title bar, so the dock's tabs stay
+       usable) that greys them and takes every click, a turning ring and the words in its middle. It fades away (opacity only, drawn
+       by the graphics card) once everything is ready (lobby_combos.ts). */
+    & .kasp-lc-wait {
+        position: absolute;
+        inset: var(--kasp-dock-head) 0 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 1em;
+        background: rgb(0 0 0 / 0.3);
+        -webkit-backdrop-filter: grayscale(1) brightness(0.6);
+        backdrop-filter: grayscale(1) brightness(0.6);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        text-shadow: 0 1px 0.4em rgb(0 0 0 / 0.6);
+        animation: kasp-dock-fade 0.2s ease backwards;
+    }
+
+    & .kasp-lc-wait.kasp-lc-out {
+        pointer-events: none;
+        animation: kasp-dock-fade-out 0.3s ease forwards;
+    }
+
+    & .kasp-lc-wait i {
+        width: 2.6em;
+        height: 2.6em;
+        box-sizing: border-box;
+        border-radius: 50%;
+        border: 0.25em solid rgb(255 255 255 / 0.15);
+        border-top-color: #76ff33;
+        animation: kasp-lc-turn 0.8s linear infinite;
+    }
+}
+
+@keyframes kasp-lc-turn {
+    to { transform: rotate(1turn); }
 }
 
 /* a tab press: the window stands in place at once (the dock's swap); closing: the dock's shrink */

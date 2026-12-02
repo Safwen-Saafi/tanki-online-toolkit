@@ -229,18 +229,20 @@
     function render(): void {
         if (col === null || row === null) return;
         const combos = service?.list() ?? [];
-        if (picked === null || !combos.some((c) => c.id === picked)) picked = service?.worn() ?? combos[0]?.id ?? null;
-        const worn = service?.worn() ?? null;
+        // the garage read once for the whole drawing (the service's snapshot), never per card
+        const snap = service?.snapshot() ?? null;
+        const worn = snap?.worn ?? null;
+        if (picked === null || !combos.some((c) => c.id === picked)) picked = worn ?? combos[0]?.id ?? null;
         row.replaceChildren();
         col.replaceChildren();
-        drawRow(row, combos, worn);
-        drawColumn(col, combos.find((c) => c.id === picked) ?? null);
+        drawRow(row, combos, worn, snap);
+        drawColumn(col, combos.find((c) => c.id === picked) ?? null, snap);
         flashing = null;
     }
 
-    function drawRow(row: HTMLDivElement, combos: readonly KaspCombo[], worn: string | null): void {
+    function drawRow(row: HTMLDivElement, combos: readonly KaspCombo[], worn: string | null, snap: KaspComboSnapshot | null): void {
         // what is worn is already a saved combo (exactly): the Save card says so, and a click shows that combo instead of saving
-        const same = service?.same() ?? null;
+        const same = snap?.same ?? null;
         const known = combos.find((c) => c.id === same) ?? null;
         const save = el('button', `kasp-cb-card kasp-cb-save kasp-cb-glass${known === null ? '' : ' kasp-cb-known'}`, known === null ? say('save') : say('known'));
         save.type = 'button';
@@ -255,7 +257,7 @@
             card.classList.toggle('kasp-cb-picked', combo.id === picked);
             card.classList.toggle('kasp-cb-worn', combo.id === worn);
             card.classList.toggle('kasp-cb-flash', combo.id === flashing);
-            const views = service?.describe(combo.id) ?? null;
+            const views = snap?.views.get(combo.id) ?? null;
             const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
             card.append(el('b', undefined, combo.name), picture(look('turret')), picture(look('hull')));
             card.addEventListener('click', () => {
@@ -267,7 +269,7 @@
         }
     }
 
-    function drawColumn(col: HTMLDivElement, combo: KaspCombo | null): void {
+    function drawColumn(col: HTMLDivElement, combo: KaspCombo | null, snap: KaspComboSnapshot | null): void {
         if (combo === null) {
             col.append(el('div', 'kasp-cb-cap', say('combo')), el('div', 'kasp-cb-empty', note ?? say('empty')));
             return;
@@ -280,7 +282,7 @@
         const sum = summary(done);
         if (sum !== null) top.append(sum);
         col.append(top, title(combo));
-        const shown = service?.describe(combo.id) ?? savedViews(combo);
+        const shown = snap?.views.get(combo.id) ?? savedViews(combo);
         // a locked slot (no skins or shot colours at all) has nothing of its own to change: it shows its turret's or hull's dot
         const did = (v: KaspComboView): KaspComboReportPart | undefined => {
             const slot = v.state === 'locked' ? (v.slot.startsWith('turret') ? 'turret' : 'hull') : v.slot;

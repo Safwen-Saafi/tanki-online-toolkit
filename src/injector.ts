@@ -2307,6 +2307,26 @@
         if (code[mount.at - 1] !== '}') return skip('equip action place');
         const store = `${holder}().${storeNamesFound.get}()`;
         const send = (make: string): string => `try{${store}.${storeNamesFound.dispatch}(${make});return!0}catch(e){return!1}`;
+        // The game's own "load the garage" request (spike, 2026-12-02). The Garage button runs a thunk of the game's "load with the
+        // lobby loader" kind, (navigate, request, isLoaded): request = dispatch(<load>), a data-less action the lobby layout model
+        // answers with the server's showGarage (the server then sends the garage, which fills the garage state); navigate = the switch
+        // to the "Garage" screen, client-only (leaving the garage sends the server nothing). The in-battle garage key sends the same
+        // <load>. Found by the button's thunk: the switch to the "Garage" screen class, then the request. Missing: no lobby loading,
+        // the old "open the garage once" note stays.
+        const D = asPattern(storeNamesFound.dispatch);
+        const garageScreen = exactlyOne(code, new RegExp(R`function (${N})\(t\)\{t=t===${N}\?${N}\(\)\.${N}:t,${N}\.call\(this\),this\.${N}=t,this\.${N}="Garage"\}`, 'g'));
+        const opener =
+            garageScreen === null
+                ? null
+                : exactlyOne(
+                      code,
+                      new RegExp(
+                          R`return function\(\)\{return t\.${D}\(new ${N}\(new ${asPattern(garageScreen[1])}\(n\)\)\),${N}\}\}\(t,n\),r=function\(t\)\{return function\(\)\{return t\.${D}\((${N})\),${N}\}\}\(t\);t\.${D}\(new ${N}\(i,r,`,
+                          'g',
+                      ),
+                  );
+        const load = opener !== null && opener.index !== undefined && sameModule(opener.index, mount.at) ? opener[1] : null;
+        if (load === null) warn(`${LOG} could not find the game's garage loading in this bundle, the lobby's combos need one garage visit`);
         const C = (part: keyof typeof others): string => others[part]?.cls ?? '';
         // The game's own pictures the turret and hull screen shows in its augment, skin and shot colour buttons (its code, 2026-12-01):
         // standard skin, standard shot colour, no augment (turret, hull), and the lock for a turret with no skins or shot colours. Each
@@ -2330,7 +2350,8 @@
             `removeDevice:function(d,i){${send(`new ${C('removeDevice')}(d,i)`)}},` +
             `insertDevice:function(d,i){${send(`new ${C('insertDevice')}(d,i)`)}},` +
             `skin:function(s,i){${send(`new ${wears.skin}(s,i)`)}},` +
-            `shot:function(s,i){${send(`new ${wears.shot}(s,i)`)}}};`;
+            `shot:function(s,i){${send(`new ${wears.shot}(s,i)`)}},` +
+            `load:function(){${load === null ? 'return!1' : send(load)}}};`;
         return applyEdits(code, [{ at: mount.at, length: 0, text }]);
     }
 
@@ -2417,6 +2438,88 @@
         window.__kaspShowroom?.start();
     }
 
+    // The game's lookups by class (owner's trace 2026-12-02): the game keeps its parts in tables keyed by a class (its model
+    // registry, which it asks for every garage item when the garage loads, among others). A class's hash code is the hash of its
+    // name, and the game is built with every class of its own named "" (about 316 of them), so they all have the hash code 0: each
+    // table becomes one long chain, and every lookup compares its way along it. Loading the garage did about 280 ms of that in one
+    // block (the lobby stopped for half a second when the Combos window loaded it). The hash code becomes a number of the class's
+    // own (one per JS class, kept in a WeakMap, so equal classes keep equal codes and a class's code never changes), which the
+    // tables spread out; nothing else changes (the tables keep their order, which is the order things were put in).
+    //   Vr(Zo).hashCode=function(){var t=this.o(),n=null==t?null:Gr(t);return null==n?0:n}
+    // ->Vr(Zo).hashCode=(function(){var m=new WeakMap,k=0;return function(){var c=this.cb(),h;...}})()
+    function patchClassHash(code: string): string | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const found = exactlyOne(
+            code,
+            new RegExp(
+                R`(${N})\((${N})\)\.equals=function\(t\)\{return!\(t instanceof ${N}\)&&t instanceof \2&&${N}\(this\.(${N})\(\),t\.\3\(\)\)\},\1\(\2\)\.hashCode=` +
+                    R`(function\(\)\{var t=this\.${N}\(\),n=null==t\?null:${N}\(t\);return null==n\?0:n\})`,
+                'g',
+            ),
+        );
+        if (found === null || found.index === undefined) {
+            warn(`${LOG} could not find the game's class hash in this bundle, its class lookups stay slow (the garage loading stops the lobby for a moment)`);
+            return null;
+        }
+        const [whole, , , native, old] = found;
+        const text =
+            `(function(){var m=new WeakMap,k=0;return function(){var c,h;try{c=this.${native}()}catch(e){return 0}` +
+            `if(null===c||"function"!=typeof c&&"object"!=typeof c)return 0;` +
+            `h=m.get(c);return void 0===h&&(h=k=k+1|0,m.set(c,h)),h}})()`;
+        return applyEdits(code, [{ at: found.index + whole.length - old.length, length: old.length, text }]);
+    }
+
+    // The game's server messages in slices (owner's trace 2026-12-02): the garage comes from the server as one message holding
+    // about seven commands (load the objects, the item lists, "loaded"), and the game carries them all out in one go, about 180 ms
+    // in which the page draws nothing (the lobby stopped for a moment when the Combos window loaded the garage). The game's message
+    // handler reads a message's packets and, for each command in them, decodes it and carries it out:
+    //   !function(t,n){var i=t.f7w_1,r=...;t.y7v_1.r7o(r,n),r.b2v();for(var e=Qn().x7i(ei());Ee(t).d7i(r,e);){t:for(;e.m7i_1.d2u();)
+    //   try{var u=t.x7v_1.b7j(e);...;t.z7v_1.g7p(s)}catch(n){if(n instanceof Error){...;break t}throw n}e.d3()}if(...)...}(t,ui(n))
+    // It becomes the same steps, in the same order, as a loop that can stop after a command and go on after the next frame is drawn:
+    // only while window.__kaspSocketSlices is on (combos.ts turns it on while the Combos window waits for the garage) and only once
+    // a slice has run SLICE_MS; otherwise it never stops, as the game's own. A message that comes while one is still being carried
+    // out waits behind it (the game reads the next message's bytes after the last one's leftover), so the order never changes. A
+    // command is never split (the next one can only be decoded once the last one is carried out: it may name objects it made).
+    // When the tab is hidden (no frames), the next slice goes after 100 ms at the latest.
+    function patchSocketSlices(code: string): string | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const found = exactlyOne(
+            code,
+            new RegExp(
+                R`!function\(t,n\)\{(var i=t\.${N},r=null==i\?[^;]{1,80}:i;t\.${N}\.${N}\(r,n\),r\.${N}\(\);)` +
+                    R`for\(var e=([^;]{1,60});([^;]{1,60}\(r,e\));\)\{t:for\(;(e\.${N}\.${N}\(\));\)` +
+                    R`try\{(var u=t\.${N}\.${N}\(e\);if\(null==u\)throw ${N}\("Decoded command is null"\);var s=u;t\.${N}\.${N}\(s\))\}` +
+                    R`catch\(n\)\{if\(n instanceof Error\)\{var o=n;(${N}\(\)\.${N}\(t,o\));break t\}throw n\}(e\.${N}\(\))\}` +
+                    R`(if\([^]{1,240}?)\}\(t,(${N})\(n\)\)`,
+                'g',
+            ),
+        );
+        if (found === null || found.index === undefined) {
+            warn(`${LOG} could not find the game's message handler in this bundle, the garage loading from the Combos window stops the lobby for a moment`);
+            return null;
+        }
+        const [whole, setup, packetHolder, nextPacket, hasCommand, command, logError, packetDone, finish, bytes] = found;
+        const SLICE_MS = 8;
+        const text =
+            `!function(t,n){var Q=t.__kaspQ||(t.__kaspQ={l:[],b:!1,c:null});Q.l.push(n),Q.b||function k(){` +
+            `var c,r,e,w=performance.now()+${SLICE_MS};Q.b=!0;try{for(;;){` +
+            // the next message, set up as the game sets it up
+            `if(null===Q.c){if(0===Q.l.length){Q.b=!1;return}n=Q.l.shift();${setup}Q.c={r:r,e:${packetHolder},p:!1}}` +
+            `c=Q.c,r=c.r,e=c.e;` +
+            // the next packet, or the message done (its leftover kept, as the game keeps it)
+            `if(!c.p){if(!(${nextPacket})){${finish};Q.c=null;continue}c.p=!0}` +
+            `if(!(${hasCommand})){${packetDone},c.p=!1;continue}` +
+            // one command, decoded and carried out; an error ends its packet, as in the game
+            `try{${command}}catch(n){if(!(n instanceof Error))throw n;var o=n;${logError},${packetDone},c.p=!1;continue}` +
+            // a slice's time used up while the garage loads: the rest after the next frame
+            `if(window.__kaspSocketSlices&&performance.now()>w){var g=!1,f=function(){g||(g=!0,k())};` +
+            `requestAnimationFrame(function(){setTimeout(f,0)}),setTimeout(f,100);return}` +
+            `}}catch(x){throw Q.b=!1,Q.c=null,x}}()}(t,${bytes}(n))`;
+        return applyEdits(code, [{ at: found.index, length: whole.length, text }]);
+    }
+
     // The bundle with every hook that could be added, and the labels of those hooks.
     function patchBundle(code: string): { readonly code: string; readonly hooked: string[] } {
         let result = code;
@@ -2426,6 +2529,16 @@
             if (patched === null) continue;
             result = patched;
             hooked.push(hook.label);
+        }
+        const classHash = patchClassHash(result);
+        if (classHash !== null) {
+            result = classHash;
+            hooked.push('class-hash');
+        }
+        const socketSlices = patchSocketSlices(result);
+        if (socketSlices !== null) {
+            result = socketSlices;
+            hooked.push('socket-slices');
         }
         const garage = patchGarageItem(result);
         if (garage !== null) {
