@@ -1273,7 +1273,23 @@ interface KaspComboService {
     readonly exportFile: (ids: readonly string[]) => Promise<boolean>;
     readonly chooseFile: () => Promise<File | null>;
     readonly importFile: (file: Blob) => Promise<KaspComboImport>;
+    // 31d2: one saved combo's chat line `TOTK1 <turret> + <hull>: <code>` (at most 299 letters, the lobby chat box's limit; null when it is not saved); the chat
+    // line in a text, broken or not (null when there is none); a chat line's combo added (needs the garage loaded)
+    readonly shareLine: (id: string) => Promise<string | null>;
+    readonly findCode: (text: string) => string | null;
+    readonly addCode: (text: string) => Promise<KaspComboCodeAdd>;
+    // what each of these chat lines is before any click: broken, newer, a combo already saved, or new (one garage read for all;
+    // nothing written)
+    readonly codeStates: (lines: readonly string[]) => Promise<KaspComboCodeState[]>;
 }
+
+type KaspComboCodeState = 'broken' | 'newer' | 'saved' | 'new';
+
+// What adding a chat code did (load-bearing): the added combo's name and how many of its parts this game does not list (left out),
+// or why nothing was added
+type KaspComboCodeAdd =
+    | { readonly ok: true; readonly name: string; readonly left: number }
+    | { readonly ok: false; readonly reason: 'not-code' | 'broken' | 'newer' | 'known' | 'nothing' | 'not-loaded' | 'storage' };
 
 // What an import did (load-bearing for 31d2): the counts, or why the whole file was refused (nothing added then)
 type KaspComboImport =

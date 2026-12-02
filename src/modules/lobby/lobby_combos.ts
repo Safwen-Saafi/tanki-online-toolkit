@@ -55,6 +55,23 @@
         'file-too-big': 'This file is too big',
         'file-not-loaded': 'The garage did not load. Try again.',
         'file-storage': 'The browser refused to save',
+        share: 'Share',
+        shareTip: "Put this combo's code into the chat box (you pick who gets it and press Enter)",
+        copyTip: "Copy this combo's code (for Discord)",
+        copied: 'Code copied',
+        copyFailed: 'The browser refused to copy',
+        pasteTip: 'Paste a combo code',
+        pasteHint: 'Paste a combo code here (Ctrl+V)',
+        add: 'Add',
+        codeAdded: 'Added: {name}',
+        codeLeft: 'left out: {n} (not in your game)',
+        'code-not-code': 'This is not a combo code',
+        'code-broken': 'This code is broken',
+        'code-newer': 'This code is from a newer version of the extension',
+        'code-known': 'Already saved',
+        'code-nothing': 'Nothing in this code is in your game',
+        'code-not-loaded': 'The garage did not load. Try again.',
+        'code-storage': 'The browser refused to save',
     };
     const RU: Words = {
         equip: 'Установить',
@@ -87,6 +104,23 @@
         'file-too-big': 'Файл слишком большой',
         'file-not-loaded': 'Гараж не загрузился. Попробуй ещё раз.',
         'file-storage': 'Браузер не дал сохранить',
+        share: 'В чат',
+        shareTip: 'Вставить код этого комбо в чат (кому отправить и Enter — решаешь ты)',
+        copyTip: 'Скопировать код этого комбо (для Discord)',
+        copied: 'Код скопирован',
+        copyFailed: 'Браузер не дал скопировать',
+        pasteTip: 'Вставить код комбо',
+        pasteHint: 'Вставь сюда код комбо (Ctrl+V)',
+        add: 'Добавить',
+        codeAdded: 'Добавлено: {name}',
+        codeLeft: 'пропущено: {n} (нет в твоей игре)',
+        'code-not-code': 'Это не код комбо',
+        'code-broken': 'Код повреждён',
+        'code-newer': 'Код из более новой версии расширения',
+        'code-known': 'Уже сохранено',
+        'code-nothing': 'Ничего из этого кода нет в твоей игре',
+        'code-not-loaded': 'Гараж не загрузился. Попробуй ещё раз.',
+        'code-storage': 'Браузер не дал сохранить',
     };
     const say = (key: string): string => ((page?.language() ?? 'EN') === 'RU' ? RU : EN)[key] ?? key;
 
@@ -102,6 +136,11 @@
     let importing = false;
     // Select mode (31d1, owner 2026-12-02): the combos ticked for one file, or null when not selecting
     let selecting: Set<string> | null = null;
+    // the chat code (31d2): the last Copy's or Add's words, shown in the summary's place until the next equip or import; the paste
+    // line under the title bar while it is open
+    let codeNote: { readonly text: string; readonly ok: boolean } | null = null;
+    let paste: HTMLDivElement | null = null;
+    let adding = false;
     // whether the last request for the garage (on opening, or by a press of Equip) failed
     let loadFailed = false;
     // the worn combo as last seen with the garage loaded (the mark while the garage is not loaded)
@@ -155,6 +194,8 @@
         window.__kaspLobby?.equipPrepare();
         report = null;
         fileReport = null;
+        codeNote = null;
+        paste = null;
         selecting = null;
         loadFailed = false;
         render();
@@ -233,8 +274,8 @@
         win?.classList.toggle('kasp-lc-selecting', selecting !== null);
         if (selecting !== null) head.replaceChildren(...selectHead(combos));
         else {
-            const sum = fileReport !== null ? fileSummary(fileReport) : summary();
-            head.replaceChildren(...(sum === null ? [] : [sum]), ...fileButtons(combos.length > 0));
+            const sum = codeNote !== null ? codeLine(codeNote) : fileReport !== null ? fileSummary(fileReport) : summary();
+            head.replaceChildren(...(sum === null ? [] : [sum]), ...fileButtons(combos.length > 0), el('i', 'kasp-lc-sep'), pasteIcon());
         }
         const had = new Map<string, HTMLButtonElement>();
         for (const card of list.children) if (card instanceof HTMLButtonElement && card.dataset['id'] !== undefined) had.set(card.dataset['id'], card);
@@ -310,7 +351,11 @@
             return;
         }
         const note = message(ready);
-        foot.replaceChildren(...(note === null ? [] : [el('div', 'kasp-lc-note', note)]), equipButton(picked !== null, ready));
+        // 31d2 (the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): the picked combo's actions together, Equip,
+        // Share and Copy code
+        const row = el('div', 'kasp-lc-footrow');
+        row.append(equipButton(picked !== null, ready), ...codeButtons());
+        foot.replaceChildren(...(note === null ? [] : [el('div', 'kasp-lc-note', note)]), row);
     }
 
     // the last equip in one line: how many parts it changed, found already on, skipped (not owned) or could not change
@@ -353,6 +398,8 @@
         });
         out.disabled = picked === null;
         const select = icon('kasp-lc-sel', say('selectTip'), () => {
+            closePaste();
+            codeNote = null;
             selecting = new Set();
             render();
         });
@@ -390,6 +437,7 @@
             const ok = await service.loadGarage();
             loadFailed = !ok;
             fileReport = ok ? await service.importFile(file) : { ok: false, reason: 'not-loaded' };
+            codeNote = null;
             report = null;
         } finally {
             importing = false;
@@ -418,6 +466,179 @@
             out.append(part);
         }
         if (out.childElementCount === 0) out.textContent = say('fileNothing');
+        return out;
+    }
+
+    // ---- the chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): Share and Copy code beside
+    // Equip, Paste code a fourth icon in the title bar opening a glass line under it ----
+
+    function codeButtons(): HTMLButtonElement[] {
+        const share = el('button', 'kasp-lc-side kasp-lc-share', say('share'));
+        share.type = 'button';
+        share.title = say('shareTip');
+        share.disabled = picked === null;
+        share.addEventListener('click', () => {
+            if (picked !== null) void onShare(picked);
+        });
+        const copy = el('button', 'kasp-lc-side kasp-lc-copy');
+        copy.type = 'button';
+        copy.title = say('copyTip');
+        copy.setAttribute('aria-label', copy.title);
+        copy.disabled = picked === null;
+        copy.addEventListener('click', () => {
+            if (picked !== null) void onCopy(picked);
+        });
+        return [share, copy];
+    }
+
+    // Share: the dock switched to the game's chat (the game's own chat button, as the dock's CHAT tab does; this window closes once
+    // the chat is drawn), the game's chat box waited for right after the click (2 s at most), then the line put in it with the caret at
+    // its end. Never sent: the player picks who gets it and presses Enter. Without the box the line goes onto the clipboard instead.
+    // the game's chat box has no class of its own (read in its code, build 6522cbc6: a plain text input, not bound to the game's
+    // state, in a box styled without a name, the chat window's only input, at its foot); the last input in the chat window
+    const SHARE_WAIT_MS = 2000;
+    async function onShare(id: string): Promise<void> {
+        const line = (await service?.shareLine(id)) ?? null;
+        if (line === null) return;
+        window.__kaspDock?.swapTo('chat');
+        const until = performance.now() + SHARE_WAIT_MS;
+        const find = (): HTMLInputElement | null => {
+            const all = document.querySelectorAll<HTMLInputElement>('.ChatComponentStyle-chatWindow input:not([type="hidden"], [type="checkbox"], [type="radio"])');
+            return all[all.length - 1] ?? null;
+        };
+        let box = find();
+        while (box === null && performance.now() < until) {
+            await frame();
+            box = find();
+        }
+        if (box === null) {
+            console.info('[KI-test] combo share: the chat box did not show; the line went onto the clipboard');
+            void navigator.clipboard.writeText(line).catch(() => undefined);
+            return;
+        }
+        // the game's box is a React field: its own value setter, then an input event, or React puts its old text back
+        const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box) as object, 'value')?.set;
+        if (setter === undefined) box.value = line;
+        else setter.call(box, line);
+        box.dispatchEvent(new Event('input', { bubbles: true }));
+        box.focus();
+        try {
+            box.setSelectionRange(line.length, line.length);
+        } catch {
+            // a field kind with no caret position: the text is in, the caret stays where the browser puts it
+        }
+    }
+
+    async function onCopy(id: string): Promise<void> {
+        const line = (await service?.shareLine(id)) ?? null;
+        let copied = false;
+        if (line !== null) {
+            try {
+                await navigator.clipboard.writeText(line);
+                copied = true;
+            } catch {
+                // the browser refused (the page not focused, or the permission taken away): said below
+            }
+        }
+        codeNote = { text: say(copied ? 'copied' : line === null ? 'missing' : 'copyFailed'), ok: copied };
+        fileReport = null;
+        report = null;
+        render();
+    }
+
+    function pasteIcon(): HTMLButtonElement {
+        const b = el('button', 'kasp-lc-fbtn kasp-lc-paste');
+        b.type = 'button';
+        b.title = say('pasteTip');
+        b.setAttribute('aria-label', b.title);
+        b.addEventListener('click', openPaste);
+        return b;
+    }
+
+    // the paste line under the title bar: the field, Add and Cancel; Enter adds and Escape closes while the field has the keys (the
+    // game sees none)
+    function openPaste(): void {
+        if (win === null || head === null) return;
+        const had = paste?.querySelector('input');
+        if (had !== null && had !== undefined && paste?.isConnected === true) {
+            had.focus();
+            return;
+        }
+        const line = el('div', 'kasp-lc-pasteline');
+        const input = el('input');
+        input.placeholder = say('pasteHint');
+        input.spellcheck = false;
+        input.autocomplete = 'off';
+        input.maxLength = 2000;
+        const add = el('button', 'kasp-lc-pill kasp-lc-go', say('add'));
+        add.type = 'button';
+        const cancel = el('button', 'kasp-lc-pill', say('cancel'));
+        cancel.type = 'button';
+        for (const type of ['keydown', 'keyup', 'keypress'] as const) {
+            input.addEventListener(type, (event) => {
+                event.stopPropagation();
+                if (type === 'keydown' && event.key === 'Enter') void onAdd(input.value, add);
+                if (type === 'keydown' && event.key === 'Escape') closePaste();
+            });
+        }
+        add.addEventListener('click', () => void onAdd(input.value, add));
+        cancel.addEventListener('click', closePaste);
+        line.append(input, add, cancel);
+        head.after(line);
+        paste = line;
+        window.setTimeout(() => input.focus(), 0);
+    }
+
+    function closePaste(): void {
+        paste?.remove();
+        paste = null;
+    }
+
+    // a pasted line's combo added: the garage asked for first when it is not loaded (with the window's cover, as Import), then the
+    // line closes when it was added, and stays open with the text to fix when it was not
+    async function onAdd(text: string, button: HTMLButtonElement): Promise<void> {
+        if (service === undefined || adding) return;
+        adding = true;
+        button.disabled = true;
+        const cover = !service.ready();
+        let result: KaspComboCodeAdd = { ok: false, reason: 'not-loaded' };
+        try {
+            if (cover) showLoading();
+            const ok = await service.loadGarage();
+            loadFailed = !ok;
+            if (ok) result = await service.addCode(text);
+        } finally {
+            adding = false;
+            button.disabled = false;
+        }
+        codeNote = codeWords(result);
+        if (result.ok) {
+            picked = service.list()[0]?.id ?? picked;
+            closePaste();
+        }
+        report = null;
+        fileReport = null;
+        render();
+        if (cover) await hideLoading();
+    }
+
+    function codeWords(r: KaspComboCodeAdd): { readonly text: string; readonly ok: boolean } {
+        if (!r.ok) return { text: say(`code-${r.reason}`), ok: false };
+        const left = r.left > 0 ? ` · ${say('codeLeft').replace('{n}', String(r.left))}` : '';
+        return { text: say('codeAdded').replace('{name}', r.name) + left, ok: true };
+    }
+
+    // the code's words in the summary's place: green with a dot when it worked, yellow when not
+    function codeLine(n: { readonly text: string; readonly ok: boolean }): HTMLDivElement {
+        const out = el('div', 'kasp-lc-sum');
+        if (!n.ok) {
+            out.classList.add('kasp-lc-filebad');
+            out.textContent = n.text;
+            return out;
+        }
+        const part = el('span', 'kasp-lc-codeok');
+        part.append(el('i', 'kasp-lc-dot kasp-lc-st-applied'), document.createTextNode(n.text));
+        out.append(part);
         return out;
     }
 
@@ -456,6 +677,7 @@
         equipping = true;
         loadFailed = false;
         fileReport = null;
+        codeNote = null;
         // the garage not loaded yet: the opening's request waited for (or, after a failed one, asked for again), then the equip goes
         // on by itself
         if (!service.ready()) {

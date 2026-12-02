@@ -332,12 +332,16 @@
             fresh.push({ row: child, name, me: getComputedStyle(first).cursor !== 'pointer', to: labels.length > 1 });
         }
         // write: the marks, then the runs over the whole list
+        const codes: { readonly button: HTMLButtonElement; readonly line: string }[] = [];
         for (const { row, name, me, to } of fresh) {
             row.dataset.kaspChatWho = me ? '\u0000me' : name;
             row.toggleAttribute('data-kasp-chat-me', me);
             row.toggleAttribute('data-kasp-chat-to', to);
             if (!me) row.style.setProperty('--kasp-face', faceOf(name));
+            const code = me ? null : addComboButton(row);
+            if (code !== null) codes.push(code);
         }
+        if (codes.length > 0) markSaved(codes);
         let prev: HTMLElement | null = null;
         for (const child of list.children) {
             const row = child instanceof HTMLElement && child.classList.contains(CHAT_ROW) ? child : null;
@@ -348,6 +352,106 @@
             prev = row;
         }
         prev?.toggleAttribute('data-kasp-chat-more', false);
+    }
+
+    // A combo's chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): a message from someone else
+    // holding one gets a green "+ Add combo" under its text, put in when the row is marked above (no watcher of its own). Its click
+    // adds the combo through the combo service (the garage asked for first when it is not loaded) and the button then says what
+    // happened. Only with the combo manager on (its service); the code is looked for in the message's own text (the names and the time
+    // left out, as the time stands right after the text).
+    const CHAT_LABELS = 'ChatComponentStyle-chatUserLabelsContainer';
+    const CHAT_TIME = 'ChatComponentStyle-timeContainer';
+    const COMBO_WORDS: Readonly<Record<'EN' | 'RU', Readonly<Record<string, string>>>> = {
+        EN: {
+            add: 'Add combo',
+            loading: 'Loading garage...',
+            added: 'Added',
+            addedLeft: 'Added · left out: {n}',
+            'not-code': 'Not a combo code',
+            broken: 'Broken code',
+            newer: 'Update the extension',
+            known: 'Already saved',
+            nothing: 'Nothing of it is in your game',
+            'not-loaded': 'Garage did not load, try again',
+            storage: 'The browser refused to save',
+        },
+        RU: {
+            add: 'Добавить комбо',
+            loading: 'Загружаю гараж...',
+            added: 'Добавлено',
+            addedLeft: 'Добавлено · пропущено: {n}',
+            'not-code': 'Это не код комбо',
+            broken: 'Код повреждён',
+            newer: 'Обнови расширение',
+            known: 'Уже сохранено',
+            nothing: 'Ничего из этого нет в твоей игре',
+            'not-loaded': 'Гараж не загрузился, попробуй ещё раз',
+            storage: 'Браузер не дал сохранить',
+        },
+    };
+    const comboSay = (key: string): string => COMBO_WORDS[(window.__kaspPage?.language() ?? 'EN') === 'RU' ? 'RU' : 'EN'][key] ?? key;
+
+    function messageText(row: HTMLElement): string {
+        const parts: string[] = [];
+        const walk = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        for (let node = walk.nextNode(); node !== null; node = walk.nextNode()) {
+            const owner = node.parentElement;
+            if (owner?.closest(`.${CHAT_LABELS}, .${CHAT_TIME}`) == null) parts.push(node.textContent ?? '');
+        }
+        return parts.join(' ');
+    }
+
+    function addComboButton(row: HTMLElement): { readonly button: HTMLButtonElement; readonly line: string } | null {
+        const service = window.__kaspComboService;
+        if (service === undefined || row.getElementsByClassName('kasp-chat-add').length > 0) return null;
+        const line = service.findCode(messageText(row));
+        if (line === null) return null;
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'kasp-chat-add';
+        b.textContent = comboSay('add');
+        // the press stays ours: the game's row and name menu never see it
+        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'] as const) b.addEventListener(type, (event) => event.stopPropagation());
+        b.addEventListener('click', () => void addFromChat(b, line));
+        // hidden until markSaved has asked whether it is saved already, so it never shows "Add combo" for a moment first
+        b.classList.add('kasp-chat-checking');
+        row.append(b);
+        return { button: b, line };
+    }
+
+    // The buttons of the rows just marked: a combo already saved, a broken code or a newer one says so at once (owner 2026-12-02: after
+    // the chat was opened again it said Add combo for a combo he had added, and for a code the chat had broken), one ask of the combo
+    // service for all of them
+    function markSaved(codes: readonly { readonly button: HTMLButtonElement; readonly line: string }[]): void {
+        const service = window.__kaspComboService;
+        const show = (states: readonly KaspComboCodeState[]): void => {
+            codes.forEach(({ button }, i) => {
+                button.classList.remove('kasp-chat-checking');
+                const state = states[i] ?? 'new';
+                if (state === 'new') return;
+                // the answers Add would give, before any click: already saved (grey), a broken or newer code (yellow)
+                button.classList.add(state === 'saved' ? 'kasp-chat-known' : 'kasp-chat-bad');
+                button.textContent = comboSay(state === 'saved' ? 'known' : state);
+                button.disabled = true;
+            });
+        };
+        if (service === undefined) show([]);
+        else service.codeStates(codes.map((c) => c.line)).then(show, () => show([]));
+    }
+
+    async function addFromChat(b: HTMLButtonElement, line: string): Promise<void> {
+        const service = window.__kaspComboService;
+        if (service === undefined || b.disabled) return;
+        b.disabled = true;
+        b.classList.remove('kasp-chat-added', 'kasp-chat-bad', 'kasp-chat-known');
+        if (!service.ready()) b.textContent = comboSay('loading');
+        const r: KaspComboCodeAdd = (await service.loadGarage()) ? await service.addCode(line) : { ok: false, reason: 'not-loaded' };
+        b.classList.toggle('kasp-chat-added', r.ok);
+        b.classList.toggle('kasp-chat-bad', !r.ok && r.reason !== 'known');
+        b.classList.toggle('kasp-chat-known', !r.ok && r.reason === 'known');
+        b.textContent = r.ok ? (r.left > 0 ? comboSay('addedLeft').replace('{n}', String(r.left)) : comboSay('added')) : comboSay(r.reason);
+        // a garage that did not load, or a refused write, can be tried again; every other answer stays
+        b.disabled = r.ok || (r.reason !== 'not-loaded' && r.reason !== 'storage');
     }
 
     function watchChat(list: HTMLElement): void {

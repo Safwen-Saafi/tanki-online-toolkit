@@ -902,16 +902,7 @@
                 known++;
                 continue;
             }
-            let name = combo.name;
-            if (taken.has(name)) {
-                const base = name.slice(0, MAX_NAME - 3);
-                for (let i = 2; ; i++) {
-                    if (!taken.has(`${base} ${i}`)) {
-                        name = `${base} ${i}`;
-                        break;
-                    }
-                }
-            }
+            const name = untaken(combo.name, taken);
             taken.add(name);
             added.push({ ...combo, name });
         }
@@ -919,9 +910,195 @@
         return { ok: true, added: added.length, known, broken };
     }
 
+    // a name as it is, or with a number after it when it is taken ("Name 2")
+    function untaken(name: string, taken: ReadonlySet<string>): string {
+        if (!taken.has(name)) return name;
+        const base = name.slice(0, MAX_NAME - 3);
+        for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`)) return `${base} ${i}`;
+    }
+
+    // ---- the chat code (31d2) ----
+    // One combo as a line for the game's chat: `TOTK1 <turret> + <hull>: <code>`. TOTK is the tag and 1 the version; the names are
+    // for people only (never read back). The code holds the combo's 14 game ids and a check value, nothing else: the receiver's own
+    // game gives each part's name, family and picture, in its own language. Its letters are the digits 2 to 9 and the small
+    // consonants but l and y, all sent through a private message unchanged in the owner's chat test (2026-12-02). Small letters only:
+    // the game's chat turned runs of capitals into small letters (owner, live, 2026-12-02), so a code is also read with its capitals
+    // made small. No vowels, so no word the chat's filter could star. The 14 ids in CODE_SLOTS' order joined with "-" (an empty slot
+    // left empty) make the text P; "1" + P read in base 11 ("-" is 10) is written in base 27, then 5 check letters: the first 4 bytes
+    // of SHA-256(P) as a number, modulo 27^5, in base 27. The line is untrusted (it may come from anyone): the check catches a changed, cut or
+    // starred letter, not someone who works it out again on purpose; the part checks and the game check keep a bad combo out.
+
+    const CODE_LETTERS = '23456789bcdfghjkmnpqrstvwxz';
+    const CODE_BASE = BigInt(CODE_LETTERS.length);
+    const CODE_VERSION = 1;
+    const CODE_CHECK = 5;
+    const CODE_MAX = 250;
+    // the lobby chat box takes at most 299 letters (its own limit, read in the game's code, build 6522cbc6)
+    const LINE_MAX = 299;
+    const CODE_SLOTS = ['turret', 'hull', 'grenade', 'drone', 'paint', 'turretAugment', 'hullAugment', 'turretSkin', 'hullSkin', 'turretShot'] as const;
+    // the tag, the version, the names (any text but a line break, up to the first ": ") and the code (any run of signs, so a starred or
+    // changed code is still found, and Add says it is broken)
+    const LINE = /TOTK(\d{1,3}) [^\n\r]{0,200}?: ?(\S{1,300})/u;
+
+    function toLetters(n: bigint): string {
+        let out = '';
+        while (n > 0n) {
+            out = CODE_LETTERS[Number(n % CODE_BASE)] + out;
+            n /= CODE_BASE;
+        }
+        return out;
+    }
+
+    async function codeCheck(p: string): Promise<string> {
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p)));
+        const n = BigInt(((hash[0] << 24) | (hash[1] << 16) | (hash[2] << 8) | hash[3]) >>> 0) % CODE_BASE ** BigInt(CODE_CHECK);
+        return toLetters(n).padStart(CODE_CHECK, CODE_LETTERS[0]);
+    }
+
+    async function encode(ids: readonly string[]): Promise<string> {
+        const p = ids.join('-');
+        let n = 0n;
+        for (const c of '1' + p) n = n * 11n + (c === '-' ? 10n : BigInt(c));
+        return toLetters(n) + (await codeCheck(p));
+    }
+
+    // the 14 ids of a code ('' for an empty slot), or null when any letter is wrong, the check fails or the ids are not game ids
+    async function decode(said: string): Promise<string[] | null> {
+        const code = said.toLowerCase();
+        if (code.length <= CODE_CHECK || code.length > CODE_MAX) return null;
+        let n = 0n;
+        for (const c of code.slice(0, -CODE_CHECK)) {
+            const at = CODE_LETTERS.indexOf(c);
+            if (at < 0) return null;
+            n = n * CODE_BASE + BigInt(at);
+        }
+        let digits = '';
+        while (n > 0n) {
+            const d = Number(n % 11n);
+            digits = (d === 10 ? '-' : String(d)) + digits;
+            n /= 11n;
+        }
+        if (!digits.startsWith('1')) return null;
+        const p = digits.slice(1);
+        const ids = p.split('-');
+        if (ids.length !== CODE_SLOTS.length + 4 || ids.some((id) => id !== '' && !GAME_ID.test(id))) return null;
+        return (await codeCheck(p)) === code.slice(-CODE_CHECK) ? ids : null;
+    }
+
+    // What each of these chat lines is before any click (the chat's Add combo button says it at once, owner 2026-12-02): 'broken'
+    // (its letters or check fail), 'newer' (a later version), 'saved' (a combo already saved), or 'new'. Saved: its 14 ids against each saved combo's, a slot the saved combo left empty matching an id this game does not list
+    // (a part Add left out). Without the garage loaded only an exact match counts (the button's click then checks fully). One read of
+    // the garage for all the lines, nothing written.
+    async function codeStates(lines: readonly string[]): Promise<KaspComboCodeState[]> {
+        const decoded = await Promise.all(
+            lines.map(async (line): Promise<string[] | 'broken' | 'newer'> => {
+                const found = LINE.exec(line);
+                const version = found === null ? 0 : Number(found[1]);
+                if (version > CODE_VERSION) return 'newer';
+                return (version === CODE_VERSION ? await decode(found?.[2] ?? '') : null) ?? 'broken';
+            }),
+        );
+        if (decoded.every((ids) => !Array.isArray(ids))) return decoded.map((d) => (Array.isArray(d) ? 'new' : d));
+        const saved = load();
+        const g = readGarage();
+        const devices = g === null ? [] : devicesOf(g);
+        const lacks = (combo: KaspCombo, at: number, id: string): boolean => {
+            if (g === null) return false;
+            const slot = CODE_SLOTS[at];
+            if (slot !== 'turretAugment' && slot !== 'hullAugment') return !g.byId.has(id);
+            // an augment counts as missing only when its turret's or hull's list is in the game's memory and it is not in it
+            const owner = combo[slot === 'turretAugment' ? 'turret' : 'hull']?.base;
+            const list = devices.filter((d) => text(d[g.names.deviceBase]) === owner);
+            return list.length > 0 && !list.some((d) => text(d[g.names.deviceId]) === id);
+        };
+        return decoded.map((ids) =>
+            !Array.isArray(ids)
+                ? ids
+                : saved.some((combo) => {
+                    const have = [...CODE_SLOTS.map((slot) => combo[slot]?.id ?? ''), ...[0, 1, 2, 3].map((i) => combo.protections?.[i]?.id ?? '')];
+                    return ids.every((id, i) => have[i] === id || (have[i] === '' && id !== '' && lacks(combo, i, id)));
+                })
+              ? 'saved'
+              : 'new',
+        );
+    }
+
+    // a name for the chat line: no line break, and no colon (the line's names end at the first ": ")
+    const lineName = (part: KaspComboPart | null): string => (part === null ? '' : part.name.replace(/[:\s]+/gu, ' ').trim());
+
+    // one saved combo's chat line, at most 299 letters (the lobby chat box's limit), or null when it is not saved
+    async function shareLine(id: string): Promise<string | null> {
+        const combo = load().find((c) => c.id === id);
+        if (combo === undefined) return null;
+        const ids = [...CODE_SLOTS.map((slot) => combo[slot]?.id ?? ''), ...[0, 1, 2, 3].map((i) => combo.protections?.[i]?.id ?? '')];
+        const code = await encode(ids);
+        const head = `TOTK${CODE_VERSION} `;
+        const names = [lineName(combo.turret), lineName(combo.hull)].filter((s) => s !== '').join(' + ') || 'Combo';
+        return `${head}${names.slice(0, LINE_MAX - head.length - 2 - code.length).trim()}: ${code}`;
+    }
+
+    // the chat line in a text (a chat message, a paste), or null; finds a broken code too, so Add can say it is broken
+    function findCode(said: string): string | null {
+        return LINE.exec(said)?.[0] ?? null;
+    }
+
+    // Adds the combo of a chat line: the form and the check first, then each id looked up in this game (a part it does not list is
+    // left out and counted: a code carries no names), then the same checks as a file's combo, one already saved refused, one write.
+    // Needs the garage loaded (the caller asks for it first, as for a file).
+    async function addCode(said: string): Promise<KaspComboCodeAdd> {
+        const found = LINE.exec(said);
+        if (found === null) return { ok: false, reason: 'not-code' };
+        const version = Number(found[1]);
+        if (version > CODE_VERSION) return { ok: false, reason: 'newer' };
+        if (version !== CODE_VERSION) return { ok: false, reason: 'not-code' };
+        const ids = await decode(found[2] ?? '');
+        if (ids === null) return { ok: false, reason: 'broken' };
+        const h = hook();
+        const g = readGarage();
+        if (h === null || g === null) return { ok: false, reason: 'not-loaded' };
+        const n = g.names;
+        const at = (slot: (typeof CODE_SLOTS)[number]): string => ids[CODE_SLOTS.indexOf(slot)] ?? '';
+        // the augment lists of the code's turret and hull, which the game sends only when asked
+        const owners = (['turret', 'hull'] as const).map((s) => g.byId.get(at(s))).filter((item): item is Raw => item !== undefined);
+        await loadAugments(h, g, owners);
+        const devices = devicesOf(g);
+        let left = 0;
+        const item = (id: string): KaspComboPart | null => {
+            if (id === '') return null;
+            const known = g.byId.get(id);
+            if (known === undefined) left++;
+            return known === undefined ? null : partOf(g, known);
+        };
+        const augment = (id: string): KaspComboPart | null => {
+            if (id === '') return null;
+            const known = devices.find((d) => text(d[n.deviceId]) === id);
+            if (known === undefined) left++;
+            return known === undefined ? null : devicePart(g, known);
+        };
+        const parts: Record<string, KaspComboPart | null> = {};
+        for (const slot of CODE_SLOTS) parts[slot] = slot === 'turretAugment' || slot === 'hullAugment' ? augment(at(slot)) : item(at(slot));
+        // the turret and hull pictured in their skins, as a saved combo is
+        for (const [owner, skin] of [['turret', 'turretSkin'], ['hull', 'hullSkin']] as const) {
+            const look = skinLook(g, parts[skin]?.id);
+            const p = parts[owner];
+            if (p !== null && p !== undefined && look !== null) parts[owner] = { ...p, picture: look };
+        }
+        const slots = ids.slice(CODE_SLOTS.length).map(item);
+        const protections = slots.some((p) => p !== null) ? slots : null;
+        const combo = checkCombo({ ...parts, protections, id: newId(), name: 'Combo', order: 0 });
+        if (combo === null || !fitsGame(g, combo)) return { ok: false, reason: 'broken' };
+        if (CODE_SLOTS.every((slot) => combo[slot] === null) && combo.protections === null) return { ok: false, reason: 'nothing' };
+        const had = load();
+        if (had.some((c) => sameLoadout(c, combo))) return { ok: false, reason: 'known' };
+        // named after its turret and hull in this game's language ("Scorpion + Hopper")
+        const named = [combo.turret?.name ?? '', combo.hull?.name ?? ''].map((s) => s.trim()).filter((s) => s !== '').join(' + ') || 'Combo';
+        const name = untaken(named.slice(0, MAX_NAME - 3).trim(), new Set(had.map((c) => c.name)));
+        return store([{ ...combo, name }, ...had]) ? { ok: true, name, left } : { ok: false, reason: 'storage' };
+    }
+
     // the hook comes with the game's code, later; the service is there from the start while the switch is on (applies at the next start)
     if (!(window.__kaspPage?.isOn('kasp_combomanager') ?? true)) return;
     window.__kaspComboService = {
-        ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, describe, worn, same, snapshot, loadGarage, exportFile, chooseFile, importFile,
+        ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, describe, worn, same, snapshot, loadGarage, exportFile, chooseFile, importFile, shareLine, findCode, addCode, codeStates,
     };
 })();

@@ -143,6 +143,142 @@ html[data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
         color: #ffcf5a;
     }
 
+    /* the chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): Share (a chat bubble with an
+       arrow, and the word) and a square Copy code beside Equip in the foot, Equip's height and the Cancel button's glass; Paste code a
+       fourth icon in the title bar after a thin line, opening a glass line under the title bar */
+    & .kasp-lc-codeok {
+        color: #76ff33;
+    }
+
+    & .kasp-lc-side {
+        flex: none;
+        height: 3.4em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5em;
+        padding: 0 1.1em;
+        border-radius: 0.8em;
+        font-weight: 700;
+        font-size: 1.05em;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        border: 2px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.06);
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    & .kasp-lc-side::before {
+        content: "";
+        flex: none;
+        width: 1.3em;
+        height: 1.3em;
+        background: #fff;
+        -webkit-mask: var(--kasp-lc-icon) center / contain no-repeat;
+        mask: var(--kasp-lc-icon) center / contain no-repeat;
+    }
+
+    & .kasp-lc-side:hover:not(:disabled) {
+        border-color: var(--kasp-lu-edge-hover);
+        background: rgb(255 255 255 / 0.12);
+    }
+
+    & .kasp-lc-side:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
+    & .kasp-lc-copy {
+        width: 3.4em;
+        padding: 0;
+    }
+
+    & .kasp-lc-share {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 12.5a7.5 7.5 0 01-11 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1120 12.5z'/%3E%3Cpath d='M9 12.5h6M12.5 9.5l3 3-3 3'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-copy {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='13' height='13' rx='2.5'/%3E%3Cpath d='M16 8V5.5A2.5 2.5 0 0013.5 3h-8A2.5 2.5 0 003 5.5v8A2.5 2.5 0 005.5 16H8'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-paste {
+        --kasp-lc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4h6v3H9z'/%3E%3Cpath d='M15 5h2.5A2.5 2.5 0 0120 7.5v11a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 18.5v-11A2.5 2.5 0 016.5 5H9'/%3E%3Cpath d='M8.5 12h7M8.5 16h5'/%3E%3C/svg%3E");
+    }
+
+    & .kasp-lc-sep {
+        flex: none;
+        width: 1px;
+        height: 1.6em;
+        margin: 0 0.15em;
+        background: rgb(255 255 255 / 0.14);
+    }
+
+    & .kasp-lc-pasteline {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+        margin: 0.7em 0.9em 0;
+        padding: 0.45em 0.5em 0.45em 1em;
+        border-radius: 1.2em;
+        border: 1px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.05);
+    }
+
+    & .kasp-lc-pasteline input {
+        flex: 1;
+        min-width: 0;
+        height: 2.3em;
+        box-sizing: border-box;
+        padding: 0 1em;
+        border: 0;
+        border-radius: 1.2em;
+        outline: none;
+        font: inherit;
+        font-size: 0.85em;
+        color: #fff;
+        background: rgb(0 0 0 / 0.35);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+    }
+
+    & .kasp-lc-pasteline input::placeholder {
+        color: var(--kasp-lu-muted);
+    }
+
+    & .kasp-lc-pasteline input:focus {
+        box-shadow: inset 0 0 0 2px rgb(118 255 51 / 0.5);
+    }
+
+    & .kasp-lc-pill {
+        flex: none;
+        height: 2.3em;
+        padding: 0 1.1em;
+        border-radius: 1.2em;
+        border: 2px solid var(--kasp-lu-edge);
+        background: rgb(255 255 255 / 0.06);
+        font-size: 0.8em;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    & .kasp-lc-pill.kasp-lc-go {
+        color: #76ff33;
+        border-color: rgb(118 255 51 / 0.55);
+        background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05));
+    }
+
+    & .kasp-lc-pill:hover:not(:disabled) {
+        border-color: var(--kasp-lu-edge-hover);
+    }
+
+    & .kasp-lc-pill:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+
     /* Select mode (31d1, the owner's pick of blueprint/reference/combo-ideas/export-select.html, 2026-12-02): a round tick box on
        every card (a ticked one green with its edge), "N selected" and All / None in the title bar, Cancel and Export N in the foot */
     &.kasp-lc-selecting .kasp-lc-card::before {

@@ -1039,6 +1039,133 @@ html[data-kasp-showroom-floor] #kasp-combos {
         white-space: normal;
         text-align: right;
     }
+
+    /* the chat code (31d2, the owner's pick B of blueprint/reference/combo-ideas/code-buttons.html): Copy code between Equip and
+       Delete (the delete button's size, the file buttons' glass), Paste code the file card's fourth button (the four a little
+       smaller, a long word wrapping), and the paste line over the card row where Select's hint sits */
+    & .kasp-cb-sum.kasp-cb-codeok {
+        flex: 0 1 auto;
+        white-space: normal;
+        text-align: right;
+    }
+
+    & .kasp-cb-copy {
+        flex: none;
+        width: 3.6em;
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: 0.8em;
+        border: 2px solid var(--kasp-gl-edge);
+        background: rgb(255 255 255 / 0.06);
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    & .kasp-cb-copy::before {
+        content: "";
+        width: 1.4em;
+        height: 1.4em;
+        background: #fff;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='13' height='13' rx='2.5'/%3E%3Cpath d='M16 8V5.5A2.5 2.5 0 0013.5 3h-8A2.5 2.5 0 003 5.5v8A2.5 2.5 0 005.5 16H8'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='8' y='8' width='13' height='13' rx='2.5'/%3E%3Cpath d='M16 8V5.5A2.5 2.5 0 0013.5 3h-8A2.5 2.5 0 003 5.5v8A2.5 2.5 0 005.5 16H8'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-copy:hover {
+        border-color: var(--kasp-gl-edge-hover);
+        background: rgb(255 255 255 / 0.12);
+    }
+
+    & .kasp-cb-file.kasp-cb-four {
+        gap: 0.35em;
+    }
+
+    & .kasp-cb-four .kasp-cb-fbtn {
+        font-size: 0.74em;
+        letter-spacing: 0.04em;
+        line-height: 1.05;
+        text-align: center;
+    }
+
+    & .kasp-cb-fbtn.kasp-cb-paste::before {
+        content: "";
+        flex: none;
+        width: 1.3em;
+        height: 1.3em;
+        background: currentColor;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4h6v3H9z'/%3E%3Cpath d='M15 5h2.5A2.5 2.5 0 0120 7.5v11a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 18.5v-11A2.5 2.5 0 016.5 5H9'/%3E%3Cpath d='M8.5 12h7M8.5 16h5'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 4h6v3H9z'/%3E%3Cpath d='M15 5h2.5A2.5 2.5 0 0120 7.5v11a2.5 2.5 0 01-2.5 2.5h-11A2.5 2.5 0 014 18.5v-11A2.5 2.5 0 016.5 5H9'/%3E%3Cpath d='M8.5 12h7M8.5 16h5'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-pasteline {
+        position: fixed;
+        z-index: 3;
+        left: 50%;
+        /* 0.8em over the card row's top (1.2em + 10.4em), as Select's hint */
+        bottom: 12.4em;
+        translate: -50% 0;
+        width: 44em;
+        box-sizing: border-box;
+        display: flex;
+        align-items: center;
+        gap: 0.5em;
+        padding: 0.45em 0.5em 0.45em 1em;
+        border-radius: 2em;
+    }
+
+    & .kasp-cb-pasteline input {
+        flex: 1;
+        min-width: 0;
+        height: 2.3em;
+        box-sizing: border-box;
+        padding: 0 1em;
+        border: 0;
+        border-radius: 1.2em;
+        outline: none;
+        font: inherit;
+        font-size: 0.85em;
+        color: #fff;
+        background: rgb(0 0 0 / 0.35);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14);
+    }
+
+    & .kasp-cb-pasteline input::placeholder {
+        color: var(--kasp-cb-muted);
+    }
+
+    & .kasp-cb-pasteline input:focus {
+        box-shadow: inset 0 0 0 2px rgb(118 255 51 / 0.5);
+    }
+
+    & .kasp-cb-pill {
+        flex: none;
+        height: 2.3em;
+        padding: 0 1.1em;
+        border-radius: 1.2em;
+        border: 2px solid var(--kasp-gl-edge);
+        background: rgb(255 255 255 / 0.06);
+        font-size: 0.8em;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        transition: background 0.2s, border-color 0.2s;
+    }
+
+    & .kasp-cb-pill.kasp-cb-go {
+        color: var(--kasp-cb-green);
+        border-color: rgb(118 255 51 / 0.55);
+        background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05));
+    }
+
+    & .kasp-cb-pill:hover:not(:disabled) {
+        border-color: var(--kasp-gl-edge-hover);
+    }
+
+    & .kasp-cb-pill:disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
 }
 
 @property --kasp-cb-left {

@@ -2863,6 +2863,85 @@ html[data-kasp-lobby-ui] .ChatComponentStyle-timeContainer {
     color: var(--kasp-lu-muted) !important;
 }
 
+/* a message holding a combo's chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): the code's
+   long run of letters breaks inside the bubble, and a green "+ Add combo" pill sits under the text (lobby_ui.ts); after a click it
+   says what happened: green with a tick when added, yellow when not */
+html[data-kasp-lobby-ui] .ChatComponentStyle-messageRow:has(> .kasp-chat-add) {
+    overflow-wrap: anywhere !important;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add {
+    clear: both;
+    display: flex;
+    align-items: center;
+    gap: 0.45em;
+    width: fit-content;
+    height: 2em;
+    margin-top: 0.5em;
+    padding: 0 0.9em 0 0.7em;
+    border-radius: 1em;
+    border: 2px solid rgb(118 255 51 / 0.55);
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05));
+    font: inherit;
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: #76ff33;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add::before {
+    content: "";
+    flex: none;
+    width: 1.1em;
+    height: 1.1em;
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.8' stroke-linecap='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* while lobby_ui.ts asks whether the combo is saved already (a moment): kept in place, not shown */
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-checking {
+    visibility: hidden;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add:hover:not(:disabled) {
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.26), rgb(118 255 51 / 0.08));
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add:disabled {
+    cursor: default;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-added {
+    border-color: rgb(118 255 51 / 0.3);
+    background: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-added::before {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 12l5 5L20 6'/%3E%3C/svg%3E");
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-bad {
+    color: #ffcf5a;
+    border-color: rgb(255 207 90 / 0.45);
+    background: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add.kasp-chat-known {
+    color: var(--kasp-lu-muted);
+    border-color: rgb(255 255 255 / 0.16);
+    background: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-chat-add:is(.kasp-chat-bad, .kasp-chat-known)::before {
+    content: none;
+}
+
 /* notices (a ban, a warning): a soft yellow note in the middle */
 html[data-kasp-lobby-ui] :is(.ChatComponentStyle-systemMessage, .ChatComponentStyle-warningMessage) {
     box-sizing: border-box !important;
