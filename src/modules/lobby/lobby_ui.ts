@@ -779,11 +779,34 @@
         }, CLOSE_MS);
     }
 
+    // The bottom bar's button under a press: its dock window, null for another of its buttons (the clan), undefined off the bar. Read
+    // from every layer at that point, since the news' and chat's close sheets lie over the bar and take its presses.
+    function barKeyAt(x: number, y: number): DockKey | null | undefined {
+        for (const el of document.elementsFromPoint(x, y)) {
+            if (el.closest('.kasp-lc-button') !== null) return 'combos';
+            if (el.closest('.FooterComponentStyle-footer') === null) continue;
+            return DOCK_KEYS.find((k) => k !== 'combos' && el.closest(`.${DOCK[k].button}`) !== null) ?? null;
+        }
+        return undefined;
+    }
+
+    // A press on another dock window's bar button while one is open switches to it, as its tab on the dock's top does (owner
+    // 2026-12-02: it closed the open one); the open one's own button still closes it.
+    function switchedByBar(event: MouseEvent, open: DockKey): boolean {
+        const key = barKeyAt(event.clientX, event.clientY);
+        if (key === undefined || key === null || key === open) return false;
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        swapTo(key);
+        return true;
+    }
+
     function onDockClick(event: MouseEvent): void {
         if (passing || !(event.target instanceof Element)) return;
         const target = event.target;
         const key = DOCK_KEYS.find((k) => k !== 'friends' && k !== 'combos' && target.classList.contains(DOCK[k].close));
         if (key !== undefined) {
+            if (switchedByBar(event, key)) return;
             event.stopImmediatePropagation();
             event.preventDefault();
             if (closing === null && target instanceof HTMLElement) closeAnimated(key, target);
@@ -808,6 +831,7 @@
         // way and goes no further, as the news' and chat's sheets take every press off them
         const box = friendsBox();
         if (box === null || box.contains(target) || target.closest('.kasp-dock-tabs, #modal-root') !== null) return;
+        if (switchedByBar(event, 'friends')) return;
         event.stopImmediatePropagation();
         event.preventDefault();
         const back = closerOf('friends');
