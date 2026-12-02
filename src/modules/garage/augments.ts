@@ -822,9 +822,21 @@
         document.querySelectorAll(`.${SIDE_NAME_CLASS}`).forEach((node) => node.remove());
     }
 
+    // The hidden skin or colour the game itself has selected: its card's data carries the panel's bigger picture only while it is
+    // selected (injector.ts). A tab switch takes our drawings back and the clicked card with them, but the game keeps its pick, so
+    // coming back to the tab showed the game's "?" in the panel again (owner 2026-12-02); this finds the pick again.
+    function selectedHiddenCard(): HTMLElement | null {
+        const row = document.querySelector(CARD_ROW_SELECTOR);
+        if (row === null) return null;
+        for (const child of Array.from(row.children)) {
+            if (child instanceof HTMLElement && child.dataset[HIDDEN_KEY] !== undefined && readGameCard(child)?.preview != null) return child;
+        }
+        return null;
+    }
+
     function sideTick(): void {
         const card = clickedCard;
-        const connected = card?.isConnected === true ? card : null;
+        const connected = card?.isConnected === true ? card : selectedHiddenCard();
         const name = connected?.dataset[HIDDEN_KEY];
         // A skin or colour has a bigger picture for this panel than its card's; an augment's panel uses the card's.
         const preview = connected === null ? null : (readGameCard(connected)?.preview ?? null);
