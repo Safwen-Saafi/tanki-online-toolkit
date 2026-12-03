@@ -296,23 +296,8 @@
     cursor: pointer;
 }
 
-/* A colour of the battle tab: its name, then a square that opens the browser's colour picker, then its Default button, on one
-   line. The name and the square are one label, so a press on the name opens the picker too. */
-.kasp-pick {
-    display: flex;
-    align-items: center;
-    width: 30.625em;
-    margin-bottom: 1em;
-}
-
-.kasp-pick-label {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    justify-content: space-between;
-    cursor: pointer;
-}
-
+/* The Default button (a loading picture row, the battle tab colours row) and the colour square (the battle tab colours editor,
+   battle_tab_editor.ts). */
 .kasp-pick-default {
     display: flex;
     align-items: center;
@@ -345,10 +330,6 @@
     cursor: default;
 }
 
-.kasp-pick .kasp-choice-title {
-    margin: 0;
-}
-
 .kasp-pick-input {
     -webkit-appearance: none;
     appearance: none;
@@ -376,6 +357,40 @@
     outline-offset: 2px;
 }
 
+
+/* The battle tab colours row (build-plan 32b, settings_tab.ts makeTabColours): a strip of the saved colours (background, allies,
+   enemies, own row, text, box), the button that opens the editor window in the Default button's look, and whether the colours are
+   the game's own or the player's, on one line. */
+.kasp-tabcolours {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+    width: 30.625em;
+    margin-bottom: 1em;
+}
+
+.kasp-tabcolours-strip {
+    display: flex;
+    gap: 0.25em;
+}
+
+.kasp-tabcolours-swatch {
+    width: 1.25em;
+    height: 1.25em;
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 0.2em;
+}
+
+.kasp-tabcolours .kasp-tabcolours-edit {
+    margin-left: 0;
+}
+
+.kasp-tabcolours-state {
+    color: rgba(255, 255, 255, 0.55);
+    font-family: BaseFontRegular, FallbackFontRegular;
+    white-space: nowrap;
+}
 
 /* A loading screen's picture (build-plan 23): its name and a line saying where it shows, then a small preview of the saved picture
    (or "The game's own") beside two buttons, then a message line that keeps its place when empty, so nothing moves. The buttons

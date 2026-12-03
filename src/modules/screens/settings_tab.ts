@@ -70,7 +70,7 @@
         { id: 'interface', heading: { EN: 'Interface', RU: 'Интерфейс' } },
         // No switch: its row of colour circles (THEME_COLOURS).
         { id: 'colour', heading: { EN: 'Game colour', RU: 'Цвет игры' } },
-        // Its switch, then its four colour squares (TAB_COLOURS).
+        // Its switch, then the row that opens the colours editor (makeTabColours).
         { id: 'tabColours', heading: { EN: 'Battle tab colours', RU: 'Цвета таблицы боя' } },
         // Its switch (the random pictures), then its three picture rows (LOADING_PICTURES).
         { id: 'loading', heading: { EN: 'Loading screens', RU: 'Экраны загрузки' } },
@@ -467,15 +467,15 @@
                 RU: 'Пропускает экран «Нажмите любую кнопку», и игра сразу открывает лобби. Работает со следующего запуска игры.',
             },
         },
-        // On: the battle tab takes the four colours below, whatever the game colour (battle_tab.ts, styles/battle_tab.css).
+        // On: the battle tab takes the colours set in the editor below, whatever the game colour (battle_tab.ts, styles/battle_tab.css).
         {
             key: 'kasp_tabcolours',
             group: 'tabColours',
             live: true,
             label: { EN: 'Own colours', RU: 'Свои цвета' },
             hint: {
-                EN: "The battle tab uses the four colours below instead of the game's, whatever the game colour.",
-                RU: 'Таблица боя использует четыре цвета ниже вместо цветов игры, какой бы ни был цвет игры.',
+                EN: "The battle tab uses your colours, set with Edit colours below, instead of the game's, whatever the game colour.",
+                RU: 'Таблица боя использует ваши цвета из «Изменить цвета» ниже вместо цветов игры, какой бы ни был цвет игры.',
             },
         },
         // Read by loading_screens.ts when the page starts (build-plan 30); drawn above the three picture rows.
@@ -690,37 +690,17 @@
         },
     ];
 
-    // The battle tab's own colours (owner, 2026-11-11), each picked freely and saved as #rrggbb. The fallbacks are the game's own
-    // colours, also written in styles/battle_tab.css; change both together. Choosing the fallback, or pressing the colour's Default
-    // button (owner, 2026-11-12), removes the key. They are used only while their switch is on.
+    // The battle tab's own colours (owner, 2026-11-11), set in the editor window since build-plan 32b (battle_tab_editor.ts, which
+    // reads and writes them; their defaults are there and in styles/battle_tab.css). The panel has one row: the saved colours, the
+    // button that opens the editor, and whether they are the game's own. They are used only while their switch is on. RESET ALL
+    // removes every key below.
     const TAB_COLOURS_SWITCH = 'kasp_tabcolours';
-    const TAB_COLOURS: ReadonlyArray<{ key: string; fallback: string; label: Record<KaspLanguageCode, string>; hint: Record<KaspLanguageCode, string> }> = [
-        {
-            key: 'kasp_tabcolour_bg',
-            fallback: '#001926',
-            label: { EN: 'Background', RU: 'Фон' },
-            hint: { EN: "The battle tab's background.", RU: 'Фон таблицы боя.' },
-        },
-        {
-            key: 'kasp_tabcolour_allies',
-            fallback: '#00d4ff',
-            label: { EN: "Allies' rows", RU: 'Строки союзников' },
-            hint: { EN: "Your team's rows in the battle tab.", RU: 'Строки вашей команды в таблице боя.' },
-        },
-        {
-            key: 'kasp_tabcolour_enemies',
-            fallback: '#fe6666',
-            label: { EN: "Enemies' rows", RU: 'Строки противников' },
-            hint: { EN: "The enemy team's rows in the battle tab.", RU: 'Строки команды противника в таблице боя.' },
-        },
-        {
-            key: 'kasp_tabcolour_box',
-            fallback: '#1d3650',
-            label: { EN: 'Augment info box', RU: 'Окно описания устройства' },
-            hint: { EN: 'The box that shows a player\'s augment in the battle tab.', RU: 'Окно с устройством игрока в таблице боя.' },
-        },
+    // the editor's veil (battle_tab_editor.ts), whose own changes are not the game's
+    const TAB_EDITOR_SELECTOR = '.kasp-tab-editor-veil';
+    const TAB_COLOUR_KEYS: readonly string[] = [
+        'kasp_tabcolour_bg', 'kasp_tabcolour_allies', 'kasp_tabcolour_enemies', 'kasp_tabcolour_box',
+        'kasp_tabcolour_own', 'kasp_tabcolour_text', 'kasp_tabcolour_bg2', 'kasp_tabcolour_dir',
     ];
-    const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
     // The player's own pictures for the game's loading screens and its entrance frame (build-plan 23). The picture work and the drawing are
     // src/modules/loading_screens.ts's: it reads the keys once when the page starts, so a new or removed picture applies at the next
@@ -781,7 +761,11 @@
         | 'closeZoom'
         | 'play'
         | 'pause'
-        | 'listen',
+        | 'listen'
+        | 'editColours'
+        | 'editHint'
+        | 'gameColours'
+        | 'yourColours',
         Record<KaspLanguageCode, string>
     > = {
         pointAt: { EN: 'Point at a switch to see what it does.', RU: 'Наведите на переключатель, чтобы узнать, что он делает.' },
@@ -796,6 +780,13 @@
         play: { EN: 'Play', RU: 'Играть' },
         pause: { EN: 'Pause', RU: 'Пауза' },
         listen: { EN: 'Listen', RU: 'Послушать' },
+        editColours: { EN: 'Edit colours…', RU: 'Изменить цвета…' },
+        editHint: {
+            EN: 'Opens the editor: a copy of your battle tab beside its colours. Every change shows on the copy at once, and Save keeps it.',
+            RU: 'Открывает редактор: копия вашей таблицы боя рядом с её цветами. Каждое изменение сразу видно на копии, а «Сохранить» его сохраняет.',
+        },
+        gameColours: { EN: "The game's own colours", RU: 'Стандартные цвета игры' },
+        yourColours: { EN: 'Your colours', RU: 'Ваши цвета' },
         colourHint: {
             EN: "Paints the game's blue look in the colour you pick.",
             RU: 'Перекрашивает синий цвет игры в выбранный.',
@@ -1107,37 +1098,29 @@
         return { node, refresh };
     }
 
-    function makePicker(entry: { key: string; fallback: string; label: Record<KaspLanguageCode, string> }, language: KaspLanguageCode): Choice {
-        const node = element('div', 'kasp-choice kasp-pick');
-        const label = element('label', 'kasp-pick-label');
-        const input = document.createElement('input');
-        input.type = 'color';
-        input.className = 'kasp-pick-input';
-        input.setAttribute('aria-label', entry.label[language]);
-        label.append(element('h3', 'kasp-choice-title', entry.label[language]), input);
-        const back = element('div', 'kasp-pick-default', TEXT.defaultColour[language]);
-        back.setAttribute('role', 'button');
-        back.setAttribute('aria-label', `${TEXT.defaultColour[language]}: ${entry.label[language]}`);
-        node.append(label, back);
-        const showDefault = (value: string): void => {
-            const atDefault = value === entry.fallback;
-            back.classList.toggle('kasp-at-default', atDefault);
-            back.setAttribute('aria-disabled', String(atDefault));
-        };
+    // The battle tab colours row (build-plan 32b): a strip of the saved colours (background, allies, enemies, own row, text, box),
+    // the button that opens the editor window, and whether they are the game's own or the player's. While it is greyed the button
+    // does nothing. After a Save in the window the row shows the new colours.
+    function makeTabColours(language: KaspLanguageCode): Choice {
+        const node = element('div', 'kasp-choice kasp-tabcolours');
+        const strip = element('span', 'kasp-tabcolours-strip');
+        strip.setAttribute('aria-hidden', 'true');
+        const edit = element('div', 'kasp-pick-default kasp-tabcolours-edit', TEXT.editColours[language]);
+        edit.setAttribute('role', 'button');
+        const state = element('span', 'kasp-tabcolours-state');
+        node.append(strip, edit, state);
         const refresh = (): void => {
-            const saved = window.kaspSwitches?.getChoice(entry.key) ?? null;
-            input.value = saved !== null && HEX_COLOUR.test(saved) ? saved.toLowerCase() : entry.fallback;
-            showDefault(input.value);
+            const summary = window.kaspTabEditor?.summary();
+            strip.replaceChildren(...(summary?.swatches ?? []).map((colour) => {
+                const swatch = element('i', 'kasp-tabcolours-swatch');
+                swatch.style.setProperty('background', colour);
+                return swatch;
+            }));
+            state.textContent = summary === undefined || summary.gameOwn ? TEXT.gameColours[language] : TEXT.yourColours[language];
         };
-        input.addEventListener('input', () => {
-            const value = input.value.toLowerCase();
-            window.kaspSwitches?.setChoice(entry.key, value === entry.fallback ? null : value);
-            showDefault(value);
-        });
-        onPress(back, () => {
-            if (node.classList.contains(BLOCKED) || input.value.toLowerCase() === entry.fallback) return;
-            if (!(window.kaspSwitches?.setChoice(entry.key, null) ?? false)) return;
-            refresh();
+        onPress(edit, () => {
+            if (node.classList.contains(BLOCKED)) return;
+            window.kaspTabEditor?.open(language, refresh);
         });
         refresh();
         return { node, refresh };
@@ -1498,7 +1481,7 @@
         const rows: Array<[SwitchEntry, HTMLElement]> = [];
         const choices: Array<[ChoiceEntry, Choice]> = [];
         let palette: Choice | null = null;
-        const pickers: Array<[string, Choice]> = [];
+        let tabColours: Choice | null = null;
         const loadings: Array<[string, Choice]> = [];
         const sliders: Array<[string, Choice]> = [];
 
@@ -1602,19 +1585,17 @@
                 }
             }
             if (group.id === 'tabColours') {
-                for (const entry of TAB_COLOURS) {
-                    const picker = makePicker(entry, language);
-                    pickers.push([entry.key, picker]);
-                    dependents.push([picker.node, TAB_COLOURS_SWITCH]);
-                    preview.add(picker.node, () => ({
-                        group: groupName,
-                        title: entry.label[language],
-                        text: entry.hint[language],
-                        needs: switchLabel(TAB_COLOURS_SWITCH, language),
-                        turnOn: turnOn(TAB_COLOURS_SWITCH),
-                    }));
-                    section.appendChild(picker.node);
-                }
+                const editor = makeTabColours(language);
+                tabColours = editor;
+                dependents.push([editor.node, TAB_COLOURS_SWITCH]);
+                preview.add(editor.node, () => ({
+                    group: groupName,
+                    title: TEXT.editColours[language],
+                    text: TEXT.editHint[language],
+                    needs: switchLabel(TAB_COLOURS_SWITCH, language),
+                    turnOn: turnOn(TAB_COLOURS_SWITCH),
+                }));
+                section.appendChild(editor.node);
             }
             for (const entry of SLIDERS) {
                 if (entry.group !== group.id) continue;
@@ -1672,10 +1653,8 @@
             }
             window.kaspSwitches?.setChoice(THEME_KEY, null);
             palette?.refresh();
-            for (const [key, picker] of pickers) {
-                window.kaspSwitches?.setChoice(key, null);
-                picker.refresh();
-            }
+            for (const key of TAB_COLOUR_KEYS) window.kaspSwitches?.setChoice(key, null);
+            tabColours?.refresh();
             for (const [key, picture] of loadings) {
                 window.kaspSwitches?.setChoice(key, null);
                 picture.refresh();
@@ -1749,8 +1728,10 @@
         document.body.appendChild(node);
     }
 
+    // The colours editor's window goes with the panel too (build-plan 32b), dropping what it has not saved.
     function dropPreview(): void {
         closeZoom();
+        window.kaspTabEditor?.close();
         previewNode?.remove();
         previewNode = null;
     }
@@ -1784,8 +1765,10 @@
     // out, in the same frame as the game's change: nothing flashes. While settings are closed only what was added is looked at
     // (the settings screen opens by being added to the page).
     const observer = new MutationObserver((records) => {
-        // The preview's and the big clip's own changes (a new hint, a playing sound's time) are not the game's: nothing to do.
-        const ours = (record: MutationRecord): boolean => previewNode?.contains(record.target) === true || zoomed?.veil.contains(record.target) === true;
+        // The preview's, the big clip's and the colours editor's own changes (a new hint, a playing sound's time) are not the game's:
+        // nothing to do.
+        const ours = (record: MutationRecord): boolean => previewNode?.contains(record.target) === true || zoomed?.veil.contains(record.target) === true ||
+            (record.target instanceof Element && record.target.closest(TAB_EDITOR_SELECTOR) !== null);
         if (records.every(ours)) return;
         if (watchingPlaces) {
             // A battle started: its canvas's box is the second place.

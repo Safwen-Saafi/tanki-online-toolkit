@@ -251,6 +251,21 @@ interface KaspSwitches {
     readonly onByDefault: (key: string) => boolean;
 }
 
+// Published by src/modules/screens/battle_tab_editor.ts (build-plan 32b), the battle tab colours editor. open(language, saved) opens
+// its window over the settings (saved is called after each Save); close() closes it and drops what is not saved; summary() is what the
+// settings panel's row shows: the saved background (a colour or a gradient), allies, enemies, own row, text and box colours as CSS, and
+// whether every one is the game's own.
+interface KaspTabEditorSummary {
+    readonly swatches: readonly string[];
+    readonly gameOwn: boolean;
+}
+
+interface KaspTabEditor {
+    readonly open: (language: KaspLanguageCode, saved?: () => void) => void;
+    readonly close: () => void;
+    readonly summary: () => KaspTabEditorSummary;
+}
+
 // Published by src/modules/loading_screens.ts (build-plan 23). fromFile makes the saved picture of a loading screen from the
 // player's file: "notImage" when the browser cannot open it, "tooBig" when it is over 25 MB or still too long as text at the lowest
 // quality. isPicture says whether a saved value is an image address the module would draw.
@@ -1394,6 +1409,7 @@ interface Window {
     kaspGarageTab?: KaspGarageTabReader;
     kaspOldPictures?: KaspOldPictures;
     kaspSwitches?: KaspSwitches;
+    kaspTabEditor?: KaspTabEditor;
     kaspLoadingScreens?: KaspLoadingScreens;
     kaspMessages?: KaspMessages;
     kaspBattle?: KaspScreen;

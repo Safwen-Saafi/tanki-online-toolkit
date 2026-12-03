@@ -279,8 +279,9 @@
 
 /* The augment box of the battle tab (augments.ts showBattleBox): the garage's box (styles/augments.css) made small, its two
    columns stacked, in the game's own font ("Garage Mini", the owner's choice of 2026-11-10). Only the sizes differ here; the
-   rank colours, pictures and colours of the text come from the garage's rules. */
-#kasp-battle-box {
+   rank colours, pictures and colours of the text come from the garage's rules. The battle tab editor's copy draws the same box
+   (.kasp-tab-editor-box, battle_tab_editor.ts), so the sizes are shared; its colours are the editor's draft. */
+:is(#kasp-battle-box, .kasp-tab-editor-box) {
     min-width: 224px;
     max-width: 350px;
     box-shadow:
@@ -292,60 +293,60 @@
     white-space: normal;
 }
 
-#kasp-battle-box .kasp-spec-corner-start,
-#kasp-battle-box .kasp-spec-corner-end {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-corner-start,
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-corner-end {
     width: 29px;
     height: 29px;
 }
 
-#kasp-battle-box .kasp-spec-container {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-container {
     top: 9px;
     right: 11px;
     width: 22px;
     height: 15px;
 }
 
-#kasp-battle-box .kasp-spec-name {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-name {
     padding: 8px 44px 8px 12px;
     font-size: 12.6px;
     letter-spacing: 0.03em;
 }
 
-#kasp-battle-box .kasp-spec-columns {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-columns {
     flex-direction: column;
 }
 
-#kasp-battle-box .kasp-spec-col {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-col {
     padding: 7px 12px;
 }
 
 /* The line between the stacked columns follows the game colour, as the garage box's lines do (styles/augments.css). */
-#kasp-battle-box .kasp-spec-col + .kasp-spec-col {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-col + .kasp-spec-col {
     border-left: 0;
     border-top: 1px solid hsl(from rgba(120, 165, 205, 0.18) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
 }
 
-#kasp-battle-box .kasp-spec-heading {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-heading {
     gap: 6px;
     font-size: 10.8px;
     letter-spacing: 0.04em;
 }
 
-#kasp-battle-box .kasp-spec-sign {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-sign {
     width: 13px;
     height: 13px;
 }
 
-#kasp-battle-box .kasp-spec-lines {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-lines {
     margin-top: 5px;
 }
 
-#kasp-battle-box .kasp-spec-line {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-line {
     margin-bottom: 3px;
     padding-left: 12px;
 }
 
-#kasp-battle-box .kasp-spec-line::before {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-line::before {
     top: 0.42em;
     left: 1px;
     border-top-width: 3px;
@@ -353,24 +354,24 @@
     border-left-width: 5px;
 }
 
-#kasp-battle-box .kasp-spec-effect {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-effect {
     height: 1.3em;
     margin-right: 3px;
 }
 
-#kasp-battle-box .kasp-spec-note {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-note {
     gap: 6px;
     padding: 9px 12px 10px;
 }
 
-#kasp-battle-box .kasp-spec-note-icon {
+:is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-note-icon {
     height: 1.3em;
 }
 
 /* The battle tab's own colours (owner, 2026-11-11). While the "Own colours" switch is on (battle_tab.ts puts data-kasp-tab-colours on
    the root element), the Tab screen's background, the allies' and the enemies' rows and our augment box take the player's colours,
    written by battle_tab.ts as the variables below, whatever the game colour. The fallbacks are the game's own colours, also written in
-   settings_tab.ts (TAB_COLOURS); change both together. The game's see-through strengths are kept: 75% for the background, 15% for a
+   battle_tab_editor.ts (FALLBACK); change both together. The game's see-through strengths are kept: 75% for the background, 15% for a
    row and 25% for the player's own row (the game's selectedRowBackGround). An ally's row carries data-kasp-ally, written by the game
    itself (patchBattleTabRows in injector.ts): the player's own row and, in a team battle, the teammates'. A spectator sees every row
    as an enemy's. Plain CSS on plain attributes: nothing runs, watches or searches in a battle. */
@@ -387,7 +388,26 @@
 }
 
 :root[data-kasp-tab-colours] .BattleTabStatisticComponentStyle-selectedRowBackGround {
-    background-color: color-mix(in srgb, var(--kasp-tab-allies, #00d4ff) 25%, transparent) !important;
+    background-color: color-mix(in srgb, var(--kasp-tab-own, var(--kasp-tab-allies, #00d4ff)) 25%, transparent) !important;
+}
+
+/* The editor's additions (build-plan 32b). The own row above takes its own colour, the allies' until one is saved. The background
+   becomes a gradient of two colours, at the same 75%, only while a second colour is saved (battle_tab.ts puts
+   data-kasp-tab-gradient on the root element); its direction is --kasp-tab-dir. The text takes the picked colour only while one is
+   saved (data-kasp-tab-text): the names, the scores, kills and deaths, and the white protection percents in the rows. Coloured text
+   keeps its colour: the GS numbers, and the percent of a protection against the player's own turret, which the game paints red while
+   Coloured modules is off and the rules above paint gold on an enemy. The same parts are the "text" of the editor's copy. */
+:root[data-kasp-tab-colours][data-kasp-tab-gradient] :is(.BattleTabStatisticComponentStyle-containerInside, .BattleTabStatisticComponentStyle-containerInsideTeams, .BattleTabStatisticComponentStyle-containerInsideResults) {
+    background-color: transparent !important;
+    background-image: linear-gradient(var(--kasp-tab-dir, 180deg), color-mix(in srgb, var(--kasp-tab-bg, #001926) 75%, transparent), color-mix(in srgb, var(--kasp-tab-bg2, #001926) 75%, transparent)) !important;
+}
+
+:root[data-kasp-tab-colours][data-kasp-tab-text] :is(.BattleTabStatisticComponentStyle-rowBackGround, .BattleTabStatisticComponentStyle-selectedRowBackGround) :is(.-whiteSpaceNoWrap, .BattleTabStatisticComponentStyle-scoreCell span, .BattleTabStatisticComponentStyle-dlCell span, .BattleTabStatisticComponentStyle-defenceLabel:not([data-kasp-own]) > :last-child) {
+    color: var(--kasp-tab-text) !important;
+}
+
+:root[data-kasp-tab-colours][data-kasp-tab-text]:not([data-kasp-plain-protections]) :is(.BattleTabStatisticComponentStyle-rowBackGround, .BattleTabStatisticComponentStyle-selectedRowBackGround) .BattleTabStatisticComponentStyle-defenceLabel[data-kasp-own]:not([data-kasp-enemy]) > :last-child {
+    color: var(--kasp-tab-text) !important;
 }
 
 /* Our augment box: the picked colour, a little darker towards the corner, and its lines in a pale see-through mix of it. */

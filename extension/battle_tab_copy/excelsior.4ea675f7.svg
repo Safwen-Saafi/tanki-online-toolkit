@@ -1,0 +1,16 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect width="24" height="24" fill="url(#paint0_radial_34557_65562)"/>
+<path opacity="0.5" fill-rule="evenodd" clip-rule="evenodd" d="M24 9H0L6 3H18L24 9Z" fill="white"/>
+<path opacity="0.25" fill-rule="evenodd" clip-rule="evenodd" d="M24 9L12 24L0 9L6 3H18L24 9Z" fill="white"/>
+<path opacity="0.5" d="M11.9999 3.75H6.31494L7.49994 9L11.9999 3.75Z" fill="white"/>
+<path opacity="0.5" d="M12.0001 3.75H17.6851L16.5001 9L12.0001 3.75Z" fill="white"/>
+<path opacity="0.5" d="M12 24L7.5 9H16.5L12 24Z" fill="white"/>
+<path d="M12 3.75L7.5 9H16.5L12 3.75Z" fill="white"/>
+<path opacity="0.5" fill-rule="evenodd" clip-rule="evenodd" d="M22.995 9.05566L12 22.7994L1.005 9.05566L6.31066 3.75H17.6893L22.995 9.05566ZM18 3L24 9L12 24L0 9L6 3H18Z" fill="white"/>
+<defs>
+<radialGradient id="paint0_radial_34557_65562" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(12 12) rotate(90) scale(12)">
+<stop stop-color="white" stop-opacity="0.5"/>
+<stop offset="0.75" stop-color="white" stop-opacity="0"/>
+</radialGradient>
+</defs>
+</svg>
