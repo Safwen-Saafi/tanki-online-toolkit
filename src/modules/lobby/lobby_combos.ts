@@ -30,7 +30,8 @@
         wait: 'Wait',
         loading: 'Loading combos...',
         loadFailed: 'The combos did not load. Try again.',
-        empty: "No combos yet. Save one on the garage's Combos screen.",
+        empty: 'No combos yet',
+        emptyHint: "Save one on the garage's Combos screen.",
         sumApplied: 'changed',
         sumUnchanged: 'already on',
         sumSkipped: 'skipped',
@@ -79,7 +80,8 @@
         wait: 'Жди',
         loading: 'Загружаю комбо...',
         loadFailed: 'Комбо не загрузились. Попробуй ещё раз.',
-        empty: 'Комбо пока нет. Сохрани комбо на экране комбо в гараже.',
+        empty: 'Комбо пока нет',
+        emptyHint: 'Сохрани комбо на экране комбо в гараже.',
         sumApplied: 'заменено',
         sumUnchanged: 'уже стоит',
         sumSkipped: 'пропущено',
@@ -203,8 +205,10 @@
     }
 
     // the garage asked for once per opening while it is not loaded (the player's click on the Combos button), the window redrawn
-    // when it has come (the cards' pictures and the worn mark from the garage, the cooldown on the button)
+    // when it has come (the cards' pictures and the worn mark from the garage, the cooldown on the button). Not with no combos saved
+    // (owner 2026-12-03: nothing to show it for); an import or a pasted code asks for it themselves when they need it.
     async function loadOnOpen(): Promise<void> {
+        if (service?.list().length === 0) return;
         // nothing asked for while the game searches for a battle: the window is locked then (lobby_combos.css)
         if (service === undefined || service.ready() || document.documentElement.hasAttribute('data-kasp-at-search')) return;
         showLoading();
@@ -263,6 +267,14 @@
     // the cards (on opening, when the garage has loaded and after an equip: the worn mark and the pictures may change), the summary
     // and the foot. The garage is read once for the whole drawing (the service's snapshot, never per card), and a card already on
     // screen is kept and only updated (its pictures are not loaded again), so a redraw changes only what changed.
+    // no combos yet (owner 2026-12-03, the plain line was ugly): a card with the Combos button's icon in a round badge, a title and
+    // the hint, drawn as the garage tab's (lobby_combos.css, combos_screen.css)
+    function emptyCard(): HTMLDivElement {
+        const card = el('div', 'kasp-lc-empty');
+        card.append(el('i'), el('b', undefined, say('empty')), el('span', undefined, say('emptyHint')));
+        return card;
+    }
+
     function render(): void {
         if (list === null || head === null) return;
         const snap = service?.snapshot() ?? null;
@@ -281,7 +293,7 @@
         const had = new Map<string, HTMLButtonElement>();
         for (const card of list.children) if (card instanceof HTMLButtonElement && card.dataset['id'] !== undefined) had.set(card.dataset['id'], card);
         const cards: HTMLElement[] = [];
-        if (combos.length === 0) cards.push(el('div', 'kasp-lc-empty', say('empty')));
+        if (combos.length === 0) cards.push(emptyCard());
         for (const combo of combos) {
             const views = snap?.views.get(combo.id) ?? null;
             const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;

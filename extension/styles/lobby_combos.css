@@ -496,11 +496,57 @@ html[data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
         mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='3.2'/%3E%3C/svg%3E") center / contain no-repeat;
     }
 
+    /* no combos yet (owner 2026-12-03, the plain line was ugly): an empty slot (a dashed frame on the glass's cell), the Combos
+       button's icon in a round glass badge, the title, the hint; the same card as the garage tab's (combos_screen.css) */
     & .kasp-lc-empty {
         grid-column: 1 / -1;
-        padding: 1em 0.2em;
-        font-size: 0.95em;
-        line-height: 1.5;
+        min-height: 13em;
+        margin: 0.3em 0;
+        padding: 1.6em 1.4em;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.55em;
+        text-align: center;
+        background: var(--kasp-lu-cell);
+        border: 2px dashed rgb(255 255 255 / 0.16);
+        border-radius: 0.9em;
+    }
+
+    & .kasp-lc-empty > i {
+        width: 3.4em;
+        height: 3.4em;
+        margin-bottom: 0.35em;
+        border-radius: 50%;
+        background: rgb(255 255 255 / 0.07);
+        box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.2);
+        display: grid;
+        place-items: center;
+    }
+
+    & .kasp-lc-empty > i::before {
+        content: "";
+        width: 1.7em;
+        height: 1.7em;
+        background: rgb(255 255 255 / 0.85);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='black' stroke-width='5' stroke-linecap='round'%3E%3Cpath d='M4.6 13.2A11.8 11.8 0 0 1 24.4 7.6'/%3E%3Cpath d='M27.4 18.8A11.8 11.8 0 0 1 7.6 24.4'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M28.6 3.4L20.2 11.8L29.6 13.4Z'/%3E%3Cpath d='M3.4 28.6L11.8 20.2L2.4 18.6Z'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='4'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg fill='none' stroke='black' stroke-width='5' stroke-linecap='round'%3E%3Cpath d='M4.6 13.2A11.8 11.8 0 0 1 24.4 7.6'/%3E%3Cpath d='M27.4 18.8A11.8 11.8 0 0 1 7.6 24.4'/%3E%3C/g%3E%3Cg stroke='black' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M28.6 3.4L20.2 11.8L29.6 13.4Z'/%3E%3Cpath d='M3.4 28.6L11.8 20.2L2.4 18.6Z'/%3E%3C/g%3E%3Ccircle cx='16' cy='16' r='4'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-lc-empty > b {
+        font-weight: 700;
+        font-size: 1em;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #fff;
+    }
+
+    & .kasp-lc-empty > span {
+        max-width: 20em;
+        font-size: 0.85em;
+        line-height: 1.45;
         color: var(--kasp-lu-muted);
     }
 

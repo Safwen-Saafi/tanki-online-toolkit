@@ -43,7 +43,8 @@
         deleteText: 'Delete “{name}”? This cannot be undone.',
         cancel: 'Cancel',
         protectionsToo: 'Equip protections too',
-        empty: 'No combos yet. Put on what you like, then press Save on the first card.',
+        empty: 'No combos yet',
+        emptyHint: 'Put on what you like, then press Save on the first card.',
         notOwned: 'not owned',
         standard: 'Standard',
         locked: 'Not available',
@@ -125,7 +126,8 @@
         deleteText: 'Удалить «{name}»? Вернуть его будет нельзя.',
         cancel: 'Отмена',
         protectionsToo: 'Ставить и модули защиты',
-        empty: 'Комбо пока нет. Собери танк как нравится и нажми «Сохранить» на первой карточке.',
+        empty: 'Комбо пока нет',
+        emptyHint: 'Собери танк как нравится и нажми «Сохранить» на первой карточке.',
         notOwned: 'нет в гараже',
         standard: 'Стандарт',
         locked: 'Недоступно',
@@ -389,13 +391,21 @@
         }
     }
 
+    // no combos yet (owner 2026-12-03, the plain line was ugly): a card with the tab's icon in a round badge, a title and the hint,
+    // drawn as the lobby window's (combos_screen.css, lobby_combos.css)
+    function emptyCard(): HTMLDivElement {
+        const card = el('div', 'kasp-cb-empty');
+        card.append(el('i'), el('b', undefined, say('empty')), el('span', undefined, say('emptyHint')));
+        return card;
+    }
+
     function drawColumn(col: HTMLDivElement, combo: KaspCombo | null, snap: KaspComboSnapshot | null): void {
         if (combo === null) {
             const top = el('div', 'kasp-cb-toprow');
             top.append(el('div', 'kasp-cb-cap', say('combo')));
             if (codeNote !== null) top.append(codeLine(codeNote));
             else if (fileReport !== null) top.append(fileSummary(fileReport));
-            col.append(top, el('div', 'kasp-cb-empty', note ?? say('empty')));
+            col.append(top, note !== null ? el('div', 'kasp-cb-note', note) : emptyCard());
             return;
         }
         // after an equip of this combo: what it did to each part (a dot on the part, its word when the mouse is on it), and the summary

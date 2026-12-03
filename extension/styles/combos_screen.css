@@ -772,9 +772,62 @@ html[data-kasp-showroom-floor] #kasp-combos {
         background: #8dff57;
     }
 
-    & .kasp-cb-empty {
+    /* a note in the column (a save that did not happen) */
+    & .kasp-cb-note {
         font-size: 0.95em;
         line-height: 1.5;
+        color: var(--kasp-cb-muted);
+    }
+
+    /* no combos yet (owner 2026-12-03, the plain line was ugly): an empty slot (a dashed frame on the glass's cell), the tab's icon
+       in a round glass badge, the title, the hint; the same card as the lobby window's (lobby_combos.css) */
+    & .kasp-cb-empty {
+        min-height: 13em;
+        padding: 1.6em 1.4em;
+        box-sizing: border-box;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.55em;
+        text-align: center;
+        background: var(--kasp-gl-cell);
+        border: 2px dashed rgb(255 255 255 / 0.16);
+        border-radius: 0.9em;
+    }
+
+    & .kasp-cb-empty > i {
+        width: 3.4em;
+        height: 3.4em;
+        margin-bottom: 0.35em;
+        border-radius: 50%;
+        background: rgb(255 255 255 / 0.07);
+        box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.14), inset 0 1px 0 rgb(255 255 255 / 0.2);
+        display: grid;
+        place-items: center;
+    }
+
+    & .kasp-cb-empty > i::before {
+        content: "";
+        width: 1.6em;
+        height: 1.6em;
+        background: rgb(255 255 255 / 0.85);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2H5a2 2 0 01-2-2zM13 5a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2h-4a2 2 0 01-2-2zM3 15a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2H5a2 2 0 01-2-2zM13 15a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2h-4a2 2 0 01-2-2z' fill-rule='evenodd'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 5a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2H5a2 2 0 01-2-2zM13 5a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2h-4a2 2 0 01-2-2zM3 15a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2H5a2 2 0 01-2-2zM13 15a2 2 0 012-2h4a2 2 0 012 2v4a2 2 0 01-2 2h-4a2 2 0 01-2-2z' fill-rule='evenodd'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-empty > b {
+        font-weight: 700;
+        font-size: 1em;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: #fff;
+    }
+
+    & .kasp-cb-empty > span {
+        max-width: 20em;
+        font-size: 0.85em;
+        line-height: 1.45;
         color: var(--kasp-cb-muted);
     }
 
