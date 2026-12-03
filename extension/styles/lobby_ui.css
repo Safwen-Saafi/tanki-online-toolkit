@@ -277,6 +277,16 @@ html[data-kasp-lobby-ui] .BattlePassLobbyComponentStyle-blockBattlePass {
     border-radius: 0.7em !important;
 }
 
+/* the lock over the paid tier's star (shown until the battle pass is bought): the game pins its box (imageClosed, the star's own size,
+   4.063em x 3.125em, the lock picture in its middle) at the row's top left corner, where the star sat in the game's row (read in
+   main.6522cbc6.js). Our row has an inner gap and centres the star in its height, so the lock sat up and left of the star (owner
+   2026-12-03). Here it takes the star's place: the row's left gap from the left, centred in the height. */
+html[data-kasp-lobby-ui] .BattlePassLobbyComponentStyle-blockBattlePass .BattlePassLobbyComponentStyle-imageClosed {
+    top: 50% !important;
+    left: 0.7em !important;
+    translate: 0 -50% !important;
+}
+
 html[data-kasp-lobby-ui] .BattlePassLobbyComponentStyle-commonDescription {
     position: static !important;
     flex: 1 1 0 !important;
