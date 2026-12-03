@@ -652,18 +652,25 @@
 
         // the skins and the shot colour, on the turret and hull now chosen
         // (an empty slot is standard: the game's own standard put back, unless the turret or hull has none, the lock)
+        // What each turret and hull wears after it (its skin's id, null for standard), for the garage skins module below.
+        const skinsWorn: Array<{ readonly owner: Raw; readonly skinId: string | null }> = [];
         const wear = async (slot: KaspComboSlot, owner: Raw | undefined, field: string, put: (s: Raw, i: Raw) => boolean, standard: (o: Raw) => Raw | null): Promise<void> => {
             const part = combo[slot];
             if (owner === undefined) return;
+            const worn = (skinId: string | null): void => {
+                if (slot === 'turretSkin' || slot === 'hullSkin') skinsWorn.push({ owner, skinId });
+            };
             if (part === null) {
                 const std = standard(owner);
                 if (std === null) return;
                 if (text(owner[field]) === idOf(g, std)) {
                     stayed(slot, '');
+                    worn(null);
                     return;
                 }
                 const ok = await order(() => put(std, owner));
                 if (ok) h.select(owner[n.id]);
+                if (ok) worn(null);
                 report(slot, '', ok ? 'applied' : 'failed', ok ? undefined : 'the game refused it');
                 return;
             }
@@ -674,15 +681,26 @@
             }
             if (text(owner[field]) === part.id) {
                 stayed(slot, nameOf(skin, part));
+                worn(part.id);
                 return;
             }
             const ok = await order(() => put(skin, owner));
             if (ok) h.select(owner[n.id]);
+            if (ok) worn(part.id);
             report(slot, nameOf(skin, part), ok ? 'applied' : 'failed', ok ? undefined : 'the game refused it');
         };
         await wear('turretSkin', chosen.turret, n.mountedSkin, h.skin, (o) => standardSkin(g, o));
         await wear('hullSkin', chosen.hull, n.mountedSkin, h.skin, (o) => standardSkin(g, o));
         await wear('turretShot', chosen.turret, n.mountedShotSkin, h.shot, (o) => standardShot(g, o));
+        // The garage skins module (garage_skins.ts, the other world) learns a skin only from the game's Skins tab, so a skin put on
+        // here would leave the garage's tiles showing the old one (owner 2026-12-03). It is told each turret's and hull's skin now:
+        // the picture the Skins tab shows for it (the one that module saves), or none for standard. A skin whose picture cannot be
+        // read is left as the module last saw it.
+        for (const { owner, skinId } of skinsWorn) {
+            const art = skinId === null ? null : skinLook(g, skinId);
+            if (skinId !== null && art === null) continue;
+            window.postMessage({ type: 'kasp:combo-skin', item: text(owner[n.name]), art }, window.location.origin);
+        }
 
         // Protections: unwanted ones off first, then each missing one in its saved slot when free, else the first free slot.
         async function protections(saved: readonly (KaspComboPart | null)[]): Promise<void> {

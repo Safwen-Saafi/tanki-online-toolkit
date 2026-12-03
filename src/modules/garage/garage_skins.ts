@@ -405,6 +405,20 @@
         writeStore(STORAGE_KEY, savedSkins);
     }
 
+    // A skin put on by the combo manager (combos.ts, owner 2026-12-03: the tiles kept the old skin, since this module learned only
+    // from the Skins tab). It names the turret or hull as the game does (as a tile's title starts) and gives the picture the Skins
+    // tab shows for its skin, the one learned here, or null for standard; saved as if equipped on the Skins tab. Any screen: the
+    // lobby's Combos window too, painted at the next garage visit.
+    window.kaspMessages?.on('kasp:combo-skin', (data) => {
+        const name = data['item'];
+        const art = data['art'];
+        if (typeof name !== 'string' || skinsData === null) return;
+        const item = itemFromTileTitle(name, skinsData.names);
+        if (item === null) return;
+        if (art === null) applyLearn({ kind: 'clear', item });
+        else if (isSafeUrl(art)) applyLearn({ kind: 'set', item, url: art });
+    });
+
     function learnFromSkinsScreen(state: SkinsScreenState, prefilledDefaults: SkinsDatabase['defaults']): void {
         const stockUrl = state.kind === 'ready' ? prefilledDefaults[state.item] : undefined;
         const action = decideLearnAction(state, stockUrl);
