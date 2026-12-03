@@ -88,6 +88,18 @@
         save: { EN: 'Save', RU: 'Сохранить' },
         saved: { EN: 'Saved', RU: 'Сохранено' },
         notSaved: { EN: 'Not saved yet', RU: 'Ещё не сохранено' },
+        presets: { EN: 'Ready-made presets', RU: 'Готовые наборы' },
+        myPresets: { EN: 'My presets (3 at most)', RU: 'Мои наборы (не больше 3)' },
+        preset: { EN: 'Preset', RU: 'Набор' },
+        empty: { EN: 'Empty', RU: 'Пусто' },
+        load: { EN: 'Load', RU: 'Загрузить' },
+        saveHere: { EN: 'Save here', RU: 'Сохранить сюда' },
+        overwrite: { EN: 'Overwrite', RU: 'Перезаписать' },
+        overwriteAsk: { EN: 'Overwrite?', RU: 'Перезаписать?' },
+        remove: { EN: 'Remove', RU: 'Удалить' },
+        removeAsk: { EN: 'Remove?', RU: 'Удалить?' },
+        yes: { EN: 'Yes', RU: 'Да' },
+        no: { EN: 'No', RU: 'Нет' },
         look: { EN: 'My row look', RU: 'Вид моей строки' },
         onlyYou: { EN: 'only you see it', RU: 'видите только вы' },
         kinds: {
@@ -161,14 +173,61 @@
     // The background as CSS: one colour or the gradient.
     const backgroundOf = (c: Colours): string => (c.bg2 === null ? c.bg : `linear-gradient(${c.dir}, ${c.bg}, ${c.bg2})`);
 
-    // For the settings panel's strip: the saved background, allies, enemies, own row, text and box, and whether all are the game's
-    // (a saved look or effect is not: the words say "Your colours").
+    // The six colours of a strip: the background (or its gradient), allies, enemies, own row, text and box.
+    const swatchesOf = (c: Colours): string[] => [backgroundOf(c), c.allies, c.enemies, c.own ?? c.allies, c.text, c.box];
+
+    // For the settings panel's strip: the saved colours, and whether all are the game's (a saved look or effect is not: the words
+    // say "Your colours").
     function summary(): KaspTabEditorSummary {
         const saved = readSaved();
+        return { swatches: swatchesOf(saved), gameOwn: sameColours(saved, GAME_OWN) };
+    }
+
+    // ---- the presets (build-plan 32d) ----
+
+    // The ready-made presets (the mockup's eight, owner 2026-12-03): each a whole draft; a part one leaves out is the game's own.
+    // A click fills the draft only; Save keeps it.
+    const PRESETS: ReadonlyArray<{ readonly name: Readonly<Record<KaspLanguageCode, string>>; readonly c: Colours }> = [
+        { name: { EN: 'Game default', RU: 'Как в игре' }, c: GAME_OWN },
+        { name: { EN: 'Midnight', RU: 'Полночь' }, c: { ...GAME_OWN, bg: '#05070f', bg2: '#141c3d', allies: '#3d7bff', enemies: '#ff4d6d', own: '#6fa0ff', text: '#e8ecff', box: '#141a33', effect: 'glow' } },
+        { name: { EN: 'Neon', RU: 'Неон' }, c: { ...GAME_OWN, bg: '#0a0014', bg2: '#00142a', dir: '90deg', allies: '#00ffc8', enemies: '#ff2fd6', box: '#1a0533', effect: 'shine' } },
+        { name: { EN: 'Classic', RU: 'Классический' }, c: { ...GAME_OWN, bg: '#101820', allies: '#2f8cff', enemies: '#ff3b3b', own: '#ffd84a', box: '#1f2b3a' } },
+        { name: { EN: 'Royal', RU: 'Королевский' }, c: { ...GAME_OWN, bg: '#120c02', bg2: '#2a1a05', dir: '135deg', allies: '#ffc940', enemies: '#b04bff', own: '#ffd84a', text: '#fff6dc', box: '#2b2010', look: 'shape:crowns', effect: 'shine' } },
+        { name: { EN: 'Forest', RU: 'Лес' }, c: { ...GAME_OWN, bg: '#07140c', bg2: '#12301c', allies: '#5bdc6e', enemies: '#ff8a3d', own: '#b6ff5c', text: '#f0fff0', box: '#163222', look: 'shape:camo' } },
+        { name: { EN: 'Sunset', RU: 'Закат' }, c: { ...GAME_OWN, bg: '#1a0612', bg2: '#2b1405', dir: '90deg', allies: '#ffb347', enemies: '#ff4f81', own: '#ffd84a', box: '#2a1220', effect: 'pulse' } },
+        { name: { EN: 'Mono', RU: 'Монохром' }, c: { ...GAME_OWN, bg: '#111111', allies: '#bbbbbb', enemies: '#777777', own: '#ffffff', box: '#262626' } },
+    ];
+
+    // The player's 3 own slots: each a draft as JSON text under its key (locked in 32d). No key is an empty slot; so is a value that
+    // is not the locked shape. RESET ALL never removes them (owner, 2026-12-03); only a slot's Remove does.
+    const SLOT_KEYS = ['kasp_tabpreset_1', 'kasp_tabpreset_2', 'kasp_tabpreset_3'] as const;
+    const SLOT_VERSION = 1;
+
+    function readSlot(key: string): Colours | null {
+        const text = choice(key);
+        if (text === null) return null;
+        let data: unknown;
+        try {
+            data = JSON.parse(text);
+        } catch {
+            return null;
+        }
+        if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
+        const d = data as Record<string, unknown>;
+        const colour = (v: unknown): v is string => typeof v === 'string' && HEX_COLOUR.test(v);
+        const colourOrNull = (v: unknown): v is string | null => v === null || colour(v);
+        const { bg, allies, enemies, box, text: textColour, own, bg2, dir, look, effect } = d;
+        if (d['v'] !== SLOT_VERSION || !colour(bg) || !colour(allies) || !colour(enemies) || !colour(box) || !colour(textColour) ||
+            !colourOrNull(own) || !colourOrNull(bg2) || typeof dir !== 'string' || !isDirection(dir) ||
+            !(look === null || (typeof look === 'string' && look !== '')) || !(effect === null || (typeof effect === 'string' && isEffect(effect)))) return null;
         return {
-            swatches: [backgroundOf(saved), saved.allies, saved.enemies, saved.own ?? saved.allies, saved.text, saved.box],
-            gameOwn: sameColours(saved, GAME_OWN),
+            bg: bg.toLowerCase(), allies: allies.toLowerCase(), enemies: enemies.toLowerCase(), box: box.toLowerCase(), text: textColour.toLowerCase(),
+            own: own?.toLowerCase() ?? null, bg2: bg2?.toLowerCase() ?? null, dir, look, effect,
         };
+    }
+
+    function writeSlot(key: string, c: Colours | null): void {
+        window.kaspSwitches?.setChoice(key, c === null ? null : JSON.stringify({ v: SLOT_VERSION, ...c }));
     }
 
     // ---- the copy's data, checked before use ----
@@ -385,8 +444,107 @@
         // the controls column: the colours, then Undo and Save
         const side = element('div', 'kasp-tab-editor-side');
         const scroller = element('div', 'kasp-tab-editor-controls');
-        scroller.append(element('div', 'kasp-tab-editor-heading', TEXT.colours[language]));
         const refreshers: Array<() => void> = [];
+
+        // A strip of a draft's six colours, as on the settings panel's row.
+        const strip = (c: Colours): HTMLElement => {
+            const made = element('span', 'kasp-tab-editor-strip');
+            for (const swatch of swatchesOf(c)) {
+                const part = document.createElement('i');
+                part.style.setProperty('background', swatch);
+                made.append(part);
+            }
+            return made;
+        };
+        // A preset or a slot into the draft. A look the looks file does not have (or a file not read) is no look; the rest loads.
+        const load = (c: Colours): void => {
+            if (c.bg2 !== null) lastBg2 = c.bg2;
+            change({ ...c, look: c.look !== null && looks.has(c.look) ? c.look : null });
+        };
+
+        // Ready-made presets (32d): the one the draft matches has a green edge.
+        scroller.append(element('div', 'kasp-tab-editor-heading', TEXT.presets[language]));
+        const presets = element('div', 'kasp-tab-editor-presets');
+        const presetButtons = PRESETS.map((preset): [Colours, HTMLButtonElement] => {
+            const made = document.createElement('button');
+            made.type = 'button';
+            made.className = 'kasp-tab-editor-preset';
+            made.append(strip(preset.c), element('span', '', preset.name[language]));
+            made.addEventListener('click', () => load(preset.c));
+            presets.append(made);
+            return [preset.c, made];
+        });
+        scroller.append(presets);
+        refreshers.push(() => {
+            for (const [c, made] of presetButtons) {
+                const on = sameColours(draft, c);
+                made.classList.toggle('kasp-tab-editor-on', on);
+                made.setAttribute('aria-pressed', String(on));
+            }
+        });
+
+        // My presets (32d): 3 slots, read at the open. "Save here" keeps the draft at once (a slot is its own place, not the battle
+        // tab's colours); Overwrite and Remove ask once in the slot's place, so a misclick never loses a kept preset.
+        scroller.append(element('div', 'kasp-tab-editor-heading', TEXT.myPresets[language]));
+        const slotList = element('div', 'kasp-tab-editor-slots');
+        scroller.append(slotList);
+        SLOT_KEYS.forEach((key, index) => {
+            let kept = readSlot(key);
+            const slot = element('div', 'kasp-tab-editor-slot');
+            slotList.append(slot);
+            const name = `${TEXT.preset[language]} ${index + 1}`;
+            const small = (text: string): HTMLButtonElement => {
+                const made = button('kasp-tab-editor-small', text);
+                made.setAttribute('aria-label', `${text}: ${name}`);
+                return made;
+            };
+            // asking: the question shown in place of the buttons, or null; back: focus the slot's button again after a question
+            const render = (asking: 'overwrite' | 'remove' | null, back = false): void => {
+                slot.classList.toggle('kasp-tab-editor-full', kept !== null);
+                const look = kept === null ? element('span', 'kasp-tab-editor-muted', TEXT.empty[language]) : strip(kept);
+                const label = element('span', 'kasp-tab-editor-slot-name', name);
+                const actions = element('span', 'kasp-tab-editor-slot-actions');
+                slot.replaceChildren(look, label, actions);
+                if (asking !== null) {
+                    const yes = small(TEXT.yes[language]);
+                    const no = small(TEXT.no[language]);
+                    actions.append(element('span', '', asking === 'overwrite' ? TEXT.overwriteAsk[language] : TEXT.removeAsk[language]), yes, no);
+                    yes.addEventListener('click', () => {
+                        writeSlot(key, asking === 'overwrite' ? draft : null);
+                        kept = readSlot(key);
+                        render(null, true);
+                    });
+                    no.addEventListener('click', () => render(null, true));
+                    yes.focus();
+                    return;
+                }
+                const loadButton = small(TEXT.load[language]);
+                loadButton.disabled = kept === null;
+                loadButton.addEventListener('click', () => {
+                    if (kept !== null) load(kept);
+                });
+                const store = small(kept === null ? TEXT.saveHere[language] : TEXT.overwrite[language]);
+                store.addEventListener('click', () => {
+                    if (kept !== null) {
+                        render('overwrite');
+                        return;
+                    }
+                    writeSlot(key, draft);
+                    kept = readSlot(key);
+                    render(null);
+                });
+                actions.append(loadButton, store);
+                if (back) store.focus();
+                if (kept !== null) {
+                    const remove = small(TEXT.remove[language]);
+                    remove.addEventListener('click', () => render('remove'));
+                    actions.append(remove);
+                }
+            };
+            render(null);
+        });
+
+        scroller.append(element('div', 'kasp-tab-editor-heading', TEXT.colours[language]));
 
         const colourInput = (label: string): HTMLInputElement => {
             const input = document.createElement('input');
