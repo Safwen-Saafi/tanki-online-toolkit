@@ -3,8 +3,9 @@
 // the real battle tab on the left (extension/data/battle_tab_copy.json, made by scripts/battle-tab-copy/make.mjs, made-up names and
 // the game's pictures bundled in extension/battle_tab_copy/) and the colours on the right. Every change paints the copy only (the
 // draft); Save writes the draft to the saved keys in one go, and battle_tab.ts applies them to the real tab. Undo puts the draft
-// back to what is saved; closing drops it. While the window is open its keys and clicks stop here, so the game behind never gets
-// them. Nothing of it runs in a battle, and nothing runs while it is closed.
+// back to what is saved; closing drops it. Under the colours, "My row look" and "Effect on my row" (build-plan 32c) are part of the
+// same draft. While the window is open its keys and clicks stop here, so the game behind never gets them. Nothing of it runs in a
+// battle, and nothing runs while it is closed.
 (function () {
     'use strict';
 
@@ -34,7 +35,17 @@
     type Direction = (typeof DIRECTIONS)[number];
     const ARROWS: Record<Direction, string> = { '180deg': '↓', '90deg': '→', '135deg': '↘' };
 
+    // My row look (build-plan 32c): a look from data/row_looks.json (window.kaspRowLooks, battle_tab.ts) behind the own row and an
+    // effect over it. Their keys are locked (32d's presets store them); battle_tab.ts reads them too.
+    const LOOK_KEY = 'kasp_tabrow_look';
+    const EFFECT_KEY = 'kasp_tabrow_effect';
+    const EFFECTS = ['shine', 'glow', 'pulse', 'sparkle'] as const;
+    type Effect = (typeof EFFECTS)[number];
+    const KINDS = ['shape', 'flag', 'stamp'] as const;
+    type Kind = (typeof KINDS)[number];
+
     type Plain = 'bg' | 'allies' | 'enemies' | 'box' | 'text';
+    // The draft: the colours, and the look and the effect, which Undo and Save cover with them.
     interface Colours {
         readonly bg: string;
         readonly allies: string;
@@ -46,6 +57,10 @@
         // null: no gradient
         readonly bg2: string | null;
         readonly dir: Direction;
+        // null: no look; an id the looks file does not have is made null once the file is read
+        readonly look: string | null;
+        // null: no effect
+        readonly effect: Effect | null;
     }
 
     const TEXT = {
@@ -73,6 +88,21 @@
         save: { EN: 'Save', RU: 'Сохранить' },
         saved: { EN: 'Saved', RU: 'Сохранено' },
         notSaved: { EN: 'Not saved yet', RU: 'Ещё не сохранено' },
+        look: { EN: 'My row look', RU: 'Вид моей строки' },
+        onlyYou: { EN: 'only you see it', RU: 'видите только вы' },
+        kinds: {
+            EN: { shape: 'Shapes', flag: 'Flags', stamp: 'Fun stamps' },
+            RU: { shape: 'Узоры', flag: 'Флаги', stamp: 'Приколы' },
+        },
+        none: { EN: 'None', RU: 'Нет' },
+        search: { EN: 'Search a country', RU: 'Поиск страны' },
+        noFlag: { EN: 'No flag found', RU: 'Флаг не найден' },
+        noLooks: { EN: 'The row looks could not be loaded. The colours still work.', RU: 'Не удалось загрузить виды строки. Цвета всё равно работают.' },
+        effect: { EN: 'Effect on my row', RU: 'Эффект моей строки' },
+        effects: {
+            EN: { shine: 'Shine', glow: 'Glow', pulse: 'Pulse', sparkle: 'Sparkle' },
+            RU: { shine: 'Блик', glow: 'Свечение', pulse: 'Пульс', sparkle: 'Искры' },
+        },
         advantages: { EN: 'Advantages', RU: 'Преимущества' },
         disadvantages: { EN: 'Disadvantages', RU: 'Недостатки' },
     } as const;
@@ -89,9 +119,12 @@
         return value !== null && HEX_COLOUR.test(value) ? value.toLowerCase() : null;
     };
     const isDirection = (value: string | null): value is Direction => DIRECTIONS.some((d) => d === value);
+    const isEffect = (value: string | null): value is Effect => EFFECTS.some((e) => e === value);
 
     function readSaved(): Colours {
         const dir = choice(KEYS.dir);
+        const look = choice(LOOK_KEY);
+        const effect = choice(EFFECT_KEY);
         return {
             bg: hex(KEYS.bg, FALLBACK.bg),
             allies: hex(KEYS.allies, FALLBACK.allies),
@@ -101,14 +134,16 @@
             own: hexOrNull(KEYS.own),
             bg2: hexOrNull(KEYS.bg2),
             dir: isDirection(dir) ? dir : '180deg',
+            look: look === '' ? null : look,
+            effect: isEffect(effect) ? effect : null,
         };
     }
 
     const sameColours = (a: Colours, b: Colours): boolean =>
         a.bg === b.bg && a.allies === b.allies && a.enemies === b.enemies && a.box === b.box && a.text === b.text && a.own === b.own &&
-        a.bg2 === b.bg2 && (a.bg2 === null || a.dir === b.dir);
+        a.bg2 === b.bg2 && (a.bg2 === null || a.dir === b.dir) && a.look === b.look && a.effect === b.effect;
 
-    const GAME_OWN: Colours = { ...FALLBACK, own: null, bg2: null, dir: '180deg' };
+    const GAME_OWN: Colours = { ...FALLBACK, own: null, bg2: null, dir: '180deg', look: null, effect: null };
 
     // Writes every key; a value equal to its default removes the key, as the colour rows always did.
     function writeSaved(colours: Colours): void {
@@ -119,12 +154,15 @@
         set(KEYS.own, colours.own);
         set(KEYS.bg2, colours.bg2);
         set(KEYS.dir, colours.bg2 === null || colours.dir === '180deg' ? null : colours.dir);
+        set(LOOK_KEY, colours.look);
+        set(EFFECT_KEY, colours.effect);
     }
 
     // The background as CSS: one colour or the gradient.
     const backgroundOf = (c: Colours): string => (c.bg2 === null ? c.bg : `linear-gradient(${c.dir}, ${c.bg}, ${c.bg2})`);
 
-    // For the settings panel's strip: the saved background, allies, enemies, own row, text and box, and whether all are the game's.
+    // For the settings panel's strip: the saved background, allies, enemies, own row, text and box, and whether all are the game's
+    // (a saved look or effect is not: the words say "Your colours").
     function summary(): KaspTabEditorSummary {
         const saved = readSaved();
         return {
@@ -446,6 +484,132 @@
         plain('text', TEXT.text[language]);
         plain('box', TEXT.box[language]);
 
+        // My row look (build-plan 32c): the three kinds, a search over the flags, and the kind's tiles, each a small own row with
+        // that look; None first. The looks come from their file (window.kaspRowLooks, read once); until it is read the part is
+        // empty, and if it cannot be read a line says so, while the colours and the effect work as ever.
+        let looks = new Map<string, KaspRowLook>();
+        const lookHead = element('div', 'kasp-tab-editor-heading', TEXT.look[language]);
+        lookHead.append(' ', element('span', 'kasp-tab-editor-muted', TEXT.onlyYou[language]));
+        const lookPart = element('div', 'kasp-tab-editor-look-part');
+        scroller.append(lookHead, lookPart);
+
+        // the look shown as picked: the draft's, or None for an id the file does not have
+        const drawnLook = (): KaspRowLook | undefined => (draft.look === null ? undefined : looks.get(draft.look));
+        const plainText = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+
+        function buildLooks(list: readonly KaspRowLook[]): void {
+            looks = new Map(list.map((look) => [look.id, look]));
+            // a saved look the file no longer has (a flag dropped from the set) is no look
+            if (stored.look !== null && !looks.has(stored.look)) {
+                const gone = stored.look;
+                stored = { ...stored, look: null };
+                if (draft.look === gone) draft = { ...draft, look: null };
+            }
+            let shown: Kind = (stored.look === null ? undefined : looks.get(stored.look)?.kind) ?? 'shape';
+
+            const kinds = element('div', 'kasp-tab-editor-kinds');
+            const kindButtons = KINDS.map((kind): [Kind, HTMLButtonElement] => {
+                const made = button('kasp-tab-editor-kind', TEXT.kinds[language][kind]);
+                made.addEventListener('click', () => {
+                    shown = kind;
+                    show();
+                });
+                kinds.append(made);
+                return [kind, made];
+            });
+            const search = document.createElement('input');
+            search.type = 'search';
+            search.className = 'kasp-tab-editor-search';
+            search.placeholder = TEXT.search[language];
+            search.setAttribute('aria-label', TEXT.search[language]);
+            search.spellcheck = false;
+            const grid = element('div', 'kasp-tab-editor-looks');
+            const noFlag = element('div', 'kasp-tab-editor-note', TEXT.noFlag[language]);
+            lookPart.append(kinds, search, grid, noFlag);
+
+            const tileIds = new Map<HTMLButtonElement, string | null>();
+            const tile = (id: string | null, name: string, layers: string): HTMLButtonElement => {
+                const made = document.createElement('button');
+                made.type = 'button';
+                made.className = 'kasp-tab-editor-look';
+                made.title = name;
+                made.setAttribute('aria-label', name);
+                made.dataset['find'] = plainText(name);
+                const picture = document.createElement('i');
+                picture.style.setProperty('background', layers);
+                made.append(picture, element('span', '', name));
+                made.addEventListener('click', () => change({ ...draft, look: id }));
+                tileIds.set(made, id);
+                return made;
+            };
+            const noneTile = tile(null, TEXT.none[language], 'none');
+            // each kind's tiles are made the first time it is shown, so the flags' pictures load only when Flags is opened
+            const tiles = new Map<Kind, HTMLButtonElement[]>();
+            const tilesOf = (kind: Kind): HTMLButtonElement[] => {
+                let made = tiles.get(kind);
+                if (made === undefined) {
+                    made = list.filter((look) => look.kind === kind).map((look) => tile(look.id, look.name[language], look.layers));
+                    tiles.set(kind, made);
+                }
+                return made;
+            };
+            const filter = (): void => {
+                const words = plainText(search.value.trim());
+                let any = false;
+                for (const made of tilesOf('flag')) {
+                    const hit = (made.dataset['find'] ?? '').includes(words);
+                    made.hidden = !hit;
+                    any ||= hit;
+                }
+                noFlag.hidden = any;
+            };
+            search.addEventListener('input', filter);
+            const refreshTiles = (): void => {
+                const on = drawnLook()?.id ?? null;
+                for (const [made, id] of tileIds) {
+                    made.classList.toggle('kasp-tab-editor-on', id === on);
+                    made.setAttribute('aria-pressed', String(id === on));
+                }
+            };
+            refreshers.push(refreshTiles);
+            const show = (): void => {
+                for (const [kind, made] of kindButtons) {
+                    made.classList.toggle('kasp-tab-editor-on', kind === shown);
+                    made.setAttribute('aria-pressed', String(kind === shown));
+                }
+                search.hidden = shown !== 'flag';
+                grid.replaceChildren(noneTile, ...tilesOf(shown));
+                if (shown === 'flag') filter();
+                else noFlag.hidden = true;
+                refreshTiles();
+                grid.scrollTop = 0;
+            };
+            show();
+            // the saved look's tile in sight at the open
+            const picked = [...tileIds].find(([made, id]) => id !== null && id === stored.look && made.isConnected)?.[0];
+            if (picked !== undefined) grid.scrollTop = picked.offsetTop - (grid.clientHeight - picked.offsetHeight) / 2;
+        }
+
+        // Effect on my row: None and the four effects.
+        const effectHead = element('div', 'kasp-tab-editor-heading', TEXT.effect[language]);
+        const effects = element('div', 'kasp-tab-editor-kinds');
+        effects.setAttribute('role', 'radiogroup');
+        effects.setAttribute('aria-label', TEXT.effect[language]);
+        const effectButtons = [null, ...EFFECTS].map((effect): [Effect | null, HTMLButtonElement] => {
+            const made = button('kasp-tab-editor-kind', effect === null ? TEXT.none[language] : TEXT.effects[language][effect]);
+            made.setAttribute('role', 'radio');
+            made.addEventListener('click', () => change({ ...draft, effect }));
+            effects.append(made);
+            return [effect, made];
+        });
+        scroller.append(effectHead, effects);
+        refreshers.push(() => {
+            for (const [effect, made] of effectButtons) {
+                made.setAttribute('aria-checked', String(effect === draft.effect));
+                made.classList.toggle('kasp-tab-editor-on', effect === draft.effect);
+            }
+        });
+
         // Undo and Save, with the line saying whether the draft is saved
         const actions = element('div', 'kasp-tab-editor-actions');
         const state = element('span', 'kasp-tab-editor-state');
@@ -486,6 +650,14 @@
             style.setProperty('--kasp-ed-own', draft.own ?? draft.allies);
             style.setProperty('--kasp-ed-text', draft.text);
             style.setProperty('--kasp-ed-box', draft.box);
+            // the look and the effect as battle_tab.ts marks the root element, so battle_tab.css's rules draw the copy's own row;
+            // the variable is always set here, so the saved look on the root element never shows through
+            const look = drawnLook();
+            style.setProperty('--kasp-tab-look', look?.layers ?? 'none');
+            if (look === undefined) delete win.dataset['kaspTabLook'];
+            else win.dataset['kaspTabLook'] = look.kind;
+            if (draft.effect === null) delete win.dataset['kaspTabEffect'];
+            else win.dataset['kaspTabEffect'] = draft.effect;
             for (const refresh of refreshers) refresh();
         }
         function change(next: Colours): void {
@@ -493,6 +665,17 @@
             paint();
         }
         paint();
+
+        const rowLooks = window.kaspRowLooks;
+        (rowLooks === undefined ? Promise.resolve(null) : rowLooks.load()).then((list) => {
+            if (open?.veil !== veil) return;
+            if (list === null) {
+                lookPart.append(element('div', 'kasp-tab-editor-missing', TEXT.noLooks[language]));
+                return;
+            }
+            buildLooks(list);
+            paint();
+        }).catch(() => undefined);
 
         // The copy, fitted to the left side (scaled down, never up), once its file is read.
         let fit = (): void => undefined;

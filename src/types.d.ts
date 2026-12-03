@@ -266,6 +266,22 @@ interface KaspTabEditor {
     readonly summary: () => KaspTabEditorSummary;
 }
 
+// One look behind the player's own row in the battle tab (build-plan 32c), from extension/data/row_looks.json: its id (the saved
+// kasp_tabrow_look), its kind, its name in both languages, and its CSS background layers with the extension's own address already
+// put in.
+interface KaspRowLook {
+    readonly id: string;
+    readonly kind: 'shape' | 'flag' | 'stamp';
+    readonly name: { readonly EN: string; readonly RU: string };
+    readonly layers: string;
+}
+
+// Published by src/modules/battle/battle_tab.ts: the row looks, read from the file once and checked (null when the file is missing
+// or does not check out). The editor reads them here too.
+interface KaspRowLooks {
+    readonly load: () => Promise<readonly KaspRowLook[] | null>;
+}
+
 // Published by src/modules/loading_screens.ts (build-plan 23). fromFile makes the saved picture of a loading screen from the
 // player's file: "notImage" when the browser cannot open it, "tooBig" when it is over 25 MB or still too long as text at the lowest
 // quality. isPicture says whether a saved value is an image address the module would draw.
@@ -1410,6 +1426,7 @@ interface Window {
     kaspOldPictures?: KaspOldPictures;
     kaspSwitches?: KaspSwitches;
     kaspTabEditor?: KaspTabEditor;
+    kaspRowLooks?: KaspRowLooks;
     kaspLoadingScreens?: KaspLoadingScreens;
     kaspMessages?: KaspMessages;
     kaspBattle?: KaspScreen;

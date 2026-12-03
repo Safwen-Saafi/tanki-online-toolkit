@@ -20,3 +20,6 @@ Thumbs.db
 # Game update check downloads (about 10 MB each) and saved reports (scripts/game-update-check)
 /scripts/game-update-check/bundles/
 /scripts/game-update-check/reports/
+
+# The flag check sheet drawn by scripts/row-looks/make.mjs, for the owner's look only
+/scripts/row-looks/sheet/

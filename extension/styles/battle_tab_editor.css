@@ -291,3 +291,127 @@
     background: rgba(118, 255, 51, 0.25);
     color: #fff;
 }
+
+/* My row look and the effect on it (build-plan 32c). The copy's own row is drawn by battle_tab.css's shared rules, from the marks and
+   the look variable battle_tab_editor.ts sets on the window; its colour there is the draft's. Then the controls, in the mockup's look:
+   the kinds and the effects as round pills, the looks as small tiles of the own row (the draft's own colour under the look), the
+   flags' search over them; the tiles scroll in their own box, so the effects stay near. */
+.kasp-tab-editor {
+    --kasp-look-own: var(--kasp-ed-own);
+}
+
+.kasp-tab-editor-muted {
+    color: rgba(255, 255, 255, 0.45);
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.kasp-tab-editor-kinds {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.kasp-tab-editor-button.kasp-tab-editor-kind {
+    height: 26px;
+    padding: 0 12px;
+    border-color: rgba(191, 213, 255, 0.35);
+    border-radius: 13px;
+    color: rgba(255, 255, 255, 0.7);
+    font-size: 12px;
+}
+
+.kasp-tab-editor-button.kasp-tab-editor-kind.kasp-tab-editor-on {
+    background: rgba(191, 213, 255, 0.2);
+    color: #fff;
+}
+
+.kasp-tab-editor-search {
+    box-sizing: border-box;
+    width: 100%;
+    height: 28px;
+    margin-bottom: 8px;
+    padding: 0 10px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.25);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    outline: none;
+}
+
+.kasp-tab-editor-search:focus-visible {
+    border-color: rgba(255, 255, 255, 0.6);
+}
+
+.kasp-tab-editor-search::placeholder {
+    color: rgba(255, 255, 255, 0.45);
+}
+
+.kasp-tab-editor-looks {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 64px);
+    gap: 6px;
+    max-height: 246px;
+    margin-bottom: 8px;
+    padding: 1px;
+    overflow-y: auto;
+}
+
+.kasp-tab-editor-looks::-webkit-scrollbar {
+    width: 6px;
+}
+
+.kasp-tab-editor-looks::-webkit-scrollbar-thumb {
+    background: #bcbcbc;
+}
+
+.kasp-tab-editor-look {
+    position: relative;
+    width: 64px;
+    height: 30px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--kasp-ed-own) 25%, #0b1a26);
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.kasp-tab-editor-look i {
+    position: absolute;
+    inset: 0;
+}
+
+.kasp-tab-editor-look span {
+    position: absolute;
+    right: 3px;
+    bottom: 1px;
+    left: 4px;
+    overflow: hidden;
+    color: #fff;
+    font-size: 9px;
+    text-align: left;
+    text-overflow: ellipsis;
+    text-shadow: 0 0 3px #000, 0 0 2px #000;
+    white-space: nowrap;
+}
+
+.kasp-tab-editor-look:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: 1px;
+}
+
+.kasp-tab-editor-look.kasp-tab-editor-on {
+    border-color: #76ff33;
+    box-shadow: 0 0 0 1px #76ff33;
+}
+
+.kasp-tab-editor-look[hidden],
+.kasp-tab-editor-search[hidden],
+.kasp-tab-editor-note[hidden] {
+    display: none;
+}

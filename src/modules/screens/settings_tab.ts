@@ -700,6 +700,8 @@
     const TAB_COLOUR_KEYS: readonly string[] = [
         'kasp_tabcolour_bg', 'kasp_tabcolour_allies', 'kasp_tabcolour_enemies', 'kasp_tabcolour_box',
         'kasp_tabcolour_own', 'kasp_tabcolour_text', 'kasp_tabcolour_bg2', 'kasp_tabcolour_dir',
+        // the look and the effect on the player's own row (build-plan 32c)
+        'kasp_tabrow_look', 'kasp_tabrow_effect',
     ];
 
     // The player's own pictures for the game's loading screens and its entrance frame (build-plan 23). The picture work and the drawing are

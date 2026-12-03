@@ -66,4 +66,79 @@
     };
     applyDirection(window.kaspSwitches?.getChoice(TAB_DIRECTION) ?? null);
     window.kaspSwitches?.onChoice(TAB_DIRECTION, applyDirection);
+
+    // My row look (build-plan 32c): a look behind the player's own row and an effect over it. The looks are in a bundled file, read
+    // once, the first time one is needed (at start, or when the player picks one), never in a battle's frames. A saved look writes
+    // its layers as --kasp-tab-look and its kind as data-kasp-tab-look on the root element; the effect is data-kasp-tab-effect. The
+    // stylesheet draws them on the own row, only while "Own colours" is on. A look the file does not have, or a broken file, is no
+    // look; any other effect is none.
+    const LOOK_KEY = 'kasp_tabrow_look';
+    const EFFECT_KEY = 'kasp_tabrow_effect';
+    const LOOKS_FILE = 'data/row_looks.json';
+    // in the file every extension address starts with this
+    const EXT = '{ext}';
+    const KINDS: ReadonlySet<string> = new Set(['shape', 'flag', 'stamp']);
+    const EFFECTS: ReadonlySet<string> = new Set(['shine', 'glow', 'pulse', 'sparkle']);
+
+    const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
+    function readLooks(file: unknown): KaspRowLook[] | null {
+        if (typeof file !== 'object' || file === null) return null;
+        const { version, looks } = file as { version?: unknown; looks?: unknown };
+        if (version !== 1 || !Array.isArray(looks)) return null;
+        const base = chrome.runtime.getURL('');
+        const out: KaspRowLook[] = [];
+        for (const look of looks as unknown[]) {
+            if (typeof look !== 'object' || look === null) return null;
+            const { id, kind, name, layers } = look as { id?: unknown; kind?: unknown; name?: unknown; layers?: unknown };
+            const names = (typeof name === 'object' && name !== null ? name : {}) as { EN?: unknown; RU?: unknown };
+            if (!isText(id) || !isText(kind) || !KINDS.has(kind) || !isText(layers) || !isText(names.EN) || !isText(names.RU)) return null;
+            out.push({ id, kind: kind as KaspRowLook['kind'], name: { EN: names.EN, RU: names.RU }, layers: layers.split(EXT).join(base) });
+        }
+        return out;
+    }
+    let loading: Promise<readonly KaspRowLook[] | null> | null = null;
+    const rowLooks: KaspRowLooks = {
+        load: () => {
+            loading ??= fetch(chrome.runtime.getURL(LOOKS_FILE))
+                .then((response) => (response.ok ? response.json() : null))
+                .then(readLooks)
+                .catch(() => null);
+            return loading;
+        },
+    };
+    window.kaspRowLooks = rowLooks;
+
+    // a newer pick wins over a file read still on its way for an older one
+    let lookTurn = 0;
+    const applyLook = (id: string | null): void => {
+        const turn = ++lookTurn;
+        const root = document.documentElement;
+        const clear = (): void => {
+            root.style.removeProperty('--kasp-tab-look');
+            root.removeAttribute('data-kasp-tab-look');
+        };
+        if (id === null) {
+            clear();
+            return;
+        }
+        void rowLooks.load().then((looks) => {
+            if (turn !== lookTurn) return;
+            const look = looks?.find((l) => l.id === id);
+            if (look === undefined) {
+                clear();
+                return;
+            }
+            root.style.setProperty('--kasp-tab-look', look.layers);
+            root.setAttribute('data-kasp-tab-look', look.kind);
+        });
+    };
+    applyLook(window.kaspSwitches?.getChoice(LOOK_KEY) ?? null);
+    window.kaspSwitches?.onChoice(LOOK_KEY, applyLook);
+
+    const applyEffect = (value: string | null): void => {
+        if (value !== null && EFFECTS.has(value)) document.documentElement.setAttribute('data-kasp-tab-effect', value);
+        else document.documentElement.removeAttribute('data-kasp-tab-effect');
+    };
+    applyEffect(window.kaspSwitches?.getChoice(EFFECT_KEY) ?? null);
+    window.kaspSwitches?.onChoice(EFFECT_KEY, applyEffect);
 })();
