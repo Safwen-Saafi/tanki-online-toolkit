@@ -607,9 +607,31 @@ html[data-kasp-showroom-floor] #kasp-combos {
         counter-reset: kasp-cb-m var(--kasp-cb-m) kasp-cb-s var(--kasp-cb-s);
     }
 
-    & .kasp-cb-equip.kasp-cb-cool::after {
+    /* the word (its own box) with the time after it: both jump together with each beat */
+    & .kasp-cb-equip.kasp-cb-cool > .kasp-cb-cool-text {
+        display: inline-block;
+        animation: kasp-wait-time 1.2s infinite;
+    }
+
+    & .kasp-cb-equip.kasp-cb-cool > .kasp-cb-cool-text::after {
         content: counter(kasp-cb-m) ":" counter(kasp-cb-s, decimal-leading-zero);
         margin-left: 0.5em;
+    }
+
+    /* the cooldown's heartbeat, as the garage's change wait box (showroom_buttons.css, always loaded with this sheet: its
+       kasp-wait-beat and kasp-wait-time): the button's own animation is the countdown, so the beat is on a layer over the button and
+       its border */
+    & .kasp-cb-equip.kasp-cb-cool {
+        position: relative;
+    }
+
+    & .kasp-cb-equip.kasp-cb-cool::before {
+        content: "";
+        position: absolute;
+        inset: -2px;
+        border-radius: inherit;
+        pointer-events: none;
+        animation: kasp-wait-beat 1.2s infinite;
     }
 
     & .kasp-cb-msg {

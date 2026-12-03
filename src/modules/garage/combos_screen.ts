@@ -806,7 +806,9 @@
         const wait = service?.cooldownMs() ?? 0;
         if (wait > 0 && !equipping) {
             const seconds = Math.ceil(wait / 1000);
-            b.textContent = say('wait');
+            // the word in its own box, the time added after it by the stylesheet, so both beat together (the button's own
+            // animation is the countdown)
+            b.replaceChildren(el('span', 'kasp-cb-cool-text', say('wait')));
             b.classList.add('kasp-cb-cool');
             b.style.setProperty('--kasp-cb-from', String(seconds));
             b.style.animationDuration = `${seconds}s`;

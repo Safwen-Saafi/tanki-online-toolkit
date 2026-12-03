@@ -219,14 +219,88 @@ html[data-kasp-showroom-floor]:is([data-kasp-at-item], [data-kasp-at-drones], [d
         margin: 0 !important;
         transform: none !important;
         border-radius: 0.6em !important;
+        /* the look (owner's pick, idea D4 of blueprint/reference/garage-button-ideas/change-wait.html, 2026-12-03): the main screen's
+           glass in place of the game's flat red, and a red heartbeat (ba-dum ... ba-dum) on its edge and inside it, all inset so no
+           box around it can cut the glow. The box-shadow is not !important, so the animation can drive it. */
+        background: linear-gradient(180deg, var(--kasp-gl-fill-top), var(--kasp-gl-fill) 45%), var(--kasp-gl-shade) !important;
+        border: none !important;
+        box-shadow: inset 0 0 0 2px rgb(255 70 70 / 0.3);
+        animation: kasp-wait-beat 1.2s infinite;
+        container-type: inline-size;
+        /* the label and the time as one group in the middle of the box, a small gap between them (the mockup's layout); the game put
+           the label at the top */
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.35em !important;
+        padding: 0 !important;
+        box-sizing: border-box !important;
     }
 
-    /* the countdown's button fills the box under the label, so the time stays centred in the taller box */
+    /* the label: light red, sized to the box as in the mockup (9.3px in an 11em tile, 5.6% of its width; the game's own size ran edge
+       to edge, owner 2026-12-03); a longer game language wraps onto a second line instead of touching the edges */
+    & > .TanksPartBaseComponentStyle-timerBlock > :not(.SquarePriceButtonComponentStyle-commonBlockButton) {
+        color: rgb(255 190 190);
+        font-size: 5.6cqi !important;
+        line-height: 1.2 !important;
+        white-space: normal !important;
+        text-align: center !important;
+        padding: 0 0.6em !important;
+        margin: 0 !important;
+        box-sizing: border-box !important;
+    }
+
+    /* the countdown's button: only as high as its time, right under the label. The game pins the button's layers over the whole button
+       (see the top of this file), which would leave it no height of its own, so here they sit in the flow. Its own fill goes (the box
+       is the glass), the time is red and jumps a little bigger and white with each beat */
     & > .TanksPartBaseComponentStyle-timerBlock > .SquarePriceButtonComponentStyle-commonBlockButton {
-        flex: 1 1 auto !important;
+        flex: none !important;
         width: 100% !important;
         height: auto !important;
         min-height: 0 !important;
         margin: 0 !important;
+        padding: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        background: none !important;
+        border: none !important;
+        box-shadow: none !important;
+        color: #ff5a5a;
+        animation: kasp-wait-time 1.2s infinite;
     }
+
+    & > .TanksPartBaseComponentStyle-timerBlock > .SquarePriceButtonComponentStyle-commonBlockButton * {
+        color: inherit;
+    }
+
+    & > .TanksPartBaseComponentStyle-timerBlock > .SquarePriceButtonComponentStyle-commonBlockButton > * {
+        position: static !important;
+        inset: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        transform: none !important;
+    }
+
+    /* the time: the game gives its line 2.5 times its text size (74.1px for 29.7px text, measured with
+       blueprint/reference/garage-wait-probe.js 2026-12-03), which made the line 65px high, pushed the time to the bottom and the
+       label to the top; a plain line height lets the two sit together in the middle */
+    & > .TanksPartBaseComponentStyle-timerBlock > .SquarePriceButtonComponentStyle-commonBlockButton > * > span {
+        line-height: 1.15 !important;
+        height: auto !important;
+    }
+}
+
+@keyframes kasp-wait-beat {
+    0%, 40%, 100% { box-shadow: inset 0 0 0 2px rgb(255 70 70 / 0.3), inset 0 0 0 rgb(255 40 40 / 0); }
+    8%, 22% { box-shadow: inset 0 0 0 2.5px #ff4040, inset 0 0 1.8em rgb(255 40 40 / 0.6); }
+    15% { box-shadow: inset 0 0 0 2px rgb(255 70 70 / 0.5), inset 0 0 0.6em rgb(255 40 40 / 0.2); }
+}
+
+@keyframes kasp-wait-time {
+    0%, 40%, 100% { transform: scale(1); color: #ff5a5a; text-shadow: none; }
+    8%, 22% { transform: scale(1.1); color: #fff; text-shadow: 0 0 0.5em #ff3030; }
+    15% { transform: scale(1.02); }
 }
