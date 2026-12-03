@@ -1311,3 +1311,41 @@ html[data-kasp-showroom-floor] #kasp-combos .kasp-cb-equip.kasp-cb-cool {
     from { opacity: 0; translate: 0 2em; }
     to { opacity: 1; translate: 0 0; }
 }
+
+/* ---------- locked while the game searches for a battle (owner 2026-12-03: equipping during a search is too heavy on the game) ----------
+   page_marks.ts marks the search on <html> (data-kasp-at-search, on every screen). The Combos tab greys out and takes no clicks; if the
+   screen is up anyway (the game's Q and E keys reach every tab), a grey cover over the column and the card row takes every click,
+   with the words on the column's. combos.ts and combos_screen.ts refuse an equip then too. */
+html[data-kasp-showroom-floor][data-kasp-at-search] .GarageCommonStyle-garageContainer .MenuComponentStyle-blockButtonsQECommunity .MenuComponentStyle-mainMenuItem:nth-child(8 of .MenuComponentStyle-mainMenuItem) {
+    opacity: 0.35 !important;
+    filter: grayscale(1) !important;
+    pointer-events: none !important;
+}
+
+html[data-kasp-showroom-floor][data-kasp-at-search] #kasp-combos :is(.kasp-cb-col, .kasp-cb-row)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    border-radius: inherit;
+    background: rgb(0 0 0 / 0.3);
+    -webkit-backdrop-filter: grayscale(1) brightness(0.6);
+    backdrop-filter: grayscale(1) brightness(0.6);
+}
+
+html[data-kasp-showroom-floor][data-kasp-at-search] #kasp-combos .kasp-cb-col::after {
+    content: 'Locked while searching for a battle';
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 2em;
+    text-align: center;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    text-shadow: 0 1px 0.4em rgb(0 0 0 / 0.6);
+}
+
+html:lang(ru)[data-kasp-showroom-floor][data-kasp-at-search] #kasp-combos .kasp-cb-col::after {
+    content: 'Недоступно во время поиска боя';
+}

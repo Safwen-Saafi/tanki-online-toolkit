@@ -485,6 +485,8 @@
 
     function loadGarage(): Promise<boolean> {
         if (ready()) return Promise.resolve(true);
+        // never while the game searches for a battle (owner 2026-12-03): the combo windows are locked then
+        if (document.documentElement.hasAttribute('data-kasp-at-search')) return Promise.resolve(false);
         loadingGarage ??= (async (): Promise<boolean> => {
             const h = hook();
             // the game's server messages carried out in slices while the garage comes (injector.ts, socket-slices), so the lobby keeps
@@ -580,6 +582,11 @@
         if (h === null || g === null) return { ok: false, garage: 'not-loaded', cooldownMs: 0, parts: [] };
         if (combo === undefined) return { ok: false, garage: 'loaded', cooldownMs: 0, reason: 'missing', parts: [] };
         if (busy) return { ok: false, garage: 'loaded', cooldownMs: 0, reason: 'busy', parts: [] };
+        // no equip while the game searches for a battle (owner 2026-12-03: too heavy on the game); both combo windows are locked then
+        // (combos_screen.css, lobby_combos.css), this stops a key press too. The search mark is page_marks.ts's.
+        if (document.documentElement.hasAttribute('data-kasp-at-search')) {
+            return { ok: false, garage: 'loaded', cooldownMs: 0, reason: 'searching', parts: [] };
+        }
         const wait = cooldownMs();
         if (wait > 0) return { ok: false, garage: 'loaded', cooldownMs: wait, reason: 'cooldown', parts: [] };
         busy = true;

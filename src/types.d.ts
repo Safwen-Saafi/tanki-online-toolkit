@@ -1237,8 +1237,8 @@ interface KaspComboReport {
     readonly garage: 'loaded' | 'not-loaded';
     // time left of the equip cooldown when the equip was refused for it, else 0
     readonly cooldownMs: number;
-    // why nothing was sent: the combo is not in the list, an equip is still running, or the cooldown runs
-    readonly reason?: 'missing' | 'busy' | 'cooldown';
+    // why nothing was sent: the combo is not in the list, an equip is still running, the cooldown runs, or a battle search runs
+    readonly reason?: 'missing' | 'busy' | 'cooldown' | 'searching';
     readonly parts: readonly KaspComboReportPart[];
 }
 

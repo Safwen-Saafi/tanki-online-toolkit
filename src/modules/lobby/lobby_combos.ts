@@ -205,7 +205,8 @@
     // the garage asked for once per opening while it is not loaded (the player's click on the Combos button), the window redrawn
     // when it has come (the cards' pictures and the worn mark from the garage, the cooldown on the button)
     async function loadOnOpen(): Promise<void> {
-        if (service === undefined || service.ready()) return;
+        // nothing asked for while the game searches for a battle: the window is locked then (lobby_combos.css)
+        if (service === undefined || service.ready() || document.documentElement.hasAttribute('data-kasp-at-search')) return;
         showLoading();
         const ok = await service.loadGarage();
         loadFailed = !ok;
@@ -673,7 +674,8 @@
     }
 
     async function onEquip(id: string): Promise<void> {
-        if (service === undefined) return;
+        // locked while the game searches for a battle (lobby_combos.css greys the window and its bar button; no equip show starts)
+        if (service === undefined || document.documentElement.hasAttribute('data-kasp-at-search')) return;
         equipping = true;
         loadFailed = false;
         fileReport = null;
@@ -745,7 +747,8 @@
         cell.append(el('div'));
         // open only: the window is left by its back arrow
         item.addEventListener('click', () => {
-            if (isOpen()) return;
+            // locked while the game searches for a battle (lobby_combos.css greys the button)
+            if (isOpen() || document.documentElement.hasAttribute('data-kasp-at-search')) return;
             const dock = window.__kaspDock;
             if (dock !== undefined) dock.swapTo('combos');
             else open();

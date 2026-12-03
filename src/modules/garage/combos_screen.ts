@@ -940,7 +940,8 @@
     }
 
     async function onEquip(id: string): Promise<void> {
-        if (service === undefined) return;
+        // locked while the game searches for a battle (combos_screen.css greys the screen; no equip show starts)
+        if (service === undefined || document.documentElement.hasAttribute('data-kasp-at-search')) return;
         equipping = true;
         note = null;
         fileReport = null;
