@@ -182,3 +182,51 @@ html[data-kasp-showroom-floor]:is([data-kasp-showroom-grenades][data-kasp-at-gre
         align-items: center !important;
     }
 }
+
+/* The change wait in a battle: after one change the game draws a red box (TanksPartBaseComponentStyle-timerBlock: its label, then a
+   button of Upgrade's classes holding the countdown) not in the buttons row but beside it in the level box, pinned over its nearest
+   positioned box, centred (probe 2026-12-02). Our item column makes the level box positioned, so it landed in the middle of the level
+   (MK) block (owner 2026-12-02). Here the buttons row keeps an empty slot the size of the Equip tile on Upgrade's left while the box
+   is there, and the box is laid over that slot (CSS anchor positioning, as the sale countdown above): from the row's left to the gap
+   before Upgrade, and as high as Upgrade. The game caps the box's height (65.9px measured against Upgrade's 81.7px), so the cap goes,
+   and its 4px corners take Upgrade's (0.6em, 9.885px measured). Its red, its label and its countdown stay the game's. */
+html[data-kasp-showroom-floor]:is([data-kasp-at-item], [data-kasp-at-drones], [data-kasp-at-protection], [data-kasp-showroom-grenades][data-kasp-at-grenades]) .GarageCommonStyle-garageContainer .TanksPartComponentStyle-tankPartUpgrades:has(> .TanksPartBaseComponentStyle-timerBlock) {
+    & > .TanksPartBaseComponentStyle-buttonsContainer {
+        anchor-name: --kasp-buttons-row;
+    }
+
+    & > .TanksPartBaseComponentStyle-buttonsContainer > .SquarePriceButtonComponentStyle-commonBlockButton {
+        anchor-name: --kasp-upgrade-tile;
+    }
+
+    & > .TanksPartBaseComponentStyle-buttonsContainer::before {
+        content: "";
+        order: -1;
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    & > .TanksPartBaseComponentStyle-timerBlock {
+        position: absolute !important;
+        top: anchor(--kasp-upgrade-tile top) !important;
+        bottom: anchor(--kasp-upgrade-tile bottom) !important;
+        left: anchor(--kasp-buttons-row left) !important;
+        right: calc(anchor(--kasp-upgrade-tile left) + 0.5em) !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        margin: 0 !important;
+        transform: none !important;
+        border-radius: 0.6em !important;
+    }
+
+    /* the countdown's button fills the box under the label, so the time stays centred in the taller box */
+    & > .TanksPartBaseComponentStyle-timerBlock > .SquarePriceButtonComponentStyle-commonBlockButton {
+        flex: 1 1 auto !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        margin: 0 !important;
+    }
+}
