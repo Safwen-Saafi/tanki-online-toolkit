@@ -112,6 +112,13 @@ html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .GarageCommonS
     display: none !important;
 }
 
+/* Since the game update of 2026-12-04 the three lists draw their own box in place of that block (augments.ts, LIST_BOX_SELECTOR):
+   the name in a small wrapper, then the description as one text line style (-fontH4), with no "Read more". Only the description is
+   hidden; our rank word and list are kasp-side-node and stay. */
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .GarageCommonStyle-subMenu:has(> .SkinsAndAlterationsStyle-SkinsVerticalComponent) > :first-child > [class~="-displayFlexColumn"] > [class~="-scrollBarVisible"] > [class~="-fontH4"]:not(.kasp-side-node) {
+    display: none !important;
+}
+
 /* The Containers screen's left panel in the same look (owner, 2026-11-14): no background, no line, no description (its "Read more"
    too); the picture, the rank and the name stay, and the clicked augment's spec from augments.ts. */
 html[data-kasp-showroom-floor] .ContainerInfoComponentStyle-lootBoxDescriptionContainer {
