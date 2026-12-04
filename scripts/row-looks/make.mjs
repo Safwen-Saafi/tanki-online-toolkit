@@ -647,6 +647,73 @@ const drawn = DRAWN.map(([kind, id, EN, RU, w, body]) => {
     };
 });
 
+// ---- the hand-drawn flags (owner 2026-12-04: the Templars and the Crusaders, two looks each) ----
+
+// A Templar cross (the cross pattée): four arms narrow at the middle and wide at their ends, round a small square; r is an arm's
+// length from the middle.
+const pattee = (cx, cy, r, fill) => {
+    const arm = [[-0.12, -0.12], [-0.16, -0.62], [-0.42, -1], [0.42, -1], [0.16, -0.62], [0.12, -0.12]];
+    const turn = (k, [x, y]) => [[x, y], [-y, x], [-x, -y], [y, -x]][k];
+    const p = (k, i) => turn(k, arm[i]).map((v, j) => +((j ? cy : cx) + v * r).toFixed(1)).join(' ');
+    let d = '';
+    for (let k = 0; k < 4; k++) d += `M${p(k, 0)}Q${p(k, 1)} ${p(k, 2)}L${p(k, 3)}Q${p(k, 4)} ${p(k, 5)}Z`;
+    d += `M${cx - 0.12 * r} ${cy - 0.12 * r}h${0.24 * r}v${0.24 * r}h${-0.24 * r}Z`;
+    return `<path fill="${fill}" d="${d}"/>`;
+};
+// A cross as one outline of bars (each bar x, y, width, height), so overlapping bars make one shape.
+const bars = (list) => list.map(([x, y, w, h]) => `M${x} ${y}h${w}v${h}h${-w}Z`).join('');
+// The Jerusalem cross: a large cross with a bar across each end, and a small cross in each corner between its arms.
+function jerusalem(cx, cy, fill, edge) {
+    const L = 150, t = 24, bar = 50;
+    const big = [
+        [cx - t, cy - L, 2 * t, 2 * L], [cx - L, cy - t, 2 * L, 2 * t],
+        [cx - bar, cy - L, 2 * bar, 2 * t], [cx - bar, cy + L - 2 * t, 2 * bar, 2 * t],
+        [cx - L, cy - bar, 2 * t, 2 * bar], [cx + L - 2 * t, cy - bar, 2 * t, 2 * bar],
+    ];
+    const small = [];
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const x = cx + sx * 105, y = cy + sy * 105;
+        small.push([x - 9, y - 28, 18, 56], [x - 28, y - 9, 56, 18]);
+    }
+    const d = bars([...big, ...small]);
+    // an edge drawn first and the cross over it, so the edge shows only round the outside
+    return (edge ? `<path fill="${edge}" stroke="${edge}" stroke-width="8" stroke-linejoin="round" d="${d}"/>` : '') + `<path fill="${fill}" d="${d}"/>`;
+}
+// Drawings in units of one arm's length (the middle at 0 0, up is -1), placed at cx cy at r flag units per unit.
+const placed = (cx, cy, r, fill, body) => `<g fill="${fill}" transform="translate(${cx} ${cy}) scale(${r})">${body}</g>`;
+const fourWays = (arm) => [0, 90, 180, 270].map((a) => `<g transform="rotate(${a})">${arm}</g>`).join('');
+// the Maltese cross: four arms meeting at a point, each with a notch in its end (eight points)
+const MALTESE = fourWays('<path d="M0 0-.42-1 0-.7.42-1Z"/>');
+// an arm ending in a lily (the cross fleury): a stem, a band and three petals
+const LILY_ARM = '<path d="M-.09 0V-.6H.09V0Z"/><path d="M-.2-.62H.2V-.55H-.2Z"/>'
+    + '<path d="M-.08-.62Q-.17-.84 0-1 .17-.84.08-.62Z"/>'
+    + '<path d="M-.1-.6Q-.3-.66-.4-.86-.24-.76-.12-.78Z"/><path d="M.1-.6Q.3-.66.4-.86.24-.76.12-.78Z"/>';
+const CALATRAVA = fourWays(LILY_ARM) + '<path d="M-.12-.12H.12V.12H-.12Z"/>';
+// the cross of Saint James: lily ends above and to the sides, a sword blade below
+const SANTIAGO = '<g transform="scale(.7)">' + LILY_ARM + '</g>' + '<g transform="rotate(90)scale(.8)">' + LILY_ARM + '</g>'
+    + '<g transform="rotate(-90)scale(.8)">' + LILY_ARM + '</g>' + '<path d="M-.14-.12H.14V.7L0 1-.14.7Z"/>';
+// the Sword Brothers: a sword pointing down and a small cross above it
+const SWORD_BROTHERS = '<path d="M-.14-.25H.14V.7L0 1-.14.7Z"/><path d="M-.44-.37H.44V-.22H-.44Z"/><path d="M-.08-.58H.08V-.37H-.08Z"/>'
+    + '<circle cx="0" cy="-.64" r=".11"/>' + '<g transform="translate(0 -.98) scale(.26)">' + fourWays('<path d="M-.12-.12-.16-.62-.42-1H.42L.16-.62.12-.12Z"/>') + '<path d="M-.12-.12H.12V.12H-.12Z"/></g>';
+const field = (colour) => `<path fill="${colour}" d="M0 0h${W}v${H}H0z"/>`;
+const HAND_FLAGS = [
+    // the Beauséant, the Templars' battle banner: black above white, the red Templar cross over both
+    { code: 'templar-beauseant', EN: 'Templars (Beauséant)', RU: 'Тамплиеры (Босеан)', svg: `<path fill="#000001" d="M0 0h${W}v${H / 2}H0z"/><path fill="#fff" d="M0 ${H / 2}h${W}v${H / 2}H0z"/>${pattee(W / 2, H / 2, 150, '#c8102e')}` },
+    // a Templar's white cloak with the red cross
+    { code: 'templar-white', EN: 'Templars (white)', RU: 'Тамплиеры (белый)', svg: `<path fill="#fff" d="M0 0h${W}v${H}H0z"/>${pattee(W / 2, H / 2, 150, '#c8102e')}` },
+    // the Kingdom of Jerusalem: the gold Jerusalem cross on white (a darker gold edge, so it reads on the white)
+    { code: 'crusader-gold', EN: 'Crusaders (Jerusalem, gold)', RU: 'Крестоносцы (Иерусалим, золотой)', svg: `<path fill="#fff" d="M0 0h${W}v${H}H0z"/>${jerusalem(W / 2, H / 2, '#f2c40f', '#a87a06')}` },
+    // the same cross in red
+    { code: 'crusader-red', EN: 'Crusaders (Jerusalem, red)', RU: 'Крестоносцы (Иерусалим, красный)', svg: `<path fill="#fff" d="M0 0h${W}v${H}H0z"/>${jerusalem(W / 2, H / 2, '#c8102e', null)}` },
+    // more military orders of the crusades (owner 2026-12-04: "more crusader like organizations")
+    { code: 'order-hospitaller', EN: 'Knights Hospitaller', RU: 'Госпитальеры', svg: field('#c8102e') + placed(W / 2, H / 2, 150, '#fff', MALTESE) },
+    { code: 'order-teutonic', EN: 'Teutonic Order', RU: 'Тевтонский орден', svg: field('#fff') + pattee(W / 2, H / 2, 150, '#000001') },
+    { code: 'order-lazarus', EN: 'Order of Saint Lazarus', RU: 'Орден Святого Лазаря', svg: field('#fff') + placed(W / 2, H / 2, 150, '#0a7a33', MALTESE) },
+    { code: 'order-santiago', EN: 'Order of Santiago', RU: 'Орден Сантьяго', svg: field('#fff') + placed(W / 2, H / 2, 150, '#c8102e', SANTIAGO) },
+    { code: 'order-calatrava', EN: 'Order of Calatrava', RU: 'Орден Калатравы', svg: field('#fff') + placed(W / 2, H / 2, 150, '#c8102e', CALATRAVA) },
+    { code: 'order-sword-brothers', EN: 'Livonian Sword Brothers', RU: 'Орден меченосцев', svg: field('#fff') + placed(W / 2, H / 2, 150, '#c8102e', SWORD_BROTHERS) },
+];
+
 // ---- run ----
 
 fs.rmSync(OUT_FLAGS, { recursive: true, force: true });
@@ -655,14 +722,24 @@ fs.copyFileSync(path.join(setDir, 'LICENSE'), path.join(OUT_FLAGS, 'LICENSE'));
 fs.rmSync(SHEET, { recursive: true, force: true });
 fs.mkdirSync(SHEET, { recursive: true });
 
-const flags = [];
-const kinds = {};
+// the set's flags, then the hand-drawn ones (HAND_FLAGS), each made the same way
+const sources = [];
 for (const country of countries) {
     const code = country.code;
     if (SKIP.has(code)) continue;
     const file = path.join(setDir, 'flags', '4x3', `${code}.svg`);
     if (!/^[a-z-]+$/.test(code) || !fs.existsSync(file)) throw new Error(`no flag file for ${code}`);
-    const raw = expandMarkers(fs.readFileSync(file, 'utf8'));
+    sources.push({ code, name: { EN: country.name, RU: ruName(code) }, raw: fs.readFileSync(file, 'utf8') });
+}
+for (const hand of HAND_FLAGS) {
+    if (!/^[a-z-]+$/.test(hand.code) || sources.some((s) => s.code === hand.code)) throw new Error(`a hand-drawn flag's code is taken or wrong: ${hand.code}`);
+    sources.push({ code: hand.code, name: { EN: hand.EN, RU: hand.RU }, raw: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">${hand.svg}</svg>` });
+}
+
+const flags = [];
+const kinds = {};
+for (const { code, name, raw: file } of sources) {
+    const raw = expandMarkers(file);
     const f = analyse(code, raw);
     const art = inner(raw);
     const made = look(code, f, art);
@@ -679,7 +756,7 @@ for (const country of countries) {
         layers = `url("${EXT}row_flags/${code}.png") right center / auto 100% no-repeat, ${gradient(f.stripes)}`;
     } else if (picture !== null) fs.writeFileSync(path.join(OUT_FLAGS, `${code}.svg`), picture);
     kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;
-    flags.push({ code, name: { EN: country.name, RU: ruName(code) }, layers, f, art, picture, rowPng });
+    flags.push({ code, name, layers, f, art, picture, rowPng });
     // the drawer's memory is given back only between two turns of Node's loop: one pause after each flag lets it go
     await new Promise((resolve) => setImmediate(resolve));
 }

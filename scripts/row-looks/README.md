@@ -4,8 +4,8 @@ Makes the looks the player can put behind his own row in the battle tab (build-p
 
 The script writes:
 
-- `extension/row_flags/`: the flag pictures the row uses (229 files, about 570 KB): `<code>.png`, one flat picture of the whole row for every flag with a symbol (216), `<code>.svg`, the whole flag for a plain vertical flag (12), and `LICENSE`, the flag set's own (MIT);
-- `extension/data/row_looks.json`: every look (10 shapes, 7 stamps, 253 flags, about 63 KB);
+- `extension/row_flags/`: the flag pictures the row uses (239 files, about 590 KB): `<code>.png`, one flat picture of the whole row for every flag with a symbol (226), `<code>.svg`, the whole flag for a plain vertical flag (12), and `LICENSE`, the flag set's own (MIT);
+- `extension/data/row_looks.json`: every look (10 shapes, 7 stamps, 263 flags, about 66 KB);
 - `scripts/row-looks/sheet/`: the check sheet, PNG pages of every look as the row shows it beside the flag itself (gitignored, for looking only).
 
 It is not part of the extension and never ships in the zip. It never commits.
@@ -55,6 +55,10 @@ The drawer (`@resvg/resvg-js`) has two traps, both met and avoided: a piece put 
 Flags the finder alone did not draw right, fixed in `OVERRIDES` (each with a comment saying why): `es-pv`, `gg`, `ba`, `io`, `cd`, `es-ga`, `jm`, `je`, `ki`, `mh`, `na`, `cg`, `mk`, `np`, `gb`, `kn`, `gb-sct`, `sc`, `sb`, `tz`, `ir`, `bn`, `bi`. A new remark from the owner becomes a rule for every flag where it can, and a hand fix only where it cannot.
 
 Left out on purpose (`SKIP`): the set's "unknown" placeholder (`xx`), the flags the owner took out of the list for good (`il` and `eh`), and the places whose flag is another's: France's (`bl`, `cp`, `gf`, `gp`, `mf`, `pm`, `re`, `wf`, `yt`), the US's (`um`), Australia's (`hm`), the Netherlands' (`bq`), Norway's (`sj`), the UK's (`sh`) and BIOT's (`dg`); the country itself stays. Never add them back.
+
+## The hand-drawn flags
+
+Flags the set does not have, drawn in `make.mjs` (`HAND_FLAGS`, each with its code, English and Russian name and its drawing at the set's 640 x 480) and made exactly as the set's flags. The Templars and the Crusaders (owner 2026-12-04): the Beauséant, the white Templar cloak, the Jerusalem cross in gold and in red; and the military orders of the crusades: the Hospitallers, the Teutonic Order, Saint Lazarus, Santiago, Calatrava and the Livonian Sword Brothers. A code must never change (the saved look holds it), and must not be one of the set's.
 
 ## The shapes and the stamps
 
