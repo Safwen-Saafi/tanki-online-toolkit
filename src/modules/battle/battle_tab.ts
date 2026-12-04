@@ -102,6 +102,7 @@
     // in the file every extension address starts with this
     const EXT = '{ext}';
     const KINDS: ReadonlySet<string> = new Set(['shape', 'flag', 'stamp']);
+    const FLAG_GROUPS: ReadonlySet<string> = new Set(['country', 'region', 'org', 'empire', 'order', 'pirate', 'state']);
     const EFFECTS: ReadonlySet<string> = new Set(['shine', 'glow', 'pulse', 'sparkle']);
 
     const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
@@ -113,10 +114,12 @@
         const out: KaspRowLook[] = [];
         for (const look of looks as unknown[]) {
             if (typeof look !== 'object' || look === null) return null;
-            const { id, kind, name, layers } = look as { id?: unknown; kind?: unknown; name?: unknown; layers?: unknown };
+            const { id, kind, group, name, layers } = look as { id?: unknown; kind?: unknown; group?: unknown; name?: unknown; layers?: unknown };
             const names = (typeof name === 'object' && name !== null ? name : {}) as { EN?: unknown; RU?: unknown };
             if (!isText(id) || !isText(kind) || !KINDS.has(kind) || !isText(layers) || !isText(names.EN) || !isText(names.RU)) return null;
-            out.push({ id, kind: kind as KaspRowLook['kind'], name: { EN: names.EN, RU: names.RU }, layers: layers.split(EXT).join(base) });
+            const made = { id, kind: kind as KaspRowLook['kind'], name: { EN: names.EN, RU: names.RU }, layers: layers.split(EXT).join(base) };
+            // a flag's group, for the editor's tabs; a flag with none the editor knows is a country
+            out.push(kind === 'flag' ? { ...made, group: isText(group) && FLAG_GROUPS.has(group) ? (group as KaspFlagGroup) : 'country' } : made);
         }
         return out;
     }

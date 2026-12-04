@@ -275,9 +275,13 @@ interface KaspTabEditor {
 // One look behind the player's own row in the battle tab (build-plan 32c), from extension/data/row_looks.json: its id (the saved
 // kasp_tabrow_look), its kind, its name in both languages, and its CSS background layers with the extension's own address already
 // put in.
+// A flag's group, the editor's tabs over the flags: a country, a region, an organization, an empire, an order, a pirate flag or an old state.
+type KaspFlagGroup = 'country' | 'region' | 'org' | 'empire' | 'order' | 'pirate' | 'state';
 interface KaspRowLook {
     readonly id: string;
     readonly kind: 'shape' | 'flag' | 'stamp';
+    // flags only (a flag the file gives no known group is a country)
+    readonly group?: KaspFlagGroup;
     readonly name: { readonly EN: string; readonly RU: string };
     readonly layers: string;
 }

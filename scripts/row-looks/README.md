@@ -4,8 +4,8 @@ Makes the looks the player can put behind his own row in the battle tab (build-p
 
 The script writes:
 
-- `extension/row_flags/`: the flag pictures the row uses (245 files, about 610 KB): `<code>.png`, one flat picture of the whole row for every flag with a symbol (232), `<code>.svg`, the whole flag for a plain vertical flag (12), and `LICENSE`, the flag set's own (MIT);
-- `extension/data/row_looks.json`: every look (10 shapes, 7 stamps, 269 flags, about 67 KB);
+- `extension/row_flags/`: the flag pictures the row uses (261 files, about 650 KB): `<code>.png`, one flat picture of the whole row for every flag with a symbol (248), `<code>.svg`, the whole flag for a plain vertical flag (12), and `LICENSE`, the flag set's own (MIT);
+- `extension/data/row_looks.json`: every look (10 shapes, 7 stamps, 288 flags, about 76 KB);
 - `scripts/row-looks/sheet/`: the check sheet, PNG pages of every look as the row shows it beside the flag itself (gitignored, for looking only).
 
 It is not part of the extension and never ships in the zip. It never commits.
@@ -58,7 +58,11 @@ Left out on purpose (`SKIP`): the set's "unknown" placeholder (`xx`), the flags 
 
 ## The hand-drawn flags
 
-Flags the set does not have, drawn in `make.mjs` (`HAND_FLAGS`, each with its code, English and Russian name and its drawing at the set's 640 x 480) and made exactly as the set's flags. The Templars and the Crusaders (owner 2026-12-04): the Beauséant, the white Templar cloak, the Jerusalem cross in gold and in red; and the military orders of the crusades: the Hospitallers, the Teutonic Order, Saint Lazarus, Santiago, Calatrava and the Livonian Sword Brothers. The Islamic empires: the Ottoman banner of three crescents (redrawn from the owner's picture), the Umayyad and Abbasid banners (the owner's own pictures, kept in `scripts/row-looks/pictures/`, the Umayyad one cleaned to black writing on white), Saladin's eagle (Ayyubid), the Mughal crescent and the Organisation of Islamic Cooperation. A code must never change (the saved look holds it), and must not be one of the set's.
+Flags the set does not have, drawn in `make.mjs` (`HAND_FLAGS`, each with its code, English and Russian name and its drawing at the set's 640 x 480) and made exactly as the set's flags. The Templars and the Crusaders (owner 2026-12-04): the Beauséant, the white Templar cloak, the Jerusalem cross in gold and in red; and the military orders of the crusades: the Hospitallers, the Teutonic Order, Saint Lazarus, Santiago, Calatrava and the Livonian Sword Brothers. The Islamic empires: the Ottoman banner of three crescents (redrawn from the owner's picture), the Umayyad and Abbasid banners (the owner's own pictures, kept in `scripts/row-looks/pictures/`, the Umayyad one cleaned to black writing on white), Saladin's eagle (Ayyubid), the Mughal crescent and the Organisation of Islamic Cooperation. Then more empires, NATO, the orders of Christ, Alcántara and Montesa, three pirate flags and three old states. The Byzantine, Holy Roman, Roman, Spanish (the Cross of Burgundy), Napoleonic and Qing flags, the Jolly Roger, Calico Jack, Blackbeard, the Soviet and the East German flags are the owner's own pictures (in `pictures/`, the two photos cut to the flag, all shrunk to at most 600 high), each fitted to the 4:3 drawing by `picture()`'s fit (cover, left, contain or inset); the Russian, German and Habsburg stripes, Yugoslavia, NATO and the three orders are drawn here. Left out on purpose: the Mongol Empire (it had no flag; every one shown today is a modern guess) and Czechoslovakia (its flag is Czechia's). A code must never change (the saved look holds it), and must not be one of the set's.
+
+## The flag groups
+
+The owner's rule (2026-12-04): the editor shows the flags by group, a tab each, A to Z in the game's language. Every flag gets its group here: `REGIONS` (England, Scotland, Wales, Northern Ireland, Catalonia, the Basque Country, Galicia, Ascension, Saint Helena, Tristan da Cunha), `ORGANIZATIONS` (the EU, the UN, ASEAN, the Arab League, CEFTA, the EAC, the Pacific Community), and the hand-drawn flags by their code: `empire-…` an empire, `org-…` an organization, `pirate-…` a pirate flag, `state-…` an old state, any other an order. Every other flag is a country. A new set flag that is a region or an organization goes in its list; the script stops if a listed code is not in the set.
 
 ## The shapes and the stamps
 
@@ -67,11 +71,12 @@ The `DRAWN` list in `make.mjs`: each one's kind, id, English and Russian name, t
 ## What is in the file
 
 ```json
-{ "version": 1, "looks": [ { "id": "flag:jp", "kind": "flag", "name": { "EN": "Japan", "RU": "Япония" }, "layers": "url(\"{ext}row_flags/jp.png\") right center / auto 100% no-repeat, linear-gradient(...)" } ] }
+{ "version": 1, "looks": [ { "id": "flag:jp", "kind": "flag", "group": "country", "name": { "EN": "Japan", "RU": "Япония" }, "layers": "url(\"{ext}row_flags/jp.png\") right center / auto 100% no-repeat, linear-gradient(...)" } ] }
 ```
 
 - `id`: `shape:<name>`, `stamp:<name>` or `flag:<code>`. The saved key `kasp_tabrow_look` holds it, so an id must never change; a look taken out makes a saved one no look.
 - `kind`: `shape`, `flag` or `stamp`. A flag is drawn at 60%, fading out under the name.
+- `group`: flags only, `country`, `region`, `org`, `empire`, `order`, `pirate` or `state`; the editor's tab. A flag with no known group counts as a country.
 - `layers`: a CSS `background` value. `{ext}` stands for the extension's own address.
 
 `battle_tab.ts` checks the whole file before it uses it; a file it cannot read means no look in a battle, and the editor says the looks could not be loaded.

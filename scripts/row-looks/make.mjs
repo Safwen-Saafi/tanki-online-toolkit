@@ -142,6 +142,12 @@ const OVERRIDES = {
     // the field outside the pennant is empty, which read as black: the dark blue of the pennant's border
     np: { stripes: [['#000063', 0, 100]] },
     gb: { stripes: UNION_JACK_STRIPES, extend: UNION_JACK_ARMS },
+    // the owner's Byzantine picture: the cross's gold bar with its two thin lines runs the whole row, crimson above and below (the
+    // colours read at the picture's left edge, where the row meets it)
+    'empire-byzantine': { stripes: [['#861848', 0, 35.52], ['#f5c21b', 35.52, 37.5], ['#861848', 37.5, 39.48], ['#f5c21b', 39.48, 60.91], ['#861848', 60.91, 62.9], ['#f5c21b', 62.9, 65.08], ['#861848', 65.08, 100]] },
+    // the owner's Napoleon picture, whole at the end and never mirrored: the blue is the row and the red is at its end, the eagle
+    // looking as it should
+    'empire-france': { whole: true, mirror: false },
     // the yellow and black band runs on until it has run out through the row's bottom
     // (drawn over the flag's own edge, so no seam shows where they meet)
     kn: {
@@ -211,7 +217,9 @@ function analyse(code, svgText) {
     const vertical = uniform.length >= W * 0.6 && new Set(uniform.map((c) => c[0])).size >= 2;
     const o = OVERRIDES[code] ?? {};
     let kind;
-    if (odd.length === 0) kind = 'stripes';
+    // whole: the flag shown whole at the right end, by hand
+    if (o.whole) kind = 'badge';
+    else if (odd.length === 0) kind = 'stripes';
     // A vertical flag with a symbol (Algeria) and a flag with no plain part (the UK) are shown whole at the right end.
     else if (vertical) kind = uniform.length === W ? 'keep' : 'badge';
     else if (odd[odd.length - 1] - odd[0] >= W * 0.97) kind = 'badge';
@@ -702,11 +710,17 @@ const crescent = (cx, cy, R, r, dx, fill, under) => `<circle cx="${cx}" cy="${cy
 // the flag's height and centred.
 const OTTOMAN = field('#a5000d') + `<g transform="translate(${(W - (1500 * H) / 850) / 2} 0) scale(${H / 850})"><circle cx="749.5" cy="424.5" r="352" fill="#077f00"/>`
     + [[660.5, 276.5], [911.5, 425.5], [662.5, 574.5]].map(([x, y]) => crescent(x, y, 121.5, 101, 27.5, '#fdd900', '#077f00')).join('') + '</g>';
-// One of the owner's pictures (scripts/row-looks/pictures), fitted to the flag's height and centred, on its own field colour.
-const picture = (file, w, h, under) => {
+// One of the owner's pictures (scripts/row-looks/pictures), on its own field colour, fitted to the flag's 4:3 by fit: cover, its full
+// height and centred (its sides cut, for a symbol in the middle); left, its full height from its left side (the Soviet flag's symbol
+// at its top left); contain, all of it, centred, the field colour above and below (a one-colour field: nothing is cut); inset, as
+// contain at 86%, the field colour all round (the Cross of Burgundy, whose arms run into the corners: no arm is cut by the row).
+const picture = (file, w, h, under, fit = 'cover') => {
     const data = fs.readFileSync(path.join(ROOT, 'scripts', 'row-looks', 'pictures', file)).toString('base64');
-    const width = (w * H) / h;
-    return field(under) + `<image x="${(W - width) / 2}" y="0" width="${width}" height="${H}" preserveAspectRatio="none" href="data:image/png;base64,${data}"/>`;
+    const wide = (fit === 'contain' || fit === 'inset') && w / h > W / H;
+    const shrink = fit === 'inset' ? 0.86 : 1;
+    const width = (wide ? W : (w * H) / h) * shrink, height = (wide ? (h * W) / w : H) * shrink;
+    const x = fit === 'left' ? 0 : (W - width) / 2;
+    return field(under) + `<image x="${x}" y="${(H - height) / 2}" width="${width}" height="${height}" preserveAspectRatio="none" href="data:image/png;base64,${data}"/>`;
 };
 // Saladin's eagle, wings spread, head turned to the left (in the units of placed)
 const EAGLE = (() => {
@@ -715,6 +729,23 @@ const EAGLE = (() => {
     return `<path d="${d(1)}"/><path d="${d(-1)}"/><ellipse cx="0" cy=".05" rx=".18" ry=".42"/><circle cx="0" cy="-.52" r=".14"/>`
         + '<path d="M-.12-.57-.27-.5-.12-.44Z"/><path d="M-.15.4H.15L.28.86.1.75 0 .96-.1.75-.28.86Z"/>'
         + '<path d="M-.2.3-.32.6-.24.62-.1.36Z"/><path d="M.2.3.32.6.24.62.1.36Z"/>';
+})();
+// ---- more hand-drawn flags (owner 2026-12-04: empires, NATO, three orders, pirates and old states) ----
+
+// a five-point star's outline, its points R and its inner corners r from the middle, one point up
+const star5 = (cx, cy, R, r) => 'M' + Array.from({ length: 10 }, (_, i) => {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5, d = i % 2 ? r : R;
+    return `${+(cx + d * Math.cos(a)).toFixed(1)} ${+(cy + d * Math.sin(a)).toFixed(1)}`;
+}).join('L') + 'Z';
+// horizontal stripes of equal height, top to bottom
+const stripes = (...colours) => colours.map((c, i) => `<path fill="${c}" d="M0 ${(i * H) / colours.length}h${W}v${H / colours.length}H0z"/>`).join('');
+// NATO: the white compass star on dark blue, its ring, and the four lines out from it
+const NATO = (() => {
+    const blue = '#004990';
+    let s = field(blue) + `<circle cx="${W / 2}" cy="${H / 2}" r="95" fill="none" stroke="#fff" stroke-width="10"/>`
+        + '<path stroke="#fff" stroke-width="7" d="M320 80V22M320 400V458M160 240H70M480 240H570"/>';
+    for (const a of [0, 90, 180, 270]) s += `<g transform="translate(${W / 2} ${H / 2}) rotate(${a})"><path fill="${blue}" d="M0-150-34-34 0 0Z"/><path fill="#fff" d="M0-150 34-34 0 0Z"/></g>`;
+    return s;
 })();
 const HAND_FLAGS = [
     // the Beauséant, the Templars' battle banner: black above white, the red Templar cross over both
@@ -743,6 +774,32 @@ const HAND_FLAGS = [
     { code: 'empire-ayyubid', EN: 'Ayyubid Sultanate (Saladin)', RU: 'Айюбидский султанат (Салах ад-Дин)', svg: field('#f6d32d') + placed(W / 2, H / 2, 150, '#8a5a00', EAGLE) },
     { code: 'empire-mughal', EN: 'Mughal Empire', RU: 'Империя Великих Моголов', svg: field('#0b7a3b') + crescent(W / 2, H / 2, 120, 98, 36, '#f2c40f', '#0b7a3b') },
     { code: 'org-oic', EN: 'Organisation of Islamic Cooperation', RU: 'Организация исламского сотрудничества', svg: field('#0b7a3b') + `<circle cx="${W / 2}" cy="${H / 2}" r="140" fill="#fff"/>` + crescent(W / 2 - 10, H / 2, 105, 86, 30, '#c8102e', '#fff') },
+    // more empires (owner 2026-12-04; the Mongol Empire left out: it had no flag, every one shown today is a modern guess). The
+    // Byzantine, Holy Roman, Roman, Spanish, French and Qing flags, the pirates' and the Soviet and East German ones are the owner's
+    // own pictures (in pictures/; my drawings of them were not good enough)
+    { code: 'empire-byzantine', EN: 'Byzantine Empire', RU: 'Византийская империя', svg: picture('byzantine.png', 834, 504, '#8a1e4e') },
+    { code: 'empire-hre', EN: 'Holy Roman Empire', RU: 'Священная Римская империя', svg: picture('holy-roman.png', 833, 503, '#f7d51f') },
+    { code: 'empire-roman', EN: 'Roman Empire', RU: 'Римская империя', svg: picture('roman.png', 768, 512, '#841317', 'contain') },
+    { code: 'empire-spain', EN: 'Spanish Empire', RU: 'Испанская империя', svg: picture('burgundy.png', 413, 275, '#fff', 'inset') },
+    { code: 'empire-russia', EN: 'Russian Empire', RU: 'Российская империя', svg: stripes('#000001', '#ffc72c', '#fff') },
+    { code: 'empire-germany', EN: 'German Empire', RU: 'Германская империя', svg: stripes('#000001', '#fff', '#dd0000') },
+    // the Habsburgs' black and gold, the flag of Austria-Hungary's ruling house
+    { code: 'empire-austria-hungary', EN: 'Austria-Hungary', RU: 'Австро-Венгрия', svg: stripes('#000001', '#f6c600') },
+    { code: 'empire-france', EN: 'French Empire (Napoleon)', RU: 'Французская империя (Наполеон)', svg: picture('napoleon.png', 853, 569, '#fff') },
+    { code: 'empire-qing', EN: 'Qing Empire', RU: 'Империя Цин', svg: picture('qing.png', 640, 427, '#fecd21', 'contain') },
+    { code: 'org-nato', EN: 'NATO', RU: 'НАТО', svg: NATO },
+    // three more orders of the crusades
+    { code: 'order-christ', EN: 'Order of Christ', RU: 'Орден Христа', svg: field('#fff') + pattee(W / 2, H / 2, 150, '#c8102e') + `<path fill="#fff" d="${bars([[311, 130, 18, 220], [210, 231, 220, 18]])}"/>` },
+    { code: 'order-alcantara', EN: 'Order of Alcántara', RU: 'Орден Алькантара', svg: field('#fff') + placed(W / 2, H / 2, 150, '#0a7a33', CALATRAVA) },
+    { code: 'order-montesa', EN: 'Order of Montesa', RU: 'Орден Монтесы', svg: field('#fff') + `<path fill="#c8102e" d="${bars([[295, 90, 50, 300], [170, 215, 300, 50]])}"/>` },
+    // pirates
+    { code: 'pirate-jolly-roger', EN: 'Jolly Roger', RU: 'Весёлый Роджер', svg: picture('jolly-roger.png', 750, 470, '#000', 'contain') },
+    { code: 'pirate-calico-jack', EN: 'Calico Jack', RU: 'Калико Джек', svg: picture('calico-jack.png', 246, 163, '#000', 'contain') },
+    { code: 'pirate-blackbeard', EN: 'Blackbeard', RU: 'Чёрная Борода', svg: picture('blackbeard.png', 640, 450, '#000', 'contain') },
+    // old states (Czechoslovakia left out: its flag is Czechia's, which is in the list)
+    { code: 'state-ussr', EN: 'Soviet Union', RU: 'СССР', svg: picture('ussr.png', 640, 320, '#cc0000', 'left') },
+    { code: 'state-yugoslavia', EN: 'Yugoslavia', RU: 'Югославия', svg: stripes('#0c4076', '#fff', '#c6363c') + `<path fill="#f7d417" d="${star5(W / 2, 250, 175, 67)}"/><path fill="#c6363c" d="${star5(W / 2, 250, 160, 61)}"/>` },
+    { code: 'state-gdr', EN: 'East Germany', RU: 'ГДР', svg: picture('gdr.png', 960, 576, '#000') },
 ];
 
 // ---- run ----
@@ -794,7 +851,21 @@ for (const { code, name, raw: file } of sources) {
 flags.sort((a, b) => a.name.EN.localeCompare(b.name.EN));
 
 // The file: the shapes and stamps first, then the flags by English name.
-const looks = [...drawn.map((d) => d.look), ...flags.map(({ code, name, layers }) => ({ id: `flag:${code}`, kind: 'flag', name, layers }))];
+// The flags' groups, for the editor's tabs (owner 2026-12-04): a country (and a territory with its own flag), a region (a part of a
+// country with its own flag), an organization, an empire, an order (the Templars, the Crusaders and the military orders), a pirate
+// flag or an old state. The hand-drawn flags go by their code: empire-..., org-..., pirate-..., state-..., the rest are orders.
+const REGIONS = new Set(['gb-eng', 'gb-sct', 'gb-wls', 'gb-nir', 'es-ct', 'es-pv', 'es-ga', 'sh-ac', 'sh-hl', 'sh-ta']);
+const ORGANIZATIONS = new Set(['eu', 'un', 'asean', 'arab', 'cefta', 'eac', 'pc']);
+for (const code of [...REGIONS, ...ORGANIZATIONS]) if (!flags.some((f) => f.code === code)) throw new Error(`a grouped flag is not in the list: ${code}`);
+const hand = new Set(HAND_FLAGS.map((h) => h.code));
+const groupOf = (code) => {
+    if (hand.has(code)) {
+        const prefix = code.split('-')[0];
+        return { empire: 'empire', org: 'org', pirate: 'pirate', state: 'state' }[prefix] ?? 'order';
+    }
+    return REGIONS.has(code) ? 'region' : ORGANIZATIONS.has(code) ? 'org' : 'country';
+};
+const looks = [...drawn.map((d) => d.look), ...flags.map(({ code, name, layers }) => ({ id: `flag:${code}`, kind: 'flag', group: groupOf(code), name, layers }))];
 const text = JSON.stringify({ version: 1, looks });
 fs.writeFileSync(OUT_JSON, `${text}\n`);
 

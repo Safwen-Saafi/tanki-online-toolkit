@@ -51,6 +51,8 @@
     type Effect = (typeof EFFECTS)[number];
     const KINDS = ['shape', 'flag', 'stamp'] as const;
     type Kind = (typeof KINDS)[number];
+    // the flags' groups, a tab each over the flags, in this order
+    const GROUPS: readonly KaspFlagGroup[] = ['country', 'region', 'org', 'empire', 'order', 'pirate', 'state'];
 
     type Plain = 'bg' | 'allies' | 'enemies' | 'box' | 'text';
     // The draft: the colours, and the look and the effect, which Undo and Save cover with them.
@@ -120,7 +122,12 @@
             RU: { shape: 'Узоры', flag: 'Флаги', stamp: 'Приколы' },
         },
         none: { EN: 'None', RU: 'Нет' },
-        search: { EN: 'Search a country', RU: 'Поиск страны' },
+        groups: {
+            EN: { country: 'Countries', region: 'Regions', org: 'Organizations', empire: 'Empires', order: 'Orders', pirate: 'Pirates', state: 'Old states' },
+            RU: { country: 'Страны', region: 'Регионы', org: 'Организации', empire: 'Империи', order: 'Ордена', pirate: 'Пираты', state: 'Бывшие страны' },
+        },
+        flagGroups: { EN: 'Flag groups', RU: 'Группы флагов' },
+        search: { EN: 'Search a flag', RU: 'Поиск флага' },
         noFlag: { EN: 'No flag found', RU: 'Флаг не найден' },
         noLooks: { EN: 'The row looks could not be loaded. The colours still work.', RU: 'Не удалось загрузить виды строки. Цвета всё равно работают.' },
         effect: { EN: 'Effect on my row', RU: 'Эффект моей строки' },
@@ -862,6 +869,8 @@
                 if (draft.look === gone) draft = { ...draft, look: null };
             }
             let shown: Kind = (stored.look === null ? undefined : looks.get(stored.look)?.kind) ?? 'shape';
+            // the flags' group shown: the saved flag's, else Countries
+            let group: KaspFlagGroup = (stored.look === null ? undefined : looks.get(stored.look)?.group) ?? 'country';
 
             const kinds = segment(TEXT.look[language]);
             const kindButtons = KINDS.map((kind): [Kind, HTMLButtonElement] => {
@@ -873,6 +882,20 @@
                 kinds.append(made);
                 return [kind, made];
             });
+            // the flags' group tabs, shown with Flags only; a click shows that group from its top, and clears the search
+            const groups = segment(TEXT.flagGroups[language]);
+            groups.classList.add('kasp-tab-editor-groups');
+            const groupButtons = GROUPS.map((g): [KaspFlagGroup, HTMLButtonElement] => {
+                const made = segButton(TEXT.groups[language][g]);
+                made.addEventListener('click', () => {
+                    group = g;
+                    search.value = '';
+                    filter();
+                    grid.scrollTop = 0;
+                });
+                groups.append(made);
+                return [g, made];
+            });
             const search = document.createElement('input');
             search.type = 'search';
             search.className = 'kasp-tab-editor-search';
@@ -881,7 +904,7 @@
             search.spellcheck = false;
             const grid = element('div', 'kasp-tab-editor-looks');
             const noFlag = element('div', 'kasp-tab-editor-note', TEXT.noFlag[language]);
-            lookPart.append(kinds, search, grid, noFlag);
+            lookPart.append(kinds, groups, search, grid, noFlag);
 
             const tileIds = new Map<HTMLButtonElement, string | null>();
             const tile = (id: string | null, name: string, layers: string): HTMLButtonElement => {
@@ -899,25 +922,39 @@
                 return made;
             };
             const noneTile = tile(null, TEXT.none[language], 'none');
-            // each kind's tiles are made the first time it is shown, so the flags' pictures load only when Flags is opened
+            // each kind's tiles are made the first time it is shown, so the flags' pictures load only when Flags is opened; the
+            // flags A to Z in the game's language, each marked with its group
             const tiles = new Map<Kind, HTMLButtonElement[]>();
+            const sorter = new Intl.Collator(language === 'RU' ? 'ru' : 'en');
             const tilesOf = (kind: Kind): HTMLButtonElement[] => {
                 let made = tiles.get(kind);
                 if (made === undefined) {
-                    made = list.filter((look) => look.kind === kind).map((look) => tile(look.id, look.name[language], look.layers));
+                    const ofKind = list.filter((look) => look.kind === kind);
+                    if (kind === 'flag') ofKind.sort((a, b) => sorter.compare(a.name[language], b.name[language]));
+                    made = ofKind.map((look) => {
+                        const one = tile(look.id, look.name[language], look.layers);
+                        if (look.group !== undefined) one.dataset['group'] = look.group;
+                        return one;
+                    });
                     tiles.set(kind, made);
                 }
                 return made;
             };
+            // Flags show the group's tiles; while a search is typed, the hits from every group, and no group tab is lit.
             const filter = (): void => {
                 const words = plainText(search.value.trim());
                 let any = false;
                 for (const made of tilesOf('flag')) {
-                    const hit = (made.dataset['find'] ?? '').includes(words);
+                    const hit = words === '' ? made.dataset['group'] === group : (made.dataset['find'] ?? '').includes(words);
                     made.hidden = !hit;
                     any ||= hit;
                 }
                 noFlag.hidden = any;
+                for (const [g, made] of groupButtons) {
+                    const on = words === '' && g === group;
+                    made.classList.toggle('kasp-tab-editor-on', on);
+                    made.setAttribute('aria-pressed', String(on));
+                }
             };
             search.addEventListener('input', filter);
             const refreshTiles = (): void => {
@@ -926,6 +963,9 @@
                     made.classList.toggle('kasp-tab-editor-on', id === on);
                     made.setAttribute('aria-pressed', String(id === on));
                 }
+                // a dot on the group tab that holds the picked flag
+                const pickedGroup = drawnLook()?.group;
+                for (const [g, made] of groupButtons) made.classList.toggle('kasp-tab-editor-dot', g === pickedGroup);
             };
             refreshers.push(refreshTiles);
             const show = (): void => {
@@ -934,6 +974,7 @@
                     made.setAttribute('aria-pressed', String(kind === shown));
                 }
                 search.hidden = shown !== 'flag';
+                groups.hidden = shown !== 'flag';
                 grid.replaceChildren(noneTile, ...tilesOf(shown));
                 if (shown === 'flag') filter();
                 else noFlag.hidden = true;
