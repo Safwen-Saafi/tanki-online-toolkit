@@ -1,7 +1,7 @@
 // The game update check from the command line:
 //   node scripts/game-update-check/check.mjs                  the game's bundle of today, downloaded into bundles/
 //   node scripts/game-update-check/check.mjs --bundle <file>  a bundle file on the computer
-//   --save-good          save the checked bundle as the known-good one, when nothing broke
+//   --save-good          save the checked bundle as the known-good one, when parts 1 to 4 are clean (part 5 changes are accepted)
 //   --injector <file>    run another built injector.js instead of extension/js/injector.js
 // Runs the extension's built injector on the new bundle and on the known-good one, offline, and says what broke in between.
 // Both go through the same injector, so a change in our own code never shows up as a game change.
@@ -47,12 +47,14 @@ async function main() {
     for (const text of lines) console.log(text);
     console.log(`Report saved: ${path.relative(ROOT, saveReport(REPORTS, name, lines))}`);
 
+    // Parts 1 to 4 block saving; a part 5 change goes away only once the bundle is the known-good one, so it is accepted here.
     if (process.argv.includes('--save-good')) {
-        if (broken > 0) {
-            console.log('Not saved as known-good: something broke.');
+        if (result.blocking > 0) {
+            console.log('Not saved as known-good: something in parts 1 to 4 broke.');
         } else {
             const note = saveKnownGood(BUNDLES, bundleFile);
-            console.log(`Saved ${note.name} as the known-good bundle.`);
+            const accepted = result.drawing.changed.length;
+            console.log(`Saved ${note.name} as the known-good bundle.${accepted === 0 ? '' : ` It accepts the ${accepted} drawing change${accepted === 1 ? '' : 's'} of part 5.`}`);
         }
     }
     return broken === 0 ? 0 : 1;

@@ -1,11 +1,13 @@
 // The game update check's engine: runs the extension's own built injector on a game bundle, offline in Node, the way the page
 // does, and says which of its changes went into the game's code and what it warned about. Nothing in the extension changes for
-// this: the injector is loaded as it ships, and a stand-in browser answers it. No dependencies (Node 18 or later).
+// this: the injector is loaded as it ships, and a stand-in browser answers it. Node 18 or later; part 5 (drawing.mjs) reads the
+// game's code with TypeScript's parser, a dev dependency of the repo (npm install).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import vm from 'node:vm';
+import { compareDrawing, drawingReportLines } from './drawing.mjs';
 
 // What the injector prints and how it finds the game's bundle (src/injector.ts). If one of these changes there, change it here
 // in the same commit: the injector's notes in coding-standards.md say so.
@@ -336,7 +338,11 @@ export async function runOnFile(injectorPath, file, name) {
 //   warnings:   the warning and error lines that are new
 //   code:       null when the patched bundle parses, else the reason
 //   classNames: count (used by our code and styles), gone, neverIn (in neither bundle)
-//   broken:     how many things broke (missing hooks, new warnings, the code, gone class names)
+//   drawing:    part 5, compareDrawing in drawing.mjs: skipped, count, changed (the groups of game code drawn differently)
+//   blocking:   how many of parts 1 to 4 broke (missing hooks, new warnings, the code, gone class names); any of them stops the
+//               bundle from being kept as the known-good one
+//   broken:     blocking plus every changed drawing group (owner, 2026-12-04: a changed drawing counts as broken, so a move like
+//               that day's can never slip); a drawing change goes away only when the new bundle is kept as the known-good one
 export function compare({ root, now, good, nowText, goodText }) {
     const nowNames = new Set(now.hooked.map(hookName));
     const fromSource = sourceHooks(path.join(root, 'src', 'injector.ts'));
@@ -369,8 +375,11 @@ export function compare({ root, now, good, nowText, goodText }) {
         neverIn: goodText === null ? [] : names.filter((name) => !classNameIn(nowText, name) && !classNameIn(goodText, name)),
     };
 
-    const broken = hooks.missing.length + warnings.length + (code === null ? 0 : 1) + classNames.gone.length;
-    return { hooks, warnings, code, classNames, broken };
+    const drawing = compareDrawing({ root, nowText, goodText });
+
+    const blocking = hooks.missing.length + warnings.length + (code === null ? 0 : 1) + classNames.gone.length;
+    const broken = blocking + drawing.changed.length;
+    return { hooks, warnings, code, classNames, drawing, blocking, broken };
 }
 
 // Where our code and stylesheets use a class name: { file (from the repo root, with / between folders), line }.
@@ -439,6 +448,8 @@ export function reportLines({ root, name, good, result, sameAsGood, injector = n
         out.push('   Not in either bundle (not a game change, but worth a look):');
         list(classNames.neverIn);
     }
+
+    out.push('', ...drawingReportLines(result.drawing));
 
     const broken = result.broken;
     out.push('', broken === 0 ? 'Nothing broke that this check can see.' : `${broken} thing${broken === 1 ? '' : 's'} broke.`, BLIND_SPOT);

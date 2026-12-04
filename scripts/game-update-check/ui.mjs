@@ -289,7 +289,46 @@ function partItems(result, hasGood) {
                 return rows;
             },
         },
+        drawingItem(result.drawing),
     ];
+}
+
+// Part 5: every group of game code drawn differently counts as broken (owner, 2026-12-04). The full changed code is in the report
+// file; this screen shows the classes and our places that use them.
+function drawingItem(drawing) {
+    const { skipped, count, changed } = drawing;
+    if (skipped) {
+        return { label: `${c.grey}-${c.reset} Drawing      skipped: needs a good copy`, detail: () => [line(c.grey, 'Part 5 compares with the good copy, and there is none yet.')] };
+    }
+    return {
+        label: `${tick(changed.length === 0)} Drawing      ${count} classes, ${changed.length === 0 ? 'none drawn differently' : `${changed.length} drawn differently`}`,
+        detail: () => {
+            if (changed.length === 0) return [line(c.good, `The game draws all ${count} game classes our code and styles use the same way as in the good copy.`)];
+            const rows = [line('', 'The game draws these differently now. Look at each screen in the game:')];
+            for (const group of changed) {
+                rows.push(line(c.bad, `  ✗ ${group.classes.join(', ')}`));
+                for (const user of group.users) rows.push(line(c.grey, `      used in ${user.file}:${user.line}`));
+            }
+            rows.push('', line(c.grey, 'The changed game code of each is in the report file.'));
+            return rows;
+        },
+    };
+}
+
+// Saving is blocked by parts 1 to 4 only: a drawing change goes away only when the new bundle becomes the good copy, so it is
+// allowed after the owner says the changed screens were looked at.
+async function lookedAtScreens(changed) {
+    if (changed === 0) return true;
+    const sure = await menu({
+        lines: [
+            ...header(0, `Did you look at the ${changed} changed screen${changed === 1 ? '' : 's'} in the game?`),
+            line('', 'Part 5 found game code that draws our classes differently now.'),
+            line('', 'Once this file is the good copy, those changes are not shown again.'),
+            '',
+        ],
+        items: [{ label: 'No, not yet' }, { label: `${c.good}Yes, they look right${c.reset}` }],
+    });
+    return sure === 1;
 }
 
 async function showPart(title, rows) {
@@ -313,7 +352,7 @@ async function showReport(check) {
             '',
         ];
         const items = parts.map((part) => ({ label: part.label }));
-        const canSave = result.broken === 0 && !sameAsGood && !saved;
+        const canSave = result.blocking === 0 && !sameAsGood && !saved;
         const openAt = items.length;
         items.push({ label: 'Open the report file' });
         const saveAt = canSave ? items.length : -1;
@@ -323,10 +362,11 @@ async function showReport(check) {
         const chosen = await menu({ lines, items, footer, start });
         start = chosen;
         if (chosen < parts.length) {
-            await showPart(`${name}: ${['Hooks', 'Warnings', 'Valid code', 'Class names'][chosen]}`, parts[chosen].detail());
+            await showPart(`${name}: ${['Hooks', 'Warnings', 'Valid code', 'Class names', 'Drawing'][chosen]}`, parts[chosen].detail());
         } else if (chosen === openAt) {
             openFile(report);
         } else if (chosen === saveAt) {
+            if (!(await lookedAtScreens(result.drawing.changed.length))) continue;
             saveKnownGood(BUNDLES, check.file);
             finalNotes.push(`Saved ${name} as the good copy.`);
             saved = true;
@@ -477,6 +517,11 @@ async function help() {
             line('', `  ${c.accent}2${c.reset} Warnings: what the extension complained about that is new.`),
             line('', `  ${c.accent}3${c.reset} Valid code: whether the changed game code still parses.`),
             line('', `  ${c.accent}4${c.reset} Class names: game class names our code and styles use that are gone.`),
+            line('', `  ${c.accent}5${c.reset} Drawing: game code that draws those classes differently (a box moved, a part added).`),
+            '',
+            line(c.title, 'Keeping the good copy'),
+            line('', 'Parts 1 to 4 must be clean. A part 5 change goes away only once the new file is the good copy,'),
+            line('', 'so it is asked first whether you looked at the changed screens in the game.'),
             '',
             line(c.title, 'What it cannot see'),
             line('', 'It reads code only: not the page layout, the looks, the card data, the hangar files or sounds.'),
@@ -485,7 +530,7 @@ async function help() {
             '',
             line(c.title, 'From a terminal'),
             line('', `  ${c.blue}node scripts/game-update-check/check.mjs${c.reset}                   today's game`),
-            line('', `  ${c.blue}... --bundle <file>${c.reset}  a game file   ${c.blue}--save-good${c.reset}  keep it when nothing broke`),
+            line('', `  ${c.blue}... --bundle <file>${c.reset}  a game file   ${c.blue}--save-good${c.reset}  keep it when parts 1-4 are clean`),
             line('', `  ${c.blue}... --injector <file>${c.reset}  check another built injector.js (an old one, to test)`),
             '',
             line(c.title, 'Reports'),
