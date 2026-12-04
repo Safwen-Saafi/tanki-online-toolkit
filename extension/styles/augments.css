@@ -389,7 +389,9 @@
 /* Going from a hidden augment to a visible one, the game puts its own description block back beside our hidden name and its spec, and
    ours stayed there for two or three frames until the next pass of augments.ts took them away: the new name showed under the old list
    and slid up (seen with blueprint/reference/garage-flash-probe.js, 2026-11-15). The moment the game's block is back, ours are hidden,
-   before the frame is drawn. */
-.GarageCommonStyle-garageContainer :has(> .ItemDescriptionComponentStyle-descriptionBlockDevice) > :is(.kasp-hidden-side-name, .kasp-side-node) {
+   before the frame is drawn. Since the game update of 2026-12-04 the lists draw their own box (augments.ts, LIST_BOX_SELECTOR) in
+   place of the block, so that box counts too. */
+.GarageCommonStyle-garageContainer :has(> .ItemDescriptionComponentStyle-descriptionBlockDevice) > :is(.kasp-hidden-side-name, .kasp-side-node),
+.GarageCommonStyle-subMenu > :first-child > [class~="-displayFlexColumn"]:has(> [class~="-scrollBarVisible"]) > :is(.kasp-hidden-side-name, .kasp-side-node) {
     display: none !important;
 }

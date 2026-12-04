@@ -883,14 +883,22 @@
     const SIDE_SPEC_CLASS = 'kasp-side-node';
     const DESCRIPTION_BLOCK_SELECTOR = '.ItemDescriptionComponentStyle-descriptionBlockDevice';
     const PANEL_NAME_SELECTOR = '.ItemDescriptionComponentStyle-nameItem';
+    // Since the game update of 2026-12-04 (bundle main.01e07fd1.js) the Augments, Skins and Shot colour lists no longer use that
+    // description block: the panel's column draws its own box after the picture, the name in a small wrapper, then the description.
+    // The box's own style has a generated class name, so it is found by its place and the game's shared scroll class. The name is never
+    // looked for by its place in the box: our rank word goes first in it, and a ":first-child" name then found nothing, which took the
+    // spec away, which found the name again, endlessly (froze the game, 2026-12-04).
+    const LIST_BOX_SELECTOR = `${PANEL_SELECTOR} > [class~="-displayFlexColumn"] > [class~="-scrollBarVisible"]`;
+    const LIST_BOX_NAME_SELECTOR = `:scope > :not(.${SIDE_SPEC_CLASS}) > [class~="-medium"]`;
     const RARITY_WORDS: Readonly<Record<KaspLanguageCode, Readonly<Record<string, string | undefined>>>> = {
         EN: { rare: 'Rare', epic: 'Epic', legendary: 'Legendary', exotic: 'Exotic' },
         RU: { rare: 'Редкий', epic: 'Эпический', legendary: 'Легендарный', exotic: 'Экзотический' },
     };
 
-    // "inside": both added at the end of the anchor (the garage's description block). "around": the rank word right before the anchor
-    // and the spec right after it (a hidden augment's name, the Containers screen's name box).
-    type SidePlace = 'inside' | 'around';
+    // "inside": both added at the end of the anchor (the garage's description block). "top": the rank word first in the anchor and the
+    // spec last (the lists' box, which is not a flex column, so the rank word cannot be moved up by CSS). "around": the rank word right
+    // before the anchor and the spec right after it (a hidden augment's name, the Containers screen's name box).
+    type SidePlace = 'inside' | 'top' | 'around';
 
     interface SideSpec {
         readonly key: string;
@@ -952,7 +960,7 @@
 
     function sideSpecPlaced(spec: SideSpec): boolean {
         const { rarity, box, anchor } = spec;
-        if (spec.place === 'inside') return box.parentElement === anchor && (rarity === null || rarity.parentElement === anchor);
+        if (spec.place !== 'around') return box.parentElement === anchor && (rarity === null || rarity.parentElement === anchor);
         return box.previousElementSibling === anchor && (rarity === null || rarity.nextElementSibling === anchor);
     }
 
@@ -963,6 +971,9 @@
         const { rarity, box } = buildSideSpec(match);
         if (place === 'inside') {
             if (rarity !== null) anchor.append(rarity);
+            anchor.append(box);
+        } else if (place === 'top') {
+            if (rarity !== null) anchor.prepend(rarity);
             anchor.append(box);
         } else {
             if (rarity !== null) anchor.before(rarity);
@@ -996,16 +1007,18 @@
         // The game's own description block decides first: a visible augment has one, a hidden one does not. A hidden augment's panel is
         // the game's "?" picture and our name beside it, and the spec goes around that name, inside the picture's wrapper (outside it,
         // the panel's spaced-out column pushed the spec onto the button). Our hidden name can still be there for a moment after the game
-        // brought its block back, so it is never trusted over the block.
+        // brought its block back, so it is never trusted over the block. The lists' box (LIST_BOX_SELECTOR) counts as the game's block.
         const host = document.querySelector<HTMLElement>(DESCRIPTION_BLOCK_SELECTOR);
-        const label = host === null ? document.querySelector<HTMLElement>(`.${SIDE_NAME_CLASS}`) : null;
-        const name = (host?.querySelector(PANEL_NAME_SELECTOR)?.textContent ?? label?.textContent ?? '').trim();
-        const anchor = host ?? label;
+        const listBox = host === null ? document.querySelector<HTMLElement>(LIST_BOX_SELECTOR) : null;
+        const label = host === null && listBox === null ? document.querySelector<HTMLElement>(`.${SIDE_NAME_CLASS}`) : null;
+        const gameName = host?.querySelector(PANEL_NAME_SELECTOR) ?? listBox?.querySelector(LIST_BOX_NAME_SELECTOR) ?? null;
+        const name = (gameName?.textContent ?? label?.textContent ?? '').trim();
+        const anchor = host ?? listBox ?? label;
         if (anchor === null || name === '') {
             removeSideSpec();
             return;
         }
-        const place: SidePlace = host === null ? 'around' : 'inside';
+        const place: SidePlace = host !== null ? 'inside' : listBox !== null ? 'top' : 'around';
         // The same augment in the same place: nothing to look up (this runs on every change of the panel).
         const key = `${item}|${name}|${augmentsFile?.language ?? ''}`;
         if (sideSpec !== null && sideSpec.key === key && sideSpec.anchor === anchor && sideSpec.place === place && sideSpecPlaced(sideSpec)) return;
