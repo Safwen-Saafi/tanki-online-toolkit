@@ -4,8 +4,8 @@ Makes the looks the player can put behind his own row in the battle tab (build-p
 
 The script writes:
 
-- `extension/row_flags/`: the flag pictures the row uses (239 files, about 590 KB): `<code>.png`, one flat picture of the whole row for every flag with a symbol (226), `<code>.svg`, the whole flag for a plain vertical flag (12), and `LICENSE`, the flag set's own (MIT);
-- `extension/data/row_looks.json`: every look (10 shapes, 7 stamps, 263 flags, about 66 KB);
+- `extension/row_flags/`: the flag pictures the row uses (245 files, about 610 KB): `<code>.png`, one flat picture of the whole row for every flag with a symbol (232), `<code>.svg`, the whole flag for a plain vertical flag (12), and `LICENSE`, the flag set's own (MIT);
+- `extension/data/row_looks.json`: every look (10 shapes, 7 stamps, 269 flags, about 67 KB);
 - `scripts/row-looks/sheet/`: the check sheet, PNG pages of every look as the row shows it beside the flag itself (gitignored, for looking only).
 
 It is not part of the extension and never ships in the zip. It never commits.
@@ -58,7 +58,7 @@ Left out on purpose (`SKIP`): the set's "unknown" placeholder (`xx`), the flags 
 
 ## The hand-drawn flags
 
-Flags the set does not have, drawn in `make.mjs` (`HAND_FLAGS`, each with its code, English and Russian name and its drawing at the set's 640 x 480) and made exactly as the set's flags. The Templars and the Crusaders (owner 2026-12-04): the Beauséant, the white Templar cloak, the Jerusalem cross in gold and in red; and the military orders of the crusades: the Hospitallers, the Teutonic Order, Saint Lazarus, Santiago, Calatrava and the Livonian Sword Brothers. A code must never change (the saved look holds it), and must not be one of the set's.
+Flags the set does not have, drawn in `make.mjs` (`HAND_FLAGS`, each with its code, English and Russian name and its drawing at the set's 640 x 480) and made exactly as the set's flags. The Templars and the Crusaders (owner 2026-12-04): the Beauséant, the white Templar cloak, the Jerusalem cross in gold and in red; and the military orders of the crusades: the Hospitallers, the Teutonic Order, Saint Lazarus, Santiago, Calatrava and the Livonian Sword Brothers. The Islamic empires: the Ottoman banner of three crescents (redrawn from the owner's picture), the Umayyad and Abbasid banners (the owner's own pictures, kept in `scripts/row-looks/pictures/`, the Umayyad one cleaned to black writing on white), Saladin's eagle (Ayyubid), the Mughal crescent and the Organisation of Islamic Cooperation. A code must never change (the saved look holds it), and must not be one of the set's.
 
 ## The shapes and the stamps
 

@@ -696,6 +696,26 @@ const SANTIAGO = '<g transform="scale(.7)">' + LILY_ARM + '</g>' + '<g transform
 const SWORD_BROTHERS = '<path d="M-.14-.25H.14V.7L0 1-.14.7Z"/><path d="M-.44-.37H.44V-.22H-.44Z"/><path d="M-.08-.58H.08V-.37H-.08Z"/>'
     + '<circle cx="0" cy="-.64" r=".11"/>' + '<g transform="translate(0 -.98) scale(.26)">' + fourWays('<path d="M-.12-.12-.16-.62-.42-1H.42L.16-.62.12-.12Z"/>') + '<path d="M-.12-.12H.12V.12H-.12Z"/></g>';
 const field = (colour) => `<path fill="${colour}" d="M0 0h${W}v${H}H0z"/>`;
+// A crescent: a disc, then a smaller disc in the field's colour over it, moved by dx (the crescent opens towards dx).
+const crescent = (cx, cy, R, r, dx, fill, under) => `<circle cx="${cx}" cy="${cy}" r="${R}" fill="${fill}"/><circle cx="${cx + dx}" cy="${cy}" r="${r}" fill="${under}"/>`;
+// The owner's Ottoman picture (1500 x 850), measured: a red field, a green disc, three gold crescents opening to the right; fitted to
+// the flag's height and centred.
+const OTTOMAN = field('#a5000d') + `<g transform="translate(${(W - (1500 * H) / 850) / 2} 0) scale(${H / 850})"><circle cx="749.5" cy="424.5" r="352" fill="#077f00"/>`
+    + [[660.5, 276.5], [911.5, 425.5], [662.5, 574.5]].map(([x, y]) => crescent(x, y, 121.5, 101, 27.5, '#fdd900', '#077f00')).join('') + '</g>';
+// One of the owner's pictures (scripts/row-looks/pictures), fitted to the flag's height and centred, on its own field colour.
+const picture = (file, w, h, under) => {
+    const data = fs.readFileSync(path.join(ROOT, 'scripts', 'row-looks', 'pictures', file)).toString('base64');
+    const width = (w * H) / h;
+    return field(under) + `<image x="${(W - width) / 2}" y="0" width="${width}" height="${H}" preserveAspectRatio="none" href="data:image/png;base64,${data}"/>`;
+};
+// Saladin's eagle, wings spread, head turned to the left (in the units of placed)
+const EAGLE = (() => {
+    const wing = [[0.12, -0.35], [0.35, -0.85], [0.5, -0.68], [0.62, -0.9], [0.75, -0.6], [0.9, -0.72], [0.93, -0.35], [0.72, -0.1], [0.42, 0.05], [0.14, 0]];
+    const d = (s) => 'M' + wing.map(([x, y]) => `${s * x} ${y}`).join('L') + 'Z';
+    return `<path d="${d(1)}"/><path d="${d(-1)}"/><ellipse cx="0" cy=".05" rx=".18" ry=".42"/><circle cx="0" cy="-.52" r=".14"/>`
+        + '<path d="M-.12-.57-.27-.5-.12-.44Z"/><path d="M-.15.4H.15L.28.86.1.75 0 .96-.1.75-.28.86Z"/>'
+        + '<path d="M-.2.3-.32.6-.24.62-.1.36Z"/><path d="M.2.3.32.6.24.62.1.36Z"/>';
+})();
 const HAND_FLAGS = [
     // the Beauséant, the Templars' battle banner: black above white, the red Templar cross over both
     { code: 'templar-beauseant', EN: 'Templars (Beauséant)', RU: 'Тамплиеры (Босеан)', svg: `<path fill="#000001" d="M0 0h${W}v${H / 2}H0z"/><path fill="#fff" d="M0 ${H / 2}h${W}v${H / 2}H0z"/>${pattee(W / 2, H / 2, 150, '#c8102e')}` },
@@ -712,6 +732,17 @@ const HAND_FLAGS = [
     { code: 'order-santiago', EN: 'Order of Santiago', RU: 'Орден Сантьяго', svg: field('#fff') + placed(W / 2, H / 2, 150, '#c8102e', SANTIAGO) },
     { code: 'order-calatrava', EN: 'Order of Calatrava', RU: 'Орден Калатравы', svg: field('#fff') + placed(W / 2, H / 2, 150, '#c8102e', CALATRAVA) },
     { code: 'order-sword-brothers', EN: 'Livonian Sword Brothers', RU: 'Орден меченосцев', svg: field('#fff') + placed(W / 2, H / 2, 150, '#c8102e', SWORD_BROTHERS) },
+    // the Islamic empires, from the owner's own pictures (2026-12-04): the Ottoman banner of three gold crescents on a green disc,
+    // redrawn from his picture's measures; the Umayyad white banner with the shahada in square Kufic and the Abbasid black banner
+    // with the gold disc, his pictures themselves (in pictures/, the Umayyad one cleaned to black writing on pure white)
+    { code: 'empire-ottoman', EN: 'Ottoman Empire', RU: 'Османская империя', svg: OTTOMAN },
+    { code: 'empire-umayyad', EN: 'Umayyad Caliphate', RU: 'Омейядский халифат', svg: picture('umayyad.png', 977, 586, '#fff') },
+    { code: 'empire-abbasid', EN: 'Abbasid Caliphate', RU: 'Аббасидский халифат', svg: picture('abbasid.png', 736, 414, '#000') },
+    // drawn here (owner 2026-12-04): Saladin's eagle on yellow, the Mughal gold crescent on green, and the Organisation of
+    // Islamic Cooperation's red crescent in a white disc on green (its Arabic words left out: they blur at a row's size)
+    { code: 'empire-ayyubid', EN: 'Ayyubid Sultanate (Saladin)', RU: 'Айюбидский султанат (Салах ад-Дин)', svg: field('#f6d32d') + placed(W / 2, H / 2, 150, '#8a5a00', EAGLE) },
+    { code: 'empire-mughal', EN: 'Mughal Empire', RU: 'Империя Великих Моголов', svg: field('#0b7a3b') + crescent(W / 2, H / 2, 120, 98, 36, '#f2c40f', '#0b7a3b') },
+    { code: 'org-oic', EN: 'Organisation of Islamic Cooperation', RU: 'Организация исламского сотрудничества', svg: field('#0b7a3b') + `<circle cx="${W / 2}" cy="${H / 2}" r="140" fill="#fff"/>` + crescent(W / 2 - 10, H / 2, 105, 86, 30, '#c8102e', '#fff') },
 ];
 
 // ---- run ----
