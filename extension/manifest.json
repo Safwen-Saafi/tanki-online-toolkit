@@ -110,6 +110,7 @@
         "data/loading_art.json",
         "data/battle_tab_copy.json",
         "battle_tab_copy/*",
+        "battle_tab_copy/maps/*",
         "data/row_looks.json",
         "row_flags/*"
       ],

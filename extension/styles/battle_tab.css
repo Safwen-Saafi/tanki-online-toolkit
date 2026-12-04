@@ -376,7 +376,7 @@
    itself (patchBattleTabRows in injector.ts): the player's own row and, in a team battle, the teammates'. A spectator sees every row
    as an enemy's. Plain CSS on plain attributes: nothing runs, watches or searches in a battle. */
 :root[data-kasp-tab-colours] :is(.BattleTabStatisticComponentStyle-containerInside, .BattleTabStatisticComponentStyle-containerInsideTeams, .BattleTabStatisticComponentStyle-containerInsideResults) {
-    background-color: color-mix(in srgb, var(--kasp-tab-bg, #001926) 75%, transparent) !important;
+    background-color: color-mix(in srgb, var(--kasp-tab-bg, #001926) var(--kasp-tab-solid, 75%), transparent) !important;
 }
 
 :root[data-kasp-tab-colours] .BattleTabStatisticComponentStyle-rowBackGround {
@@ -399,7 +399,7 @@
    Coloured modules is off and the rules above paint gold on an enemy. The same parts are the "text" of the editor's copy. */
 :root[data-kasp-tab-colours][data-kasp-tab-gradient] :is(.BattleTabStatisticComponentStyle-containerInside, .BattleTabStatisticComponentStyle-containerInsideTeams, .BattleTabStatisticComponentStyle-containerInsideResults) {
     background-color: transparent !important;
-    background-image: linear-gradient(var(--kasp-tab-dir, 180deg), color-mix(in srgb, var(--kasp-tab-bg, #001926) 75%, transparent), color-mix(in srgb, var(--kasp-tab-bg2, #001926) 75%, transparent)) !important;
+    background-image: linear-gradient(var(--kasp-tab-dir, 180deg), color-mix(in srgb, var(--kasp-tab-bg, #001926) var(--kasp-tab-solid, 75%), transparent), color-mix(in srgb, var(--kasp-tab-bg2, #001926) var(--kasp-tab-solid, 75%), transparent)) !important;
 }
 
 :root[data-kasp-tab-colours][data-kasp-tab-text] :is(.BattleTabStatisticComponentStyle-rowBackGround, .BattleTabStatisticComponentStyle-selectedRowBackGround) :is(.-whiteSpaceNoWrap, .BattleTabStatisticComponentStyle-scoreCell span, .BattleTabStatisticComponentStyle-dlCell span, .BattleTabStatisticComponentStyle-defenceLabel:not([data-kasp-own]) > :last-child) {
@@ -408,6 +408,14 @@
 
 :root[data-kasp-tab-colours][data-kasp-tab-text]:not([data-kasp-plain-protections]) :is(.BattleTabStatisticComponentStyle-rowBackGround, .BattleTabStatisticComponentStyle-selectedRowBackGround) .BattleTabStatisticComponentStyle-defenceLabel[data-kasp-own]:not([data-kasp-enemy]) > :last-child {
     color: var(--kasp-tab-text) !important;
+}
+
+/* Frost (build-plan 32e): while one is saved (battle_tab.ts puts data-kasp-tab-frost on the root element), the battle behind the
+   tab's background is blurred, as Tanki Tweaks does with an extra layer; ours blurs the background part itself. The browser redoes the
+   blur every frame while Tab is held, so it can cost fps on a weak PC; with no frost saved this rule matches nothing. Solid
+   (--kasp-tab-solid, the game's 75% when none is saved) is in the background rules above. */
+:root[data-kasp-tab-colours][data-kasp-tab-frost] :is(.BattleTabStatisticComponentStyle-containerInside, .BattleTabStatisticComponentStyle-containerInsideTeams, .BattleTabStatisticComponentStyle-containerInsideResults) {
+    backdrop-filter: blur(var(--kasp-tab-frost)) !important;
 }
 
 /* Our augment box: the picked colour, a little darker towards the corner, and its lines in a pale see-through mix of it. */
@@ -426,8 +434,9 @@
 
 /* My row look (build-plan 32c). A look behind the player's own row and an effect over it. battle_tab.ts writes the saved look's
    layers as --kasp-tab-look and its kind as data-kasp-tab-look on the root element, and the effect as data-kasp-tab-effect; they
-   show only while "Own colours" is on. The same rules draw the own row of the editor's copy (battle_tab_editor.ts), whose window
-   carries the draft's variable and marks; --kasp-look-own is the own row's colour in each (the editor's is in its stylesheet).
+   show only while "Own colours" is on. The same rules draw the own row (data-part="own") of a preview (.kasp-tab-preview): the
+   editor's copy (battle_tab_editor.ts), whose window carries the draft's variable and marks, and the small row of the settings
+   card (settings_tab.ts), which carries the saved ones; --kasp-look-own is the own row's colour in each (set by each).
    The own row (the game's selectedRowBackGround, a flex tr placed relative, its cells placed absolute) becomes its own layer and
    clips at its edges while a look or an effect is on: the look is its ::before under the cells, the effect its ::after. Plain CSS:
    the effects move only transform and opacity, which the browser moves without drawing the table again, and stop for a player
@@ -436,31 +445,33 @@
     --kasp-look-own: var(--kasp-tab-own, var(--kasp-tab-allies, #00d4ff));
 }
 
-:is(:root[data-kasp-tab-colours]:is([data-kasp-tab-look], [data-kasp-tab-effect]) .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor:is([data-kasp-tab-look], [data-kasp-tab-effect]) .kasp-tab-editor-copy [data-part="own"]) {
+:is(:root[data-kasp-tab-colours]:is([data-kasp-tab-look], [data-kasp-tab-effect]) .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview:is([data-kasp-tab-look], [data-kasp-tab-effect]) [data-part="own"]) {
     isolation: isolate;
     overflow: hidden;
 }
 
-/* the look: the row's own size, repeated or placed as its layers say */
-:is(:root[data-kasp-tab-colours][data-kasp-tab-look] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor[data-kasp-tab-look] .kasp-tab-editor-copy [data-part="own"])::before {
+/* the look: the row's own size, repeated or placed as its layers say; 1px larger on every side, under the row's own clip
+   (overflow above), so it reaches the row's very edge: at the row's own size the browser stopped it a part of a pixel short of the
+   row's own colour where the edge falls inside a screen pixel, a thin line of that colour beside the look (owner 2026-12-04, a
+   blue line at a red flag's end) */
+:is(:root[data-kasp-tab-colours][data-kasp-tab-look] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview[data-kasp-tab-look] [data-part="own"])::before {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: -1px;
     z-index: -1;
     border-radius: inherit;
     background: var(--kasp-tab-look, none);
     pointer-events: none;
 }
-
 /* a flag at 60%, fading out towards the name at the row's start so the name still reads */
-:is(:root[data-kasp-tab-colours][data-kasp-tab-look="flag"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor[data-kasp-tab-look="flag"] .kasp-tab-editor-copy [data-part="own"])::before {
+:is(:root[data-kasp-tab-colours][data-kasp-tab-look="flag"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview[data-kasp-tab-look="flag"] [data-part="own"])::before {
     opacity: 0.6;
     -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.4) 0%, #000 40%);
     mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.4) 0%, #000 40%);
 }
 
 /* the effects */
-:is(:root[data-kasp-tab-colours][data-kasp-tab-effect] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor[data-kasp-tab-effect] .kasp-tab-editor-copy [data-part="own"])::after {
+:is(:root[data-kasp-tab-colours][data-kasp-tab-effect] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview[data-kasp-tab-effect] [data-part="own"])::after {
     content: '';
     position: absolute;
     inset: 0;
@@ -469,7 +480,7 @@
 }
 
 /* Shine: a pale band sweeps along the row, then rests */
-:is(:root[data-kasp-tab-colours][data-kasp-tab-effect="shine"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor[data-kasp-tab-effect="shine"] .kasp-tab-editor-copy [data-part="own"])::after {
+:is(:root[data-kasp-tab-colours][data-kasp-tab-effect="shine"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview[data-kasp-tab-effect="shine"] [data-part="own"])::after {
     inset: 0 auto 0 0;
     width: 40%;
     background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.08) 30%, rgba(255, 255, 255, 0.42) 50%, rgba(255, 255, 255, 0.08) 70%, transparent 100%);
@@ -477,20 +488,20 @@
 }
 
 /* Glow: the row's edge glows in its own colour, brighter and dimmer */
-:is(:root[data-kasp-tab-colours][data-kasp-tab-effect="glow"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor[data-kasp-tab-effect="glow"] .kasp-tab-editor-copy [data-part="own"])::after {
+:is(:root[data-kasp-tab-colours][data-kasp-tab-effect="glow"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview[data-kasp-tab-effect="glow"] [data-part="own"])::after {
     box-shadow: inset 0 0 0 1.5px var(--kasp-look-own), inset 0 0 14px color-mix(in srgb, var(--kasp-look-own) 70%, transparent);
     animation: kasp-look-glow 1.6s ease-in-out infinite alternate;
 }
 
 /* Pulse: the row's colour beats under the cells */
-:is(:root[data-kasp-tab-colours][data-kasp-tab-effect="pulse"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor[data-kasp-tab-effect="pulse"] .kasp-tab-editor-copy [data-part="own"])::after {
+:is(:root[data-kasp-tab-colours][data-kasp-tab-effect="pulse"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview[data-kasp-tab-effect="pulse"] [data-part="own"])::after {
     z-index: -1;
     background: color-mix(in srgb, var(--kasp-look-own) 45%, transparent);
     animation: kasp-look-glow 1.1s ease-in-out infinite alternate;
 }
 
 /* Sparkle: small four-point stars along the row twinkle and drift (a little wider than the row, so the drift shows no gap) */
-:is(:root[data-kasp-tab-colours][data-kasp-tab-effect="sparkle"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor[data-kasp-tab-effect="sparkle"] .kasp-tab-editor-copy [data-part="own"])::after {
+:is(:root[data-kasp-tab-colours][data-kasp-tab-effect="sparkle"] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview[data-kasp-tab-effect="sparkle"] [data-part="own"])::after {
     inset: 0 -3% 0 0;
     background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='33' viewBox='0 0 120 33'%3E%3Cpath fill='white' d='M14 5L15 8L18 9L15 10L14 13L13 10L10 9L13 8ZM52 21L52.75 23.25L55 24L52.75 24.75L52 27L51.25 24.75L49 24L51.25 23.25ZM88 7.5L88.875 10.125L91.5 11L88.875 11.875L88 14.5L87.125 11.875L84.5 11L87.125 10.125ZM108 23.5L108.625 25.375L110.5 26L108.625 26.625L108 28.5L107.375 26.625L105.5 26L107.375 25.375Z'/%3E%3C/svg%3E") 0 0 / auto 100% repeat-x;
     animation: kasp-look-twinkle 1.4s steps(2, jump-none) infinite;
@@ -512,7 +523,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :is(:root[data-kasp-tab-colours][data-kasp-tab-effect] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-editor[data-kasp-tab-effect] .kasp-tab-editor-copy [data-part="own"])::after {
+    :is(:root[data-kasp-tab-colours][data-kasp-tab-effect] .BattleTabStatisticComponentStyle-selectedRowBackGround, .kasp-tab-preview[data-kasp-tab-effect] [data-part="own"])::after {
         animation: none;
     }
 }

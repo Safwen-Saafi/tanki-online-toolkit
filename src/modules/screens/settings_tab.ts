@@ -702,6 +702,8 @@
         'kasp_tabcolour_own', 'kasp_tabcolour_text', 'kasp_tabcolour_bg2', 'kasp_tabcolour_dir',
         // the look and the effect on the player's own row (build-plan 32c)
         'kasp_tabrow_look', 'kasp_tabrow_effect',
+        // the background's Solid and Frost (build-plan 32e)
+        'kasp_tabcolour_solid', 'kasp_tabcolour_frost',
     ];
 
     // The player's own pictures for the game's loading screens and its entrance frame (build-plan 23). The picture work and the drawing are
@@ -767,7 +769,9 @@
         | 'editColours'
         | 'editHint'
         | 'gameColours'
-        | 'yourColours',
+        | 'yourColours'
+        | 'edit'
+        | 'yourName',
         Record<KaspLanguageCode, string>
     > = {
         pointAt: { EN: 'Point at a switch to see what it does.', RU: 'Наведите на переключатель, чтобы узнать, что он делает.' },
@@ -789,6 +793,8 @@
         },
         gameColours: { EN: "The game's own colours", RU: 'Стандартные цвета игры' },
         yourColours: { EN: 'Your colours', RU: 'Ваши цвета' },
+        edit: { EN: 'Edit', RU: 'Изменить' },
+        yourName: { EN: 'Your name', RU: 'Ваш ник' },
         colourHint: {
             EN: "Paints the game's blue look in the colour you pick.",
             RU: 'Перекрашивает синий цвет игры в выбранный.',
@@ -1100,25 +1106,65 @@
         return { node, refresh };
     }
 
-    // The battle tab colours row (build-plan 32b): a strip of the saved colours (background, allies, enemies, own row, text, box),
-    // the button that opens the editor window, and whether they are the game's own or the player's. While it is greyed the button
-    // does nothing. After a Save in the window the row shows the new colours.
+    // The battle tab colours card (build-plan 32b; a glass card since 32e): a small live copy of the player's own row in the saved
+    // colours, look and effect (a made-up name and score), under it the six saved colours as dots (background, allies, enemies, own
+    // row, text, box) and the words (the game's own colours or the player's, then the saved look's name and the effect), and the
+    // Edit button that opens the editor window. The row's look and effect are drawn by battle_tab.css's shared rules (the card's
+    // preview is a .kasp-tab-preview). While it is greyed the button does nothing. After a Save in the window it shows what is saved.
     function makeTabColours(language: KaspLanguageCode): Choice {
-        const node = element('div', 'kasp-choice kasp-tabcolours');
-        const strip = element('span', 'kasp-tabcolours-strip');
-        strip.setAttribute('aria-hidden', 'true');
-        const edit = element('div', 'kasp-pick-default kasp-tabcolours-edit', TEXT.editColours[language]);
+        const node = element('div', 'kasp-choice kasp-tabcard');
+        const preview = element('div', 'kasp-tabcard-preview kasp-tab-preview');
+        const row = element('div', 'kasp-tabcard-row');
+        row.dataset['part'] = 'own';
+        row.setAttribute('aria-hidden', 'true');
+        row.append(element('span', 'kasp-tabcard-rank'), element('span', 'kasp-tabcard-nick', TEXT.yourName[language]), element('span', 'kasp-tabcard-score', '2 140'));
+        const dots = element('span', 'kasp-tabcard-dots');
+        dots.setAttribute('aria-hidden', 'true');
+        const state = element('span', 'kasp-tabcard-state');
+        const meta = element('div', 'kasp-tabcard-meta');
+        meta.append(dots, state);
+        preview.append(row, meta);
+        const edit = element('div', 'kasp-tabcard-edit');
         edit.setAttribute('role', 'button');
-        const state = element('span', 'kasp-tabcolours-state');
-        node.append(strip, edit, state);
+        edit.setAttribute('aria-label', TEXT.editColours[language]);
+        const space = 'http://www.w3.org/2000/svg';
+        const pencil = document.createElementNS(space, 'svg');
+        pencil.setAttribute('viewBox', '0 0 24 24');
+        pencil.setAttribute('aria-hidden', 'true');
+        for (const d of ['M4 20h4L19 9l-4-4L4 16z', 'M13.5 6.5l4 4']) {
+            const line = document.createElementNS(space, 'path');
+            line.setAttribute('d', d);
+            pencil.append(line);
+        }
+        edit.append(pencil, document.createTextNode(TEXT.edit[language]));
+        node.append(preview, edit);
+        // the looks file is read once (window.kaspRowLooks); a later refresh wins over an earlier one still waiting for it
+        let asked = 0;
         const refresh = (): void => {
-            const summary = window.kaspTabEditor?.summary();
-            strip.replaceChildren(...(summary?.swatches ?? []).map((colour) => {
-                const swatch = element('i', 'kasp-tabcolours-swatch');
-                swatch.style.setProperty('background', colour);
-                return swatch;
+            const summary = window.kaspTabEditor?.summary(language);
+            dots.replaceChildren(...(summary?.swatches ?? []).map((colour) => {
+                const dot = element('i', '');
+                dot.style.setProperty('background', colour);
+                return dot;
             }));
-            state.textContent = summary === undefined || summary.gameOwn ? TEXT.gameColours[language] : TEXT.yourColours[language];
+            preview.style.setProperty('--kasp-look-own', summary?.own ?? '#00d4ff');
+            preview.style.setProperty('--kasp-tabcard-text', summary?.text ?? '#ffffff');
+            if (summary?.effect == null) delete preview.dataset['kaspTabEffect'];
+            else preview.dataset['kaspTabEffect'] = summary.effect;
+            const ask = ++asked;
+            const draw = (look: KaspRowLook | undefined): void => {
+                if (ask !== asked) return;
+                preview.style.setProperty('--kasp-tab-look', look?.layers ?? 'none');
+                if (look === undefined) delete preview.dataset['kaspTabLook'];
+                else preview.dataset['kaspTabLook'] = look.kind;
+                const words = [summary === undefined || summary.gameOwn ? TEXT.gameColours[language] : TEXT.yourColours[language]];
+                if (look !== undefined) words.push(look.name[language]);
+                if (summary?.effectName != null) words.push(summary.effectName);
+                state.textContent = words.join(' · ');
+            };
+            draw(undefined);
+            const lookId = summary?.look ?? null;
+            if (lookId !== null) window.kaspRowLooks?.load().then((list) => draw(list?.find((look) => look.id === lookId))).catch(() => undefined);
         };
         onPress(edit, () => {
             if (node.classList.contains(BLOCKED)) return;

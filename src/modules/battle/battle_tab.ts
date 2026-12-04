@@ -67,6 +67,30 @@
     applyDirection(window.kaspSwitches?.getChoice(TAB_DIRECTION) ?? null);
     window.kaspSwitches?.onChoice(TAB_DIRECTION, applyDirection);
 
+    // Solid and Frost (build-plan 32e). Solid is how solid the background is, a whole 0 to 100 (no key: the game's 75%); Frost blurs
+    // the battle behind the tab, an even 2 to 30 px (no key: off). A bad key is no key. Frost also marks the root element, so the
+    // stylesheet's blur exists only while one is saved: off costs nothing.
+    const TAB_SOLID = 'kasp_tabcolour_solid';
+    const TAB_FROST = 'kasp_tabcolour_frost';
+    const applySolid = (value: string | null): void => {
+        const style = document.documentElement.style;
+        const solid = Number(value);
+        if (value !== null && /^\d{1,3}$/.test(value) && solid <= 100) style.setProperty('--kasp-tab-solid', `${solid}%`);
+        else style.removeProperty('--kasp-tab-solid');
+    };
+    applySolid(window.kaspSwitches?.getChoice(TAB_SOLID) ?? null);
+    window.kaspSwitches?.onChoice(TAB_SOLID, applySolid);
+    const applyFrost = (value: string | null): void => {
+        const root = document.documentElement;
+        const frost = Number(value);
+        const good = value !== null && /^\d{1,2}$/.test(value) && frost >= 2 && frost <= 30 && frost % 2 === 0;
+        if (good) root.style.setProperty('--kasp-tab-frost', `${frost}px`);
+        else root.style.removeProperty('--kasp-tab-frost');
+        root.toggleAttribute('data-kasp-tab-frost', good);
+    };
+    applyFrost(window.kaspSwitches?.getChoice(TAB_FROST) ?? null);
+    window.kaspSwitches?.onChoice(TAB_FROST, applyFrost);
+
     // My row look (build-plan 32c): a look behind the player's own row and an effect over it. The looks are in a bundled file, read
     // once, the first time one is needed (at start, or when the player picks one), never in a battle's frames. A saved look writes
     // its layers as --kasp-tab-look and its kind as data-kasp-tab-look on the root element; the effect is data-kasp-tab-effect. The

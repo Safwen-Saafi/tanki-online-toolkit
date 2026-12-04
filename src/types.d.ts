@@ -253,17 +253,23 @@ interface KaspSwitches {
 
 // Published by src/modules/screens/battle_tab_editor.ts (build-plan 32b), the battle tab colours editor. open(language, saved) opens
 // its window over the settings (saved is called after each Save); close() closes it and drops what is not saved; summary() is what the
-// settings panel's row shows: the saved background (a colour or a gradient), allies, enemies, own row, text and box colours as CSS, and
-// whether every one is the game's own.
+// settings panel's card shows (32e): the saved background (a colour or a gradient), allies, enemies, own row, text and box colours as
+// CSS, whether everything is the game's own, and for its small own row the row's and the text's colours, the saved look's id (or
+// null; settings_tab.ts finds it in window.kaspRowLooks) and the effect with its name in the language asked.
 interface KaspTabEditorSummary {
     readonly swatches: readonly string[];
     readonly gameOwn: boolean;
+    readonly own: string;
+    readonly text: string;
+    readonly look: string | null;
+    readonly effect: string | null;
+    readonly effectName: string | null;
 }
 
 interface KaspTabEditor {
     readonly open: (language: KaspLanguageCode, saved?: () => void) => void;
     readonly close: () => void;
-    readonly summary: () => KaspTabEditorSummary;
+    readonly summary: (language: KaspLanguageCode) => KaspTabEditorSummary;
 }
 
 // One look behind the player's own row in the battle tab (build-plan 32c), from extension/data/row_looks.json: its id (the saved

@@ -358,38 +358,138 @@
 }
 
 
-/* The battle tab colours row (build-plan 32b, settings_tab.ts makeTabColours): a strip of the saved colours (background, allies,
-   enemies, own row, text, box), the button that opens the editor window in the Default button's look, and whether the colours are
-   the game's own or the player's, on one line. */
-.kasp-tabcolours {
+/* The battle tab colours card (build-plan 32b; a glass card since 32e, settings_tab.ts makeTabColours), in our garage and lobby glass
+   turned to the Game colour (lobby_ui.css's values, which exist only while the lobby look is on, so the card has its own copy): a
+   small own row in the saved colours (its look and effect drawn by battle_tab.css's shared rules), under it the saved colours as
+   dots and the words, and the Edit button with a pencil on the right. The game's own faces at weight normal. */
+.kasp-tabcard {
+    --kasp-tc-fill: hsl(from hsl(205 70% 75% / 0.1) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+    --kasp-tc-fill-top: hsl(from hsl(205 70% 80% / 0.16) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+    --kasp-tc-fill-hover: hsl(from hsl(205 70% 80% / 0.22) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+    --kasp-tc-shade: hsl(from hsl(205 60% 5% / 0.78) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
     display: flex;
     align-items: center;
-    gap: 0.75em;
+    gap: 1em;
+    box-sizing: border-box;
     width: 30.625em;
     margin-bottom: 1em;
+    padding: 0.75em 0.75em 0.75em 0.875em;
+    border: 2px solid rgb(255 255 255 / 0.16);
+    border-radius: 1em;
+    background: linear-gradient(180deg, var(--kasp-tc-fill-top), var(--kasp-tc-fill) 45%), var(--kasp-tc-shade);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
 }
 
-.kasp-tabcolours-strip {
+.kasp-tabcard-preview {
     display: flex;
-    gap: 0.25em;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.5em;
+    min-width: 0;
 }
 
-.kasp-tabcolours-swatch {
-    width: 1.25em;
-    height: 1.25em;
-    box-sizing: border-box;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 0.2em;
-}
-
-.kasp-tabcolours .kasp-tabcolours-edit {
-    margin-left: 0;
-}
-
-.kasp-tabcolours-state {
-    color: rgba(255, 255, 255, 0.55);
+.kasp-tabcard-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.625em;
+    height: 1.875em;
+    padding: 0 0.75em;
+    border-radius: 0.375em;
+    background: color-mix(in srgb, var(--kasp-look-own) 25%, transparent);
     font-family: BaseFontRegular, FallbackFontRegular;
+    font-size: 0.8125em;
+}
+
+.kasp-tabcard-rank {
+    flex: none;
+    width: 1.1em;
+    height: 1.1em;
+    border-radius: 0.2em;
+    background: #ffc83d;
+    opacity: 0.85;
+}
+
+.kasp-tabcard-nick,
+.kasp-tabcard-score {
+    color: var(--kasp-tabcard-text);
     white-space: nowrap;
+}
+
+.kasp-tabcard-score {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.kasp-tabcard-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.625em;
+    min-width: 0;
+}
+
+.kasp-tabcard-dots {
+    display: flex;
+    flex: none;
+    gap: 0.3em;
+}
+
+.kasp-tabcard-dots i {
+    width: 0.875em;
+    height: 0.875em;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+.kasp-tabcard-state {
+    overflow: hidden;
+    color: rgb(205 222 245 / 0.72);
+    font-family: BaseFontRegular, FallbackFontRegular;
+    font-size: 0.75em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Edit, in our glass button */
+.kasp-tabcard-edit {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.45em;
+    height: 2.125em;
+    padding: 0 1em;
+    box-sizing: border-box;
+    border: 2px solid rgb(255 255 255 / 0.16);
+    border-radius: 0.625em;
+    background: linear-gradient(180deg, var(--kasp-tc-fill-top), var(--kasp-tc-fill) 45%), var(--kasp-tc-shade);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+    color: #fff;
+    font-family: BaseFontRegular, FallbackFontRegular;
+    font-size: 0.8125em;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.kasp-tabcard-edit svg {
+    width: 1.15em;
+    height: 1.15em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.kasp-tabcard:not(.kasp-blocked) .kasp-tabcard-edit:hover {
+    border-color: rgb(255 255 255 / 0.55);
+    background: linear-gradient(180deg, var(--kasp-tc-fill-hover), var(--kasp-tc-fill) 60%), var(--kasp-tc-shade);
+}
+
+.kasp-tabcard-edit:focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.6);
+    outline-offset: 2px;
 }
 
 /* A loading screen's picture (build-plan 23): its name and a line saying where it shows, then a small preview of the saved picture

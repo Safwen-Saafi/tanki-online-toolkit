@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1920" height="480" viewBox="-1280 0 1920 480"><path fill="#d92223" d="M0 0V160L-320 0Z"/><path fill="#fff" d="M0 160V320L-1280 0H-320Z"/><g transform="translate(640 0) scale(-1 1)">
-  <path fill="#fff" d="M0 0h640v480H0Z"/>
-  <path fill="#d92223" d="M0 480V0h640v160z"/>
-  <path fill="#fcd955" d="M0 480V0h426.7z"/>
-  <path fill="#003d88" d="M0 480V0h213.3z"/>
-  <path fill="#007a39" d="m0 480 640-160v160z"/>
-</g></svg>

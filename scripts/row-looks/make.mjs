@@ -11,6 +11,7 @@
 // dependency of the repo), which draws a flag to pixels. See README.md in this folder.
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { Resvg } from '@resvg/resvg-js';
 
@@ -55,7 +56,9 @@ const ruName = (code) => {
 // ---- the finder (32a's method, proven on 20 flags) ----
 
 const W = 640, H = 480, STEP = 4;
-const pixels = (svgText) => new Resvg(svgText, { fitTo: { mode: 'width', value: W }, background: 'rgba(0,0,0,0)' }).render().pixels;
+// No flag has text, so the drawer loads no fonts (it would load all of the PC's, about 60 MB, each time).
+const NO_FONTS = { loadSystemFonts: false };
+const pixels = (svgText) => new Resvg(svgText, { fitTo: { mode: 'width', value: W }, background: 'rgba(0,0,0,0)', font: NO_FONTS }).render().pixels;
 const columnSig = (px, x) => {
     const s = [];
     for (let y = STEP / 2; y < H; y += STEP) {
@@ -120,6 +123,8 @@ const OVERRIDES = {
             tile: (art) => `<g transform="translate(81)scale(.9375)">${(art.match(/<path[^>]*d="M-16[^"]*"[^>]*\/>/g) ?? []).join('')}</g>`,
             period: 175.7,
             from: 60.4,
+            // each copy shows the period from the cut on: the flag does not draw all of the period before it (a red gap)
+            window: 60.4,
         },
     },
     // mirrored (the owner's call): the star at the row's right end, the orange and white rays run on until they have run out
@@ -223,6 +228,18 @@ function analyse(code, svgText) {
         if (end - x > best) { best = end - x; fieldX = Math.floor((x + end) / 2); }
         x = end;
     }
+    // The column the row picture's stripes are read from, pixel for pixel: the middle of the longest run of columns that are the
+    // field exactly. A column only nearly the field can run through a canton's thin edge (French Southern Territories), which the
+    // bands below leave out as too thin, but a column read pixel for pixel would carry across the whole row as a hairline.
+    let sliceX = fieldX;
+    best = 0;
+    for (let x = 0; x < W;) {
+        if (key(x) !== fieldKey) { x++; continue; }
+        let end = x;
+        while (end < W && key(end) === fieldKey) end++;
+        if (end - x > best) { best = end - x; sliceX = Math.floor((x + end) / 2); }
+        x = end;
+    }
     // A whole flag at the end: the stripes are the edge colour that covers more of the flag (an even split keeps the hoist's, as
     // Algeria's green), and that edge faces the stripes, so there is no cut between them (Bahrain is mirrored, its red facing them).
     let mirror = false;
@@ -232,7 +249,12 @@ function analyse(code, svgText) {
         mirror = o.mirror ?? share(R) > share(L) * 1.25;
         const edge = mirror ? R : L;
         const oneColour = cols[edge].filter((v) => v !== cols[edge][0]).length <= 2;
-        if (oneColour) fieldX = edge;
+        // a one-colour edge gives one plain band, not its pixels: a shape's tip that touches the edge (American Samoa's triangle)
+        // would otherwise run along the whole row as a hairline
+        if (oneColour) {
+            fieldX = edge;
+            sliceX = null;
+        }
         else if ((counts.get(fieldKey) ?? 0) < 32) {
             // no real stripes either: the edge's main colour, read at full colour
             const tally = new Map();
@@ -301,6 +323,8 @@ function analyse(code, svgText) {
         cut,
         zoom,
         mirror,
+        // the column the stripes are the flag's own drawing of (none when they are given by hand or are the edge's main colour)
+        slice: o.stripes === undefined && plain === null ? sliceX : null,
     };
 }
 
@@ -390,12 +414,150 @@ function look(code, f, art) {
     return { picture, layers: `url("${address}") right center / auto ${f.zoom ? '80%' : '100%'} no-repeat, ${gradient(f.stripes)}` };
 }
 
+// ---- the row picture: one flat picture per flag, the whole row ----
+
+// Owner 2026-12-04 (Iran's lines, Cuba's line): a flag was the browser's stripes plus a piece of the flag at the end (and, for a
+// pattern, many pieces side by side). A browser draws each piece on its own and clips it to its box; where a box's edge falls
+// inside a screen pixel, both sides only half paint that pixel and the shapes under a stripe show through: a thin line at every
+// join. So the whole row is now one flat picture, made here: the stripes are the flag's own pixels (one column of its field, laid
+// along the row, so they are exactly the flag's at the join), the piece sits at the row's right end, and a pattern's repeats lie
+// side by side, one period each. Every edge of every piece is put on a whole pixel of a picture drawn 4 times larger, so no join
+// is ever half a pixel, then the picture is shrunk 4 times (each pixel the mean of 16), so it is smooth. The browser draws one
+// picture: there is no join left for it to draw. The picture is ROW_ASPECT times as long as it is high, longer than any row of the
+// game (the team row is 616 by 33, about 19), and the row shows its right end.
+const ROW_ASPECT = 24;
+const OUT_H = 66;
+const SUPER = 4;
+const BIG_H = OUT_H * SUPER, BIG_W = BIG_H * ROW_ASPECT;
+const viewBoxOf = (svg) => svg.match(/viewBox="([^"]+)"/)[1].split(/[\s,]+/).map(Number);
+
+// A drawing put in more than once gets its own names each time (its parts that refer to each other by name, as Anguilla's), so
+// no copy takes another's.
+const own = (drawing, tag) => drawing
+    .replace(/\bid="([^"]+)"/g, (_, id) => `id="${tag}-${id}"`)
+    .replace(/(href="#|url\(#)([^")]+)/g, (_, lead, id) => `${lead}${tag}-${id}`);
+
+function rowPicture(f, art, picture) {
+    const s = BIG_H / H;
+    let copies = 0;
+    const named = (drawing) => own(drawing, `c${++copies}`);
+    // the stripes, one colour for each pixel line of the large picture: the flag's own colours down one pixel column of its field
+    // (the flag drawn at the row's height, so its band edges are the flag's own), or the given colours on whole pixels
+    const column = [];
+    if (f.slice !== null) {
+        const flat = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W * s}" height="${BIG_H}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${named(art)}</svg>`, { font: NO_FONTS }).render();
+        const cx = Math.min(flat.width - 1, Math.floor((f.slice + 0.5) * s));
+        for (let y = 0; y < BIG_H; y++) column.push([0, 1, 2].map((c) => flat.pixels[(y * flat.width + cx) * 4 + c]));
+    } else {
+        const rgbOf = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+        for (let y = 0; y < BIG_H; y++) {
+            const band = f.stripes.findLast(([, a]) => Math.round(a / 100 * BIG_H) <= y) ?? f.stripes[0];
+            column.push(rgbOf(band[0]));
+        }
+    }
+    // Only the right end with the piece is drawn (as wide as the piece, to a whole output pixel); the rest of the row is the same
+    // stripes, filled here line by line. The drawn end has those very stripes behind the piece, each line one exact colour, so
+    // where the two meet the pixels are the same: no join. A pattern runs the whole row, so a pattern flag is drawn whole.
+    const [vx, vy, vw, vh] = viewBoxOf(picture);
+    let body = '';
+    let drawnW;
+    if (f.waves) {
+        drawnW = BIG_W;
+        // the flag at the right end from `start`, then one period of the pattern after another to the row's left end; a unit u of
+        // the long picture lies at pixel at(u), counted from the right so the flag's end is the row's end
+        // window: where in the flag the period each copy shows starts (the period before the cut, unless the flag does not draw
+        // all of that one)
+        const { take, tile: pick, period, from, mirror, window = from - period } = f.waves;
+        const turn = (drawing) => (mirror ? `<g${flipped(0, W)}>${drawing}</g>` : drawing);
+        const tile = turn(pick ? pick(art) : (art.match(/<path[^>]*\/>/g) ?? []).slice(0, take).join(''));
+        let start = from % period;
+        if (start < 0.5 || period - start < 0.5) start = 0;
+        const flagW = W - start;
+        const at = (u) => BIG_W - Math.round((flagW - u) * s);
+        for (let k = 1; at(-(k - 1) * period) > 0; k++) {
+            const left = at(-k * period), right = at(-(k - 1) * period);
+            if (right - left < 1) throw new Error(`a pattern period under a pixel (${period})`);
+            body += `<svg x="${left}" y="0" width="${right - left}" height="${BIG_H}" viewBox="${window} 0 ${period} ${H}" preserveAspectRatio="none">${named(tile)}</svg>`;
+        }
+        body += `<svg x="${at(0)}" y="0" width="${BIG_W - at(0)}" height="${BIG_H}" viewBox="${start} 0 ${flagW} ${H}" preserveAspectRatio="none">${named(turn(art))}</svg>`;
+    } else {
+        // the piece at the right end, its height the row's (80% for a symbol on a one-colour field, in the middle), at its true
+        // scale k, so a drawing added on the flag's left (the Union Jack's arms) meets the flag on a whole pixel (the flag is 352
+        // pixels wide at the row's height); a width rounded to a whole pixel and squeezed into it moved that join inside a pixel, a
+        // thin line. The drawn end is a whole number of pixels, the piece's right end at its right edge, and the drawn end's own
+        // edges cut the piece (under a pixel of the flag's own field beyond the cut on the left; for a symbol at 80%, the flag's
+        // own one-colour field above and below it, the stripes' colour). The piece is moved and scaled, never put in a box of its
+        // own: the drawer breaks on such a box over a flag's own clip (Belarus's pattern left out, or the run stopped dead).
+        const h = f.zoom ? Math.round(BIG_H * 0.8) : BIG_H;
+        const k = h / vh;
+        drawnW = Math.min(BIG_W, Math.ceil(vw * k));
+        const inside = picture.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '');
+        body += `<g transform="translate(${drawnW - (vx + vw) * k} ${Math.round((BIG_H - h) / 2) - vy * k}) scale(${k})">${named(inside)}</g>`;
+    }
+    // the stripes behind the drawn end: one line of one colour for each run of the column
+    let lines = '';
+    for (let y = 0; y < BIG_H; y++) {
+        if (y > 0 && column[y].every((v, c) => v === column[y - 1][c])) continue;
+        let end = y + 1;
+        while (end < BIG_H && column[end].every((v, c) => v === column[y][c])) end++;
+        lines += `<rect x="0" y="${y}" width="${drawnW}" height="${end - y}" fill="rgb(${column[y].join(',')})"/>`;
+    }
+    const drawn = new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${drawnW}" height="${BIG_H}">${lines}${body}</svg>`, { font: NO_FONTS }).render().pixels;
+    // the whole row in large pixels: the plain stripes, then the drawn end; shrunk 4 times, each pixel the mean of its 16 (the
+    // picture covers the whole row, so every pixel is solid)
+    const plainBig = BIG_W - drawnW;
+    const big = (x, y, c) => (x < plainBig ? column[y][c] : drawn[(y * drawnW + x - plainBig) * 4 + c]);
+    const outW = BIG_W / SUPER;
+    const rgb = Buffer.alloc(outW * OUT_H * 3);
+    for (let y = 0; y < OUT_H; y++) {
+        for (let x = 0; x < outW; x++) {
+            for (let c = 0; c < 3; c++) {
+                let sum = 0;
+                for (let dy = 0; dy < SUPER; dy++) for (let dx = 0; dx < SUPER; dx++) sum += big(x * SUPER + dx, y * SUPER + dy, c);
+                rgb[(y * outW + x) * 3 + c] = Math.round(sum / (SUPER * SUPER));
+            }
+        }
+    }
+    return png(rgb, outW, OUT_H);
+}
+
+// A PNG of solid RGB pixels (Node's own zlib; each line stored as the difference from the pixel on its left, which makes the long
+// stripes almost nothing).
+function png(rgb, width, height) {
+    const raw = Buffer.alloc((width * 3 + 1) * height);
+    for (let y = 0; y < height; y++) {
+        const o = y * (width * 3 + 1);
+        raw[o] = 1;
+        for (let i = 0; i < width * 3; i++) raw[o + 1 + i] = (rgb[y * width * 3 + i] - (i >= 3 ? rgb[y * width * 3 + i - 3] : 0)) & 255;
+    }
+    const crcTable = Array.from({ length: 256 }, (_, n) => {
+        let c = n;
+        for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+        return c >>> 0;
+    });
+    const chunk = (type, data) => {
+        const head = Buffer.alloc(8);
+        head.writeUInt32BE(data.length, 0);
+        head.write(type, 4, 'ascii');
+        let crc = 0xffffffff;
+        for (const b of Buffer.concat([head.subarray(4), data])) crc = crcTable[(crc ^ b) & 255] ^ (crc >>> 8);
+        const tail = Buffer.alloc(4);
+        tail.writeUInt32BE((crc ^ 0xffffffff) >>> 0, 0);
+        return Buffer.concat([head, data, tail]);
+    };
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(width, 0);
+    ihdr.writeUInt32BE(height, 4);
+    ihdr.set([8, 2, 0, 0, 0], 8);
+    return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+}
+
 // ---- the check sheet: each flag beside its row, as the CSS above draws it (616 x 33, the probe's row) ----
 
 const RW = 616, RH = 33, LABEL = 190, THUMB = 44, ROW_GAP = 10, PER_PAGE = 50;
 const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 // Drawn from the same picture and the same rules as the row's CSS, so the sheet shows what the game will.
-function sheetRow(y, code, name, f, art, picture) {
+function sheetRow(y, code, name, f, art, picture, rowPng) {
     const x = LABEL + THUMB + 12;
     const bands = (bx, w) => f.stripes.map(([c, a, b]) => `<rect x="${bx}" y="${y + RH * a / 100}" width="${w}" height="${RH * (b - a) / 100 + 0.3}" fill="${c}"/>`).join('');
     let row = `<text x="8" y="${y + 21}" font-family="Arial" font-size="13" fill="#fff">${esc(`${code} ${name}`.slice(0, 26))}</text>`;
@@ -404,6 +566,11 @@ function sheetRow(y, code, name, f, art, picture) {
     if (f.kind === 'keep') return row + `<svg x="${x}" y="${y}" width="${RW}" height="${RH}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice">${art}</svg>`;
     row += bands(x, RW);
     if (picture === null) return row;
+    // the shipped picture itself, at the row's height, its right end at the row's end
+    if (rowPng !== null) {
+        const w = RH * ROW_ASPECT;
+        return row + `<svg x="${x}" y="${y}" width="${RW}" height="${RH}"><image x="${RW - w}" y="0" width="${w}" height="${RH}" preserveAspectRatio="none" href="data:image/png;base64,${rowPng.toString('base64')}"/></svg>`;
+    }
     const [, pw, ph] = picture.match(/width="([\d.]+)" height="([\d.]+)"/).map(Number);
     const h = f.zoom ? RH * 0.8 : RH;
     const w = Math.min(RW, h * pw / ph);
@@ -498,10 +665,23 @@ for (const country of countries) {
     const raw = expandMarkers(fs.readFileSync(file, 'utf8'));
     const f = analyse(code, raw);
     const art = inner(raw);
-    const { picture, layers } = look(code, f, art);
-    if (picture !== null) fs.writeFileSync(path.join(OUT_FLAGS, `${code}.svg`), picture);
+    const made = look(code, f, art);
+    const { picture } = made;
+    // a flag with a piece at its end ships as one flat picture of the whole row (the stripes behind it only for a row longer than
+    // the picture); plain stripes and a whole vertical flag have no join and stay as they are
+    let layers = made.layers;
+    let rowPng = null;
+    if (picture !== null && f.kind !== 'keep') {
+        rowPng = rowPicture(f, art, picture);
+        // a stop long before the PC runs short of memory, if the drawer ever holds on to it again
+        if (process.memoryUsage().rss > 2e9) throw new Error(`over 2 GB of memory used at ${code}: stopped`);
+        fs.writeFileSync(path.join(OUT_FLAGS, `${code}.png`), rowPng);
+        layers = `url("${EXT}row_flags/${code}.png") right center / auto 100% no-repeat, ${gradient(f.stripes)}`;
+    } else if (picture !== null) fs.writeFileSync(path.join(OUT_FLAGS, `${code}.svg`), picture);
     kinds[f.kind] = (kinds[f.kind] ?? 0) + 1;
-    flags.push({ code, name: { EN: country.name, RU: ruName(code) }, layers, f, art, picture });
+    flags.push({ code, name: { EN: country.name, RU: ruName(code) }, layers, f, art, picture, rowPng });
+    // the drawer's memory is given back only between two turns of Node's loop: one pause after each flag lets it go
+    await new Promise((resolve) => setImmediate(resolve));
 }
 flags.sort((a, b) => a.name.EN.localeCompare(b.name.EN));
 
@@ -514,8 +694,8 @@ for (let page = 0; page * PER_PAGE < flags.length; page++) {
     const part = flags.slice(page * PER_PAGE, (page + 1) * PER_PAGE);
     let y = 10;
     let body = '';
-    for (const { code, name, f, art, picture } of part) {
-        body += sheetRow(y, code, name.EN, f, art, picture);
+    for (const { code, name, f, art, picture, rowPng } of part) {
+        body += sheetRow(y, code, name.EN, f, art, picture, rowPng);
         y += RH + ROW_GAP;
     }
     const width = LABEL + THUMB + 12 + RW + 10;

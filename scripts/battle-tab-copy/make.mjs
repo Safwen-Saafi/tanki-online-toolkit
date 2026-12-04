@@ -12,9 +12,11 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.join(ROOT, 'extension', 'data', 'battle_tab_copy.json');
 const PICTURES = path.join(ROOT, 'extension', 'battle_tab_copy');
-// The same address augments.ts reads; the sample box is Quasar, in both languages.
+// The same address augments.ts reads. The sample box (owner, 2026-12-03): Excelsior, small (3 lines), in the enemy table, never over
+// the player's own row. It opens beside the one enemy augment icon that shows Nanotech shells (a Thunder), whose picture becomes
+// Excelsior's (every turret has Excelsior; the picture is in the probe file already, on other rows); its text is Thunder's Excelsior.
 const AUGMENTS = 'https://safwen-saafi.github.io/tanki-online-toolkit/augments.';
-const SAMPLE = { item: 'shaft', EN: 'Quasar', RU: 'Квазар', picture: 'quasar.' };
+const SAMPLE = { item: 'thunder', EN: 'Excelsior', RU: 'Эксельсиор', picture: 'nanotech_shells.', becomes: 'excelsior.' };
 // No real name reaches the copy: the probe replaced every nickname and clan tag with a made-up one before its file was made.
 const NAMED = 'BattleTabStatisticComponentStyle-';
 // In the copy every extension address starts with this; battle_tab_editor.ts puts the extension's own address in its place.
@@ -51,6 +53,13 @@ const fixUrls = (value) => String(value)
     });
 const fixStyle = (style) => Object.fromEntries(Object.entries(style).map(([k, v]) => [k, fixUrls(v)]));
 
+// The sample's own picture address, from the probe file.
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// A game picture's address by its name's start (the name, then the game's hash).
+const pictureOf = (name) => new RegExp(String.raw`https://[a-z0-9.-]+/[^"')\s\\]*/` + escape(name) + String.raw`[0-9a-f]+\.(?:svg|webp|png)`);
+const becomes = JSON.stringify(probe).match(pictureOf(SAMPLE.becomes));
+if (!becomes) throw new Error(`no ${SAMPLE.becomes} picture in the probe file`);
+
 const find = (node, test) => {
     if (node.text !== undefined) return null;
     if (test(node)) return node;
@@ -85,6 +94,10 @@ const convert = (node, parentBox, origin, inRow) => {
     const box = { x: b.x - parentBox.x, y: b.y - parentBox.y, w: b.w, h: b.h };
     const style = {};
     for (const k of LOOK) if (node.style[k] !== undefined) style[k] = node.style[k];
+    // The sample augment's icon (a picture or a background picture), turned to the sample's picture.
+    const isSample = sample === null && JSON.stringify([node.src, node.style]).includes(`/${SAMPLE.picture}`);
+    const swap = (value) => String(value).replace(pictureOf(SAMPLE.picture), becomes[0]);
+    if (isSample && style['background-image'] !== undefined) style['background-image'] = swap(style['background-image']);
     // The GS number is a gradient cut to its text; the game's shine is hidden unless it moves.
     if (node.cls.includes('bgClipText')) Object.assign(style, { '-webkit-background-clip': 'text', 'background-clip': 'text', '-webkit-text-fill-color': 'transparent' });
     if (node.cls.some((c) => c.startsWith('GearScoreStyle-bestGsLight'))) style.display = 'none';
@@ -96,17 +109,15 @@ const convert = (node, parentBox, origin, inRow) => {
     const out = { id, tag: node.tag === 'img' ? 'img' : 'div', box, style: fixStyle(style) };
     const part = partOf(node, row);
     if (part) out.part = part;
-    if (node.tag === 'img') out.src = fixUrls(node.src ?? '');
-    // The sample augment's icon (a picture or a background picture).
-    if (sample === null && JSON.stringify([node.src, node.style]).includes(`/${SAMPLE.picture}`)) {
-        sample = { x: origin.x + box.x, y: origin.y + box.y, w: b.w, h: b.h };
-    }
+    if (node.tag === 'img') out.src = fixUrls(isSample ? swap(node.src ?? '') : node.src ?? '');
+    if (isSample) sample = { x: origin.x + box.x, y: origin.y + box.y, w: b.w, h: b.h };
     out.children = kidsOf(b, { x: origin.x + box.x, y: origin.y + box.y }, row);
     return [out];
 };
 const [root] = convert(inside, inside.box, { x: 0, y: 0 }, false);
 root.box = { x: 0, y: 0, w: inside.box.w, h: inside.box.h };
 if (sample === null) throw new Error(`no ${SAMPLE.picture} augment icon in the copy for the sample box`);
+if (sample.x < root.box.w / 2) throw new Error(`the ${SAMPLE.picture} icon is in the allies' table: the sample box must open in the enemies'`);
 for (const p of pseudo) if (p.which !== 'before' && p.which !== 'after') throw new Error(`an unknown pseudo element: ${p.which}`);
 
 // The sample box's text, from the bot's published data, the way augments.ts reads it.

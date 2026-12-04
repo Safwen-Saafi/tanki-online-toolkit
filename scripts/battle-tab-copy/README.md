@@ -19,13 +19,13 @@ Only after a big change of the game's battle tab (new columns, a new look). The 
    node scripts/battle-tab-copy/make.mjs "%USERPROFILE%\Downloads\battle-tab-copy.json"
    ```
 
-   It writes `extension/data/battle_tab_copy.json` and downloads the pictures the copy uses from the game's picture server into `extension/battle_tab_copy/` (only the ones not there yet; the folder can be emptied first to start over). It also reads the sample augment box's text (Quasar, English and Russian) from the Augments bot's published data. It stops without writing if the file is not a probe file or has no team tables.
+   It writes `extension/data/battle_tab_copy.json` and downloads the pictures the copy uses from the game's picture server into `extension/battle_tab_copy/` (only the ones not there yet; the folder can be emptied first to start over). It also makes the sample augment box: an enemy's Nanotech shells icon on Thunder shows the Excelsior picture instead, and the box (Excelsior, English and Russian, from the Augments bot's published data) opens beside it, in the enemies' table, never over the player's own row. It stops if that icon is missing or in the allies' table. It stops without writing if the file is not a probe file or has no team tables.
 5. `npm run build`, reload the extension, open the editor and compare the copy with the real Tab screen.
 
 ## What is in the file
 
 ```json
-{ "version": 1, "w": 1265, "h": 380, "nodes": [ { "id": 0, "tag": "div", "part": "bg", "box": { "x": 0, "y": 0, "w": 1265, "h": 380 }, "style": { }, "children": [ ] } ], "pseudo": [ { "id": 1, "which": "before", "style": { } } ], "box": { "at": { "x": 247, "y": 89 }, "EN": { "name": "Quasar", "rarity": "legendary", "advantages": [ ], "disadvantages": [ ] }, "RU": { } } }
+{ "version": 1, "w": 1265, "h": 380, "nodes": [ { "id": 0, "tag": "div", "part": "bg", "box": { "x": 0, "y": 0, "w": 1265, "h": 380 }, "style": { }, "children": [ ] } ], "pseudo": [ { "id": 1, "which": "before", "style": { } } ], "box": { "at": { "x": 874, "y": 200 }, "EN": { "name": "Excelsior", "rarity": "exotic", "advantages": [ ], "disadvantages": [ ] }, "RU": { } } }
 ```
 
 - `nodes`: the copy's tree. Each element has its box from its parent's corner, the styles that make its look (`{ext}` stands for the extension's own address), an optional `src` (a picture), its text as plain strings among its children, and `part` when it carries one of the editor's colours: `bg` (the background), `allies`, `enemies`, `own` (the player's own row), `text` (white text in a row: the names, scores, kills and deaths, protection percents). No game class names: in the page the game's rules would reach the copy.
