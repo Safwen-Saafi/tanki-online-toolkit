@@ -1,0 +1,841 @@
+/* The battle tab colours editor (build-plan 32b; its look, layout B, build-plan 32e; battle_tab_editor.ts): a dark veil over the
+   whole screen and a large window in our garage and lobby glass (lobby_ui.css's --kasp-lu-* values, which exist only while the lobby
+   look is on, so the window has its own copy here), turned to the Game colour like theirs. Left: the map picker and the stage with
+   the copy of the battle tab; then the side panel (one part at a time, Undo and Save at its foot); then the rail of three buttons
+   on the right edge. Fonts: the game's own faces at weight normal (a heavier weight is drawn as a smeared fake bold). No
+   backdrop-filter on the window: a blur over the game would be redone every frame. The only blur is the copy's Frost. */
+.kasp-tab-editor-veil {
+    /* the window's own shade is solid (owner 2026-12-03: the settings behind showed through); the panels on it keep the glass */
+    --kasp-te-window: --kasp-tint(hsl(205 60% 7%));
+    --kasp-te-shade: --kasp-tint(hsl(205 60% 5% / 0.78));
+    --kasp-te-fill: --kasp-tint(hsl(205 70% 75% / 0.1));
+    --kasp-te-fill-top: --kasp-tint(hsl(205 70% 80% / 0.16));
+    --kasp-te-fill-hover: --kasp-tint(hsl(205 70% 80% / 0.22));
+    --kasp-te-cell: --kasp-tint(hsl(205 70% 80% / 0.07));
+    --kasp-te-cell-hover: --kasp-tint(hsl(205 70% 85% / 0.16));
+    --kasp-te-edge: rgb(255 255 255 / 0.16);
+    --kasp-te-edge-hover: rgb(255 255 255 / 0.55);
+    --kasp-te-inner: rgb(255 255 255 / 0.12);
+    --kasp-te-muted: rgb(205 222 245 / 0.72);
+    --kasp-te-gold: #ffc83d;
+    --kasp-te-green: #76ff33;
+    --kasp-te-glass: linear-gradient(180deg, var(--kasp-te-fill-top), var(--kasp-te-fill) 45%), var(--kasp-te-shade);
+    --kasp-te-glass-hover: linear-gradient(180deg, var(--kasp-te-fill-hover), var(--kasp-te-fill) 60%), var(--kasp-te-shade);
+    position: fixed;
+    inset: 0;
+    z-index: 1002;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 8, 14, 0.6);
+    font-family: BaseFontRegular, FallbackFontRegular, sans-serif;
+    font-size: 14px;
+    line-height: 1.35;
+    color: #fff;
+}
+
+.kasp-tab-editor-veil button,
+.kasp-tab-editor-veil input {
+    font: inherit;
+    color: inherit;
+}
+
+.kasp-tab-editor-glass {
+    border: 2px solid var(--kasp-te-edge);
+    border-radius: 16px;
+    background: var(--kasp-te-glass);
+    box-shadow: inset 0 1px 0 var(--kasp-te-inner);
+}
+
+.kasp-tab-editor-cell {
+    border: 1px solid var(--kasp-te-edge);
+    border-radius: 10px;
+    background: var(--kasp-te-cell);
+}
+
+.kasp-tab-editor {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: min(97vw, 1760px);
+    height: calc(100vh - 80px);
+    overflow: hidden;
+    background: linear-gradient(180deg, var(--kasp-te-fill-top), var(--kasp-te-fill) 45%), var(--kasp-te-window);
+    box-shadow: inset 0 1px 0 var(--kasp-te-inner), 0 20px 60px rgba(0, 0, 0, 0.6);
+}
+
+.kasp-tab-editor-veil *,
+.kasp-tab-editor-veil *::before,
+.kasp-tab-editor-veil *::after {
+    box-sizing: border-box;
+}
+
+/* the copy is the game's own sizes: its parts keep their own box model */
+.kasp-tab-editor-copy *,
+.kasp-tab-editor-copy *::before,
+.kasp-tab-editor-copy *::after {
+    box-sizing: revert;
+}
+
+.kasp-tab-editor-title {
+    color: #dfeaff;
+    font-family: BaseFontBold, FallbackFontBold, sans-serif;
+    font-size: 12px;
+    font-weight: normal;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.kasp-tab-editor-muted,
+.kasp-tab-editor-note,
+.kasp-tab-editor-missing {
+    color: var(--kasp-te-muted);
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.kasp-tab-editor-head {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 18px 12px 22px;
+}
+
+.kasp-tab-editor-head > .kasp-tab-editor-title {
+    font-size: 15px;
+}
+
+.kasp-tab-editor-close {
+    margin-left: auto;
+}
+
+.kasp-tab-editor-body {
+    display: flex;
+    flex: 1;
+    gap: 14px;
+    min-height: 0;
+    padding: 0 14px 16px 18px;
+}
+
+/* ---- the copy side: the map picker, then the stage, the copy (or the battle screen) in its middle ---- */
+.kasp-tab-editor-copy-side {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
+
+.kasp-tab-editor-maps {
+    display: flex;
+    flex: none;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.kasp-tab-editor-map {
+    position: relative;
+    width: 104px;
+    height: 34px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--kasp-te-edge);
+    border-radius: 9px;
+    background: #0c120e center / cover no-repeat;
+    cursor: pointer;
+}
+
+.kasp-tab-editor-map span {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 2px 6px;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.75));
+    font-size: 10px;
+    text-align: left;
+}
+
+.kasp-tab-editor-map:hover {
+    border-color: var(--kasp-te-edge-hover);
+}
+
+.kasp-tab-editor-map.kasp-tab-editor-on {
+    border-color: var(--kasp-te-green);
+    box-shadow: 0 0 0 1px var(--kasp-te-green);
+}
+
+.kasp-tab-editor-stage {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+}
+
+.kasp-tab-editor-frame {
+    position: relative;
+    flex: none;
+    overflow: hidden;
+    border-radius: 12px;
+}
+
+/* the map, cover-sized; under it the plain backdrop, a dark battlefield-like shade (also what shows if a map does not load) */
+.kasp-tab-editor-backdrop {
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-ed-map, none) center / cover no-repeat, radial-gradient(ellipse at 40% 20%, #3d4a3a 0%, #1f2a22 45%, #0c120e 100%);
+}
+
+.kasp-tab-editor-scale {
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform-origin: 0 0;
+}
+
+.kasp-tab-editor-copy {
+    position: relative;
+    line-height: normal;
+    pointer-events: none;
+}
+
+/* The draft's colours on the copy, at the game's strengths (battle_tab.css): Solid for the background (the game's 75%), 15% for a
+   row, 25% for the own row. Frost blurs the map behind the background part, as battle_tab.css does in a battle. The copy's own inline
+   colours are the game's; these win over them. */
+.kasp-tab-editor-copy [data-part="bg"] {
+    background: linear-gradient(var(--kasp-ed-dir), color-mix(in srgb, var(--kasp-ed-bg) var(--kasp-ed-solid, 75%), transparent), color-mix(in srgb, var(--kasp-ed-bg2) var(--kasp-ed-solid, 75%), transparent)) !important;
+    backdrop-filter: var(--kasp-ed-frost, none);
+}
+
+.kasp-tab-editor-copy [data-part="allies"] {
+    background-color: color-mix(in srgb, var(--kasp-ed-allies) 15%, transparent) !important;
+}
+
+.kasp-tab-editor-copy [data-part="enemies"] {
+    background-color: color-mix(in srgb, var(--kasp-ed-enemies) 15%, transparent) !important;
+}
+
+.kasp-tab-editor-copy [data-part="own"] {
+    background-color: color-mix(in srgb, var(--kasp-ed-own) 25%, transparent) !important;
+}
+
+.kasp-tab-editor-copy [data-part="text"] {
+    color: var(--kasp-ed-text) !important;
+}
+
+/* The augment box: the battle tab's box (its sizes in battle_tab.css), open beside the sample augment in the enemies' table, in the
+   draft's colour as battle_tab.css paints the real one (its size rules are an id's, so the colours here need !important to win). */
+.kasp-tab-editor-copy .kasp-tab-editor-box {
+    position: absolute;
+    z-index: 5;
+    display: block;
+    background: linear-gradient(135deg, var(--kasp-ed-box), color-mix(in srgb, var(--kasp-ed-box) 75%, black)) !important;
+}
+
+.kasp-tab-editor-copy .kasp-tab-editor-box .kasp-spec-name {
+    border-bottom-color: color-mix(in srgb, color-mix(in srgb, var(--kasp-ed-box), white 45%) 35%, transparent) !important;
+}
+
+.kasp-tab-editor-copy .kasp-tab-editor-box .kasp-spec-col + .kasp-spec-col {
+    border-top-color: color-mix(in srgb, color-mix(in srgb, var(--kasp-ed-box), white 45%) 35%, transparent) !important;
+}
+
+/* My row look and the effect on the copy's own row: battle_tab.css's shared rules, from the marks and the look variable
+   battle_tab_editor.ts sets on the window; its colour there is the draft's. */
+.kasp-tab-editor {
+    --kasp-look-own: var(--kasp-ed-own);
+}
+
+/* ---- the side panel: one part at a time in a scroll, the foot under it ---- */
+.kasp-tab-editor-side {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 12px;
+    width: 400px;
+    min-height: 0;
+    padding: 16px;
+}
+
+.kasp-tab-editor-controls {
+    flex: 1;
+    min-height: 0;
+    padding-right: 6px;
+    overflow-y: auto;
+}
+
+.kasp-tab-editor-controls::-webkit-scrollbar,
+.kasp-tab-editor-looks::-webkit-scrollbar {
+    width: 6px;
+}
+
+.kasp-tab-editor-controls::-webkit-scrollbar-thumb,
+.kasp-tab-editor-looks::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+    background: rgb(255 255 255 / 0.3);
+}
+
+.kasp-tab-editor-part {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.kasp-tab-editor-part[hidden],
+.kasp-tab-editor-seg[hidden],
+.kasp-tab-editor-look[hidden],
+.kasp-tab-editor-search[hidden],
+.kasp-tab-editor-note[hidden] {
+    display: none;
+}
+
+.kasp-tab-editor-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.kasp-tab-editor-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+/* ---- the rail on the right edge ---- */
+.kasp-tab-editor-rail {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    gap: 8px;
+    width: 64px;
+}
+
+.kasp-tab-editor-rail-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    height: 64px;
+    padding: 0;
+    border-radius: 14px;
+    color: var(--kasp-te-muted) !important;
+    font-size: 10px !important;
+    letter-spacing: 0.04em;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.kasp-tab-editor-rail-button svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.kasp-tab-editor-rail-button:hover {
+    border-color: var(--kasp-te-edge-hover);
+    background: var(--kasp-te-glass-hover);
+}
+
+.kasp-tab-editor-rail-button.kasp-tab-editor-on {
+    border-color: var(--kasp-te-gold);
+    box-shadow: inset 0 1px 0 var(--kasp-te-inner), 0 0 0 1px var(--kasp-te-gold);
+    color: #fff !important;
+}
+
+/* ---- the buttons, in our glass ---- */
+.kasp-tab-editor-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    height: 34px;
+    padding: 0 16px;
+    border: 2px solid var(--kasp-te-edge);
+    border-radius: 10px;
+    background: var(--kasp-te-glass);
+    box-shadow: inset 0 1px 0 var(--kasp-te-inner);
+    font-size: 13px !important;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.kasp-tab-editor-button:hover:not(:disabled) {
+    border-color: var(--kasp-te-edge-hover);
+    background: var(--kasp-te-glass-hover);
+}
+
+.kasp-tab-editor-veil :is(button, input, label):focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.6);
+    outline-offset: 2px;
+}
+
+.kasp-tab-editor-button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.kasp-tab-editor-button.kasp-tab-editor-small {
+    height: 28px;
+    padding: 0 11px;
+    border-width: 1px;
+    border-radius: 8px;
+    font-size: 12px !important;
+}
+
+/* the small square ones: Default (↺), the directions, a slot's Remove (✕) */
+.kasp-tab-editor-button.kasp-tab-editor-icon {
+    flex: none;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-width: 1px;
+    border-radius: 7px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--kasp-te-muted) !important;
+    font-size: 14px !important;
+}
+
+.kasp-tab-editor-slot-actions .kasp-tab-editor-button.kasp-tab-editor-icon {
+    width: 28px;
+    height: 28px;
+}
+
+.kasp-tab-editor-button.kasp-tab-editor-icon:hover:not(:disabled) {
+    background: transparent;
+    color: #fff !important;
+}
+
+.kasp-tab-editor-button.kasp-tab-editor-icon:disabled {
+    opacity: 0.25;
+}
+
+.kasp-tab-editor-directions .kasp-tab-editor-button.kasp-tab-editor-on {
+    border-color: var(--kasp-te-green);
+    background: rgb(118 255 51 / 0.15);
+    color: #fff !important;
+}
+
+/* Save: the lobby PLAY's green glass */
+.kasp-tab-editor-button.kasp-tab-editor-save {
+    border-color: hsl(100 100% 60% / 0.6);
+    background: repeating-linear-gradient(115deg, transparent 0 14px, rgb(255 255 255 / 0.05) 14px 28px), linear-gradient(160deg, rgb(19 64 29 / 0.92), rgb(8 36 16 / 0.95));
+    color: #eaffdf !important;
+    font-family: BaseFontBold, FallbackFontBold, sans-serif !important;
+    font-weight: normal;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.kasp-tab-editor-button.kasp-tab-editor-save:hover:not(:disabled) {
+    border-color: #b6ff8f;
+    background: repeating-linear-gradient(115deg, transparent 0 14px, rgb(255 255 255 / 0.05) 14px 28px), linear-gradient(160deg, rgb(27 84 39 / 0.93), rgb(12 47 22 / 0.95));
+}
+
+/* ---- the foot: the state line with its dot, Undo, Save ---- */
+.kasp-tab-editor-foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 10px;
+}
+
+.kasp-tab-editor-state {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-right: auto;
+    color: var(--kasp-te-muted);
+    font-size: 12px;
+}
+
+.kasp-tab-editor-state::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--kasp-te-green);
+}
+
+.kasp-tab-editor-state.kasp-tab-editor-dirty {
+    color: var(--kasp-te-gold);
+}
+
+.kasp-tab-editor-state.kasp-tab-editor-dirty::before {
+    background: var(--kasp-te-gold);
+}
+
+/* ---- the strips of six colours (the presets, the slots) ---- */
+.kasp-tab-editor-strip {
+    display: flex;
+    flex: none;
+    height: 14px;
+    overflow: hidden;
+    border-radius: 4px;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.15);
+}
+
+.kasp-tab-editor-strip i {
+    flex: 1;
+}
+
+.kasp-tab-editor-strip-empty {
+    background: rgb(255 255 255 / 0.2);
+}
+
+/* ---- Presets ---- */
+.kasp-tab-editor-presets {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+    gap: 8px;
+}
+
+.kasp-tab-editor-preset {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 7px;
+    border: 1px solid var(--kasp-te-edge);
+    border-radius: 10px;
+    background: var(--kasp-te-cell);
+    font-size: 12px !important;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.kasp-tab-editor-preset span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kasp-tab-editor-preset:hover {
+    border-color: var(--kasp-te-edge-hover);
+    background: var(--kasp-te-cell-hover);
+}
+
+.kasp-tab-editor-preset.kasp-tab-editor-on {
+    border-color: var(--kasp-te-green);
+    box-shadow: 0 0 0 1px var(--kasp-te-green);
+}
+
+.kasp-tab-editor-slots {
+    display: grid;
+    gap: 6px;
+}
+
+.kasp-tab-editor-slot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 6px 6px 6px 10px;
+    border-style: dashed;
+    background: transparent;
+    font-size: 12px;
+}
+
+.kasp-tab-editor-slot.kasp-tab-editor-full {
+    border-style: solid;
+    background: var(--kasp-te-cell);
+}
+
+.kasp-tab-editor-slot > .kasp-tab-editor-strip {
+    width: 64px;
+}
+
+.kasp-tab-editor-slot-name {
+    flex: 1;
+    min-width: 0;
+    font-family: BaseFontMedium, FallbackFontMedium, sans-serif;
+}
+
+.kasp-tab-editor-slot-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 5px;
+}
+
+/* ---- Colours: a cell each, a big chip with the browser's picker under it ---- */
+.kasp-tab-editor-colours {
+    display: grid;
+    gap: 6px;
+}
+
+.kasp-tab-editor-colour {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 8px 7px 7px;
+}
+
+.kasp-tab-editor-chip {
+    position: relative;
+    flex: none;
+    width: 34px;
+    height: 34px;
+    overflow: hidden;
+    border-radius: 9px;
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.25), 0 2px 6px rgb(0 0 0 / 0.4);
+    cursor: pointer;
+}
+
+.kasp-tab-editor-chip input {
+    position: absolute;
+    inset: -6px;
+    width: calc(100% + 12px);
+    height: calc(100% + 12px);
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+/* the chip shows the keyboard focus of the hidden picker in it */
+.kasp-tab-editor-chip:has(input:focus-visible) {
+    outline: 2px solid rgb(255 255 255 / 0.6);
+    outline-offset: 2px;
+}
+
+.kasp-tab-editor-chip.kasp-tab-editor-chip-small {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+}
+
+.kasp-tab-editor-colour-name {
+    flex: 1;
+    min-width: 0;
+}
+
+.kasp-tab-editor-colour-name small {
+    display: block;
+    color: var(--kasp-te-muted);
+    font-family: Consolas, monospace;
+    font-size: 11px;
+}
+
+.kasp-tab-editor-gradient {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px 8px 51px;
+    color: var(--kasp-te-muted);
+    font-size: 12px;
+}
+
+.kasp-tab-editor-gradient.kasp-tab-editor-off :is(.kasp-tab-editor-chip, .kasp-tab-editor-directions) {
+    opacity: 0.3;
+    pointer-events: none;
+}
+
+.kasp-tab-editor-directions {
+    display: flex;
+    gap: 8px;
+}
+
+/* the round switch (Gradient) */
+.kasp-tab-editor-toggle {
+    position: relative;
+    flex: none;
+    width: 34px;
+    height: 19px;
+    padding: 0;
+    border: 1px solid var(--kasp-te-edge);
+    border-radius: 99px;
+    background: rgb(0 0 0 / 0.3);
+    cursor: pointer;
+}
+
+.kasp-tab-editor-toggle::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--kasp-te-muted);
+    transition: left 0.15s;
+}
+
+.kasp-tab-editor-toggle.kasp-tab-editor-on {
+    border-color: rgb(118 255 51 / 0.6);
+    background: rgb(118 255 51 / 0.25);
+}
+
+.kasp-tab-editor-toggle.kasp-tab-editor-on::before {
+    left: 17px;
+    background: var(--kasp-te-green);
+}
+
+/* Solid and Frost: the name and the value on a line, the slider, then the hint */
+.kasp-tab-editor-slider {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 9px 10px;
+}
+
+.kasp-tab-editor-value {
+    color: var(--kasp-te-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.kasp-tab-editor-slider input {
+    grid-column: 1 / -1;
+    width: 100%;
+    margin: 0;
+    accent-color: var(--kasp-te-green);
+}
+
+.kasp-tab-editor-slider small {
+    grid-column: 1 / -1;
+    color: var(--kasp-te-muted);
+    font-size: 11px;
+}
+
+/* ---- My row: the rounded switches (the kinds, the effects), the flags' search, the looks' tiles ---- */
+.kasp-tab-editor-seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-self: flex-start;
+    gap: 3px;
+    padding: 3px;
+    border: 1px solid var(--kasp-te-edge);
+    border-radius: 10px;
+    background: rgb(0 0 0 / 0.25);
+}
+
+.kasp-tab-editor-seg button {
+    height: 28px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--kasp-te-muted) !important;
+    font-size: 12px !important;
+    cursor: pointer;
+}
+
+.kasp-tab-editor-seg button:hover {
+    background: var(--kasp-te-cell-hover);
+    color: #fff !important;
+}
+
+.kasp-tab-editor-seg button.kasp-tab-editor-on {
+    background: var(--kasp-te-fill-hover);
+    box-shadow: inset 0 0 0 1px var(--kasp-te-edge-hover);
+    color: #fff !important;
+}
+
+/* The flags' group tabs: smaller, and the tab holding the picked flag carries a small green dot. */
+.kasp-tab-editor-groups button {
+    position: relative;
+    height: 24px;
+    padding: 0 10px;
+    font-size: 11px !important;
+}
+
+.kasp-tab-editor-groups button.kasp-tab-editor-dot::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    right: 3px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--kasp-te-green);
+}
+
+.kasp-tab-editor-search {
+    width: 100%;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--kasp-te-edge);
+    border-radius: 9px;
+    background: rgb(0 0 0 / 0.3);
+    font-size: 12px !important;
+    outline: none;
+}
+
+.kasp-tab-editor-search:focus {
+    border-color: var(--kasp-te-edge-hover);
+}
+
+.kasp-tab-editor-search::placeholder {
+    color: rgb(255 255 255 / 0.45);
+}
+
+.kasp-tab-editor-looks {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+    gap: 8px;
+    max-height: 372px;
+    padding: 2px;
+    overflow-y: auto;
+}
+
+/* a tile (owner 2026-12-03: bigger, the name in the game's font): the look on a 46 px own row, its name on a strip under it */
+.kasp-tab-editor-look {
+    position: relative;
+    height: 70px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--kasp-te-edge);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--kasp-ed-own) 25%, #0b1e28);
+    cursor: pointer;
+}
+
+.kasp-tab-editor-look i {
+    position: absolute;
+    inset: 0 0 24px 0;
+}
+
+.kasp-tab-editor-look span {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 24px;
+    padding: 0 6px;
+    overflow: hidden;
+    border-top: 1px solid var(--kasp-te-edge);
+    background: var(--kasp-te-shade);
+    color: #fff;
+    font-family: BaseFontMedium, FallbackFontMedium, sans-serif;
+    font-size: 12px !important;
+    font-weight: normal;
+    line-height: 23px;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kasp-tab-editor-look:hover {
+    border-color: var(--kasp-te-edge-hover);
+}
+
+.kasp-tab-editor-look.kasp-tab-editor-on {
+    border-color: var(--kasp-te-green);
+    box-shadow: 0 0 0 1px var(--kasp-te-green);
+}

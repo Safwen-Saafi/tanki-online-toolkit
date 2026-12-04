@@ -251,6 +251,65 @@ interface KaspSwitches {
     readonly onByDefault: (key: string) => boolean;
 }
 
+// Published by src/modules/screens/battle_tab_editor.ts (build-plan 32b), the battle tab colours editor. open(language, saved) opens
+// its window over the settings (saved is called after each Save); close() closes it and drops what is not saved; summary() is what the
+// settings panel's card shows (32e): the saved background (a colour or a gradient), allies, enemies, own row, text and box colours as
+// CSS, whether everything is the game's own, and for its small own row the row's and the text's colours, the saved look's id (or
+// null; settings_tab.ts finds it in window.kaspRowLooks) and the effect with its name in the language asked.
+interface KaspTabEditorSummary {
+    readonly swatches: readonly string[];
+    readonly gameOwn: boolean;
+    readonly own: string;
+    readonly text: string;
+    readonly look: string | null;
+    readonly effect: string | null;
+    readonly effectName: string | null;
+}
+
+interface KaspTabEditor {
+    readonly open: (language: KaspLanguageCode, saved?: () => void) => void;
+    readonly close: () => void;
+    readonly summary: (language: KaspLanguageCode) => KaspTabEditorSummary;
+}
+
+// One look behind the player's own row in the battle tab (build-plan 32c), from extension/data/row_looks.json: its id (the saved
+// kasp_tabrow_look), its kind, its name in both languages, and its CSS background layers with the extension's own address already
+// put in.
+// A flag's group, the editor's tabs over the flags: a country, a region, an organization, an empire, an order, a pirate flag or an old state.
+type KaspFlagGroup = 'country' | 'region' | 'org' | 'empire' | 'order' | 'pirate' | 'state';
+interface KaspRowLook {
+    readonly id: string;
+    readonly kind: 'shape' | 'flag' | 'stamp';
+    // flags only (a flag the file gives no known group is a country)
+    readonly group?: KaspFlagGroup;
+    readonly name: { readonly EN: string; readonly RU: string };
+    readonly layers: string;
+}
+
+// Published by src/modules/battle/battle_tab.ts (audit F-71): what a good battle tab key is, written once, so the battle and the
+// editor (battle_tab_editor.ts) read the keys the same way. Each read takes a saved value and gives it checked (a colour lower case),
+// or null for no key or a bad one. directions and effects are the good values in the editor's order; gameSolid is the game's 75.
+type KaspTabDirection = '180deg' | '90deg' | '135deg';
+type KaspTabEffect = 'shine' | 'glow' | 'pulse' | 'sparkle';
+interface KaspTabRules {
+    readonly gameSolid: number;
+    readonly directions: readonly KaspTabDirection[];
+    readonly effects: readonly KaspTabEffect[];
+    readonly isSolid: (value: number) => boolean;
+    readonly isFrost: (value: number) => boolean;
+    readonly colour: (value: string | null) => string | null;
+    readonly direction: (value: string | null) => KaspTabDirection | null;
+    readonly effect: (value: string | null) => KaspTabEffect | null;
+    readonly solid: (value: string | null) => number | null;
+    readonly frost: (value: string | null) => number | null;
+}
+
+// Published by src/modules/battle/battle_tab.ts: the row looks, read from the file once and checked (null when the file is missing
+// or does not check out). The editor reads them here too.
+interface KaspRowLooks {
+    readonly load: () => Promise<readonly KaspRowLook[] | null>;
+}
+
 // Published by src/modules/loading_screens.ts (build-plan 23). fromFile makes the saved picture of a loading screen from the
 // player's file: "notImage" when the browser cannot open it, "tooBig" when it is over 25 MB or still too long as text at the lowest
 // quality. isPicture says whether a saved value is an image address the module would draw.
@@ -1394,6 +1453,9 @@ interface Window {
     kaspGarageTab?: KaspGarageTabReader;
     kaspOldPictures?: KaspOldPictures;
     kaspSwitches?: KaspSwitches;
+    kaspTabEditor?: KaspTabEditor;
+    kaspRowLooks?: KaspRowLooks;
+    kaspTabRules?: KaspTabRules;
     kaspLoadingScreens?: KaspLoadingScreens;
     kaspMessages?: KaspMessages;
     kaspBattle?: KaspScreen;

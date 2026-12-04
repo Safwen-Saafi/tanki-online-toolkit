@@ -14,8 +14,8 @@
    Borrowed from showroom_panels.css, always loaded with it: the --kasp-gl-* glass colours. No script: nothing runs while playing. */
 
 html[data-kasp-showroom-floor] {
-    --kasp-showroom-tile: hsl(from hsl(222 45% 16% / 0.78) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-showroom-tile-hover: hsl(from hsl(222 45% 26% / 0.86) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+    --kasp-showroom-tile: --kasp-tint(hsl(222 45% 16% / 0.78));
+    --kasp-showroom-tile-hover: --kasp-tint(hsl(222 45% 26% / 0.86));
     --kasp-showroom-tile-edge: rgb(255 255 255 / 0.14);
     --kasp-showroom-tile-edge-hover: rgb(255 255 255 / 0.32);
 }

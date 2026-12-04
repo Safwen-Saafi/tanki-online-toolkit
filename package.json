@@ -8,6 +8,7 @@
     "release": "node scripts/release.js"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/chrome": "^0.0.280",
     "archiver": "^8.0.0",
     "typescript": "^5.6.3"

@@ -1,10 +1,7 @@
 /* The extension's panel in the game's settings screen (src/modules/screens/settings_tab.ts). The tab and its yellow bar are the
    game's own (the settings-tab hook in src/injector.ts), so only the panel is styled here. */
 
-/* Every weak blue of ours is written as itself with the game colour's hue and strength (--kasp-theme-hue and --kasp-theme-strength,
-   written by src/injector.ts, build-plan 22b), so it follows the game colour the way the game's own blues do; with the game's blue
-   the variables are absent and each is its own colour. The very light blues (the pale blue of icons and text) keep their colour,
-   as the game's do. */
+/* Every weak blue of ours follows the game colour through --kasp-tint() (styles/theme_colour.css). */
 
 /* A switch, drawn like the game's own: a pill 2.75em by 1.5em with a knob; everything in em so it scales with the game. As in
    the game's rows (measured on the Graphics tab, 2026-11-07), the row is only as wide as its pill and text, and only the pill and
@@ -182,13 +179,13 @@
     align-items: center;
     height: 3em;
     padding: 0 1em 0 0.6875em;
-    background: hsl(from rgb(1, 47, 66) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    background: --kasp-tint(rgb(1, 47, 66));
     cursor: pointer;
 }
 
 .kasp-dropdown-item:hover,
 .kasp-dropdown-item:focus-visible {
-    background: hsl(from rgb(27, 68, 89) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    background: --kasp-tint(rgb(27, 68, 89));
     outline: none;
 }
 
@@ -289,30 +286,15 @@
 }
 
 .kasp-reset span {
-    color: hsl(from rgb(0, 25, 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    color: --kasp-tint(rgb(0, 25, 38));
     font-family: BaseFontBold, FallbackFontBold;
     font-weight: 500;
     text-transform: uppercase;
     cursor: pointer;
 }
 
-/* A colour of the battle tab: its name, then a square that opens the browser's colour picker, then its Default button, on one
-   line. The name and the square are one label, so a press on the name opens the picker too. */
-.kasp-pick {
-    display: flex;
-    align-items: center;
-    width: 30.625em;
-    margin-bottom: 1em;
-}
-
-.kasp-pick-label {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    justify-content: space-between;
-    cursor: pointer;
-}
-
+/* The Default button (a loading picture row, the battle tab colours row) and the colour square (the battle tab colours editor,
+   battle_tab_editor.ts). */
 .kasp-pick-default {
     display: flex;
     align-items: center;
@@ -345,10 +327,6 @@
     cursor: default;
 }
 
-.kasp-pick .kasp-choice-title {
-    margin: 0;
-}
-
 .kasp-pick-input {
     -webkit-appearance: none;
     appearance: none;
@@ -376,6 +354,140 @@
     outline-offset: 2px;
 }
 
+
+/* The battle tab colours card (build-plan 32b; a glass card since 32e, settings_tab.ts makeTabColours), in our garage and lobby glass
+   turned to the Game colour (lobby_ui.css's values, which exist only while the lobby look is on, so the card has its own copy): a
+   small own row in the saved colours (its look and effect drawn by battle_tab.css's shared rules), under it the saved colours as
+   dots and the words, and the Edit button with a pencil on the right. The game's own faces at weight normal. */
+.kasp-tabcard {
+    --kasp-tc-fill: --kasp-tint(hsl(205 70% 75% / 0.1));
+    --kasp-tc-fill-top: --kasp-tint(hsl(205 70% 80% / 0.16));
+    --kasp-tc-fill-hover: --kasp-tint(hsl(205 70% 80% / 0.22));
+    --kasp-tc-shade: --kasp-tint(hsl(205 60% 5% / 0.78));
+    display: flex;
+    align-items: center;
+    gap: 1em;
+    box-sizing: border-box;
+    width: 30.625em;
+    margin-bottom: 1em;
+    padding: 0.75em 0.75em 0.75em 0.875em;
+    border: 2px solid rgb(255 255 255 / 0.16);
+    border-radius: 1em;
+    background: linear-gradient(180deg, var(--kasp-tc-fill-top), var(--kasp-tc-fill) 45%), var(--kasp-tc-shade);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+
+.kasp-tabcard-preview {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 0.5em;
+    min-width: 0;
+}
+
+.kasp-tabcard-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.625em;
+    height: 1.875em;
+    padding: 0 0.75em;
+    border-radius: 0.375em;
+    background: color-mix(in srgb, var(--kasp-look-own) 25%, transparent);
+    font-family: BaseFontRegular, FallbackFontRegular;
+    font-size: 0.8125em;
+}
+
+.kasp-tabcard-rank {
+    flex: none;
+    width: 1.1em;
+    height: 1.1em;
+    border-radius: 0.2em;
+    background: #ffc83d;
+    opacity: 0.85;
+}
+
+.kasp-tabcard-nick,
+.kasp-tabcard-score {
+    color: var(--kasp-tabcard-text);
+    white-space: nowrap;
+}
+
+.kasp-tabcard-score {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.kasp-tabcard-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.625em;
+    min-width: 0;
+}
+
+.kasp-tabcard-dots {
+    display: flex;
+    flex: none;
+    gap: 0.3em;
+}
+
+.kasp-tabcard-dots i {
+    width: 0.875em;
+    height: 0.875em;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.3);
+}
+
+.kasp-tabcard-state {
+    overflow: hidden;
+    color: rgb(205 222 245 / 0.72);
+    font-family: BaseFontRegular, FallbackFontRegular;
+    font-size: 0.75em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Edit, in our glass button */
+.kasp-tabcard-edit {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 0.45em;
+    height: 2.125em;
+    padding: 0 1em;
+    box-sizing: border-box;
+    border: 2px solid rgb(255 255 255 / 0.16);
+    border-radius: 0.625em;
+    background: linear-gradient(180deg, var(--kasp-tc-fill-top), var(--kasp-tc-fill) 45%), var(--kasp-tc-shade);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12);
+    color: #fff;
+    font-family: BaseFontRegular, FallbackFontRegular;
+    font-size: 0.8125em;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+.kasp-tabcard-edit svg {
+    width: 1.15em;
+    height: 1.15em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.kasp-tabcard:not(.kasp-blocked) .kasp-tabcard-edit:hover {
+    border-color: rgb(255 255 255 / 0.55);
+    background: linear-gradient(180deg, var(--kasp-tc-fill-hover), var(--kasp-tc-fill) 60%), var(--kasp-tc-shade);
+}
+
+.kasp-tabcard-edit:focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.6);
+    outline-offset: 2px;
+}
 
 /* A loading screen's picture (build-plan 23): its name and a line saying where it shows, then a small preview of the saved picture
    (or "The game's own") beside two buttons, then a message line that keeps its place when empty, so nothing moves. The buttons
@@ -491,7 +603,7 @@
     padding: 1.4em 1.4em 1.6em;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 0.75em;
-    background: hsl(from rgb(0, 25, 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / 0.55);
+    background: --kasp-tint(rgb(0 25 38 / 0.55));
     font-family: BaseFontRegular, FallbackFontRegular;
 }
 

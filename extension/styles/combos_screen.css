@@ -700,7 +700,7 @@ html[data-kasp-showroom-floor] #kasp-combos {
         gap: 1.4em;
         background:
             radial-gradient(ellipse 70% 90% at 50% 0%, rgb(255 60 60 / 0.28), transparent 70%),
-            hsl(from rgb(0 25 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+            --kasp-tint(rgb(0 25 38));
         box-shadow: 0 0.313em 1.25em rgb(0 0 0 / 0.25);
         outline: 0.063em solid rgb(255 255 255 / 0.25);
         border-radius: 0.75em;
@@ -765,7 +765,7 @@ html[data-kasp-showroom-floor] #kasp-combos {
 
     & .kasp-cb-dyes {
         background: #76ff33;
-        color: hsl(from rgb(0 25 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+        color: --kasp-tint(rgb(0 25 38));
     }
 
     & .kasp-cb-dyes:hover {

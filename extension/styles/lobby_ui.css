@@ -16,12 +16,12 @@ html[data-kasp-lobby-ui] {
     /* the garage's glass (showroom_panels.css; owner 2026-11-23: "the same style as the garage"), turned to the Game colour like the
        garage's, made less see-through over the busy hangar (owner 2026-11-23: its dark part 75% instead of 38%, its light a little
        stronger) and with softer edge lines, so the many panels read as calmer (0.16 instead of 0.22; their hover is unchanged) */
-    --kasp-lu-shade: hsl(from hsl(205 60% 5% / 0.75) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-lu-fill: hsl(from hsl(205 70% 75% / 0.1) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-lu-fill-top: hsl(from hsl(205 70% 80% / 0.16) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-lu-fill-hover: hsl(from hsl(205 70% 80% / 0.2) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-lu-cell: hsl(from hsl(205 70% 80% / 0.07) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-lu-cell-hover: hsl(from hsl(205 70% 85% / 0.16) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+    --kasp-lu-shade: --kasp-tint(hsl(205 60% 5% / 0.75));
+    --kasp-lu-fill: --kasp-tint(hsl(205 70% 75% / 0.1));
+    --kasp-lu-fill-top: --kasp-tint(hsl(205 70% 80% / 0.16));
+    --kasp-lu-fill-hover: --kasp-tint(hsl(205 70% 80% / 0.2));
+    --kasp-lu-cell: --kasp-tint(hsl(205 70% 80% / 0.07));
+    --kasp-lu-cell-hover: --kasp-tint(hsl(205 70% 85% / 0.16));
     --kasp-lu-edge: rgb(255 255 255 / 0.16);
     --kasp-lu-edge-hover: rgb(255 255 255 / 0.55);
     --kasp-lu-inner: rgb(255 255 255 / 0.12);
@@ -1393,7 +1393,7 @@ html[data-kasp-lobby-ui] .InvitationWindowsComponentStyle-commonItem {
     overflow: hidden !important;
     background:
         linear-gradient(var(--kasp-lu-fill), var(--kasp-lu-fill)),
-        hsl(from hsl(205 60% 5% / 0.92) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha) !important;
+        --kasp-tint(hsl(205 60% 5% / 0.92)) !important;
     border: 2px solid var(--kasp-lu-edge) !important;
     border-radius: var(--kasp-lu-radius) !important;
     box-shadow: none !important;
@@ -1726,7 +1726,7 @@ html[data-kasp-lobby-ui] {
     /* the lobby glass made less see-through for reading (owner 2026-11-23: its dark part 92% instead of 75%; 2026-11-25: still too
        see-through, 98%) */
     --kasp-dock-glass: linear-gradient(180deg, var(--kasp-lu-fill-top), var(--kasp-lu-fill) 45%),
-        hsl(from hsl(205 60% 5% / 0.98) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+        --kasp-tint(hsl(205 60% 5% / 0.98));
     /* the title bar: the chat's own height, given to the news too, so the tabs sit in the same place on both */
     --kasp-dock-head: 3.125em;
     /* three tabs: NEWS, CHAT, FRIENDS */

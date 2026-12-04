@@ -9,18 +9,18 @@
    protection panel and the supplies bar end; the cards end 6.95em higher and the GS 45.42em higher.
 
    The glass has no blur: the 3D garage redraws every frame, and a blur behind a panel would be redone every frame too. It is a tint
-   over a soft shade. Each tint is written as the game's blue and turned to the Game colour with --kasp-theme-hue and
-   --kasp-theme-strength (written by src/injector.ts, build-plan 22b; absent with the game's blue).
+   over a soft shade. Each tint is written as the game's blue and turned to the Game colour with --kasp-tint()
+   (styles/theme_colour.css).
 
    Every rule waits for item 25's switch (src/injector.ts puts data-kasp-showroom-floor on <html> only once its garage edits went
    in) and stays inside the garage's own box. No script: nothing runs while playing. */
 html[data-kasp-showroom-floor] {
-    --kasp-gl-shade: hsl(from hsl(205 60% 5% / 0.38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-gl-fill: hsl(from hsl(205 70% 75% / 0.08) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-gl-fill-top: hsl(from hsl(205 70% 80% / 0.14) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-gl-fill-hover: hsl(from hsl(205 70% 80% / 0.2) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-gl-cell: hsl(from hsl(205 70% 80% / 0.07) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-gl-cell-hover: hsl(from hsl(205 70% 85% / 0.16) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+    --kasp-gl-shade: --kasp-tint(hsl(205 60% 5% / 0.38));
+    --kasp-gl-fill: --kasp-tint(hsl(205 70% 75% / 0.08));
+    --kasp-gl-fill-top: --kasp-tint(hsl(205 70% 80% / 0.14));
+    --kasp-gl-fill-hover: --kasp-tint(hsl(205 70% 80% / 0.2));
+    --kasp-gl-cell: --kasp-tint(hsl(205 70% 80% / 0.07));
+    --kasp-gl-cell-hover: --kasp-tint(hsl(205 70% 85% / 0.16));
     --kasp-gl-edge: rgb(255 255 255 / 0.22);
     --kasp-gl-edge-hover: rgb(255 255 255 / 0.55);
     --kasp-gl-inner-light: rgb(255 255 255 / 0.12);

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Tanki Online ToolKit",
   "version": "1.8.0",
-  "minimum_chrome_version": "119",
+  "minimum_chrome_version": "139",
   "description": "Quality-of-life features for Tanki Online: augment info, hidden cards, old augment pictures, battle sounds, garage skins and more.",
   "content_scripts": [
     {
@@ -57,15 +57,18 @@
         "js/modules/sounds/battle_music.js",
         "js/modules/sounds/grenade_sounds.js",
         "js/modules/sounds/weapon_sounds.js",
+        "js/modules/screens/battle_tab_editor.js",
         "js/modules/screens/settings_tab.js",
         "js/modules/battle/chat_translation.js"
       ],
       "css": [
+        "styles/theme_colour.css",
         "styles/battle_tab.css",
         "styles/change_counter.css",
         "styles/garage_skins.css",
         "styles/augments.css",
         "styles/settings_tab.css",
+        "styles/battle_tab_editor.css",
         "styles/chat_translation.css",
         "styles/debug_line.css",
         "styles/shop_quick_buy.css",
@@ -105,7 +108,12 @@
         "lobby/*",
         "hints/*",
         "loading_art/*",
-        "data/loading_art.json"
+        "data/loading_art.json",
+        "data/battle_tab_copy.json",
+        "battle_tab_copy/*",
+        "battle_tab_copy/maps/*",
+        "data/row_looks.json",
+        "row_flags/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"
