@@ -1,0 +1,10 @@
+/* The game colour for our own blues (build-plan 22b). Every weak blue of ours is written as --kasp-tint(<the blue>): it keeps the
+   blue's lightness and see-through and takes the game colour's hue and strength (--kasp-theme-hue and --kasp-theme-strength, written
+   on the root element by src/injector.ts), so it follows the game colour the way the game's own blues do. With the game's blue the
+   variables are absent and each blue is its own colour. The very light blues (the pale blue of icons and text) are not wrapped and
+   keep their colour, as the game's do. This file is first in the manifest's list, and the rule is written here once for every
+   stylesheet of ours (audit F-61): all of them load in the same page. A CSS custom function needs Chrome 139 (the manifest's
+   minimum_chrome_version). */
+@function --kasp-tint(--blue) {
+    result: hsl(from var(--blue) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+}

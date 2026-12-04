@@ -323,7 +323,7 @@
 /* The line between the stacked columns follows the game colour, as the garage box's lines do (styles/augments.css). */
 :is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-col + .kasp-spec-col {
     border-left: 0;
-    border-top: 1px solid hsl(from rgba(120, 165, 205, 0.18) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    border-top: 1px solid --kasp-tint(rgba(120, 165, 205, 0.18));
 }
 
 :is(#kasp-battle-box, .kasp-tab-editor-box) .kasp-spec-heading {

@@ -1,6 +1,6 @@
 /* Daily offer quick buying (build-plan 24): the Buy all button next to the showcase cards, in the look of the game's own buttons, in em
-   from the values measured on the game (blueprint/context/shop-quick-buy.md). The navy text follows the game colour the way
-   settings_tab.css does (the green of the button is the game's own and stays). shop_quick_buy.ts makes the element; nothing here runs. */
+   from the values measured on the game (blueprint/context/shop-quick-buy.md). The navy text follows the game colour through
+   --kasp-tint() (styles/theme_colour.css) (the green of the button is the game's own and stays). shop_quick_buy.ts makes the element; nothing here runs. */
 
 /* The cards' grid becomes the button's frame only while our button is in it (the attribute is put on the grid with the button), so
    no other grid of the game is touched. */
@@ -46,7 +46,7 @@
 }
 
 .kasp-buyall span {
-    color: hsl(from rgb(0, 25, 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    color: --kasp-tint(rgb(0, 25, 38));
     font-family: BaseFontBold, FallbackFontBold;
     font-weight: 500;
     text-transform: uppercase;

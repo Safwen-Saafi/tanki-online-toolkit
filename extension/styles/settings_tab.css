@@ -1,10 +1,7 @@
 /* The extension's panel in the game's settings screen (src/modules/screens/settings_tab.ts). The tab and its yellow bar are the
    game's own (the settings-tab hook in src/injector.ts), so only the panel is styled here. */
 
-/* Every weak blue of ours is written as itself with the game colour's hue and strength (--kasp-theme-hue and --kasp-theme-strength,
-   written by src/injector.ts, build-plan 22b), so it follows the game colour the way the game's own blues do; with the game's blue
-   the variables are absent and each is its own colour. The very light blues (the pale blue of icons and text) keep their colour,
-   as the game's do. */
+/* Every weak blue of ours follows the game colour through --kasp-tint() (styles/theme_colour.css). */
 
 /* A switch, drawn like the game's own: a pill 2.75em by 1.5em with a knob; everything in em so it scales with the game. As in
    the game's rows (measured on the Graphics tab, 2026-11-07), the row is only as wide as its pill and text, and only the pill and
@@ -182,13 +179,13 @@
     align-items: center;
     height: 3em;
     padding: 0 1em 0 0.6875em;
-    background: hsl(from rgb(1, 47, 66) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    background: --kasp-tint(rgb(1, 47, 66));
     cursor: pointer;
 }
 
 .kasp-dropdown-item:hover,
 .kasp-dropdown-item:focus-visible {
-    background: hsl(from rgb(27, 68, 89) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    background: --kasp-tint(rgb(27, 68, 89));
     outline: none;
 }
 
@@ -289,7 +286,7 @@
 }
 
 .kasp-reset span {
-    color: hsl(from rgb(0, 25, 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    color: --kasp-tint(rgb(0, 25, 38));
     font-family: BaseFontBold, FallbackFontBold;
     font-weight: 500;
     text-transform: uppercase;
@@ -363,10 +360,10 @@
    small own row in the saved colours (its look and effect drawn by battle_tab.css's shared rules), under it the saved colours as
    dots and the words, and the Edit button with a pencil on the right. The game's own faces at weight normal. */
 .kasp-tabcard {
-    --kasp-tc-fill: hsl(from hsl(205 70% 75% / 0.1) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-tc-fill-top: hsl(from hsl(205 70% 80% / 0.16) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-tc-fill-hover: hsl(from hsl(205 70% 80% / 0.22) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-tc-shade: hsl(from hsl(205 60% 5% / 0.78) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+    --kasp-tc-fill: --kasp-tint(hsl(205 70% 75% / 0.1));
+    --kasp-tc-fill-top: --kasp-tint(hsl(205 70% 80% / 0.16));
+    --kasp-tc-fill-hover: --kasp-tint(hsl(205 70% 80% / 0.22));
+    --kasp-tc-shade: --kasp-tint(hsl(205 60% 5% / 0.78));
     display: flex;
     align-items: center;
     gap: 1em;
@@ -606,7 +603,7 @@
     padding: 1.4em 1.4em 1.6em;
     border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 0.75em;
-    background: hsl(from rgb(0, 25, 38) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / 0.55);
+    background: --kasp-tint(rgb(0 25 38 / 0.55));
     font-family: BaseFontRegular, FallbackFontRegular;
 }
 

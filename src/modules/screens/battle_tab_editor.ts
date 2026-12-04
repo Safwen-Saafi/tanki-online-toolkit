@@ -14,7 +14,14 @@
     const COPY_FILE = 'data/battle_tab_copy.json';
     // In the copy every extension address starts with this (make.mjs); it becomes the extension's own address here.
     const EXT = '{ext}';
-    const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
+    // What a good key is: battle_tab.ts's rules (window.kaspTabRules, audit F-71), so the editor reads and saves the keys exactly as
+    // a battle reads them. battle_tab.js loads before this script; without it there is no editor.
+    const published = window.kaspTabRules;
+    if (published === undefined) {
+        console.warn(`${LOG} the battle tab rules are missing; the editor is off`);
+        return;
+    }
+    const rules: KaspTabRules = published;
 
     // The saved keys (battle_tab.ts reads them; 32c and 32d read them too). No key = the game's own colour (FALLBACK); the own row
     // with no key follows the allies' colour, and the background with no second colour is one colour, as before the editor.
@@ -30,25 +37,24 @@
         solid: 'kasp_tabcolour_solid',
         frost: 'kasp_tabcolour_frost',
     } as const;
-    // The game's own colours, also in settings_tab.ts and styles/battle_tab.css; change all three together.
+    // The game's own colours, also in styles/battle_tab.css; change both together. The settings card takes them from summary().
     const FALLBACK = { bg: '#001926', allies: '#00d4ff', enemies: '#fe6666', box: '#1d3650', text: '#ffffff' } as const;
     // The second colour the Gradient tick starts with, before one is picked: a lighter blue of the game's background.
     const FIRST_BG2 = '#003a52';
-    const DIRECTIONS = ['180deg', '90deg', '135deg'] as const;
-    type Direction = (typeof DIRECTIONS)[number];
+    const DIRECTIONS = rules.directions;
+    type Direction = KaspTabDirection;
     const ARROWS: Record<Direction, string> = { '180deg': '↓', '90deg': '→', '135deg': '↘' };
-    // Solid and Frost (32e): the background's strength in percent (the game's own 75), and the blur behind it in px (0 is off). The
-    // keys hold a whole 0 to 100, and an even 2 to 30; anything else is no key. battle_tab.ts reads them with the same rules.
-    const GAME_SOLID = 75;
-    const isSolid = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= 100;
-    const isFrost = (value: number): boolean => value === 0 || (Number.isInteger(value) && value >= 2 && value <= 30 && value % 2 === 0);
+    // Solid and Frost (32e): the background's strength in percent (the game's own 75), and the blur behind it in px. The draft
+    // holds 0 for no frost; the key holds only a frost that is on.
+    const GAME_SOLID = rules.gameSolid;
+    const isFrostOrOff = (value: number): boolean => value === 0 || rules.isFrost(value);
 
     // My row look (build-plan 32c): a look from data/row_looks.json (window.kaspRowLooks, battle_tab.ts) behind the own row and an
     // effect over it. Their keys are locked (32d's presets store them); battle_tab.ts reads them too.
     const LOOK_KEY = 'kasp_tabrow_look';
     const EFFECT_KEY = 'kasp_tabrow_effect';
-    const EFFECTS = ['shine', 'glow', 'pulse', 'sparkle'] as const;
-    type Effect = (typeof EFFECTS)[number];
+    const EFFECTS = rules.effects;
+    type Effect = KaspTabEffect;
     const KINDS = ['shape', 'flag', 'stamp'] as const;
     type Kind = (typeof KINDS)[number];
     // the flags' groups, a tab each over the flags, in this order
@@ -161,41 +167,23 @@
     // ---- the saved colours ----
 
     const choice = (key: string): string | null => window.kaspSwitches?.getChoice(key) ?? null;
-    const hex = (key: string, fallback: string): string => {
-        const value = choice(key);
-        return value !== null && HEX_COLOUR.test(value) ? value.toLowerCase() : fallback;
-    };
-    const hexOrNull = (key: string): string | null => {
-        const value = choice(key);
-        return value !== null && HEX_COLOUR.test(value) ? value.toLowerCase() : null;
-    };
-    const isDirection = (value: string | null): value is Direction => DIRECTIONS.some((d) => d === value);
-    const isEffect = (value: string | null): value is Effect => EFFECTS.some((e) => e === value);
-    // a key of plain digits that passes the check, or null
-    const numberKey = (key: string, good: (value: number) => boolean): number | null => {
-        const value = choice(key);
-        if (value === null || !/^\d{1,3}$/.test(value)) return null;
-        const n = Number(value);
-        return good(n) ? n : null;
-    };
+    const colourOf = (key: string): string | null => rules.colour(choice(key));
 
     function readSaved(): Colours {
-        const dir = choice(KEYS.dir);
         const look = choice(LOOK_KEY);
-        const effect = choice(EFFECT_KEY);
         return {
-            bg: hex(KEYS.bg, FALLBACK.bg),
-            allies: hex(KEYS.allies, FALLBACK.allies),
-            enemies: hex(KEYS.enemies, FALLBACK.enemies),
-            box: hex(KEYS.box, FALLBACK.box),
-            text: hex(KEYS.text, FALLBACK.text),
-            own: hexOrNull(KEYS.own),
-            bg2: hexOrNull(KEYS.bg2),
-            dir: isDirection(dir) ? dir : '180deg',
+            bg: colourOf(KEYS.bg) ?? FALLBACK.bg,
+            allies: colourOf(KEYS.allies) ?? FALLBACK.allies,
+            enemies: colourOf(KEYS.enemies) ?? FALLBACK.enemies,
+            box: colourOf(KEYS.box) ?? FALLBACK.box,
+            text: colourOf(KEYS.text) ?? FALLBACK.text,
+            own: colourOf(KEYS.own),
+            bg2: colourOf(KEYS.bg2),
+            dir: rules.direction(choice(KEYS.dir)) ?? '180deg',
             look: look === '' ? null : look,
-            effect: isEffect(effect) ? effect : null,
-            solid: numberKey(KEYS.solid, isSolid) ?? GAME_SOLID,
-            frost: numberKey(KEYS.frost, (n) => n !== 0 && isFrost(n)) ?? 0,
+            effect: rules.effect(choice(EFFECT_KEY)),
+            solid: rules.solid(choice(KEYS.solid)) ?? GAME_SOLID,
+            frost: rules.frost(choice(KEYS.frost)) ?? 0,
         };
     }
 
@@ -274,17 +262,23 @@
         }
         if (typeof data !== 'object' || data === null || Array.isArray(data)) return null;
         const d = data as Record<string, unknown>;
-        const colour = (v: unknown): v is string => typeof v === 'string' && HEX_COLOUR.test(v);
-        const colourOrNull = (v: unknown): v is string | null => v === null || colour(v);
+        // a value of the slot read by the battle's rules: a text it checks, or null for anything else
+        const asText = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+        const colour = (v: unknown): string | null => rules.colour(asText(v));
         const { bg, allies, enemies, box, text: textColour, own, bg2, dir, look, effect } = d;
         const solid = d['v'] === 1 ? GAME_SOLID : d['solid'];
         const frost = d['v'] === 1 ? 0 : d['frost'];
-        if ((d['v'] !== 1 && d['v'] !== SLOT_VERSION) || typeof solid !== 'number' || !isSolid(solid) || typeof frost !== 'number' || !isFrost(frost) || !colour(bg) || !colour(allies) || !colour(enemies) || !colour(box) || !colour(textColour) ||
-            !colourOrNull(own) || !colourOrNull(bg2) || typeof dir !== 'string' || !isDirection(dir) ||
-            !(look === null || (typeof look === 'string' && look !== '')) || !(effect === null || (typeof effect === 'string' && isEffect(effect)))) return null;
+        const made = {
+            bg: colour(bg), allies: colour(allies), enemies: colour(enemies), box: colour(box), text: colour(textColour),
+            own: colour(own), bg2: colour(bg2), dir: rules.direction(asText(dir)), effect: rules.effect(asText(effect)),
+        };
+        if ((d['v'] !== 1 && d['v'] !== SLOT_VERSION) || typeof solid !== 'number' || !rules.isSolid(solid) || typeof frost !== 'number' || !isFrostOrOff(frost) ||
+            made.bg === null || made.allies === null || made.enemies === null || made.box === null || made.text === null ||
+            (own !== null && made.own === null) || (bg2 !== null && made.bg2 === null) || made.dir === null ||
+            !(look === null || (typeof look === 'string' && look !== '')) || (effect !== null && made.effect === null)) return null;
         return {
-            bg: bg.toLowerCase(), allies: allies.toLowerCase(), enemies: enemies.toLowerCase(), box: box.toLowerCase(), text: textColour.toLowerCase(),
-            own: own?.toLowerCase() ?? null, bg2: bg2?.toLowerCase() ?? null, dir, look, effect, solid, frost,
+            bg: made.bg, allies: made.allies, enemies: made.enemies, box: made.box, text: made.text,
+            own: made.own, bg2: made.bg2, dir: made.dir, look, effect: made.effect, solid, frost,
         };
     }
 
@@ -618,10 +612,11 @@
             }
             return made;
         };
-        // A preset or a slot into the draft. A look the looks file does not have (or a file not read) is no look; the rest loads.
+        // A preset or a slot into the draft. A look the looks file does not have (or a file that cannot be read) is no look; the
+        // rest loads. While the file is still on its way the look's id is kept, and checked once the file is there (audit F-72).
         const load = (c: Colours): void => {
             if (c.bg2 !== null) lastBg2 = c.bg2;
-            change({ ...c, look: c.look !== null && looks.has(c.look) ? c.look : null });
+            change({ ...c, look: c.look !== null && (!looksRead || looks.has(c.look)) ? c.look : null });
         };
 
         // ---- Presets: the ready-made ones (32d), the one the draft matches with a green edge; then the 3 own slots ----
@@ -851,6 +846,8 @@
         // that look, None first. The looks come from their file (window.kaspRowLooks, read once); until it is read the part is
         // empty, and if it cannot be read a line says so, while the colours and the effect work as ever. Then the effect. ----
         let looks = new Map<string, KaspRowLook>();
+        // whether the file's answer came (the looks, or that it cannot be read)
+        let looksRead = false;
         const lookPart = element('div', 'kasp-tab-editor-section');
         lookPart.append(heading(TEXT.look[language], TEXT.onlyYou[language]));
         // the saved look's tile in sight, the first time the part is shown once the tiles are there
@@ -862,12 +859,11 @@
 
         function buildLooks(list: readonly KaspRowLook[]): void {
             looks = new Map(list.map((look) => [look.id, look]));
-            // a saved look the file no longer has (a flag dropped from the set) is no look
-            if (stored.look !== null && !looks.has(stored.look)) {
-                const gone = stored.look;
-                stored = { ...stored, look: null };
-                if (draft.look === gone) draft = { ...draft, look: null };
-            }
+            looksRead = true;
+            // a saved look the file no longer has (a flag dropped from the set) is no look; so is a look loaded from a preset or a
+            // slot before the file was read
+            if (stored.look !== null && !looks.has(stored.look)) stored = { ...stored, look: null };
+            if (draft.look !== null && !looks.has(draft.look)) draft = { ...draft, look: null };
             let shown: Kind = (stored.look === null ? undefined : looks.get(stored.look)?.kind) ?? 'shape';
             // the flags' group shown: the saved flag's, else Countries
             let group: KaspFlagGroup = (stored.look === null ? undefined : looks.get(stored.look)?.group) ?? 'country';
@@ -1104,6 +1100,9 @@
             if (open?.veil !== veil) return;
             if (list === null) {
                 lookPart.append(element('div', 'kasp-tab-editor-missing', TEXT.noLooks[language]));
+                // as before the answer: a look loaded meanwhile is no look; the saved one stays as it is
+                looksRead = true;
+                if (draft.look !== null && draft.look !== stored.look) change({ ...draft, look: null });
                 return;
             }
             buildLooks(list);

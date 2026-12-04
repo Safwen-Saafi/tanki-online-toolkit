@@ -1140,16 +1140,19 @@
         node.append(preview, edit);
         // the looks file is read once (window.kaspRowLooks); a later refresh wins over an earlier one still waiting for it
         let asked = 0;
+        // The colours come from the editor's summary only, which knows the game's own (audit F-71); without the editor the card
+        // stays empty.
         const refresh = (): void => {
             const summary = window.kaspTabEditor?.summary(language);
-            dots.replaceChildren(...(summary?.swatches ?? []).map((colour) => {
+            if (summary === undefined) return;
+            dots.replaceChildren(...summary.swatches.map((colour) => {
                 const dot = element('i', '');
                 dot.style.setProperty('background', colour);
                 return dot;
             }));
-            preview.style.setProperty('--kasp-look-own', summary?.own ?? '#00d4ff');
-            preview.style.setProperty('--kasp-tabcard-text', summary?.text ?? '#ffffff');
-            if (summary?.effect == null) delete preview.dataset['kaspTabEffect'];
+            preview.style.setProperty('--kasp-look-own', summary.own);
+            preview.style.setProperty('--kasp-tabcard-text', summary.text);
+            if (summary.effect === null) delete preview.dataset['kaspTabEffect'];
             else preview.dataset['kaspTabEffect'] = summary.effect;
             const ask = ++asked;
             const draw = (look: KaspRowLook | undefined): void => {
@@ -1157,13 +1160,13 @@
                 preview.style.setProperty('--kasp-tab-look', look?.layers ?? 'none');
                 if (look === undefined) delete preview.dataset['kaspTabLook'];
                 else preview.dataset['kaspTabLook'] = look.kind;
-                const words = [summary === undefined || summary.gameOwn ? TEXT.gameColours[language] : TEXT.yourColours[language]];
+                const words = [summary.gameOwn ? TEXT.gameColours[language] : TEXT.yourColours[language]];
                 if (look !== undefined) words.push(look.name[language]);
-                if (summary?.effectName != null) words.push(summary.effectName);
+                if (summary.effectName !== null) words.push(summary.effectName);
                 state.textContent = words.join(' · ');
             };
             draw(undefined);
-            const lookId = summary?.look ?? null;
+            const lookId = summary.look;
             if (lookId !== null) window.kaspRowLooks?.load().then((list) => draw(list?.find((look) => look.id === lookId))).catch(() => undefined);
         };
         onPress(edit, () => {

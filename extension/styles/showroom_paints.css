@@ -23,7 +23,7 @@ html[data-kasp-showroom-floor][data-kasp-showroom-paints] .GarageCommonStyle-gar
     height: 3.26em;
     pointer-events: none;
     opacity: 0.85;
-    background: hsl(from #bfd5ff var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
+    background: --kasp-tint(#bfd5ff);
     -webkit-mask: var(--kasp-showroom-turn-icon) center / contain no-repeat;
     mask: var(--kasp-showroom-turn-icon) center / contain no-repeat;
     filter: drop-shadow(0 2px 4px rgb(0 0 0 / 0.6));

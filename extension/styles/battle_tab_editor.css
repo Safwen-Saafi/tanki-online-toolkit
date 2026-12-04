@@ -6,13 +6,13 @@
    backdrop-filter on the window: a blur over the game would be redone every frame. The only blur is the copy's Frost. */
 .kasp-tab-editor-veil {
     /* the window's own shade is solid (owner 2026-12-03: the settings behind showed through); the panels on it keep the glass */
-    --kasp-te-window: hsl(from hsl(205 60% 7%) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l);
-    --kasp-te-shade: hsl(from hsl(205 60% 5% / 0.78) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-te-fill: hsl(from hsl(205 70% 75% / 0.1) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-te-fill-top: hsl(from hsl(205 70% 80% / 0.16) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-te-fill-hover: hsl(from hsl(205 70% 80% / 0.22) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-te-cell: hsl(from hsl(205 70% 80% / 0.07) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
-    --kasp-te-cell-hover: hsl(from hsl(205 70% 85% / 0.16) var(--kasp-theme-hue, h) calc(s * var(--kasp-theme-strength, 1)) l / alpha);
+    --kasp-te-window: --kasp-tint(hsl(205 60% 7%));
+    --kasp-te-shade: --kasp-tint(hsl(205 60% 5% / 0.78));
+    --kasp-te-fill: --kasp-tint(hsl(205 70% 75% / 0.1));
+    --kasp-te-fill-top: --kasp-tint(hsl(205 70% 80% / 0.16));
+    --kasp-te-fill-hover: --kasp-tint(hsl(205 70% 80% / 0.22));
+    --kasp-te-cell: --kasp-tint(hsl(205 70% 80% / 0.07));
+    --kasp-te-cell-hover: --kasp-tint(hsl(205 70% 85% / 0.16));
     --kasp-te-edge: rgb(255 255 255 / 0.16);
     --kasp-te-edge-hover: rgb(255 255 255 / 0.55);
     --kasp-te-inner: rgb(255 255 255 / 0.12);

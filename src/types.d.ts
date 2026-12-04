@@ -286,6 +286,24 @@ interface KaspRowLook {
     readonly layers: string;
 }
 
+// Published by src/modules/battle/battle_tab.ts (audit F-71): what a good battle tab key is, written once, so the battle and the
+// editor (battle_tab_editor.ts) read the keys the same way. Each read takes a saved value and gives it checked (a colour lower case),
+// or null for no key or a bad one. directions and effects are the good values in the editor's order; gameSolid is the game's 75.
+type KaspTabDirection = '180deg' | '90deg' | '135deg';
+type KaspTabEffect = 'shine' | 'glow' | 'pulse' | 'sparkle';
+interface KaspTabRules {
+    readonly gameSolid: number;
+    readonly directions: readonly KaspTabDirection[];
+    readonly effects: readonly KaspTabEffect[];
+    readonly isSolid: (value: number) => boolean;
+    readonly isFrost: (value: number) => boolean;
+    readonly colour: (value: string | null) => string | null;
+    readonly direction: (value: string | null) => KaspTabDirection | null;
+    readonly effect: (value: string | null) => KaspTabEffect | null;
+    readonly solid: (value: string | null) => number | null;
+    readonly frost: (value: string | null) => number | null;
+}
+
 // Published by src/modules/battle/battle_tab.ts: the row looks, read from the file once and checked (null when the file is missing
 // or does not check out). The editor reads them here too.
 interface KaspRowLooks {
@@ -1437,6 +1455,7 @@ interface Window {
     kaspSwitches?: KaspSwitches;
     kaspTabEditor?: KaspTabEditor;
     kaspRowLooks?: KaspRowLooks;
+    kaspTabRules?: KaspTabRules;
     kaspLoadingScreens?: KaspLoadingScreens;
     kaspMessages?: KaspMessages;
     kaspBattle?: KaspScreen;

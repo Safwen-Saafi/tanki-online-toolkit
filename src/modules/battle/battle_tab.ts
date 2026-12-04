@@ -38,10 +38,32 @@
         { key: 'kasp_tabcolour_text', variable: '--kasp-tab-text', mark: 'data-kasp-tab-text' },
         { key: 'kasp_tabcolour_bg2', variable: '--kasp-tab-bg2', mark: 'data-kasp-tab-gradient' },
     ];
-    const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
-    // The gradient's direction: top to bottom, left to right, or the diagonal; anything else is no key (top to bottom).
+    // The gradient's direction key: top to bottom, left to right, or the diagonal; anything else is no key (top to bottom).
     const TAB_DIRECTION = 'kasp_tabcolour_dir';
-    const DIRECTIONS: ReadonlySet<string> = new Set(['180deg', '90deg', '135deg']);
+
+    // What a good key is, written once here and published (window.kaspTabRules) for the editor (battle_tab_editor.ts), so the
+    // battle and the editor read the keys the same way (audit F-71). Each read gives the checked value, or null for no key or a
+    // bad one. Solid is a whole 0 to 100 (the game's own 75); Frost an even 2 to 30 px (no key: off).
+    const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
+    const DIRECTIONS: readonly KaspTabDirection[] = ['180deg', '90deg', '135deg'];
+    const EFFECTS: readonly KaspTabEffect[] = ['shine', 'glow', 'pulse', 'sparkle'];
+    const isSolid = (value: number): boolean => Number.isInteger(value) && value >= 0 && value <= 100;
+    const isFrost = (value: number): boolean => Number.isInteger(value) && value >= 2 && value <= 30 && value % 2 === 0;
+    const whole = (value: string | null, good: (value: number) => boolean): number | null =>
+        value !== null && /^\d{1,3}$/.test(value) && good(Number(value)) ? Number(value) : null;
+    const rules: KaspTabRules = {
+        gameSolid: 75,
+        directions: DIRECTIONS,
+        effects: EFFECTS,
+        isSolid,
+        isFrost,
+        colour: (value) => (value !== null && HEX_COLOUR.test(value) ? value.toLowerCase() : null),
+        direction: (value) => DIRECTIONS.find((d) => d === value) ?? null,
+        effect: (value) => EFFECTS.find((e) => e === value) ?? null,
+        solid: (value) => whole(value, isSolid),
+        frost: (value) => whole(value, isFrost),
+    };
+    window.kaspTabRules = rules;
 
     const ownColours = (on: boolean): void => {
         document.documentElement.toggleAttribute('data-kasp-tab-colours', on);
@@ -51,42 +73,42 @@
     for (const { key, variable, mark } of TAB_COLOURS) {
         const apply = (value: string | null): void => {
             const style = document.documentElement.style;
-            const good = value !== null && HEX_COLOUR.test(value);
-            if (good) style.setProperty(variable, value);
+            const colour = rules.colour(value);
+            if (colour !== null) style.setProperty(variable, colour);
             else style.removeProperty(variable);
-            if (mark !== undefined) document.documentElement.toggleAttribute(mark, good);
+            if (mark !== undefined) document.documentElement.toggleAttribute(mark, colour !== null);
         };
         apply(window.kaspSwitches?.getChoice(key) ?? null);
         window.kaspSwitches?.onChoice(key, apply);
     }
     const applyDirection = (value: string | null): void => {
         const style = document.documentElement.style;
-        if (value !== null && DIRECTIONS.has(value)) style.setProperty('--kasp-tab-dir', value);
+        const direction = rules.direction(value);
+        if (direction !== null) style.setProperty('--kasp-tab-dir', direction);
         else style.removeProperty('--kasp-tab-dir');
     };
     applyDirection(window.kaspSwitches?.getChoice(TAB_DIRECTION) ?? null);
     window.kaspSwitches?.onChoice(TAB_DIRECTION, applyDirection);
 
-    // Solid and Frost (build-plan 32e). Solid is how solid the background is, a whole 0 to 100 (no key: the game's 75%); Frost blurs
-    // the battle behind the tab, an even 2 to 30 px (no key: off). A bad key is no key. Frost also marks the root element, so the
-    // stylesheet's blur exists only while one is saved: off costs nothing.
+    // Solid and Frost (build-plan 32e). Solid is how solid the background is (no key: the game's 75%); Frost blurs the battle behind
+    // the tab (no key: off). A bad key is no key (rules above). Frost also marks the root element, so the stylesheet's blur exists
+    // only while one is saved: off costs nothing.
     const TAB_SOLID = 'kasp_tabcolour_solid';
     const TAB_FROST = 'kasp_tabcolour_frost';
     const applySolid = (value: string | null): void => {
         const style = document.documentElement.style;
-        const solid = Number(value);
-        if (value !== null && /^\d{1,3}$/.test(value) && solid <= 100) style.setProperty('--kasp-tab-solid', `${solid}%`);
+        const solid = rules.solid(value);
+        if (solid !== null) style.setProperty('--kasp-tab-solid', `${solid}%`);
         else style.removeProperty('--kasp-tab-solid');
     };
     applySolid(window.kaspSwitches?.getChoice(TAB_SOLID) ?? null);
     window.kaspSwitches?.onChoice(TAB_SOLID, applySolid);
     const applyFrost = (value: string | null): void => {
         const root = document.documentElement;
-        const frost = Number(value);
-        const good = value !== null && /^\d{1,2}$/.test(value) && frost >= 2 && frost <= 30 && frost % 2 === 0;
-        if (good) root.style.setProperty('--kasp-tab-frost', `${frost}px`);
+        const frost = rules.frost(value);
+        if (frost !== null) root.style.setProperty('--kasp-tab-frost', `${frost}px`);
         else root.style.removeProperty('--kasp-tab-frost');
-        root.toggleAttribute('data-kasp-tab-frost', good);
+        root.toggleAttribute('data-kasp-tab-frost', frost !== null);
     };
     applyFrost(window.kaspSwitches?.getChoice(TAB_FROST) ?? null);
     window.kaspSwitches?.onChoice(TAB_FROST, applyFrost);
@@ -103,7 +125,6 @@
     const EXT = '{ext}';
     const KINDS: ReadonlySet<string> = new Set(['shape', 'flag', 'stamp']);
     const FLAG_GROUPS: ReadonlySet<string> = new Set(['country', 'region', 'org', 'empire', 'order', 'pirate', 'state']);
-    const EFFECTS: ReadonlySet<string> = new Set(['shine', 'glow', 'pulse', 'sparkle']);
 
     const isText = (value: unknown): value is string => typeof value === 'string' && value !== '';
     function readLooks(file: unknown): KaspRowLook[] | null {
@@ -163,7 +184,8 @@
     window.kaspSwitches?.onChoice(LOOK_KEY, applyLook);
 
     const applyEffect = (value: string | null): void => {
-        if (value !== null && EFFECTS.has(value)) document.documentElement.setAttribute('data-kasp-tab-effect', value);
+        const effect = rules.effect(value);
+        if (effect !== null) document.documentElement.setAttribute('data-kasp-tab-effect', effect);
         else document.documentElement.removeAttribute('data-kasp-tab-effect');
     };
     applyEffect(window.kaspSwitches?.getChoice(EFFECT_KEY) ?? null);
