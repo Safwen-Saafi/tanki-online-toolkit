@@ -51,6 +51,24 @@
     const DRONE_RIGHT = 296;
     const DRONE_UP = 70;
     const DRONE_FRONT = 20;
+    // The drone's flight in and out (Drones tab, Combos screen, owner's design, build-plan 33): once the camera has stopped in the
+    // new screen's pose it comes straight down from above the screen, slowing into its place; leaving, it waits the same way for the
+    // new screen's camera, then goes straight up, speeding up. Between Drones and Combos it glides to its other place during the
+    // camera's turn. How long a flight takes, and how high above its place it starts.
+    const DRONE_FLY_MS = 500;
+    const DRONE_FLY_UP = 900;
+    // The landing (owner, 2026-12-04: the stop felt hard and dry): the drone still moves at this share of a straight flight's speed
+    // when it reaches its place, dips under it and bobs back, a wobble that fades. How fast it wobbles (radians per ms), how fast the
+    // wobble fades, and after how long it is over.
+    const DRONE_LAND_SPEED = 0.22;
+    const DRONE_BOB_RATE = 9 / 1000;
+    const DRONE_BOB_FADE_MS = 250;
+    const DRONE_BOB_MS = 1200;
+    // How high above its place the drone is, as a share of DRONE_FLY_UP, for how far its flight has gone (0 away, 1 in place):
+    // coming, it slows down but still moves when it arrives (the landing's wobble carries that speed on); going, it starts still
+    // and speeds up.
+    const comeHeight = (p: number): number => (1 - DRONE_LAND_SPEED) * (1 - p) ** 3 + DRONE_LAND_SPEED * (1 - p);
+    const goHeight = (p: number): number => (1 - p) ** 3;
     // The garage's category bar has seven items: Turrets, Hulls, Grenades, Drones and so on; read by place, so any game language
     // works. Only the garage's own bar decides: the screens opened from Turrets or Hulls have a shorter bar of their own. The lit tab
     // is page_marks.ts's mark on <html> (the one place that reads the bar, audit 2026-11-30, F-76): "main" on the main screen, the
@@ -754,6 +772,14 @@
     // Whether the last frame's camera was the whole grenade pose (none of the pose under it showing).
     let grenadeWhole = false;
     let droneShown = false;
+    // how far the drone's flight in has gone: 0 = away (hidden), 1 = in its place; goes back down when it flies out
+    let droneIn = 0;
+    // whether the drone's flight is coming in (or going out); when it landed (null: no wobble); how high above its place it is now
+    let droneComing = true;
+    let droneLandedAt: number | null = null;
+    let droneLift = 0;
+    // the place the drone is at (or flying to or from), apart from the place the screen wants (droneShown with dronePose)
+    let droneSits: 'still' | 'combos' | null = null;
     // where the drone stands: the still pose's place, or on the Combos screen the same place for the Turrets pose's turn
     let dronePose: 'still' | 'combos' = 'still';
     let poseNow = TURN;
@@ -1026,6 +1052,32 @@
     const poseTurn = (turret: number, hull: number, rear: number, front: number): number =>
         TURN + (TURRET_POSE.turn - TURN) * turret + (HULL_POSE.turn - TURRET_POSE.turn) * hull + (REAR_POSE.turn - TURN) * rear + (FRONT_POSE.turn - TURN) * front;
 
+    // The flight's share p on curve `to` at the height curve `from` gives at `at` (both curves fall from 1 to 0).
+    function sameHeight(from: (p: number) => number, to: (p: number) => number, at: number): number {
+        const height = from(at);
+        let low = 0;
+        let high = 1;
+        for (let i = 0; i < 24; i++) {
+            const mid = (low + high) / 2;
+            if (to(mid) > height) low = mid;
+            else high = mid;
+        }
+        return (low + high) / 2;
+    }
+
+    // The landing's wobble, in game units above the place: it starts at the speed the drone arrived with (so no jolt), goes under
+    // the place, back over it, and fades.
+    function droneBob(now: number): number {
+        if (droneLandedAt === null) return 0;
+        const t = now - droneLandedAt;
+        if (t >= DRONE_BOB_MS) {
+            droneLandedAt = null;
+            return 0;
+        }
+        const speed = (DRONE_LAND_SPEED * DRONE_FLY_UP) / DRONE_FLY_MS;
+        return -(speed / DRONE_BOB_RATE) * Math.exp(-t / DRONE_BOB_FADE_MS) * Math.sin(DRONE_BOB_RATE * t);
+    }
+
     function camera(tankHeight: number, photo: boolean, model?: unknown, parts?: KaspShowroomParts): KaspShowroomCamera | null {
         if (parts !== undefined && !grenadesMarked) {
             grenadesMarked = true;
@@ -1082,6 +1134,10 @@
             viewTilt.shown = 0;
             viewZoom.goal = 1;
             viewZoom.shown = 1;
+            droneSits = droneShown ? dronePose : null;
+            droneIn = droneShown ? 1 : 0;
+            droneComing = droneShown;
+            droneLandedAt = null;
         } else {
             const step = frameMs / SWING_MS;
             swing.turret = towards(swing.turret, goal.turret, step);
@@ -1090,8 +1146,23 @@
             swing.front = towards(swing.front, goal.front, step);
             swing.grenade = towards(swing.grenade, goal.grenade, step);
             swing.paints = towards(swing.paints, goal.paints, step);
+            // The drone: from one of its two places to the other, a glide with the camera's turn; hidden, it takes the wanted place.
+            // It flies in or out only once every swing has reached its pose; while the camera turns it holds.
+            const wants = droneShown ? dronePose : null;
+            if ((droneSits !== null && wants !== null) || droneIn === 0) droneSits = wants;
+            const settled = (Object.keys(goal) as (keyof typeof goal)[]).every((k) => swing[k] === goal[k]);
+            if (settled) {
+                const coming = droneSits !== null && droneSits === wants;
+                // turned round in the air: carry on from the same height on the other way's curve
+                if (coming !== droneComing && droneIn > 0 && droneIn < 1) droneIn = sameHeight(droneComing ? comeHeight : goHeight, coming ? comeHeight : goHeight, droneIn);
+                droneComing = coming;
+                const before = droneIn;
+                droneIn = towards(droneIn, coming ? 1 : 0, frameMs / DRONE_FLY_MS);
+                if (coming && before < 1 && droneIn === 1) droneLandedAt = now;
+            }
         }
         lastFrame = now;
+        droneLift = DRONE_FLY_UP * (droneComing ? comeHeight : goHeight)(droneIn) + droneBob(now);
         if (!listening) startListening();
         eased.x += (mouse.x - eased.x) * EASE;
         eased.y += (mouse.y - eased.y) * EASE;
@@ -1157,19 +1228,24 @@
         z: DRONE_UP - GAME_DRONE.z,
     });
     const stillDrone = droneAt(TURN);
+    const combosDrone = droneAt(TURRET_POSE.turn);
     const droneAnswer: { x: number; y: number; z: number; shown: boolean } = { ...stillDrone, shown: false };
 
-    // The Drones tab is read with the other tabs in camera(), which runs just before this in the same frame. On the Combos screen the
-    // drone takes the same place for the pose's turn, plus the equip animation's move.
+    // The Drones tab is read with the other tabs in camera(), which runs just before this in the same frame. Where the screen wants
+    // the drone, it stands right of the tank for the pose's turn of this frame (so the Drones/Combos glide follows the camera's turn);
+    // where the screen no longer wants it, it waits still at its own place until it has flown out. On the Combos screen the equip
+    // animation's move adds on top.
     function drone(): KaspShowroomDrone | null {
         if (!framed) return null;
         framed = false;
-        const at = dronePose === 'combos' ? droneAt(poseNow) : stillDrone;
-        const flight = dronePose === 'combos' ? (window.__kaspComboAnim?.drone(cameraAnswer.angle) ?? null) : null;
+        const wanted = droneShown && droneSits === dronePose;
+        const at = wanted ? droneAt(poseNow) : droneSits === 'combos' ? combosDrone : stillDrone;
+        const flight = droneSits === 'combos' ? (window.__kaspComboAnim?.drone(cameraAnswer.angle) ?? null) : null;
+        // the flight in and out, straight down and up, with the landing's wobble (droneLift, worked out in camera())
         droneAnswer.x = at.x + (flight?.x ?? 0);
         droneAnswer.y = at.y + (flight?.y ?? 0);
-        droneAnswer.z = at.z + (flight?.z ?? 0);
-        droneAnswer.shown = droneShown;
+        droneAnswer.z = at.z + (flight?.z ?? 0) + droneLift;
+        droneAnswer.shown = droneIn > 0;
         return droneAnswer;
     }
 
