@@ -6,6 +6,10 @@
 // no padding), decoded once and played from memory with loop = true, which repeats it sample for sample; an audio element
 // leaves a small gap at every restart, so it is only the fallback when the sound cannot be decoded. Its switch, set in the
 // extension's settings tab, applies at once: turned off, the music stops, and turned on again before the end, it starts.
+import { kaspBattle } from '../core/battle';
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+
 (function () {
     'use strict';
 
@@ -47,7 +51,7 @@
     // The user's switch, set in the extension's settings tab: read once at start and kept here, and the switch service
     // (src/modules/switches.ts) calls back with every change (at the end of this script), which applies it at once. Without the
     // service the switch counts as on.
-    let switchedOn = window.kaspSwitches?.isOn(SWITCH_KEY) ?? true;
+    let switchedOn = kaspSwitches.isOn(SWITCH_KEY);
 
     // When the battle ends (epoch ms), worked out from the time left when it arrived, or null when no battle is running.
     let endAt: number | null = null;
@@ -190,7 +194,7 @@
         }
     }
 
-    window.kaspMessages?.on('kasp:battle-time', (data) => {
+    kaspMessages.on('kasp:battle-time', (data) => {
         if (isBattleTimeMessage(data)) onBattleTime(data.detail);
     });
 
@@ -226,11 +230,11 @@
     }
 
     // Leaving the battle (the battle service, src/modules/battle.ts, sees its canvas go away) ends it here too.
-    window.kaspBattle?.onChange((on) => {
+    kaspBattle.onChange((on) => {
         if (!on) endBattle();
     });
     // A flip in the settings tab: checked at once, so the music stops, or starts inside the last 50 seconds.
-    window.kaspSwitches?.onChange(SWITCH_KEY, (on) => {
+    kaspSwitches.onChange(SWITCH_KEY, (on) => {
         switchedOn = on;
         check();
     });

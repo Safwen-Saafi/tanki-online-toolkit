@@ -3,6 +3,9 @@
 // this script plays extension/sounds/grenade-throw.mp3 from the start for it (not for a repeat of the same reload, see
 // isRepeatOfLastReload). The sound has its own audio element, so the kill sounds neither stop it nor are stopped by it.
 // The sound of a kill with a grenade is a kill sound and lives in kill_sounds.ts.
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+
 (function () {
     'use strict';
 
@@ -14,8 +17,8 @@
     // The user's switch, set in the extension's settings tab: read once at start and kept here, and the switch service
     // (src/modules/switches.ts) calls back with every change, so it applies at once with nothing read in between. The sound
     // is always loaded for that. Without the service the switch counts as on.
-    let switchedOn = window.kaspSwitches?.isOn(SWITCH_KEY) ?? true;
-    window.kaspSwitches?.onChange(SWITCH_KEY, (on) => {
+    let switchedOn = kaspSwitches.isOn(SWITCH_KEY);
+    kaspSwitches.onChange(SWITCH_KEY, (on) => {
         switchedOn = on;
     });
 
@@ -70,7 +73,7 @@
         playThrowSound();
     }
 
-    window.kaspMessages?.on('kasp:grenade-throw', (data) => {
+    kaspMessages.on('kasp:grenade-throw', (data) => {
         if (isThrowMessage(data)) onThrow(data.reloadMs);
     });
 

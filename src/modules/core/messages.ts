@@ -1,9 +1,9 @@
 // Isolated-world content script: the message service. The injector and the modules talk through window.postMessage, and every
 // message posted on the page reaches every message listener of this world, the game's own messages too (its coroutines post
 // one for each batch of work). So this world has one listener, here: it drops anything that is not an object with a type at
-// once, and hands the rest to the modules waiting for that type. It publishes window.kaspMessages for the other modules, which
+// once, and hands the rest to the modules waiting for that type. It exports kaspMessages for the other modules, which
 // share this isolated world, and loads right after switches.js, so every module finds it when it starts.
-(function () {
+export const kaspMessages: KaspMessages = (function () {
     'use strict';
 
     const LOG = '[KI-test][messages]';
@@ -34,5 +34,5 @@
         else list.push(action);
     }
 
-    window.kaspMessages = { on };
+    return { on };
 })();

@@ -1,5 +1,5 @@
 // Isolated-world content script: the battle tab colours editor (build-plan 32b; its look, layout B, build-plan 32e). The settings
-// tab's Edit button opens it (window.kaspTabEditor.open): a window in our garage and lobby glass, in the page's body, with a full
+// tab's Edit button opens it (kaspTabEditor.open): a window in our garage and lobby glass, in the page's body, with a full
 // copy of the real battle tab on the left (extension/data/battle_tab_copy.json, made by scripts/battle-tab-copy/make.mjs, made-up
 // names and the game's pictures bundled in extension/battle_tab_copy/), over no map or one of the owner's battle screenshots
 // (extension/battle_tab_copy/maps/), and on the right a glass panel showing one part at a time, picked on a rail of three buttons:
@@ -7,21 +7,19 @@
 // (the draft); Save writes the draft to the saved keys in one go, and battle_tab.ts applies them to the real tab. Undo puts the
 // draft back to what is saved; closing drops it. While the window is open its keys and clicks stop here, so the game behind never
 // gets them. Nothing of it runs in a battle, and nothing runs while it is closed.
-(function () {
+import { kaspRowLooks, kaspTabRules } from '../battle/battle_tab';
+import { kaspSwitches } from '../core/switches';
+
+export const kaspTabEditor: KaspTabEditor = (function () {
     'use strict';
 
     const LOG = '[KI-test][tab-editor]';
     const COPY_FILE = 'data/battle_tab_copy.json';
     // In the copy every extension address starts with this (make.mjs); it becomes the extension's own address here.
     const EXT = '{ext}';
-    // What a good key is: battle_tab.ts's rules (window.kaspTabRules, audit F-71), so the editor reads and saves the keys exactly as
-    // a battle reads them. battle_tab.js loads before this script; without it there is no editor.
-    const published = window.kaspTabRules;
-    if (published === undefined) {
-        console.warn(`${LOG} the battle tab rules are missing; the editor is off`);
-        return;
-    }
-    const rules: KaspTabRules = published;
+    // What a good key is: battle_tab.ts's rules (kaspTabRules, audit F-71), so the editor reads and saves the keys exactly as
+    // a battle reads them.
+    const rules: KaspTabRules = kaspTabRules;
 
     // The saved keys (battle_tab.ts reads them; 32c and 32d read them too). No key = the game's own colour (FALLBACK); the own row
     // with no key follows the allies' colour, and the background with no second colour is one colour, as before the editor.
@@ -49,7 +47,7 @@
     const GAME_SOLID = rules.gameSolid;
     const isFrostOrOff = (value: number): boolean => value === 0 || rules.isFrost(value);
 
-    // My row look (build-plan 32c): a look from data/row_looks.json (window.kaspRowLooks, battle_tab.ts) behind the own row and an
+    // My row look (build-plan 32c): a look from data/row_looks.json (kaspRowLooks, battle_tab.ts) behind the own row and an
     // effect over it. Their keys are locked (32d's presets store them); battle_tab.ts reads them too.
     const LOOK_KEY = 'kasp_tabrow_look';
     const EFFECT_KEY = 'kasp_tabrow_effect';
@@ -166,7 +164,7 @@
 
     // ---- the saved colours ----
 
-    const choice = (key: string): string | null => window.kaspSwitches?.getChoice(key) ?? null;
+    const choice = (key: string): string | null => kaspSwitches.getChoice(key);
     const colourOf = (key: string): string | null => rules.colour(choice(key));
 
     function readSaved(): Colours {
@@ -197,7 +195,7 @@
     // Writes every key; a value equal to its default removes the key, as the colour rows always did.
     function writeSaved(colours: Colours): void {
         const set = (key: string, value: string | null): void => {
-            window.kaspSwitches?.setChoice(key, value);
+            kaspSwitches.setChoice(key, value);
         };
         for (const part of ['bg', 'allies', 'enemies', 'box', 'text'] as const) set(KEYS[part], colours[part] === FALLBACK[part] ? null : colours[part]);
         set(KEYS.own, colours.own);
@@ -283,7 +281,7 @@
     }
 
     function writeSlot(key: string, c: Colours | null): void {
-        window.kaspSwitches?.setChoice(key, c === null ? null : JSON.stringify({ v: SLOT_VERSION, ...c }));
+        kaspSwitches.setChoice(key, c === null ? null : JSON.stringify({ v: SLOT_VERSION, ...c }));
     }
 
     // ---- the copy's data, checked before use ----
@@ -843,7 +841,7 @@
         parts.colours.append(section(heading(TEXT.colours[language]), colours), section(heading(TEXT.background[language]), solid, frost));
 
         // ---- My row: the look (32c), the three kinds, a search over the flags, and the kind's tiles, each a small own row with
-        // that look, None first. The looks come from their file (window.kaspRowLooks, read once); until it is read the part is
+        // that look, None first. The looks come from their file (kaspRowLooks, read once); until it is read the part is
         // empty, and if it cannot be read a line says so, while the colours and the effect work as ever. Then the effect. ----
         let looks = new Map<string, KaspRowLook>();
         // whether the file's answer came (the looks, or that it cannot be read)
@@ -1095,8 +1093,7 @@
         paint();
         showPart();
 
-        const rowLooks = window.kaspRowLooks;
-        (rowLooks === undefined ? Promise.resolve(null) : rowLooks.load()).then((list) => {
+        kaspRowLooks.load().then((list) => {
             if (open?.veil !== veil) return;
             if (list === null) {
                 lookPart.append(element('div', 'kasp-tab-editor-missing', TEXT.noLooks[language]));
@@ -1216,5 +1213,5 @@
         veil.remove();
     }
 
-    window.kaspTabEditor = { open: openEditor, close: closeEditor, summary };
+    return { open: openEditor, close: closeEditor, summary };
 })();

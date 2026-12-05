@@ -4,6 +4,14 @@
 // another tab opens. It never removes or moves anything the game made. A switch whose module applies it only at start-up is
 // marked; when settings close and one of those differs from how it was when the page started, the page reloads, once.
 // See blueprint/context/settings-tab.md (the game's settings screen, what was proven on it).
+import { kaspRowLooks } from '../battle/battle_tab';
+import { kaspBattle } from '../core/battle';
+import { kaspLanguage } from '../core/language';
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+import { kaspTabEditor } from './battle_tab_editor';
+import { kaspLoadingScreens } from './loading_screens';
+
 (function () {
     'use strict';
 
@@ -822,12 +830,12 @@
     // Through the switch service (src/modules/switches.ts), which knows how a switch is saved and tells the live modules of a
     // change. Without it every switch shows on and nothing can be saved.
     function isOn(key: string): boolean {
-        return window.kaspSwitches?.isOn(key) ?? true;
+        return kaspSwitches.isOn(key);
     }
 
     // False when it was not saved, so the switch stays where it was.
     function save(key: string, on: boolean): boolean {
-        return window.kaspSwitches?.set(key, on) ?? false;
+        return kaspSwitches.set(key, on);
     }
 
 
@@ -835,21 +843,21 @@
     const atStart = new Map(SWITCHES.filter((entry) => !entry.live).map((entry) => [entry.key, isOn(entry.key)]));
 
     // The game colour is written into the game's code when it starts (injector.ts), so a new colour waits for the next start too.
-    const themeAtStart = window.kaspSwitches?.getChoice(THEME_KEY) ?? null;
+    const themeAtStart = kaspSwitches.getChoice(THEME_KEY);
 
     // The loading pictures are read when the page starts (loading_screens.ts), so a change waits for the next start too.
-    const picturesAtStart = new Map(LOADING_PICTURES.map((entry) => [entry.key, window.kaspSwitches?.getChoice(entry.key) ?? null]));
+    const picturesAtStart = new Map(LOADING_PICTURES.map((entry) => [entry.key, kaspSwitches.getChoice(entry.key)]));
 
     // True when closing settings will reload: a reload switch, or the game colour, differs from how it was at start, so flipping
     // one off and on again waits for nothing.
     // The dropdowns read when the game starts, as they were then.
-    const choicesAtStart = new Map(CHOICES.filter((entry) => entry.atStart === true).map((entry) => [entry.key, window.kaspSwitches?.getChoice(entry.key) ?? null]));
+    const choicesAtStart = new Map(CHOICES.filter((entry) => entry.atStart === true).map((entry) => [entry.key, kaspSwitches.getChoice(entry.key)]));
 
     function reloadWaiting(): boolean {
-        for (const [key, value] of choicesAtStart) if ((window.kaspSwitches?.getChoice(key) ?? null) !== value) return true;
+        for (const [key, value] of choicesAtStart) if (kaspSwitches.getChoice(key) !== value) return true;
         for (const [key, on] of atStart) if (isOn(key) !== on) return true;
-        for (const [key, value] of picturesAtStart) if ((window.kaspSwitches?.getChoice(key) ?? null) !== value) return true;
-        return (window.kaspSwitches?.getChoice(THEME_KEY) ?? null) !== themeAtStart;
+        for (const [key, value] of picturesAtStart) if (kaspSwitches.getChoice(key) !== value) return true;
+        return kaspSwitches.getChoice(THEME_KEY) !== themeAtStart;
     }
 
     function element(tag: string, className: string, text?: string): HTMLElement {
@@ -948,7 +956,7 @@
     }
 
     function saved(entry: ChoiceEntry): ChoiceOption {
-        const value = window.kaspSwitches?.getChoice(entry.key) ?? null;
+        const value = kaspSwitches.getChoice(entry.key);
         return entry.options.find((option) => option.value === value) ?? entry.options.find((option) => option.value === entry.fallback) ?? entry.options[0];
     }
 
@@ -1008,7 +1016,7 @@
             item.append(picture, element('span', 'kasp-dropdown-text', optionLabel(option, language)));
             onPress(item, () => {
                 // The fallback is saved as no key, so it stays the default if the default ever changes.
-                if (!(window.kaspSwitches?.setChoice(entry.key, option.value === entry.fallback ? null : option.value) ?? false)) return;
+                if (!kaspSwitches.setChoice(entry.key, option.value === entry.fallback ? null : option.value)) return;
                 refresh();
                 changed();
                 close();
@@ -1043,7 +1051,7 @@
         node.setAttribute('aria-label', title);
         const circles = new Map<string, HTMLElement>();
         const refresh = (): void => {
-            const saved = window.kaspSwitches?.getChoice(THEME_KEY) ?? null;
+            const saved = kaspSwitches.getChoice(THEME_KEY);
             const current = THEME_COLOURS.some((colour) => colour.value === saved) ? saved : THEME_FALLBACK;
             for (const [value, circle] of circles) {
                 circle.classList.toggle(COLOUR_CHOSEN, value === current);
@@ -1057,7 +1065,7 @@
             circle.setAttribute('aria-label', colour.label[language]);
             circle.title = colour.label[language];
             onPress(circle, () => {
-                if (!(window.kaspSwitches?.setChoice(THEME_KEY, colour.value === THEME_FALLBACK ? null : colour.value) ?? false)) return;
+                if (!kaspSwitches.setChoice(THEME_KEY, colour.value === THEME_FALLBACK ? null : colour.value)) return;
                 refresh();
                 onChange();
             });
@@ -1094,12 +1102,12 @@
             percent.textContent = `(${value}%)`;
         };
         const refresh = (): void => {
-            const saved = Number(window.kaspSwitches?.getChoice(entry.key) ?? '100');
+            const saved = Number(kaspSwitches.getChoice(entry.key) ?? '100');
             show(Number.isFinite(saved) ? Math.max(0, Math.min(100, Math.round(saved))) : 100);
         };
         input.addEventListener('input', () => {
             const value = Number(input.value);
-            window.kaspSwitches?.setChoice(entry.key, value === 100 ? null : String(value));
+            kaspSwitches.setChoice(entry.key, value === 100 ? null : String(value));
             show(value);
         });
         refresh();
@@ -1138,13 +1146,11 @@
         }
         edit.append(pencil, document.createTextNode(TEXT.edit[language]));
         node.append(preview, edit);
-        // the looks file is read once (window.kaspRowLooks); a later refresh wins over an earlier one still waiting for it
+        // the looks file is read once (kaspRowLooks); a later refresh wins over an earlier one still waiting for it
         let asked = 0;
-        // The colours come from the editor's summary only, which knows the game's own (audit F-71); without the editor the card
-        // stays empty.
+        // The colours come from the editor's summary only, which knows the game's own (audit F-71).
         const refresh = (): void => {
-            const summary = window.kaspTabEditor?.summary(language);
-            if (summary === undefined) return;
+            const summary = kaspTabEditor.summary(language);
             dots.replaceChildren(...summary.swatches.map((colour) => {
                 const dot = element('i', '');
                 dot.style.setProperty('background', colour);
@@ -1167,11 +1173,11 @@
             };
             draw(undefined);
             const lookId = summary.look;
-            if (lookId !== null) window.kaspRowLooks?.load().then((list) => draw(list?.find((look) => look.id === lookId))).catch(() => undefined);
+            if (lookId !== null) kaspRowLooks.load().then((list) => draw(list?.find((look) => look.id === lookId))).catch(() => undefined);
         };
         onPress(edit, () => {
             if (node.classList.contains(BLOCKED)) return;
-            window.kaspTabEditor?.open(language, refresh);
+            kaspTabEditor.open(language, refresh);
         });
         refresh();
         return { node, refresh };
@@ -1212,8 +1218,8 @@
         node.append(element('h3', 'kasp-choice-title', entry.label[language]), element('p', 'kasp-loadpic-hint', entry.hint[language]), row, message, input);
 
         const refresh = (): void => {
-            const value = window.kaspSwitches?.getChoice(entry.key) ?? null;
-            const has = value !== null && (window.kaspLoadingScreens?.isPicture(value) ?? false);
+            const value = kaspSwitches.getChoice(entry.key);
+            const has = value !== null && kaspLoadingScreens.isPicture(value);
             if (has) picture.src = value;
             else picture.removeAttribute('src');
             preview.classList.toggle('kasp-loadpic-has', has);
@@ -1222,15 +1228,13 @@
             message.textContent = '';
         };
         const take = async (file: File): Promise<void> => {
-            const maker = window.kaspLoadingScreens;
-            if (maker === undefined) return;
             message.textContent = TEXT.making[language];
-            const made = await maker.fromFile(file);
+            const made = await kaspLoadingScreens.fromFile(file);
             if (!made.ok) {
                 message.textContent = TEXT[made.reason][language];
                 return;
             }
-            if (!(window.kaspSwitches?.setChoice(entry.key, made.value) ?? false)) {
+            if (!kaspSwitches.setChoice(entry.key, made.value)) {
                 message.textContent = TEXT.noRoom[language];
                 return;
             }
@@ -1247,7 +1251,7 @@
         });
         onPress(back, () => {
             if (node.classList.contains(BLOCKED) || back.classList.contains('kasp-at-default')) return;
-            if (!(window.kaspSwitches?.setChoice(entry.key, null) ?? false)) return;
+            if (!kaspSwitches.setChoice(entry.key, null)) return;
             refresh();
             changed();
         });
@@ -1527,7 +1531,7 @@
     // two sections and none above the first, then the notice and RESET ALL. It is made each time our tab opens, so it always shows
     // what is saved. Its preview (previewNode) is made with it.
     function makePanel(): HTMLElement {
-        const language = window.kaspLanguage?.get() ?? 'EN';
+        const language = kaspLanguage.get();
         const panel = element('div', `${PANEL_MARK} SettingsComponentStyle-scrollingMenu SettingsComponentStyle-settingsBlockOptions`);
         const rows: Array<[SwitchEntry, HTMLElement]> = [];
         const choices: Array<[ChoiceEntry, Choice]> = [];
@@ -1695,23 +1699,23 @@
         reset.appendChild(element('span', '', TEXT.reset[language]));
         onPress(reset, () => {
             for (const [entry, row] of rows) {
-                save(entry.key, window.kaspSwitches?.onByDefault(entry.key) ?? true);
+                save(entry.key, kaspSwitches.onByDefault(entry.key));
                 setSwitch(row, isOn(entry.key));
             }
             for (const [entry, choice] of choices) {
-                window.kaspSwitches?.setChoice(entry.key, null);
+                kaspSwitches.setChoice(entry.key, null);
                 choice.refresh();
             }
-            window.kaspSwitches?.setChoice(THEME_KEY, null);
+            kaspSwitches.setChoice(THEME_KEY, null);
             palette?.refresh();
-            for (const key of TAB_COLOUR_KEYS) window.kaspSwitches?.setChoice(key, null);
+            for (const key of TAB_COLOUR_KEYS) kaspSwitches.setChoice(key, null);
             tabColours?.refresh();
             for (const [key, picture] of loadings) {
-                window.kaspSwitches?.setChoice(key, null);
+                kaspSwitches.setChoice(key, null);
                 picture.refresh();
             }
             for (const [key, slider] of sliders) {
-                window.kaspSwitches?.setChoice(key, null);
+                kaspSwitches.setChoice(key, null);
                 slider.refresh();
             }
             switched();
@@ -1782,7 +1786,7 @@
     // The colours editor's window goes with the panel too (build-plan 32b), dropping what it has not saved.
     function dropPreview(): void {
         closeZoom();
-        window.kaspTabEditor?.close();
+        kaspTabEditor.close();
         previewNode?.remove();
         previewNode = null;
     }
@@ -1833,18 +1837,17 @@
     function start(): void {
         watch();
         // A safety net for a battle canvas added deeper than the app's root's own children.
-        window.kaspBattle?.onChange(() => {
+        kaspBattle.onChange(() => {
             if (!settingsOpen) watch();
         });
         sync();
-        if (window.kaspSwitches === undefined) console.warn(`${LOG} the switch service is missing, no switch can be saved`);
         console.log(`${LOG} ready`);
     }
 
     // The garage Combos screen's own "Equip protections" switch (build-plan 31b, combos_screen.ts, the page's world): it asks here,
     // since this file is the one place a switch is saved. Only that one key, only a true or false.
-    window.kaspMessages?.on('kasp:combo-protections', (data) => {
-        if (typeof data['on'] === 'boolean') window.kaspSwitches?.set('kasp_comboprotections', data['on']);
+    kaspMessages.on('kasp:combo-protections', (data) => {
+        if (typeof data['on'] === 'boolean') kaspSwitches.set('kasp_comboprotections', data['on']);
     });
 
 

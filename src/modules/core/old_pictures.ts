@@ -7,11 +7,13 @@
 // server and never change, and an augment added after the devs' change has no old picture and keeps the game's own, so there is
 // no upkeep.
 // This script does two things. It tells the page (kasp:old-pictures), where src/injector.ts swaps an address as the game assigns
-// it, and it publishes window.kaspOldPictures so the modules that draw a game picture themselves (augments.ts) show the same
+// it, and it exports kaspOldPictures so the modules that draw a game picture themselves (augments.ts) show the same
 // picture: the page's hooks never see what an isolated script writes. The rule for a stable path and a file name is also written in
 // src/injector.ts and in scripts/old-style-picture/lib.mjs, on purpose, since scripts share no imports; change all three together.
 // Off when its switch, kasp_old_pictures, is off in the extension's settings tab.
-(function () {
+import { kaspSwitches } from './switches';
+
+export const kaspOldPictures: KaspOldPictures = (function () {
     'use strict';
 
     const LOG = '[KI-test][old pictures]';
@@ -32,7 +34,7 @@
 
     // The user's switch, set in the extension's settings tab: read once at start through the switch service
     // (src/modules/switches.ts), so a change applies after a reload. Without the service the switch counts as on.
-    const switchedOn = window.kaspSwitches?.isOn(SWITCH_KEY) ?? true;
+    const switchedOn = kaspSwitches.isOn(SWITCH_KEY);
 
     function describeError(e: unknown): string {
         return e instanceof Error ? e.message : String(e);
@@ -82,7 +84,7 @@
         if (path !== null) failed.add(path);
     }
 
-    window.kaspOldPictures = { swap, keyOf, markFailed };
+    const service: KaspOldPictures = { swap, keyOf, markFailed };
 
     function readList(value: unknown): ReadonlySet<string> | null {
         if (typeof value !== 'object' || value === null) return null;
@@ -113,4 +115,5 @@
 
     if (!switchedOn) console.log(`${LOG} disabled (switch ${SWITCH_KEY} is off)`);
     else void load();
+    return service;
 })();

@@ -255,7 +255,7 @@ interface KaspSwitches {
 // its window over the settings (saved is called after each Save); close() closes it and drops what is not saved; summary() is what the
 // settings panel's card shows (32e): the saved background (a colour or a gradient), allies, enemies, own row, text and box colours as
 // CSS, whether everything is the game's own, and for its small own row the row's and the text's colours, the saved look's id (or
-// null; settings_tab.ts finds it in window.kaspRowLooks) and the effect with its name in the language asked.
+// null; settings_tab.ts finds it in kaspRowLooks) and the effect with its name in the language asked.
 interface KaspTabEditorSummary {
     readonly swatches: readonly string[];
     readonly gameOwn: boolean;
@@ -328,8 +328,8 @@ interface KaspMessages {
     readonly on: (type: string, action: (data: Readonly<Record<string, unknown>>) => void) => void;
 }
 
-// Published by src/modules/core/battle.ts, which follows the screen marks page_marks.ts writes on <html>: window.kaspBattle (a
-// battle on screen) and window.kaspGarage (a garage screen or the Containers screen on screen). isOn() is the last answer;
+// Exported by src/modules/core/battle.ts, which follows the screen marks page_marks.ts writes on <html>: kaspBattle (a
+// battle on screen) and kaspGarage (a garage screen or the Containers screen on screen). isOn() is the last answer;
 // onChange(action) is called with the new value only when it changes.
 interface KaspScreen {
     readonly isOn: () => boolean;
@@ -1180,7 +1180,7 @@ interface KaspLobbyDroneApi {
 }
 
 // Published by src/injector.ts, the page's world's first script (audit 2026-11-30, F-77): the extension's saved settings for the
-// page's world, which cannot reach window.kaspSwitches. isOn(key): a switch by the rule of switches.ts; choice(key): the text under
+// page's world, which cannot import kaspSwitches. isOn(key): a switch by the rule of switches.ts; choice(key): the text under
 // a key, null with none; volume(key): a 0 to 100 slider (no key: 100) as a loudness, the square of its share; language(): the
 // game's language from language.ts's mark on <html>, English until it is there.
 interface KaspPageSettings {
@@ -1451,15 +1451,4 @@ interface Window {
     // Called by each showcase card the game unmounts (takes the Buy all button out, the game reuses its grid for the other shop tabs).
     __kaspShopCardGone?: () => void;
     __kaspShopDialogShown?: () => void;
-    kaspLanguage?: KaspLanguage;
-    kaspGarageTab?: KaspGarageTabReader;
-    kaspOldPictures?: KaspOldPictures;
-    kaspSwitches?: KaspSwitches;
-    kaspTabEditor?: KaspTabEditor;
-    kaspRowLooks?: KaspRowLooks;
-    kaspTabRules?: KaspTabRules;
-    kaspLoadingScreens?: KaspLoadingScreens;
-    kaspMessages?: KaspMessages;
-    kaspBattle?: KaspScreen;
-    kaspGarage?: KaspScreen;
 }

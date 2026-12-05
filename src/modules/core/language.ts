@@ -1,9 +1,9 @@
 // Isolated-world content script. Works out the game's language and shares it with the other modules through
-// window.kaspLanguage: get() is the language so far (EN until one is found) and whenKnown resolves once, when it
+// kaspLanguage, which it exports: get() is the language so far (EN until one is found) and whenKnown resolves once, when it
 // settles; then it is also written on <html> as data-kasp-language, for the page's world. It stops at
 // the first real answer or when the main menu appears, and has no timeout, because the game can take any time to
 // load and a language change reloads the page.
-(function () {
+export const kaspLanguage: KaspLanguage = (function () {
     'use strict';
 
     const LOG = '[KI-test][language]';
@@ -58,7 +58,7 @@
     function settle(source: Source): void {
         settled = true;
         window.clearInterval(pollTimer);
-        // for the page's world, which cannot reach window.kaspLanguage (the lobby's roast bubble and mode notes)
+        // for the page's world, which cannot import kaspLanguage (the lobby's roast bubble and mode notes)
         document.documentElement.setAttribute('data-kasp-language', currentLanguage);
         resolveKnown(currentLanguage);
         console.log(`${LOG} ${currentLanguage} (${source})`);
@@ -76,8 +76,9 @@
         if (document.querySelector(MAIN_MENU_SELECTOR) !== null) settle('default');
     }
 
-    window.kaspLanguage = { get: () => currentLanguage, whenKnown };
+    const service: KaspLanguage = { get: () => currentLanguage, whenKnown };
 
     check();
     if (!settled) pollTimer = window.setInterval(check, POLL_MS);
+    return service;
 })();

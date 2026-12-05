@@ -11,6 +11,9 @@
 // A file that cannot be loaded leaves its numbers as the game's own sound; when nothing can be loaded, nothing is sent. Each
 // group names its weapon ("weapon": "magnum"), and each weapon has its own switch in the extension's settings tab, read once at
 // start: a weapon switched off keeps the game's own sounds, and with every weapon off nothing is set up at all.
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+
 (function () {
     'use strict';
 
@@ -36,7 +39,7 @@
     // A weapon's switch, set in the extension's settings tab: read through the switch service (src/modules/switches.ts) when
     // the list is read at start, so a change applies after a reload. Without the service every switch counts as on.
     function isWeaponOn(weapon: string): boolean {
-        return window.kaspSwitches?.isOn(SWITCH_PREFIX + weapon) ?? true;
+        return kaspSwitches.isOn(SWITCH_PREFIX + weapon);
     }
 
     // What the data file holds that was left out. They are printed in one warning when the file is read, so a typo in the
@@ -215,7 +218,7 @@
         };
 
         // set up before the sound files load, since the message may come while they do
-        window.kaspMessages?.on('kasp:mounted', (data) => {
+        kaspMessages.on('kasp:mounted', (data) => {
             const next = readMountedTurret(data);
             if (next === null) return;
             // an item the garage names teaches the id for the battle's lists, which give no names

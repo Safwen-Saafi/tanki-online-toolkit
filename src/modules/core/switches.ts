@@ -1,6 +1,6 @@
 // Isolated-world content script: the switch service. It is the one place that knows how a feature's switch is saved: off is the
 // exact text 0 under its localStorage key, on is no key, any other value is on, and a storage that cannot be read counts as on.
-// It publishes window.kaspSwitches for the other modules, which share this isolated world, and loads right after language.js so
+// It exports kaspSwitches for the other modules, which share this isolated world, and loads right after language.js so
 // every module finds it when it starts. The settings tab saves through set(); a live module reads its switch once and leaves an
 // action with onChange(), which set() calls directly with the new value, so a change reaches it at once, with no loop and no
 // event the game's page could see. A reload module just reads its switch once at start. A choice (such as the chat's target
@@ -8,7 +8,7 @@
 // storage that cannot be read, means the module's own default.
 // A few switches are off by default (OFF_BY_DEFAULT): for those on is the exact text 1 and off is no key, so a fresh profile, or a
 // storage that cannot be read, has them off.
-(function () {
+export const kaspSwitches: KaspSwitches = (function () {
     'use strict';
 
     const LOG = '[KI-test][switches]';
@@ -97,5 +97,5 @@
     // a switch's value on a fresh profile and after the settings tab's RESET ALL (the one list of off-by-default switches is here)
     const onByDefault = (key: string): boolean => !OFF_BY_DEFAULT.has(key);
 
-    window.kaspSwitches = { isOn, set, onChange, getChoice, setChoice, onChoice, onByDefault };
+    return { isOn, set, onChange, getChoice, setChoice, onChoice, onByDefault };
 })();

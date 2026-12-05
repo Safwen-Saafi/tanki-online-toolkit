@@ -4,6 +4,8 @@
 // (data-kasp-showroom-floor) only once its garage edits went in, so a game build they miss keeps the game's own garage. In a
 // battle the floor is hidden (styles/showroom.css, by page_marks.ts's data-kasp-at-battle), so it costs nothing there. The switch
 // applies after a reload.
+import { kaspSwitches } from '../core/switches';
+
 (function () {
     'use strict';
 
@@ -11,7 +13,7 @@
     const PICTURE_ATTRIBUTE = 'data-kasp-showroom-picture';
     const FLOOR_PICTURE = 'showroom/floor.png';
 
-    if (!(window.kaspSwitches?.isOn(SWITCH_KEY) ?? true)) return;
+    if (!kaspSwitches.isOn(SWITCH_KEY)) return;
     try {
         document.documentElement.setAttribute(PICTURE_ATTRIBUTE, chrome.runtime.getURL(FLOOR_PICTURE));
     } catch {

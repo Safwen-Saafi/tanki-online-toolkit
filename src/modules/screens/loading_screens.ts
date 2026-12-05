@@ -9,12 +9,14 @@
 //     the game has only those two users of it). Its dark top fade, a layer inside it, stays.
 // At document_start this script reads the three saved pictures once and writes one style element of its own with the rules for the
 // pictures that are set. Nothing watches the page and nothing is rewritten while playing: a new or removed picture applies at the
-// next start (the settings tab reloads the game when settings close). It also publishes window.kaspLoadingScreens for the settings
+// next start (the settings tab reloads the game when settings close). It also exports kaspLoadingScreens for the settings
 // tab, which makes the picture from the player's file with fromFile and checks a saved value with isPicture.
 // The Random Tanki loading screens switch (build-plan 30) puts a picture of the bundled pack (extension/loading_art/, listed in
 // data/loading_art.json) on the battle and plain screens, a new one each time; while it is on, the player's own pictures for
 // those two screens are not used: see startArt.
-(function () {
+import { kaspSwitches } from '../core/switches';
+
+export const kaspLoadingScreens: KaspLoadingScreens = (function () {
     'use strict';
 
     const LOG = '[KI-test][loading-screens]';
@@ -47,12 +49,12 @@
     }
 
     function start(): void {
-        const battle = window.kaspSwitches?.getChoice(BATTLE_KEY) ?? null;
-        const plain = window.kaspSwitches?.getChoice(PLAIN_KEY) ?? null;
-        const entrance = window.kaspSwitches?.getChoice(START_KEY) ?? null;
+        const battle = kaspSwitches.getChoice(BATTLE_KEY);
+        const plain = kaspSwitches.getChoice(PLAIN_KEY);
+        const entrance = kaspSwitches.getChoice(START_KEY);
         const rules: string[] = [];
         // While the random pictures are on, the player's own battle and plain pictures are not used (owner 2026-11-29: one of the two).
-        const art = window.kaspSwitches?.isOn(ART_KEY) ?? true;
+        const art = kaspSwitches.isOn(ART_KEY);
         if (!art && isPicture(battle)) rules.push(rule('.ApplicationLoaderComponentStyle-container.-background', battle));
         if (!art && isPicture(plain)) rules.push(rule('.LobbyLoaderComponentStyle-container, #preloader', plain));
         if (isPicture(entrance)) rules.push(rule('.-entranceBackground', entrance));
@@ -132,7 +134,7 @@
     }
 
     async function startArt(): Promise<void> {
-        if (window.kaspSwitches?.isOn(ART_KEY) === false) return;
+        if (!kaspSwitches.isOn(ART_KEY)) return;
         const screens = ART_SCREENS;
         const pictures = await readArt();
         if (pictures.length === 0) return;
@@ -190,5 +192,5 @@
 
     start();
     void startArt();
-    window.kaspLoadingScreens = { fromFile, isPicture };
+    return { fromFile, isPicture };
 })();

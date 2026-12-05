@@ -5,6 +5,12 @@
 // Augments, Skins and Shot color tabs) and the left panel's spec, the Containers screen, the battle tab. It has three switches in
 // the extension's settings tab: the augment info (the left panel's spec and the Containers screen's matching), the hidden cards,
 // and the battle tab's augment info.
+import { kaspGarage } from '../core/battle';
+import { kaspGarageTab } from '../core/garage_tab';
+import { kaspLanguage } from '../core/language';
+import { kaspOldPictures } from '../core/old_pictures';
+import { kaspSwitches } from '../core/switches';
+
 (function () {
     'use strict';
 
@@ -91,9 +97,9 @@
     // The user's switches, set in the extension's settings tab, through the switch service (src/modules/switches.ts). The
     // garage's two are read once at start, so a change applies after a reload; the battle tab's is followed live (18e).
     // Without the service every switch counts as on.
-    const infoOn = window.kaspSwitches?.isOn(INFO_SWITCH_KEY) ?? true;
-    const hiddenOn = window.kaspSwitches?.isOn(HIDDEN_SWITCH_KEY) ?? true;
-    let battleInfoOn = window.kaspSwitches?.isOn(BATTLE_INFO_SWITCH_KEY) ?? true;
+    const infoOn = kaspSwitches.isOn(INFO_SWITCH_KEY);
+    const hiddenOn = kaspSwitches.isOn(HIDDEN_SWITCH_KEY);
+    let battleInfoOn = kaspSwitches.isOn(BATTLE_INFO_SWITCH_KEY);
 
     // Keeps only the entries that are still a valid file; anything else counts as no cache.
     function readCache(): AugmentsCache {
@@ -160,7 +166,7 @@
 
     // A language change reloads the page, so the language the game starts in is the only one this page needs.
     async function loadAugments(): Promise<void> {
-        const language = await (window.kaspLanguage?.whenKnown ?? Promise.resolve<KaspLanguageCode>('EN'));
+        const language = await kaspLanguage.whenKnown;
         const cache = readCache();
         const entry = await loadLanguage(language, cache[language]);
         augmentsFile = entry?.file ?? null;
@@ -475,7 +481,7 @@
         rewardRequestGap = REWARD_REQUEST_GAP_MS;
         const item = currentItem;
         const row = document.querySelector(CARD_ROW_SELECTOR);
-        const tab = window.kaspGarageTab?.read() ?? null;
+        const tab = kaspGarageTab.read();
         if (tab !== lastTab) {
             lastTab = tab;
             removeHiddenMarks();
@@ -528,7 +534,7 @@
     function panelTick(): void {
         const item = currentItem;
         const row = document.querySelector(CARD_ROW_SELECTOR);
-        if (lastTab !== 'augments' || item === null || row === null || window.kaspGarageTab?.read() !== 'augments') return;
+        if (lastTab !== 'augments' || item === null || row === null || kaspGarageTab.read() !== 'augments') return;
         if (hiddenOn && !(infoOn && augmentsFile === null)) sideTick();
         panelSpecTick(item, row);
     }
@@ -571,7 +577,7 @@
     // The game's address of a picture as it is shown: the old picture bundled in the extension when there is one (old_pictures.ts).
     // The page's own hooks never see what this script writes, so every picture it draws asks here, like the game's own pictures get it.
     function shownPicture(address: string): string {
-        return window.kaspOldPictures?.swap(address) ?? address;
+        return kaspOldPictures.swap(address);
     }
 
     // The picture is shown on the game's own page, so only an https address on the game's server is taken.
@@ -668,7 +674,7 @@
                 if (card.dataset[PICTURE_KEY] !== shown || failedPictures.has(image)) return;
                 // The old picture did not load: the next pass draws the card with the game's own picture.
                 if (shown !== image) {
-                    window.kaspOldPictures?.markFailed(image);
+                    kaspOldPictures.markFailed(image);
                     undrawCard(card);
                     return;
                 }
@@ -1076,7 +1082,7 @@
     const tilePictures = new WeakMap<Element, { readonly className: string; readonly key: string | null }>();
 
     function pictureKey(address: string): string {
-        return window.kaspOldPictures?.keyOf(address) ?? address;
+        return kaspOldPictures.keyOf(address);
     }
 
     // The devs redrew most augment pictures but not all, and an old file can write a badge's numbers rounded another way
@@ -1581,7 +1587,7 @@
     // After the load event, so the game's own start-up is not delayed.
     function start(): void {
         // First, so turning the battle switch on later works even when every switch was off at start.
-        window.kaspSwitches?.onChange(BATTLE_INFO_SWITCH_KEY, onBattleSwitch);
+        kaspSwitches.onChange(BATTLE_INFO_SWITCH_KEY, onBattleSwitch);
         if (!infoOn && !hiddenOn && !battleInfoOn) {
             console.log(`${LOG} disabled (switches ${INFO_SWITCH_KEY}, ${HIDDEN_SWITCH_KEY} and ${BATTLE_INFO_SWITCH_KEY} are off)`);
             return;
@@ -1595,8 +1601,8 @@
         if (!infoOn && !hiddenOn) return;
         void loadItemNames();
         // without the service (its file did not run), always watched
-        setWatching(window.kaspGarage?.isOn() ?? true);
-        window.kaspGarage?.onChange(setWatching);
+        setWatching(kaspGarage.isOn());
+        kaspGarage.onChange(setWatching);
     }
 
     if (document.readyState === 'complete') start();

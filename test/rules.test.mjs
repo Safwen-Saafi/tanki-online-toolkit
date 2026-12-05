@@ -108,6 +108,18 @@ test('no any type in src', () => {
     assert.deepEqual(found, [], `any is used at ${found.join(', ')}`);
 });
 
+// The extension's world shares a helper by import: the file that makes it exports it, its users import it. Nothing of ours hangs
+// on that world's window (the page's world's window.__kasp... names are another matter).
+test('no extension-world helper on window in src', () => {
+    const found = [];
+    for (const file of filesUnder(SRC).filter((name) => name.endsWith('.ts'))) {
+        fs.readFileSync(path.join(SRC, file), 'utf8').split('\n').forEach((line, index) => {
+            if (/window\.kasp[A-Z]/.test(line)) found.push(`src/${file}:${index + 1}`);
+        });
+    }
+    assert.deepEqual(found, [], `window.kasp... is used at ${found.join(', ')}; export the helper and import it instead`);
+});
+
 // injector.ts (the page's world) and switches.ts (the extension's world) cannot share code, so each keeps the list of switches
 // that are off by default, and both say to change them together.
 test('the off-by-default switches are the same list in injector.ts and switches.ts', () => {

@@ -4,6 +4,10 @@
 // its own that beats all the others. The player's id is learned once and kept; the counters live in sessionStorage,
 // so a page reload in the middle of a battle does not lose them, and are cleared when the battle ends. Three switches in
 // the extension's settings tab (the kill sounds, the death taunts, the grenade kill sound) each silence their own sounds at once.
+import { kaspBattle } from '../core/battle';
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+
 (function () {
     'use strict';
 
@@ -409,15 +413,15 @@
     // The sounds are always loaded for that. Without the service every switch counts as on.
     const switchedOn = new Map<string, boolean>();
     for (const key of new Set(Object.values(SWITCH_OF_KIND))) {
-        switchedOn.set(key, window.kaspSwitches?.isOn(key) ?? true);
-        window.kaspSwitches?.onChange(key, (on) => {
+        switchedOn.set(key, kaspSwitches.isOn(key));
+        kaspSwitches.onChange(key, (on) => {
             switchedOn.set(key, on);
         });
     }
 
     void loadSounds();
 
-    window.kaspMessages?.on('kasp:kill', (data) => {
+    kaspMessages.on('kasp:kill', (data) => {
         if (!isKillMessage(data)) return;
         const mine = ownEventOf(data.detail);
         if (mine !== null) handleOwnEvent(mine, data.detail.damageType);
@@ -443,7 +447,7 @@
     }, NAME_CHECK_MS);
 
     // Leaving the battle (the battle service, src/modules/battle.ts, sees its canvas go away) ends the battle's counters.
-    window.kaspBattle?.onChange((on) => {
+    kaspBattle.onChange((on) => {
         if (on) return;
         state = FRESH_STATE;
         resetMultiWindow();

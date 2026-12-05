@@ -10,6 +10,10 @@
 // typed text into the language chosen for that button, in the chat box itself; the game sends whatever is in the box when the
 // player presses Enter, as always. The same button again gives the typed text back. Only the text of a pressed button goes to
 // Google. A translation longer than the game's limit, or a failed one, leaves the text as typed and the button flashes red.
+import { kaspBattle } from '../core/battle';
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+
 (function () {
     'use strict';
 
@@ -112,9 +116,9 @@
     }
 
     // The settings tab's switch and dropdown, read through the switch service; both apply at once.
-    let enabled = window.kaspSwitches?.isOn(SWITCH_KEY) ?? true;
-    let language = readCode(window.kaspSwitches?.getChoice(LANGUAGE_KEY) ?? null, DEFAULT_TARGET);
-    let original = window.kaspSwitches?.getChoice(ORIGINAL_KEY) === '1';
+    let enabled = kaspSwitches.isOn(SWITCH_KEY);
+    let language = readCode(kaspSwitches.getChoice(LANGUAGE_KEY), DEFAULT_TARGET);
+    let original = kaspSwitches.getChoice(ORIGINAL_KEY) === '1';
 
     function sendSettings(): void {
         const message: KaspChatSettingsMessage = { type: 'kasp:chat-settings', translate: enabled, language, original };
@@ -145,9 +149,9 @@
         'keydown',
         (event: KeyboardEvent) => {
             if (event.code !== VIEW_KEY || event.repeat || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-            if (!enabled || window.kaspBattle?.isOn() !== true || isTyping()) return;
+            if (!enabled || !kaspBattle.isOn() || isTyping()) return;
             // saved through the switch service, whose onChoice below sends the new view
-            window.kaspSwitches?.setChoice(ORIGINAL_KEY, original ? null : '1');
+            kaspSwitches.setChoice(ORIGINAL_KEY, original ? null : '1');
         },
         true,
     );
@@ -159,8 +163,8 @@
         readonly button: number;
     }
 
-    let buttonsOn = window.kaspSwitches?.isOn(BUTTONS_KEY) ?? true;
-    const buttonLanguages: string[] = BUTTON_KEYS.map((key, index) => readCode(window.kaspSwitches?.getChoice(key) ?? null, BUTTON_DEFAULTS[index]));
+    let buttonsOn = kaspSwitches.isOn(BUTTONS_KEY);
+    const buttonLanguages: string[] = BUTTON_KEYS.map((key, index) => readCode(kaspSwitches.getChoice(key), BUTTON_DEFAULTS[index]));
     let bar: HTMLDivElement | null = null;
     let field: HTMLInputElement | null = null;
     // The last translation a button put in the chat box; it counts while the box still shows it.
@@ -369,28 +373,28 @@
     );
     window.addEventListener('resize', place);
 
-    window.kaspMessages?.on('kasp:chat', (data) => {
+    kaspMessages.on('kasp:chat', (data) => {
         const message = readMessage(data);
         if (message !== null) onMessage(message);
     });
     // The injector asks when it starts after this script.
-    window.kaspMessages?.on('kasp:chat-settings-request', sendSettings);
+    kaspMessages.on('kasp:chat-settings-request', sendSettings);
 
     // Each change goes to the injector at once, which writes the lines again and redraws the game's chat.
-    window.kaspSwitches?.onChange(SWITCH_KEY, (on) => {
+    kaspSwitches.onChange(SWITCH_KEY, (on) => {
         enabled = on;
         sendSettings();
     });
-    window.kaspSwitches?.onChoice(LANGUAGE_KEY, (value) => {
+    kaspSwitches.onChoice(LANGUAGE_KEY, (value) => {
         language = readCode(value, DEFAULT_TARGET);
         sendSettings();
     });
-    window.kaspSwitches?.onChoice(ORIGINAL_KEY, (value) => {
+    kaspSwitches.onChoice(ORIGINAL_KEY, (value) => {
         original = value === '1';
         sendSettings();
     });
     // Settings and the chat box are never open together, so a change shows the next time the chat opens.
-    window.kaspSwitches?.onChange(BUTTONS_KEY, (on) => {
+    kaspSwitches.onChange(BUTTONS_KEY, (on) => {
         buttonsOn = on;
         if (!on) {
             bar?.remove();
@@ -398,7 +402,7 @@
         }
     });
     BUTTON_KEYS.forEach((key, index) => {
-        window.kaspSwitches?.onChoice(key, (value) => {
+        kaspSwitches.onChoice(key, (value) => {
             buttonLanguages[index] = readCode(value, BUTTON_DEFAULTS[index]);
         });
     });

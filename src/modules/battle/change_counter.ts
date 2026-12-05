@@ -2,6 +2,9 @@
 // itself draws the column (build-plan 18a): src/injector.ts adds a header and one more cell to every player row, and the
 // cell carries the player's nickname in data-kasp-change. This script only keeps the list of players who changed and
 // writes one style rule that shows the marker in their cells, so there is nothing to find, measure or redraw in the page.
+import { kaspBattle } from '../core/battle';
+import { kaspMessages } from '../core/messages';
+
 (function () {
     'use strict';
 
@@ -100,7 +103,7 @@
         return typeof found === 'string' ? found : undefined;
     }
 
-    window.kaspMessages?.on('kasp:useraction', (data) => {
+    kaspMessages.on('kasp:useraction', (data) => {
         if (!isKaspUserActionMessage(data)) return;
         const detail = data.detail;
         if (detail[0] !== 'TankUserActionLog' || !detail.includes('CHANGE_EQUIPMENT')) return;
@@ -133,5 +136,5 @@
     // address.
     window.postMessage({ type: 'kasp:change-header', address: chrome.runtime.getURL('icons/change-header.svg') }, window.location.origin);
 
-    window.kaspBattle?.onChange(onBattle);
+    kaspBattle.onChange(onBattle);
 })();

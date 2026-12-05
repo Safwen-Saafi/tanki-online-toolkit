@@ -2,13 +2,13 @@
 // screens is on and writes it on <html> as marks (data-kasp-at-*); this follows the three marks this world needs with one watcher
 // on <html>'s own marks, so it wakes only when one of them changes, with no clock (audit 2026-11-30, F-76: a 500 ms clock here
 // looked for the battle canvas on every screen, and the augments and garage skins modules each looked for the garage on their own
-// clocks). It publishes, for the other modules, which share this isolated world:
-// - window.kaspBattle: a battle is on screen (data-kasp-at-battle: the game's battle canvas, .BattleComponentStyle-canvasContainer);
-// - window.kaspGarage: one of the garage's screens or the Containers screen is on screen (data-kasp-at-garage or
+// clocks). It exports, for the other modules, which share this isolated world:
+// - kaspBattle: a battle is on screen (data-kasp-at-battle: the game's battle canvas, .BattleComponentStyle-canvasContainer);
+// - kaspGarage: one of the garage's screens or the Containers screen is on screen (data-kasp-at-garage or
 //   data-kasp-at-containers), in a battle too, where the garage can be opened over it;
 // each with isOn(), and onChange(action), which is called with the new value only when it changes. It loads right after
 // switches.js, so every module finds it when it starts.
-(function () {
+export const { kaspBattle, kaspGarage } = (function (): { readonly kaspBattle: KaspScreen; readonly kaspGarage: KaspScreen } {
     'use strict';
 
     const LOG = '[KI-test][screens]';
@@ -45,10 +45,9 @@
 
     const battle = follower('battle', () => root.hasAttribute(BATTLE));
     const garage = follower('garage', () => root.hasAttribute(GARAGE) || root.hasAttribute(CONTAINERS));
-    window.kaspBattle = battle.service;
-    window.kaspGarage = garage.service;
     new MutationObserver(() => {
         battle.check();
         garage.check();
     }).observe(root, { attributes: true, attributeFilter: [BATTLE, GARAGE, CONTAINERS] });
+    return { kaspBattle: battle.service, kaspGarage: garage.service };
 })();
