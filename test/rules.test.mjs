@@ -69,8 +69,12 @@ const importsOf = (entry) =>
 
 const BOTH_WORLDS = 'modules/core/box.ts';
 
+// The files src/injector.ts imports by name (built into js/injector.js with it): "from './patch_edits'" is "patch_edits.ts".
+const injectorImports = () =>
+    [...fs.readFileSync(path.join(SRC, 'injector.ts'), 'utf8').matchAll(/^import [^;]* from '\.\/([^']+)';/gm)].map((line) => `${line[1]}.ts`);
+
 test('every source file is imported by exactly one entry (core/box.ts by both)', () => {
-    const imported = Object.keys(ENTRIES).flatMap(importsOf);
+    const imported = [...Object.keys(ENTRIES).flatMap(importsOf), ...injectorImports()];
     const own = new Set(['injector.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {

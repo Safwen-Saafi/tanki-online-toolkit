@@ -20,6 +20,10 @@
 // The game colour part paints the game's blue look in the colour saved under kasp_theme, by rewriting the colours in the game's
 // code once before it runs; a new colour applies at the next start.
 // The showroom part edits the garage's 3D code at start so it calls window.__kaspShowroom (src/modules/showroom.ts) every frame.
+// Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
+// (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
+import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
+
 (function () {
     'use strict';
 
@@ -621,7 +625,7 @@
     // The code with the hook added to the class's constructor, or null when the bundle no longer looks the way the two
     // patterns expect. The first pattern finds the name of the property the game prints first in the class's text, which
     // names the constructor's first field; the second finds the constructor that assigns it.
-    function patchClass(code: string, hook: Hook): string | null {
+    function patchClass(code: string, hook: Hook): readonly Edit[] | null {
         const property = new RegExp(`return"${hook.className}\\(\\w+="\\+(?:[\\w$]+\\()?this\\.(\\w+)`).exec(code);
         if (property === null) {
             warn(`${LOG} could not find the ${hook.className} property name in this bundle, ${hook.label} hook skipped`);
@@ -629,12 +633,13 @@
         }
         const propName = property[1];
         const constructorPattern = new RegExp(`(function [\\w$]+\\([^)]{1,150}\\)\\{[^{}]{0,800}?this\\.${propName}=[\\w$]+(?:,this\\.[\\w$]+=[\\w$]+){0,30})\\}`);
-        const patched = code.replace(constructorPattern, `$1, window.${hook.call}("${hook.className}", this)}`);
-        if (patched === code) {
+        const found = constructorPattern.exec(code);
+        if (found === null) {
             warn(`${LOG} could not find the ${hook.className} constructor for property "${propName}", ${hook.label} hook skipped`);
             return null;
         }
-        return patched;
+        // right before the constructor's closing brace
+        return [{ at: found.index + found[1].length, length: 0, text: `, window.${hook.call}("${hook.className}", this)` }];
     }
 
     // The game keeps a cooldown for each of the player's own supplies, and one handler of that system runs when the
@@ -650,7 +655,7 @@
     const COOLDOWN_RANGE = 4000;
     const RELOAD_HANDLER = /return [\w$]+\(([\w$]+)\.([\w$]+),[\w$]+\(0\)\)>0&&([\w$]+\([\w$]+,[\w$]+\(\),\1\.\2\))/g;
 
-    function patchGrenadeThrow(code: string): string | null {
+    function patchGrenadeThrow(code: string): readonly Edit[] | null {
         const anchor = code.indexOf(COOLDOWN_ANCHOR);
         if (anchor < 0) {
             warn(`${LOG} could not find the supply cooldown in this bundle, grenade-sounds hook skipped`);
@@ -665,7 +670,7 @@
         }
         const [whole, object, field, call] = last;
         const callAt = start + last.index + whole.length - call.length;
-        return `${code.slice(0, callAt)}(window.__kaspSendGrenadeThrow(${object}.${field}),${call})${code.slice(callAt + call.length)}`;
+        return [{ at: callAt, length: call.length, text: `(window.__kaspSendGrenadeThrow(${object}.${field}),${call})` }];
     }
 
     // The game's GarageItem has about fifty fields and its constructor assigns them in one flat list, which is too long for
@@ -674,7 +679,7 @@
     //   this.bra_1=t,this.cra_1=n, ... ,this.mra_1=c   ->   ..., this.mra_1=c,window.__kaspSendGarageItem(this,"bra_1",...)
     const GARAGE_ITEM_TEXT = /return"GarageItem\(id="\+(?:[\w$]+\()?this\.([\w$]+)[^]{0,60}?", name="\+(?:[\w$]+\()?this\.([\w$]+)[^]{0,60}?", category="\+(?:[\w$]+\()?this\.([\w$]+)[^]{0,1200}?", mounted="\+(?:[\w$]+\()?this\.([\w$]+)/;
 
-    function patchGarageItem(code: string): string | null {
+    function patchGarageItem(code: string): readonly Edit[] | null {
         const text = GARAGE_ITEM_TEXT.exec(code);
         if (text === null) {
             warn(`${LOG} could not find the garage item's fields in this bundle, mounted-turret hook skipped`);
@@ -682,18 +687,19 @@
         }
         const [, id, name, category, mounted] = text;
         const assignments = new RegExp(`(this\\.${id}=[\\w$]+(?:,this\\.[\\w$]+=[\\w$]+){0,30}?,this\\.${mounted}=[\\w$]+)`, 'g');
-        const found = code.match(assignments);
-        if (found === null || found.length !== 1) {
+        const found = [...code.matchAll(assignments)];
+        const only = found[0];
+        if (only === undefined || found.length !== 1) {
             warn(`${LOG} could not find the garage item constructor in this bundle, mounted-turret hook skipped`);
             return null;
         }
         const call = `window.__kaspSendGarageItem(this,"${id}","${name}","${category}","${mounted}")`;
-        return code.replace(assignments, (whole) => `${whole},${call}`);
+        return [{ at: only.index + only[0].length, length: 0, text: `,${call}` }];
     }
 
     // SetUserId's constructor holds a function, which patchClass cannot step over, so the call goes at the end of it:
     //   this.etd_1=t}   ->   this.etd_1=t,window.__kaspSendUserId(this,"etd_1")}
-    function patchUserId(code: string): string | null {
+    function patchUserId(code: string): readonly Edit[] | null {
         const text = /return"SetUserId\(userId="\+[\w$]*\(?this\.([\w$]+)/.exec(code);
         if (text === null) {
             warn(`${LOG} could not find the user id class in this bundle, the battle's turret hook and the chat translation are skipped`);
@@ -701,12 +707,14 @@
         }
         const property = text[1];
         const tail = new RegExp(`this\\.${property}=([\\w$]+)\\}`, 'g');
-        const found = code.match(tail);
-        if (found === null || found.length !== 1) {
+        const found = [...code.matchAll(tail)];
+        const only = found[0];
+        if (only === undefined || found.length !== 1) {
             warn(`${LOG} could not find the user id constructor in this bundle, the battle's turret hook and the chat translation are skipped`);
             return null;
         }
-        return code.replace(tail, (_whole, value: string) => `this.${property}=${value},window.__kaspSendUserId(this,"${property}")}`);
+        // right before the constructor's closing brace
+        return [{ at: only.index + only[0].length - 1, length: 0, text: `,window.__kaspSendUserId(this,"${property}")` }];
     }
 
     // The battle's files (about 680: its screen icons, pictures, fonts and small models) are opened by the game only when a search
@@ -719,7 +727,7 @@
     // game's own starts stay as they are.
     const FIGHT_TEXT = /\(([\w$]+)\)\.toString=function\(\)\{return"Fight\(battleId="/g;
 
-    function patchBattleFiles(code: string): string | null {
+    function patchBattleFiles(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the ${what} in this bundle, battle-files hook skipped (the first search loads them)`);
             return null;
@@ -734,7 +742,7 @@
         const top = tops[tops.length - 1];
         if (top === undefined) return skip('battle files name');
         const text = `${getter}=(window.__kaspStartBattleFiles=function(){${getter}().${method}()},${top[1]})`;
-        return applyEdits(code, [{ at: top.index, length: top[0].length, text }]);
+        return [{ at: top.index, length: top[0].length, text }];
     }
 
     // The extension's own tab in the game's settings screen (build-plan 17, see blueprint/context/settings-tab.md). The game
@@ -768,21 +776,8 @@
         return name.replace(/\$/g, '\\$');
     }
 
-    // One change to the game's script: the text at `at`, `length` characters long, becomes `text`.
-    interface Edit {
-        readonly at: number;
-        readonly length: number;
-        readonly text: string;
-    }
-
-    // Applies the edits from the last place in the code to the first, so each index stays right.
-    function applyEdits(code: string, edits: readonly Edit[]): string {
-        let result = code;
-        for (const edit of [...edits].sort((a, b) => b.at - a.at)) {
-            result = result.slice(0, edit.at) + edit.text + result.slice(edit.at + edit.length);
-        }
-        return result;
-    }
+    // One change to the game's script: the text at `at` (an index in the original code), `length` characters long, becomes `text`.
+    type Edit = KaspEdit;
 
     // What the patched list calls: puts our tab right after CONTROLS (or last, when CONTROLS is not in the list). Our entry is
     // made by the game's own entry class, with CONTROLS' name key, which our tab never shows (it has its own text).
@@ -802,7 +797,7 @@
         return items;
     }
 
-    function patchSettingsTab(code: string): string | null {
+    function patchSettingsTab(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the settings ${what} in this bundle, settings-tab hook skipped`);
             return null;
@@ -842,7 +837,7 @@
         window.__kaspSettingsTabAdd = addSettingsTab;
 
         const ours = 'window.__kaspSettingsTab';
-        return applyEdits(code, [
+        return [
             {
                 at: list.index,
                 length: list[0].length,
@@ -868,7 +863,7 @@
                 length: draw[0].length,
                 text: `null!=${panelVar}&&${draw[0]}`,
             },
-        ]);
+        ];
     }
 
     // Shared by the battle tab hooks below. Each element of the game's tables is made by a small function that builds one
@@ -934,7 +929,7 @@
     const BATTLE_TAB_FACTORY_RANGE = 3000;
     const BATTLE_TAB_ROW_RANGE = 10000;
 
-    function patchBattleTab(code: string): string | null {
+    function patchBattleTab(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the battle tab ${what} in this bundle, battle-tab hook skipped`);
             return null;
@@ -970,7 +965,7 @@
         const maker = makerWithAttributes(element[2], attributes, `"${BATTLE_TAB_CELL_ATTRIBUTE}",String(${component}.props.itemKey.${nickname[1]})`);
         const kaspCell = `;var kaspCell=${builder}.${make}(${maker});`
             + `kaspCell.${css}().${addStyle}(${styles}().${style}());${rowBuilder}.${append}(kaspCell.${build}())`;
-        return applyEdits(code, [{ at: listEnd, length: 0, text: header }, { at: rowEnd, length: 0, text: kaspCell }]);
+        return [{ at: listEnd, length: 0, text: header }, { at: rowEnd, length: 0, text: kaspCell }];
     }
 
     // The protection colours of the battle tab (build-plan 18c, see blueprint/context/battle-stats-table.md). The game draws each
@@ -1012,7 +1007,7 @@
         return { isLocalUser, team, isTeamMode, currentUserTeam };
     }
 
-    function patchProtectionColours(code: string): string | null {
+    function patchProtectionColours(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the protection ${what} in this bundle, protection-colours hook skipped`);
             return null;
@@ -1053,7 +1048,7 @@
                 text: `${builder}.${make}(${makerWithAttributes(element, attributes, `"data-kasp-protection",String(${type}),"data-kasp-own",(${condition})?"1":null,"data-kasp-enemy",${enemy}`)})`,
             });
         }
-        return applyEdits(code, edits);
+        return edits;
     }
 
     // The battle tab's own colours (owner, 2026-11-11): every player row of the Tab screen that is an ally's (the player's own, or a
@@ -1068,7 +1063,7 @@
     const BATTLE_TAB_ROW_ELEMENT_RANGE = 120000;
     const BATTLE_TAB_ROW = /var ([\w$]+)=([\w$]+),([\w$]+)=([\w$]+)\.([\w$]+)\(\1\);\3\.[\w$]+\("BattleTabStatisticRow_"\+this\.props\.itemKey\./g;
 
-    function patchBattleTabRows(code: string): string | null {
+    function patchBattleTabRows(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the battle tab row ${what} in this bundle, the allies' rows keep the enemies' colour`);
             return null;
@@ -1089,7 +1084,7 @@
         const maker = `function(kaspAlly){return ${makerWithAttributes(element, attributes, '"data-kasp-ally",kaspAlly')}}((${ally})?"1":null)`;
         const call = `${builder}.${make}(${factoryVar})`;
         const at = rows[0].index + whole.indexOf(call);
-        return applyEdits(code, [{ at, length: call.length, text: `${builder}.${make}(${maker})` }]);
+        return [{ at, length: call.length, text: `${builder}.${make}(${maker})` }];
     }
 
     // The turret colours of the battle tab (build-plan 18c). A row's turret cell starts with the turret's icon, which the game
@@ -1104,7 +1099,7 @@
     // The game's function that sets an element's stencil (mask-image): C_(c,"url("+...
     const STENCIL_SETTER = /([\w$]+)\([\w$]+,"url\("\+/g;
 
-    function patchTurretColours(code: string): string | null {
+    function patchTurretColours(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the turret ${what} in this bundle, turret-colours hook skipped`);
             return null;
@@ -1131,7 +1126,7 @@
         const callAt = turret.index + whole.indexOf(call);
         const drawAt = turret.index + whole.lastIndexOf('||') + 2;
         const endAt = turret.index + whole.length + chainEnd.index + chainEnd[0].length;
-        return applyEdits(code, [
+        return [
             { at: endAt, length: 0, text: `,${mask}(${css},"url("+${chainEnd[1]}.${chainEnd[2]}(${picture})+")"))` },
             { at: drawAt, length: 0, text: '(' },
             {
@@ -1139,7 +1134,7 @@
                 length: call.length,
                 text: `${builder}.${make}(${makerWithAttributes(element, attributes, `"data-kasp-turret",String(null==${tankInfo}?null:${tankInfo}.${field})`)})`,
             },
-        ]);
+        ];
     }
 
     // The augment numbers of the battle tab (build-plan 18d). A row's turret cell and hull cell each end with the icon of the
@@ -1149,7 +1144,7 @@
     // and the same with Mk and v.pl3_1 for the hull's augment.
     const AUGMENT_ICON = /var ([\w$]+)=([\w$]+),([\w$]+)=([\w$]+)\.([\w$]+)\(\1\),([\w$]+)=\3\.([\w$]+)\(\),([\w$]+)=([\w$]+)\.props\.itemKey\.([\w$]+),([\w$]+)=null==\8\?null:\8\.([\w$]+);[\w$]+\(\6,new [\w$]+\([\w$]+\([\w$]+\(null==\11\?new [\w$]+\(-1,-1\):\11\)\)\)\)/g;
 
-    function patchAugmentIcons(code: string): string | null {
+    function patchAugmentIcons(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the augment ${what} in this bundle, augment-icons hook skipped`);
             return null;
@@ -1171,7 +1166,7 @@
                 text: `${builder}.${make}(${makerWithAttributes(element, attributes, `"data-kasp-augment",String(null==${tankInfo}?null:${tankInfo}.${field})`)})`,
             });
         }
-        return applyEdits(code, edits);
+        return edits;
     }
 
     // The address of the column's header picture, from change_counter.ts (only the isolated world can ask the extension for
@@ -1427,7 +1422,7 @@
         return redraws.length === 1 ? { at: end, redraw: tail[1] } : null;
     }
 
-    function patchChat(code: string): string | null {
+    function patchChat(code: string): readonly Edit[] | null {
         const add = findChatAdd(code);
         if (add === null) {
             warn(`${LOG} could not find the chat's add message function in this bundle, chat-translation hook skipped`);
@@ -1438,10 +1433,10 @@
             warn(`${LOG} could not find the chat display in this bundle, chat-translation hook skipped`);
             return null;
         }
-        return applyEdits(code, [
+        return [
             { at: add.at, length: 0, text: `window.__kaspChat&&window.__kaspChat(${add.message});` },
             { at: display.at, length: 0, text: `;window.__kaspChatView&&window.__kaspChatView(this,${display.redraw})` },
-        ]);
+        ];
     }
 
     // ---- the daily offer quick buying (build-plan 24, see blueprint/context/shop-quick-buy.md) ----
@@ -1506,7 +1501,7 @@
         }
     };
 
-    function patchShopQuickBuy(code: string): string | null {
+    function patchShopQuickBuy(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the shop ${what} in this bundle, shop quick buying skipped`);
             return null;
@@ -1531,7 +1526,7 @@
 
         const call = click[2];
         const callAt = click.index + click[0].lastIndexOf(`&&${call},`) + 2;
-        return applyEdits(code, [
+        return [
             { at: callAt, length: call.length, text: `(window.__kaspShopSkipUntil=Date.now()+${SHOP_NOTE_MS},${call})` },
             {
                 at: render.index + render[0].indexOf('function(t){') + 'function(t){'.length,
@@ -1548,7 +1543,7 @@
                 length: mount[0].length,
                 text: `${classWrapper}(${dialogClass}).componentDidMount=function(){var $kr=this.${mount[1]}(),$ks=this;window.__kaspShopMounted&&window.__kaspShopMounted($ks,function(){${close[1]}($ks)});return $kr}`,
             },
-        ]);
+        ];
     }
 
     // ---- the showroom garage (build-plan 25, see blueprint/context/garage-restyle-research.md) ----
@@ -1630,7 +1625,7 @@
         };
     }
 
-    function patchShowroom(code: string): { readonly code: string; readonly grenades: boolean; readonly supplies: boolean } | null {
+    function patchShowroom(code: string): { readonly edits: readonly Edit[]; readonly grenades: boolean; readonly supplies: boolean } | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the garage ${what} in this bundle, the showroom garage is skipped`);
             return null;
@@ -1706,7 +1701,7 @@
         const partsCall = modelNames === null ? '' : `;window.__kaspShowroom&&window.__kaspShowroom.parts&&window.__kaspShowroom.parts(this,window.__kaspShowroomModel||(window.__kaspShowroomModel=${JSON.stringify(modelNames)}))`;
         // With the grenade part, the camera also gets the tank model and the field names (one object, made on the first frame).
         const grenadeArguments = grenade === null ? '' : `,this.${modelField},window.__kaspShowroomParts||(window.__kaspShowroomParts=${JSON.stringify(grenade.parts)})`;
-        const edited = applyEdits(code, [
+        const edits: Edit[] = [
             ...(grenade === null ? [] : grenade.edits),
             {
                 at: bodyAt,
@@ -1721,8 +1716,8 @@
             },
             { at: light.index + light[0].indexOf('(100,100,100)'), length: '(100,100,100)'.length, text: '(255,255,255)' },
             { at: light.index + light[0].indexOf('(200,200,200)'), length: '(200,200,200)'.length, text: '(115,115,115)' },
-        ]);
-        return { code: edited, grenades: grenade !== null, supplies: grenade !== null && grenade.parts.supplies };
+        ];
+        return { edits, grenades: grenade !== null, supplies: grenade !== null && grenade.parts.supplies };
     }
 
     // The lobby (build-plan 26a, see blueprint/context/lobby-restyle-research.md). The game's hangar system has one per-frame update
@@ -1737,7 +1732,7 @@
     // The names patchLobby found, handed to lobby.ts once the patched bundle is about to run.
     let lobbyNames: KaspLobbyNames | null = null;
 
-    function patchLobby(code: string): { readonly code: string; readonly names: KaspLobbyNames } | null {
+    function patchLobby(code: string): { readonly edits: readonly Edit[]; readonly names: KaspLobbyNames } | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the lobby ${what} in this bundle, the lobby look is skipped`);
             return null;
@@ -1798,7 +1793,7 @@
             shadow: shadowPlace[1], shadowCopy: shadowCopyCode[1], shadowFields,
         };
         const at = update.index + update[0].indexOf('{') + 1;
-        return { code: applyEdits(code, [{ at, length: 0, text: 'window.__kaspLobby&&window.__kaspLobby.frame(this);' }]), names };
+        return { edits: [{ at, length: 0, text: 'window.__kaspLobby&&window.__kaspLobby.frame(this);' }], names };
     }
 
     // The lobby's picture pass (build-plan 26f1). Its game names: the renderer's frame call that draws the whole picture (it keeps a
@@ -1884,7 +1879,7 @@
     // game's own. The hangar's drone place is the one its "Drone position" debug line traces. Checked against the names patchLobby
     // found; one missing or doubtful name skips only the drone.
     const LOBBY_DRONE_RANGE = 4000;
-    function patchLobbyDrone(code: string, names: KaspLobbyNames): { readonly code: string; readonly drone: KaspLobbyDroneNames } | null {
+    function patchLobbyDrone(code: string, names: KaspLobbyNames): { readonly edits: readonly Edit[]; readonly drone: KaspLobbyDroneNames } | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the lobby drone ${what} in this bundle, the drone flight is skipped`);
             return null;
@@ -1904,7 +1899,7 @@
         // A return inside would skip our call at the end.
         if (close < 0 || code.slice(open, close).includes('return')) return skip('update end');
         return {
-            code: applyEdits(code, [{ at: close, length: 0, text: ';window.__kaspLobby&&window.__kaspLobby.drone(this)' }]),
+            edits: [{ at: close, length: 0, text: ';window.__kaspLobby&&window.__kaspLobby.drone(this)' }],
             drone: { home: home[1], place, pressed, grabbed, mesh: mesh[1] },
         };
     }
@@ -1965,7 +1960,7 @@
         new RegExp(`\\(([\\w$]+)\\)\\.${asPattern(get)}=function\\(\\)\\{var [\\w$]+=[\\w$]+;return this\\.[\\w$]+\\.[\\w$]+\\(this,[\\w$]+\\("store",`, 'g');
     const MODULE_BORDER = /[},]\s*\d{2,6}:(?:\([\w$],[\w$],[\w$]\)=>|function\([\w$],[\w$],[\w$]\))\{/;
 
-    function patchLobbyModes(code: string): string | null {
+    function patchLobbyModes(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the battle modes' ${what} in this bundle, the lobby's mode tiles go through the game's screens`);
             return null;
@@ -2002,7 +1997,7 @@
             `window.__kaspModeStart=function(w){try{var s=${holder}().${store}(),l=[${getters}];` +
             `for(var k=0;k<l.length;k++)if(w.indexOf(String(l[k]))>=0){s.${dispatch}(new ${action}(l[k],${source}(),${kind}()));return!0}` +
             `}catch(e){}return!1};`;
-        return applyEdits(code, [{ at: makerAt, length: 0, text }]);
+        return [{ at: makerAt, length: 0, text }];
     }
 
     // Friends over the lobby (26d, owner 2026-11-25, step 1, a TEST: friends to go in the lobby's dock with the news and the chat).
@@ -2015,7 +2010,7 @@
     //    as in the lobby and the game keeps it on the page (never built again), the friends screen drawn after it.
     // Every other screen is drawn as before. The switcher's friends branch is told by the component it draws, the one whose page shows
     // the friends count as " [online/total]".
-    function patchFriendsOverLobby(code: string): string | null {
+    function patchFriendsOverLobby(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the friends screen's ${what} in this bundle, friends stays its own screen`);
             return null;
@@ -2058,11 +2053,11 @@
         const check =
             `window.__kaspFriendsScreen=function(){try{return ${holder}().${get}().${path[1]}.${path[2]}.${path[3]} instanceof ${friendsScreen}}catch(e){return!1}},`;
         const draw = `if(window.__kaspFriendsScreen&&window.__kaspFriendsScreen()){var kaspLobby=${make}(${lobby});n.${add}(kaspLobby,${lobbyProps})}`;
-        return applyEdits(code, [
+        return [
             { at: switcherAt, length: 0, text: check },
             { at: root.index + root[0].length, length: 0, text: draw },
             { at: view.index + view[0].length, length: 0, text: `||r instanceof ${friendsScreen}` },
-        ]);
+        ];
     }
 
     // Invite a friend to the group from the friends list (owner 2026-11-25, option 1). A press on a friend opens the game's player
@@ -2073,7 +2068,7 @@
     // is online: it starts the group if there is none, clears the ticks, ticks that friend and sends, the very same actions of the
     // game, then closes the menu the way the menu closes. The game refuses an invite it would not allow (a search on, the group
     // full) as from its own window. Every name is read from the game's code; one missing skips only this item.
-    function patchFriendsInvite(code: string): string | null {
+    function patchFriendsInvite(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the friends invite's ${what} in this bundle, the friends menu stays the game's own`);
             return null;
@@ -2153,11 +2148,11 @@
             `try{var s=${store}().${getStore}();s.${dispatch}(${start[1]}());s.${dispatch}(${open[1]});` +
             `${clear[1]}();s.${dispatch}(new ${tickClass}(f.${idField}));s.${dispatch}(${send[1]}())}catch(e){}` +
             `t.${setState}(t.${pas}.${newState}(${unset},${unset},${unset},!1,null))},!1);g.__kaspFirst=!0;i.${add}(g)}}catch(e){}})();`;
-        return applyEdits(code, [
+        return [
             { at: menu.index + menu[0].length, length: 0, text },
             { at: afterName + ')(this,t),'.length, length: 0, text: firstItems },
             { at: loop.index, length: loopText.length, text: lastItems },
-        ]);
+        ];
     }
 
     // The answer box on the right (a friend joins or refuses the group, read in the game's code, build of 2026-11-22): each time its
@@ -2166,7 +2161,7 @@
     // which happens right after a friend accepts (they join the group, their state changes: lobby-invite-answer-probe.js, 2026-11-25,
     // one answer, one box, both changes within 25 ms), so the box came in twice (owner 2026-11-25). The box now keeps its key for as
     // long as it shows the same answer (the key is kept on the answer itself); a new answer still gets a new one and comes in.
-    function patchAnswerBoxKey(code: string): string | null {
+    function patchAnswerBoxKey(code: string): readonly Edit[] | null {
         const N = '[\\w$]+';
         const found = exactlyOne(code, new RegExp(String.raw`\((${N})=this,(${N})=r,function\(t\)\{var r=(${N})\.(${N});return \3\.\4=r\+1\|0,t\.(${N})\(r\.toString\(\)\),`, 'g'));
         if (found === null || found.index === undefined) {
@@ -2177,7 +2172,7 @@
         const text =
             `(${self}=this,${answer}=r,function(t){var r=${answer}.__kaspKey;null==r&&(r=${counter}.${field},${counter}.${field}=r+1|0,${answer}.__kaspKey=r);` +
             `return t.${setKey}(r.toString()),`;
-        return applyEdits(code, [{ at: found.index, length: whole.length, text }]);
+        return [{ at: found.index, length: whole.length, text }];
     }
 
     // lobby.css and the later lobby parts wait for this mark on <html>, put there only once the lobby edit went into the bundle.
@@ -2195,7 +2190,7 @@
     const fieldsOf = (text: string): Record<string, string> =>
         Object.fromEntries([...text.matchAll(/([A-Za-z0-9]+)="\+(?:[\w$]+\()*this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
 
-    function patchCombos(code: string): string | null {
+    function patchCombos(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the garage's ${what} in this bundle, the combo manager is off`);
             return null;
@@ -2356,7 +2351,7 @@
             `skin:function(s,i){${send(`new ${wears.skin}(s,i)`)}},` +
             `shot:function(s,i){${send(`new ${wears.shot}(s,i)`)}},` +
             `load:function(){${load === null ? 'return!1' : send(load)}}};`;
-        return applyEdits(code, [{ at: mount.at, length: 0, text }]);
+        return [{ at: mount.at, length: 0, text }];
     }
 
     // The garage's Combos tab (build-plan 31b; the owner, 2026-12-01: the same logic as the game's own tabs, no hiding). A garage tab
@@ -2404,7 +2399,7 @@
         return found.length === 1 ? { value: `${module}.$_$.${found[0].key}()`, ordinal: found[0].ordinal } : null;
     }
 
-    function patchComboTab(code: string): string | null {
+    function patchComboTab(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the garage's ${what} in this bundle, the garage has no Combos tab`);
             return null;
@@ -2425,7 +2420,7 @@
         } else {
             warn(`${LOG} could not find the garage's screen title in this bundle, the Combos screen has no title`);
         }
-        return applyEdits(code, edits);
+        return edits;
     }
 
     function lobbyOn(names: KaspLobbyNames): void {
@@ -2458,7 +2453,7 @@
     // tables spread out; nothing else changes (the tables keep their order, which is the order things were put in).
     //   Vr(Zo).hashCode=function(){var t=this.o(),n=null==t?null:Gr(t);return null==n?0:n}
     // ->Vr(Zo).hashCode=(function(){var m=new WeakMap,k=0;return function(){var c=this.cb(),h;...}})()
-    function patchClassHash(code: string): string | null {
+    function patchClassHash(code: string): readonly Edit[] | null {
         const N = '[\\w$]+';
         const R = String.raw;
         const found = exactlyOne(
@@ -2478,7 +2473,7 @@
             `(function(){var m=new WeakMap,k=0;return function(){var c,h;try{c=this.${native}()}catch(e){return 0}` +
             `if(null===c||"function"!=typeof c&&"object"!=typeof c)return 0;` +
             `h=m.get(c);return void 0===h&&(h=k=k+1|0,m.set(c,h)),h}})()`;
-        return applyEdits(code, [{ at: found.index + whole.length - old.length, length: old.length, text }]);
+        return [{ at: found.index + whole.length - old.length, length: old.length, text }];
     }
 
     // The game's server messages in slices (owner's trace 2026-12-02): the garage comes from the server as one message holding
@@ -2493,7 +2488,7 @@
     // out waits behind it (the game reads the next message's bytes after the last one's leftover), so the order never changes. A
     // command is never split (the next one can only be decoded once the last one is carried out: it may name objects it made).
     // When the tab is hidden (no frames), the next slice goes after 100 ms at the latest.
-    function patchSocketSlices(code: string): string | null {
+    function patchSocketSlices(code: string): readonly Edit[] | null {
         const N = '[\\w$]+';
         const R = String.raw;
         const found = exactlyOne(
@@ -2528,170 +2523,87 @@
             `if(window.__kaspSocketSlices&&performance.now()>w){var g=!1,f=function(){g||(g=!0,k())};` +
             `requestAnimationFrame(function(){setTimeout(f,0)}),setTimeout(f,100);return}` +
             `}}catch(x){throw Q.b=!1,Q.c=null,x}}()}(t,${bytes}(n))`;
-        return applyEdits(code, [{ at: found.index, length: whole.length, text }]);
+        return [{ at: found.index, length: whole.length, text }];
     }
 
     // The bundle with every hook that could be added, and the labels of those hooks.
     function patchBundle(code: string): { readonly code: string; readonly hooked: string[] } {
-        let result = code;
-        const hooked: string[] = [];
-        for (const hook of HOOKS) {
-            const patched = patchClass(result, hook);
-            if (patched === null) continue;
-            result = patched;
-            hooked.push(hook.label);
-        }
+        // Each patch reads the game's original code and reports its edits as one group; they all go in together at the end.
+        const groups: KaspEditGroup[] = [];
+        const addGroup = (label: string, edits: readonly Edit[] | null, needs?: readonly string[]): boolean => {
+            if (edits === null) return false;
+            groups.push(needs === undefined ? { label, edits } : { label, edits, needs });
+            return true;
+        };
+        for (const hook of HOOKS) addGroup(hook.label, patchClass(code, hook));
         // the combo manager's two speed edits (the garage loaded from the lobby's Combos window), only while it is on: with it off,
         // the game's class lookups and message handler stay the game's own
         if (isOn('kasp_combomanager')) {
-            const classHash = patchClassHash(result);
-            if (classHash !== null) {
-                result = classHash;
-                hooked.push('class-hash');
-            }
-            const socketSlices = patchSocketSlices(result);
-            if (socketSlices !== null) {
-                result = socketSlices;
-                hooked.push('socket-slices');
-            }
+            addGroup('class-hash', patchClassHash(code));
+            addGroup('socket-slices', patchSocketSlices(code));
         }
-        const garage = patchGarageItem(result);
-        if (garage !== null) {
-            result = garage;
-            hooked.push('mounted-turret');
-        }
-        const userId = patchUserId(result);
-        if (userId !== null) {
-            result = userId;
-            hooked.push('user-id');
-        }
-        const battleFiles = patchBattleFiles(result);
-        if (battleFiles !== null) {
-            result = battleFiles;
-            hooked.push('battle-files');
-        }
-        const settingsTab = patchSettingsTab(result);
-        if (settingsTab !== null) {
-            result = settingsTab;
-            hooked.push('settings-tab');
-        }
-        const battleTab = patchBattleTab(result);
-        if (battleTab !== null) {
-            result = battleTab;
-            hooked.push('battle-tab');
-        }
-        const battleTabRows = patchBattleTabRows(result);
-        if (battleTabRows !== null) {
-            result = battleTabRows;
-            hooked.push('battle-tab-rows');
-        }
-        const protectionColours = patchProtectionColours(result);
-        if (protectionColours !== null) {
-            result = protectionColours;
-            hooked.push('protection-colours');
-        }
-        const turretColours = patchTurretColours(result);
-        if (turretColours !== null) {
-            result = turretColours;
-            hooked.push('turret-colours');
-        }
-        const augmentIcons = patchAugmentIcons(result);
-        if (augmentIcons !== null) {
-            result = augmentIcons;
-            hooked.push('augment-icons');
-        }
-        const thrown = patchGrenadeThrow(result);
-        if (thrown !== null) {
-            result = thrown;
-            hooked.push('grenade-sounds');
-        }
-        const chat = patchChat(result);
-        if (chat !== null) {
-            result = chat;
-            hooked.push('chat-translation');
-        }
-        if (isOn('kasp_shopquickbuy')) {
-            const shop = patchShopQuickBuy(result);
-            if (shop !== null) {
-                result = shop;
-                hooked.push('shop-quick-buy');
-            }
-        }
+        addGroup('mounted-turret', patchGarageItem(code));
+        addGroup('user-id', patchUserId(code));
+        addGroup('battle-files', patchBattleFiles(code));
+        addGroup('settings-tab', patchSettingsTab(code));
+        addGroup('battle-tab', patchBattleTab(code));
+        addGroup('battle-tab-rows', patchBattleTabRows(code));
+        addGroup('protection-colours', patchProtectionColours(code));
+        addGroup('turret-colours', patchTurretColours(code));
+        addGroup('augment-icons', patchAugmentIcons(code));
+        addGroup('grenade-sounds', patchGrenadeThrow(code));
+        addGroup('chat-translation', patchChat(code));
+        if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));
         if (isOn('kasp_showroom')) {
-            const showroom = patchShowroom(result);
-            if (showroom !== null) {
-                result = showroom.code;
-                hooked.push('showroom');
-                if (showroom.grenades) hooked.push('showroom-grenades');
-                if (showroom.supplies) hooked.push('showroom-supplies');
+            const showroom = patchShowroom(code);
+            // its two parts are among its own edits: they go in with it
+            if (showroom !== null && addGroup('showroom', showroom.edits)) {
+                if (showroom.grenades) addGroup('showroom-grenades', [], ['showroom']);
+                if (showroom.supplies) addGroup('showroom-supplies', [], ['showroom']);
             }
         }
+        let lobby: { readonly names: KaspLobbyNames; drone: KaspLobbyDroneNames | null; pass: KaspLobbyPassNames | null } | null = null;
         if (isOn('kasp_lobby')) {
-            const lobby = patchLobby(result);
-            if (lobby !== null) {
-                result = lobby.code;
-                let names = lobby.names;
-                hooked.push('lobby');
+            const found = patchLobby(code);
+            if (found !== null && addGroup('lobby', found.edits)) {
+                lobby = { names: found.names, drone: null, pass: null };
+                let names = found.names;
                 if (isOn('kasp_lobbydrone')) {
-                    const drone = patchLobbyDrone(result, names);
-                    if (drone !== null) {
-                        result = drone.code;
+                    const drone = patchLobbyDrone(code, names);
+                    if (drone !== null && addGroup('lobby-drone', drone.edits, ['lobby'])) {
+                        lobby.drone = drone.drone;
                         names = { ...names, drone: drone.drone };
-                        hooked.push('lobby-drone');
                     }
                 }
-                const pass = patchLobbyPass(result, names);
-                if (pass !== null) {
-                    names = { ...names, pass };
-                    hooked.push('lobby-pass');
-                }
-                lobbyNames = names;
+                // the pass edits nothing: it only reads names, and goes in with the lobby
+                const pass = patchLobbyPass(code, names);
+                if (pass !== null && addGroup('lobby-pass', [], ['lobby'])) lobby.pass = pass;
             }
         }
         if (isOn('kasp_lobbyui')) {
-            const modes = patchLobbyModes(result);
-            if (modes !== null) {
-                result = modes;
-                hooked.push('lobby-modes');
-            }
-            const friends = patchFriendsOverLobby(result);
-            if (friends !== null) {
-                result = friends;
-                hooked.push('friends-over-lobby');
-            }
-            const invite = patchFriendsInvite(result);
-            if (invite !== null) {
-                result = invite;
-                hooked.push('friends-invite');
-            }
-            const answerKey = patchAnswerBoxKey(result);
-            if (answerKey !== null) {
-                result = answerKey;
-                hooked.push('answer-box-key');
-            }
+            addGroup('lobby-modes', patchLobbyModes(code));
+            addGroup('friends-over-lobby', patchFriendsOverLobby(code));
+            addGroup('friends-invite', patchFriendsInvite(code));
+            addGroup('answer-box-key', patchAnswerBoxKey(code));
         }
-        if (isOn('kasp_combomanager')) {
-            const combos = patchCombos(result);
-            if (combos !== null) {
-                result = combos;
-                hooked.push('combos');
-                // the garage's Combos tab, in the showroom's tab column only
-                const tab = isOn('kasp_showroom') ? patchComboTab(result) : null;
-                if (tab !== null) {
-                    result = tab;
-                    hooked.push('combo-tab');
-                }
-            }
+        if (isOn('kasp_combomanager') && addGroup('combos', patchCombos(code))) {
+            // the garage's Combos tab, in the showroom's tab column only
+            if (isOn('kasp_showroom')) addGroup('combo-tab', patchComboTab(code), ['combos']);
         }
-        // Last, so every other edit finds the game's code as it was.
         if (theme !== null) {
-            const coloured = patchColours(result, theme);
-            if (coloured.count > 0) {
-                result = coloured.code;
-                hooked.push(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`);
-            }
+            const coloured = patchColours(code, theme);
+            if (coloured.count > 0) addGroup(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`, coloured.edits);
         }
-        return { code: result, hooked };
+        const joined = joinEdits(code, groups, (line) => warn(`${LOG} ${line}`));
+        const went = new Set(joined.went);
+        if (lobby !== null && went.has('lobby')) {
+            lobbyNames = {
+                ...lobby.names,
+                ...(lobby.drone !== null && went.has('lobby-drone') ? { drone: lobby.drone } : {}),
+                ...(lobby.pass !== null && went.has('lobby-pass') ? { pass: lobby.pass } : {}),
+            };
+        }
+        return { code: joined.code, hooked: joined.went };
     }
 
     // An inline script runs while it is added, so its 10 MB of text can go right after.
@@ -3171,31 +3083,34 @@
 
     // Every theme colour of a text in the saved colour, each written in its own form: a hex colour stays a hex colour (with its
     // alpha digits), an rgb() or rgba() stays one. Counts what it changed.
-    function recolourText(text: string, next: Theme, changed: { count: number }): string {
-        return text.replace(COLOUR_TOKEN, (whole: string, r?: string, g?: string, b?: string, alpha?: string, hex?: string) => {
-            if (hex !== undefined) {
-                const full = hex.length <= 4 ? hex.split('').map((digit) => digit + digit).join('') : hex;
-                const rgb: Rgb = [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
-                if (!isThemeColour(rgb)) return whole;
-                changed.count++;
-                return `#${themedColour(rgb, next).map(toHex).join('')}${full.slice(6)}`;
-            }
-            if (r === undefined || g === undefined || b === undefined) return whole;
-            const rgb: Rgb = [+r, +g, +b];
-            if (!isThemeColour(rgb)) return whole;
-            changed.count++;
-            const [nr, ng, nb] = themedColour(rgb, next);
-            return alpha === undefined ? `rgb(${nr}, ${ng}, ${nb})` : `rgba(${nr}, ${ng}, ${nb}, ${alpha})`;
-        });
+    // One COLOUR_TOKEN match in the saved colour, or null when it is not a theme colour (an url(...) never is).
+    function themedToken(next: Theme, r?: string, g?: string, b?: string, alpha?: string, hex?: string): string | null {
+        if (hex !== undefined) {
+            const full = hex.length <= 4 ? hex.split('').map((digit) => digit + digit).join('') : hex;
+            const rgb: Rgb = [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
+            if (!isThemeColour(rgb)) return null;
+            return `#${themedColour(rgb, next).map(toHex).join('')}${full.slice(6)}`;
+        }
+        if (r === undefined || g === undefined || b === undefined) return null;
+        const rgb: Rgb = [+r, +g, +b];
+        if (!isThemeColour(rgb)) return null;
+        const [nr, ng, nb] = themedColour(rgb, next);
+        return alpha === undefined ? `rgb(${nr}, ${ng}, ${nb})` : `rgba(${nr}, ${ng}, ${nb}, ${alpha})`;
     }
 
-    // Every theme colour a colour maker is given in plain numbers, in the saved colour. Counts what it changed.
-    function recolourCalls(text: string, next: Theme, changed: { count: number }): string {
-        return text.replace(COLOUR_CALL, (whole: string, name: string, r: string, g: string, b: string, alpha?: string) => {
-            const rgb: Rgb = [+r, +g, +b];
-            if (rgb[0] > 255 || rgb[1] > 255 || rgb[2] > 255 || !isThemeColour(rgb)) return whole;
+    // One COLOUR_CALL match in the saved colour, or null when it is not a theme colour.
+    function themedCall(next: Theme, name: string, r: string, g: string, b: string, alpha?: string): string | null {
+        const rgb: Rgb = [+r, +g, +b];
+        if (rgb[0] > 255 || rgb[1] > 255 || rgb[2] > 255 || !isThemeColour(rgb)) return null;
+        return `${name}(${themedColour(rgb, next).join(',')}${alpha ?? ''})`;
+    }
+
+    function recolourText(text: string, next: Theme, changed: { count: number }): string {
+        return text.replace(COLOUR_TOKEN, (whole: string, r?: string, g?: string, b?: string, alpha?: string, hex?: string) => {
+            const made = themedToken(next, r, g, b, alpha, hex);
+            if (made === null) return whole;
             changed.count++;
-            return `${name}(${themedColour(rgb, next).join(',')}${alpha ?? ''})`;
+            return made;
         });
     }
 
@@ -3247,7 +3162,7 @@
     // The game's code with its theme colours in the saved colour: first the colour text, then the colour makers' numbers, everywhere
     // but in the kept styles. A colour it made is never a theme colour again (its hue is the saved one, or none), so nothing is
     // changed twice.
-    function patchColours(code: string, next: Theme): { readonly code: string; readonly count: number; readonly kept: number } {
+    function patchColours(code: string, next: Theme): { readonly edits: readonly Edit[]; readonly count: number; readonly kept: number } {
         const changed = { count: 0 };
         const spans: (readonly [number, number])[] = [];
         for (const kept of THEME_KEPT_STYLES) {
@@ -3256,17 +3171,36 @@
             else spans.push(span);
         }
         spans.sort((a, b) => a[0] - b[0]);
-        const recolour = (part: string): string => recolourCalls(recolourText(part, next, changed), next, changed);
-        let result = '';
-        let at = 0;
-        let kept = 0;
-        for (const [start, end] of spans) {
-            if (start < at) continue;
-            result += recolour(code.slice(at, start)) + code.slice(start, end);
-            at = end;
-            kept++;
+        // the kept styles used: one inside another counts once
+        const used: (readonly [number, number])[] = [];
+        for (const span of spans) if (used.length === 0 || span[0] >= (used[used.length - 1] as readonly [number, number])[1]) used.push(span);
+        const outside = (start: number, end: number): boolean => used.every(([from, to]) => end <= from || start >= to);
+        // the colour text first, then the colour makers' numbers; a maker call that is a colour text just changed (rgb(20,40,60))
+        // stays as it is, since the new text has spaces no maker call has
+        const edits: Edit[] = [];
+        const changedText: (readonly [number, number])[] = [];
+        for (const found of code.matchAll(COLOUR_TOKEN)) {
+            const end = found.index + found[0].length;
+            if (!outside(found.index, end)) continue;
+            const made = themedToken(next, found[1], found[2], found[3], found[4], found[5]);
+            if (made === null) continue;
+            changed.count++;
+            edits.push({ at: found.index, length: found[0].length, text: made });
+            changedText.push([found.index, end]);
         }
-        return { code: result + recolour(code.slice(at)), count: changed.count, kept };
+        let t = 0;
+        for (const found of code.matchAll(COLOUR_CALL)) {
+            const end = found.index + found[0].length;
+            if (!outside(found.index, end)) continue;
+            while (t < changedText.length && (changedText[t] as readonly [number, number])[1] <= found.index) t++;
+            const text = changedText[t];
+            if (text !== undefined && text[0] < end) continue;
+            const made = themedCall(next, found[1] as string, found[2] as string, found[3] as string, found[4] as string, found[5]);
+            if (made === null) continue;
+            changed.count++;
+            edits.push({ at: found.index, length: found[0].length, text: made });
+        }
+        return { edits, count: changed.count, kept: used.length };
     }
 
     // The page's own style elements, which are not in the game's code: every colour of a declaration block in the saved colour.

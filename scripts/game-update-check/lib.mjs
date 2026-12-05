@@ -388,11 +388,11 @@ export function saveKnownGood(folder, bundleFile) {
 // ---- reading our own code ----
 
 // Every hook name the injector can add, read from its source so no list is kept by hand: the `label: '...'` of its class hooks
-// and the name in each `hooked.push('...')` (for `game-colour (12 colours, ...)` only the name).
+// and the name in each `addGroup('...')` of patchBundle (build-plan 34g; for `game-colour (12 colours, ...)` only the name).
 export function sourceHooks(injectorSourcePath) {
     const source = fs.readFileSync(injectorSourcePath, 'utf8');
     const names = new Set();
-    for (const m of source.matchAll(/label: '([\w-]+)'|hooked\.push\([`'"]([\w-]+)/g)) names.add(m[1] ?? m[2]);
+    for (const m of source.matchAll(/label: '([\w-]+)'|(?<![\w$.])addGroup\([`'"]([\w-]+)/g)) names.add(m[1] ?? m[2]);
     return [...names];
 }
 
