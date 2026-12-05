@@ -858,6 +858,19 @@ export const kaspDock: KaspDock | undefined = (function () {
             if (closing === null && target instanceof HTMLElement) closeAnimated(key, target);
             return;
         }
+        // the bar lies over the news' and chat's sheets while one is open (lobby_ui.css, for its hover), so a press on it comes here
+        // and not to the sheet: the same as before, another dock button switches, anything else on the bar closes the open one
+        if (target.closest(`${dot(GAME_CLASS.footer)}, .kasp-lc-button`) !== null) {
+            const open = (['chat', 'news'] as const).find(isOpen);
+            if (open !== undefined) {
+                if (switchedByBar(event, open)) return;
+                event.stopImmediatePropagation();
+                event.preventDefault();
+                const sheet = closerOf(open);
+                if (closing === null && sheet !== null) closeAnimated(open, sheet);
+                return;
+            }
+        }
         // combos: a press on one of the game's bar buttons switches to that one (the game opens it, ours closes once it is drawn); a
         // press anywhere else goes on to the game and leaves it open: only its back arrow on the right goes back to the lobby (owner
         // 2026-12-01: a stray click closed it, the camera gliding away mid equip show)

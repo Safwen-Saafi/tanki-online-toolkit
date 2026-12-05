@@ -1823,6 +1823,15 @@ html[data-kasp-lobby-ui] :is(.NewsComponentStyle-closeArea, .ChatComponentStyle-
     background: transparent !important;
 }
 
+/* ... but the bottom bar comes over them while one is open, so its buttons still light under the mouse (owner 2026-12-05: with the
+   news or the chat open the sheet lay over the bar and took the hover; friends and combos have no sheet). The game's own layer table
+   (read from its code 2026-12-05: ABOVE 10, NEWS 30, DIALOG and MODAL 60, MATCHMAKING_WAIT 100, CHAT 102, ON_TOP 999) puts each sheet
+   on its window's layer, the news' 30 and the chat's 102, as siblings of the bar; one over CHAT clears both, and ON_TOP (the game's
+   layer for what must be over everything) stays over the bar. A press on the bar is handled in lobby_ui.ts. */
+html[data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat]) .FooterComponentStyle-footer {
+    z-index: 103 !important;
+}
+
 /* the title bars, one height, the tabs at their left: the news title gives its place to the tabs (they say NEWS), the chat's channel
    picker and clan chat move right of them */
 html[data-kasp-lobby-ui] :is(.NewsComponentStyle-header, .ChatComponentStyle-upMenu) {
