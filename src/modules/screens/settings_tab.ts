@@ -4,8 +4,12 @@
 // another tab opens. It never removes or moves anything the game made. A switch whose module applies it only at start-up is
 // marked; when settings close and one of those differs from how it was when the page started, the page reloads, once.
 // See blueprint/context/settings-tab.md (the game's settings screen, what was proven on it).
+// It runs in a feature box (core/box.ts; called feature here, since box names the game's panel box): switched off, our panel, the
+// preview, the big clip and the colours editor go. The tab button (the injector's) stays; opened after that, it shows an empty
+// panel until a reload, and closing settings no longer reloads for a start-up switch.
 import { kaspRowLooks } from '../battle/battle_tab';
 import { kaspBattle } from '../core/battle';
+import { startBox } from '../core/box';
 import { kaspLanguage } from '../core/language';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
@@ -13,7 +17,7 @@ import { kaspTabEditor } from './battle_tab_editor';
 import { kaspLoadingScreens } from './loading_screens';
 import type { KaspRowLook } from '../battle/battle_tab';
 
-(function () {
+startBox('settings-tab', (feature) => {
     'use strict';
 
     const LOG = '[KI-test][settings_tab]';
@@ -871,7 +875,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
     // Space and Enter do what a click does, as on a real switch or button.
     function onKeys(node: HTMLElement, action: () => void): void {
         node.tabIndex = 0;
-        node.addEventListener('keydown', (event) => {
+        feature.onElement(node, 'keydown', (event) => {
             if (event.key !== ' ' && event.key !== 'Enter') return;
             event.preventDefault();
             action();
@@ -879,7 +883,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
     }
 
     function onPress(node: HTMLElement, action: () => void): void {
-        node.addEventListener('click', action);
+        feature.onElement(node, 'click', action);
         onKeys(node, action);
     }
 
@@ -930,8 +934,8 @@ import type { KaspRowLook } from '../battle/battle_tab';
             changed();
         };
         // As in the game's rows, only the pill and the text box take the click; the row only takes the keys, for its focus.
-        box.addEventListener('click', flip);
-        labelBox.addEventListener('click', flip);
+        feature.onElement(box, 'click', flip);
+        feature.onElement(labelBox, 'click', flip);
         onKeys(row, flip);
         return row;
     }
@@ -947,7 +951,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
         const picture = document.createElement('img');
         picture.className = 'kasp-dropdown-picture';
         picture.alt = '';
-        picture.addEventListener('error', () => (picture.hidden = true));
+        feature.onElement(picture, 'error', () => (picture.hidden = true));
         return picture;
     }
 
@@ -989,6 +993,8 @@ import type { KaspRowLook } from '../battle/battle_tab';
             for (const [value, item] of items) item.setAttribute('aria-selected', String(value === current.value));
         };
 
+        // the remover of the outside click, while the list is open
+        let stopOutside = (): void => undefined;
         const onOutside = (event: Event): void => {
             if (event.target instanceof Node && dropdown.contains(event.target)) return;
             close();
@@ -996,12 +1002,13 @@ import type { KaspRowLook } from '../battle/battle_tab';
         function close(): void {
             menu.hidden = true;
             control.setAttribute('aria-expanded', 'false');
-            document.removeEventListener('pointerdown', onOutside, true);
+            stopOutside();
         }
         function open(): void {
             menu.hidden = false;
             control.setAttribute('aria-expanded', 'true');
-            document.addEventListener('pointerdown', onOutside, true);
+            stopOutside();
+            stopOutside = feature.listen(document, 'pointerdown', onOutside, true);
             // The chosen value is in view when the list opens.
             const chosen = items.get(saved(entry).value);
             if (chosen !== undefined && chosen.offsetTop + chosen.offsetHeight > menu.clientHeight) {
@@ -1031,7 +1038,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
             if (menu.hidden) open();
             else close();
         });
-        dropdown.addEventListener('keydown', (event) => {
+        feature.onElement(dropdown, 'keydown', (event) => {
             if (event.key !== 'Escape' || menu.hidden) return;
             event.preventDefault();
             event.stopPropagation();
@@ -1106,7 +1113,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
             const saved = Number(kaspSwitches.getChoice(entry.key) ?? '100');
             show(Number.isFinite(saved) ? Math.max(0, Math.min(100, Math.round(saved))) : 100);
         };
-        input.addEventListener('input', () => {
+        feature.onElement(input, 'input', () => {
             const value = Number(input.value);
             kaspSwitches.setChoice(entry.key, value === 100 ? null : String(value));
             show(value);
@@ -1174,7 +1181,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
             };
             draw(undefined);
             const lookId = summary.look;
-            if (lookId !== null) kaspRowLooks.load().then((list) => draw(list?.find((look) => look.id === lookId))).catch(() => undefined);
+            if (lookId !== null) kaspRowLooks.load().then(feature.guard((list: readonly KaspRowLook[] | null) => draw(list?.find((look) => look.id === lookId)))).catch(() => undefined);
         };
         onPress(edit, () => {
             if (node.classList.contains(BLOCKED)) return;
@@ -1242,10 +1249,10 @@ import type { KaspRowLook } from '../battle/battle_tab';
             refresh();
             changed();
         };
-        input.addEventListener('change', () => {
+        feature.onElement(input, 'change', () => {
             const file = input.files?.[0];
             input.value = '';
-            if (file !== undefined) void take(file);
+            if (file !== undefined) feature.guard(take)(file);
         });
         onPress(choose, () => {
             if (!node.classList.contains(BLOCKED)) input.click();
@@ -1307,7 +1314,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
         node.appendChild(card);
         // Keys pressed in the preview (the player's button and bar) stay in it, so the game's own keys never get them; Escape still
         // reaches the game, which closes its settings with it.
-        node.addEventListener('keydown', (event) => {
+        feature.onElement(node, 'keydown', (event) => {
             if (event.key !== 'Escape') event.stopPropagation();
         });
         const hints = new WeakMap<Element, () => Hint>();
@@ -1370,11 +1377,11 @@ import type { KaspRowLook } from '../battle/battle_tab';
                     }
                 }
             };
-            list.addEventListener('scroll', () => (scrolledAt = performance.now()), { capture: true, passive: true });
-            list.addEventListener('pointermove', (event) => {
+            feature.onElement(list, 'scroll', () => (scrolledAt = performance.now()), { capture: true, passive: true });
+            feature.onElement(list, 'pointermove', (event) => {
                 if (performance.now() - scrolledAt > SCROLL_QUIET_MS) find(event);
             });
-            list.addEventListener('focusin', find);
+            feature.onElement(list, 'focusin', find);
         };
 
         draw();
@@ -1443,17 +1450,17 @@ import type { KaspRowLook } from '../battle/battle_tab';
                 audio.pause();
             }
         });
-        for (const kind of ['play', 'pause', 'timeupdate', 'loadedmetadata', 'durationchange']) audio.addEventListener(kind, paint);
-        audio.addEventListener('ended', () => {
+        for (const kind of ['play', 'pause', 'timeupdate', 'loadedmetadata', 'durationchange']) feature.onElement(audio, kind, paint);
+        feature.onElement(audio, 'ended', () => {
             audio.currentTime = 0;
             paint();
         });
         // dragging moves the bar and the time; letting go jumps there (a jump on every move stutters)
-        bar.addEventListener('input', () => {
+        feature.onElement(bar, 'input', () => {
             dragging = true;
             paint();
         });
-        bar.addEventListener('change', () => {
+        feature.onElement(bar, 'change', () => {
             dragging = false;
             audio.currentTime = Number(bar.value);
             paint();
@@ -1478,7 +1485,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
     // A clip shown big (owner 2026-11-28: in the card's 320 pixels a 720p clip's text is about 4 pixels tall, so it reads blurry): a
     // click on it shows it in the middle of the screen at up to 1280 pixels wide, over a dark veil, until a click anywhere or Escape.
     // Its clicks and keys stop here, so the game behind (Escape closes its settings) never gets them.
-    let zoomed: { readonly veil: HTMLElement; readonly onKey: (event: KeyboardEvent) => void; readonly closed: () => void } | null = null;
+    let zoomed: { readonly veil: HTMLElement; readonly stopKey: () => void; readonly closed: () => void } | null = null;
 
     function openZoom(shown: HTMLElement, description: string, language: KaspLanguageCode, closed: () => void): void {
         closeZoom();
@@ -1489,8 +1496,8 @@ import type { KaspRowLook } from '../battle/battle_tab';
         const stop = (event: Event): void => {
             event.stopPropagation();
         };
-        for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) veil.addEventListener(kind, stop);
-        veil.addEventListener('click', (event) => {
+        for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) feature.onElement(veil, kind, stop);
+        feature.onElement(veil, 'click', (event) => {
             event.stopPropagation();
             closeZoom();
         });
@@ -1499,16 +1506,16 @@ import type { KaspRowLook } from '../battle/battle_tab';
             event.preventDefault();
             if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') closeZoom();
         };
-        window.addEventListener('keydown', onKey, true);
-        zoomed = { veil, onKey, closed };
+        const stopKey = feature.listen(window, 'keydown', onKey, true);
+        zoomed = { veil, stopKey, closed };
         document.body.appendChild(veil);
     }
 
     function closeZoom(): void {
         if (zoomed === null) return;
-        const { veil, onKey, closed } = zoomed;
+        const { veil, stopKey, closed } = zoomed;
         zoomed = null;
-        window.removeEventListener('keydown', onKey, true);
+        stopKey();
         veil.remove();
         closed();
     }
@@ -1820,7 +1827,7 @@ import type { KaspRowLook } from '../battle/battle_tab';
     // The callback runs right after the game changes the page and before the screen is drawn, so our panel goes in, and comes
     // out, in the same frame as the game's change: nothing flashes. While settings are closed only what was added is looked at
     // (the settings screen opens by being added to the page).
-    const observer = new MutationObserver((records) => {
+    const observer = feature.observer((records) => {
         // The preview's, the big clip's and the colours editor's own changes (a new hint, a playing sound's time) are not the game's:
         // nothing to do.
         const ours = (record: MutationRecord): boolean => previewNode?.contains(record.target) === true || zoomed?.veil.contains(record.target) === true ||
@@ -1838,20 +1845,25 @@ import type { KaspRowLook } from '../battle/battle_tab';
     function start(): void {
         watch();
         // A safety net for a battle canvas added deeper than the app's root's own children.
-        kaspBattle.onChange(() => {
+        kaspBattle.onChange(feature.guard(() => {
             if (!settingsOpen) watch();
-        });
+        }));
         sync();
         console.log(`${LOG} ready`);
     }
 
     // The garage Combos screen's own "Equip protections" switch (build-plan 31b, combos_screen.ts, the page's world): it asks here,
     // since this file is the one place a switch is saved. Only that one key, only a true or false.
-    kaspMessages.on('kasp:combo-protections', (data) => {
+    kaspMessages.on('kasp:combo-protections', feature.guard((data) => {
         if (typeof data['on'] === 'boolean') kaspSwitches.set('kasp_comboprotections', data['on']);
+    }));
+
+
+    // Switched off by its box: our panel, the preview, the big clip and the editor go, so nothing of ours stays over the game's settings.
+    feature.onOff(() => {
+        dropPreview();
+        document.querySelectorAll(`.${PANEL_MARK}`).forEach((panel) => panel.remove());
     });
-
-
     if (document.readyState === 'complete') start();
-    else window.addEventListener('load', start, { once: true });
-})();
+    else feature.listen(window, 'load', start, { once: true });
+});

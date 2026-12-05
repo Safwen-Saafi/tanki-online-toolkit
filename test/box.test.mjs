@@ -218,3 +218,19 @@ test('an observer from box.observer waits to be started, counts its errors, and 
     assert.deepEqual(log, ['observer']);
     assert.equal(observer.watching, false);
 });
+
+test('a box.onElement listener counts its errors, is silent once off, and is not taken off by the box', () => {
+    const target = new LoggedTarget();
+    let heard = 0;
+    const box = startBox('element-listener', (b) => {
+        b.onElement(target, 'ping', () => {
+            heard++;
+            throwing();
+        });
+    });
+    for (let i = 0; i < 3; i++) target.dispatchEvent(new Event('ping'));
+    assert.equal(box.on(), false);
+    assert.deepEqual(log, [], 'the box took the listener off');
+    target.dispatchEvent(new Event('ping'));
+    assert.equal(heard, 3);
+});

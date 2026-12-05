@@ -36,6 +36,17 @@ export interface KaspBox {
     readonly observe: (target: Node, options: MutationObserverInit, action: (records: MutationRecord[]) => void) => MutationObserver;
     // an observer not watching yet, for a feature that starts and stops it itself; the box disconnects it when it goes off
     readonly observer: (action: (records: MutationRecord[]) => void) => MutationObserver;
+    // a listener on an element the feature makes and throws away: run through the catch, silent once the box is off, and not kept, so
+    // a thrown-away element is not held; an element's event types give their own event kind, as addEventListener does
+    readonly onElement: {
+        <K extends keyof HTMLElementEventMap>(
+            target: HTMLElement,
+            type: K,
+            action: (event: HTMLElementEventMap[K]) => void,
+            options?: AddEventListenerOptions | boolean,
+        ): void;
+        <E extends Event = Event>(target: EventTarget, type: string, action: (event: E) => void, options?: AddEventListenerOptions | boolean): void;
+    };
     // for a callback handed to something else (a switch or message service): run through the catch, silent once the box is off
     readonly guard: <A extends unknown[]>(action: (...args: A) => unknown) => (...args: A) => void;
     // the feature's own clean-up (an attribute, a stylesheet), run when the box goes off
@@ -161,6 +172,10 @@ export function startBox(name: string, start: (box: KaspBox) => void): KaspBox {
             observer.observe(target, options);
             keep(() => observer.disconnect());
             return observer;
+        },
+        onElement(target: EventTarget, type: string, action: (event: never) => void, options?: AddEventListenerOptions | boolean): void {
+            if (!record.on) return;
+            target.addEventListener(type, (event) => call(action as (event: Event) => void, [event]), options);
         },
         observer(action) {
             const observer = new MutationObserver((records) => call(action, [records]));

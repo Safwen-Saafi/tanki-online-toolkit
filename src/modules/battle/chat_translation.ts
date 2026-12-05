@@ -283,7 +283,7 @@ startBox('chat-translation', (box) => {
         top.className = 'kasp-chat-button-top';
         const flag = document.createElement('img');
         flag.alt = '';
-        flag.addEventListener('error', box.guard(() => flag.remove()));
+        box.onElement(flag, 'error', () => flag.remove());
         flag.src = chrome.runtime.getURL(`flags/${code}.webp`);
         const name = document.createElement('span');
         name.className = 'kasp-chat-button-code';
@@ -295,15 +295,15 @@ startBox('chat-translation', (box) => {
         button.append(top, key);
         // The button never takes the focus, so the chat stays open, and the game never sees the press.
         for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup'] as const) {
-            button.addEventListener(type, box.guard((event: Event) => {
+            box.onElement(button, type, (event) => {
                 event.preventDefault();
                 event.stopPropagation();
-            }));
+            });
         }
-        button.addEventListener('click', box.guard((event: MouseEvent) => {
+        box.onElement(button, 'click', (event) => {
             event.stopPropagation();
             press(index);
-        }));
+        });
         return button;
     }
 

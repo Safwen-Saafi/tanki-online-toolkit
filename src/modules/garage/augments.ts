@@ -690,9 +690,10 @@ startBox('augments', (feature) => {
         if (game.category === AUGMENT_CATEGORY) card.dataset[GREY_KEY] = '';
         hasHiddenMarks = true;
         picture.setAttribute('src', shown);
-        picture.addEventListener(
+        feature.onElement(
+            picture,
             'error',
-            feature.guard(() => {
+            () => {
                 if (card.dataset[PICTURE_KEY] !== shown || failedPictures.has(image)) return;
                 // The old picture did not load: the next pass draws the card with the game's own picture.
                 if (shown !== image) {
@@ -703,7 +704,7 @@ startBox('augments', (feature) => {
                 failedPictures.add(image);
                 console.warn(`${LOG} the picture of ${augment.name} did not load: ${image}`);
                 undrawCard(card);
-            }),
+            },
             { once: true },
         );
         const nodes: HTMLElement[] = [];
@@ -816,7 +817,7 @@ startBox('augments', (feature) => {
 
     function slideOnHover(node: HTMLElement): void {
         let frame = 0;
-        node.addEventListener('mouseenter', feature.guard(() => {
+        feature.onElement(node, 'mouseenter', () => {
             const distance = node.scrollWidth - node.clientWidth;
             if (distance <= 0) return;
             const start = performance.now();
@@ -826,11 +827,11 @@ startBox('augments', (feature) => {
                 frame = feature.frame(step);
             };
             frame = feature.frame(step);
-        }));
-        node.addEventListener('mouseleave', feature.guard(() => {
+        });
+        feature.onElement(node, 'mouseleave', () => {
             feature.clear(frame);
             node.scrollLeft = 0;
-        }));
+        });
     }
 
     function removeSide(): void {

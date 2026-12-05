@@ -123,9 +123,10 @@ test('no any type in src', () => {
 });
 
 // A file in a feature box (core/box.ts, build-plan 34f) makes its timers, frames, observers and window or document listeners
-// through the box, so they are undone when it goes off. Listeners on the feature's own elements stay plain, with a guarded handler.
+// through the box, so they are undone when it goes off, and listens only through it: box.listen (window, document, anything kept)
+// and box.onElement (its own elements).
 const RAW_TIMERS = new Set(['setTimeout', 'setInterval', 'requestAnimationFrame']);
-test('a boxed file makes no timer, frame, observer or window/document listener outside its box', () => {
+test('a boxed file makes no timer, frame, observer or listener outside its box', () => {
     const found = [];
     for (const file of sourceFiles.filter((name) => name !== BOTH_WORLDS)) {
         const source = ts.createSourceFile(file, fs.readFileSync(path.join(SRC, file), 'utf8'), ts.ScriptTarget.Latest, true);
@@ -142,7 +143,9 @@ test('a boxed file makes no timer, frame, observer or window/document listener o
                     const owner = callee.expression.text;
                     const name = callee.name.text;
                     if (owner === 'window' && RAW_TIMERS.has(name)) note(node, `window.${name}`);
-                    if ((owner === 'window' || owner === 'document') && name === 'addEventListener') note(node, `${owner}.addEventListener`);
+                }
+                if (ts.isPropertyAccessExpression(callee) && (callee.name.text === 'addEventListener' || callee.name.text === 'removeEventListener')) {
+                    note(node, callee.name.text);
                 }
             }
             if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'MutationObserver') note(node, 'new MutationObserver');

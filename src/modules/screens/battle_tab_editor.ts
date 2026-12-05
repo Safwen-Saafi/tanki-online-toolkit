@@ -7,7 +7,10 @@
 // (the draft); Save writes the draft to the saved keys in one go, and battle_tab.ts applies them to the real tab. Undo puts the
 // draft back to what is saved; closing drops it. While the window is open its keys and clicks stop here, so the game behind never
 // gets them. Nothing of it runs in a battle, and nothing runs while it is closed.
+// It has a feature box (core/box.ts; called feature here, since box is one of its colours), made at load with nothing to start and
+// kept for the window: switched off, the editor closes, as with its close button, and nothing unsaved is saved.
 import { kaspRowLooks, kaspTabRules } from '../battle/battle_tab';
+import { startBox } from '../core/box';
 import { kaspSwitches } from '../core/switches';
 import type { KaspFlagGroup, KaspRowLook, KaspTabDirection, KaspTabEffect, KaspTabRules } from '../battle/battle_tab';
 
@@ -36,6 +39,9 @@ export const kaspTabEditor: KaspTabEditor = (function () {
     'use strict';
 
     const LOG = '[KI-test][tab-editor]';
+    // nothing to start at load: the box is kept for the window, and closes it when it goes off
+    const feature = startBox('battle-tab-editor', () => undefined);
+    feature.onOff(closeEditor);
     const COPY_FILE = 'data/battle_tab_copy.json';
     // In the copy every extension address starts with this (make.mjs); it becomes the extension's own address here.
     const EXT = '{ext}';
@@ -531,9 +537,8 @@ export const kaspTabEditor: KaspTabEditor = (function () {
 
     interface Open {
         readonly veil: HTMLElement;
-        readonly onKey: (event: KeyboardEvent) => void;
-        readonly onWheel: (event: WheelEvent) => void;
-        readonly onResize: () => void;
+        // the removers of its window listeners
+        readonly removers: ReadonlyArray<() => void>;
     }
     let open: Open | null = null;
 
@@ -571,7 +576,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             made.setAttribute('role', 'radio');
             if (id !== 'plain') made.style.setProperty('background-image', `url("${mapAddress(id)}")`);
             made.append(element('span', '', TEXT.maps[language][id]));
-            made.addEventListener('click', () => {
+            feature.onElement(made, 'click', () => {
                 map = id;
                 showMap();
             });
@@ -646,7 +651,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             made.type = 'button';
             made.className = 'kasp-tab-editor-preset';
             made.append(strip(preset.c), element('span', '', preset.name[language]));
-            made.addEventListener('click', () => load(preset.c));
+            feature.onElement(made, 'click', () => load(preset.c));
             presets.append(made);
             return [preset.c, made];
         });
@@ -687,22 +692,22 @@ export const kaspTabEditor: KaspTabEditor = (function () {
                     const yes = small(TEXT.yes[language]);
                     const no = small(TEXT.no[language]);
                     actions.append(element('span', 'kasp-tab-editor-muted', asking === 'overwrite' ? TEXT.overwriteAsk[language] : TEXT.removeAsk[language]), yes, no);
-                    yes.addEventListener('click', () => {
+                    feature.onElement(yes, 'click', () => {
                         writeSlot(key, asking === 'overwrite' ? draft : null);
                         kept = readSlot(key);
                         render(null, true);
                     });
-                    no.addEventListener('click', () => render(null, true));
+                    feature.onElement(no, 'click', () => render(null, true));
                     yes.focus();
                     return;
                 }
                 const loadButton = small(TEXT.load[language]);
                 loadButton.disabled = kept === null;
-                loadButton.addEventListener('click', () => {
+                feature.onElement(loadButton, 'click', () => {
                     if (kept !== null) load(kept);
                 });
                 const store = small(kept === null ? TEXT.saveHere[language] : TEXT.overwrite[language]);
-                store.addEventListener('click', () => {
+                feature.onElement(store, 'click', () => {
                     if (kept !== null) {
                         render('overwrite');
                         return;
@@ -717,7 +722,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
                     const remove = small('✕', `${TEXT.remove[language]}: ${name}`);
                     remove.classList.add('kasp-tab-editor-icon');
                     remove.title = TEXT.remove[language];
-                    remove.addEventListener('click', () => render('remove'));
+                    feature.onElement(remove, 'click', () => render('remove'));
                     actions.append(remove);
                 }
             };
@@ -781,19 +786,19 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             made.title = TEXT.dirNames[language][dir];
             made.setAttribute('role', 'radio');
             made.setAttribute('aria-label', TEXT.dirNames[language][dir]);
-            made.addEventListener('click', () => change({ ...draft, dir }));
+            feature.onElement(made, 'click', () => change({ ...draft, dir }));
             directions.append(made);
             return [dir, made];
         });
         gradient.append(toggle, element('span', '', TEXT.gradient[language]), bg2Chip, directions);
         colours.append(bgCell.cell, gradient);
-        bgCell.input.addEventListener('input', () => change({ ...draft, bg: bgCell.input.value.toLowerCase() }));
-        bg2Input.addEventListener('input', () => {
+        feature.onElement(bgCell.input, 'input', () => change({ ...draft, bg: bgCell.input.value.toLowerCase() }));
+        feature.onElement(bg2Input, 'input', () => {
             lastBg2 = bg2Input.value.toLowerCase();
             change({ ...draft, bg2: lastBg2 });
         });
-        toggle.addEventListener('click', () => change({ ...draft, bg2: draft.bg2 === null ? lastBg2 : null }));
-        bgCell.reset.addEventListener('click', () => change({ ...draft, bg: FALLBACK.bg, bg2: null, dir: '180deg' }));
+        feature.onElement(toggle, 'click', () => change({ ...draft, bg2: draft.bg2 === null ? lastBg2 : null }));
+        feature.onElement(bgCell.reset, 'click', () => change({ ...draft, bg: FALLBACK.bg, bg2: null, dir: '180deg' }));
         refreshers.push(() => {
             showColour(bgCell, draft.bg);
             const on = draft.bg2 !== null;
@@ -814,8 +819,8 @@ export const kaspTabEditor: KaspTabEditor = (function () {
         // the plain colours, and the own row, which follows the allies' colour until one is picked
         const plain = (part: Exclude<Plain, 'bg'>, label: string): void => {
             const made = colourCell(label);
-            made.input.addEventListener('input', () => change({ ...draft, [part]: made.input.value.toLowerCase() }));
-            made.reset.addEventListener('click', () => change({ ...draft, [part]: FALLBACK[part] }));
+            feature.onElement(made.input, 'input', () => change({ ...draft, [part]: made.input.value.toLowerCase() }));
+            feature.onElement(made.reset, 'click', () => change({ ...draft, [part]: FALLBACK[part] }));
             refreshers.push(() => {
                 showColour(made, draft[part]);
                 made.reset.disabled = draft[part] === FALLBACK[part];
@@ -825,11 +830,11 @@ export const kaspTabEditor: KaspTabEditor = (function () {
         plain('allies', TEXT.allies[language]);
         plain('enemies', TEXT.enemies[language]);
         const ownCell = colourCell(TEXT.own[language]);
-        ownCell.input.addEventListener('input', () => {
+        feature.onElement(ownCell.input, 'input', () => {
             const value = ownCell.input.value.toLowerCase();
             change({ ...draft, own: value === draft.allies ? null : value });
         });
-        ownCell.reset.addEventListener('click', () => change({ ...draft, own: null }));
+        feature.onElement(ownCell.reset, 'click', () => change({ ...draft, own: null }));
         refreshers.push(() => {
             showColour(ownCell, draft.own ?? draft.allies, draft.own ?? TEXT.followsAllies[language]);
             ownCell.reset.disabled = draft.own === null;
@@ -848,7 +853,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             input.min = String(range.min);
             input.max = String(range.max);
             input.step = String(range.step);
-            input.addEventListener('input', () => change(set(Number(input.value))));
+            feature.onElement(input, 'input', () => change(set(Number(input.value))));
             cell.append(element('span', '', name), shown, input, element('small', '', hint));
             refreshers.push(() => {
                 input.value = String(value(draft));
@@ -891,7 +896,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             const kinds = segment(TEXT.look[language]);
             const kindButtons = KINDS.map((kind): [Kind, HTMLButtonElement] => {
                 const made = segButton(TEXT.kinds[language][kind]);
-                made.addEventListener('click', () => {
+                feature.onElement(made, 'click', () => {
                     shown = kind;
                     show();
                 });
@@ -903,7 +908,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             groups.classList.add('kasp-tab-editor-groups');
             const groupButtons = GROUPS.map((g): [KaspFlagGroup, HTMLButtonElement] => {
                 const made = segButton(TEXT.groups[language][g]);
-                made.addEventListener('click', () => {
+                feature.onElement(made, 'click', () => {
                     group = g;
                     search.value = '';
                     filter();
@@ -933,7 +938,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
                 const picture = document.createElement('i');
                 picture.style.setProperty('background', layers);
                 made.append(picture, element('span', '', name));
-                made.addEventListener('click', () => change({ ...draft, look: id }));
+                feature.onElement(made, 'click', () => change({ ...draft, look: id }));
                 tileIds.set(made, id);
                 return made;
             };
@@ -972,7 +977,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
                     made.setAttribute('aria-pressed', String(on));
                 }
             };
-            search.addEventListener('input', filter);
+            feature.onElement(search, 'input', filter);
             const refreshTiles = (): void => {
                 const on = drawnLook()?.id ?? null;
                 for (const [made, id] of tileIds) {
@@ -1014,7 +1019,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
         const effectButtons = [null, ...EFFECTS].map((effect): [Effect | null, HTMLButtonElement] => {
             const made = segButton(effect === null ? TEXT.none[language] : TEXT.effects[language][effect]);
             made.setAttribute('role', 'radio');
-            made.addEventListener('click', () => change({ ...draft, effect }));
+            feature.onElement(made, 'click', () => change({ ...draft, effect }));
             effects.append(made);
             return [effect, made];
         });
@@ -1033,8 +1038,8 @@ export const kaspTabEditor: KaspTabEditor = (function () {
         const undo = button('', TEXT.undo[language]);
         const save = button('kasp-tab-editor-save', TEXT.save[language]);
         foot.append(state, undo, save);
-        undo.addEventListener('click', () => change(stored));
-        save.addEventListener('click', () => {
+        feature.onElement(undo, 'click', () => change(stored));
+        feature.onElement(save, 'click', () => {
             writeSaved(draft);
             stored = readSaved();
             draft = stored;
@@ -1061,7 +1066,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             made.className = 'kasp-tab-editor-rail-button kasp-tab-editor-glass';
             made.setAttribute('role', 'tab');
             made.append(drawing(RAIL_ICONS[id]), element('span', '', TEXT.parts[language][id]));
-            made.addEventListener('click', () => {
+            feature.onElement(made, 'click', () => {
                 part = id;
                 showPart();
             });
@@ -1115,7 +1120,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
         paint();
         showPart();
 
-        kaspRowLooks.load().then((list) => {
+        kaspRowLooks.load().then(feature.guard((list: readonly KaspRowLook[] | null) => {
             if (open?.veil !== veil) return;
             if (list === null) {
                 lookPart.append(element('div', 'kasp-tab-editor-missing', TEXT.noLooks[language]));
@@ -1126,7 +1131,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             }
             buildLooks(list);
             paint();
-        }).catch(() => undefined);
+        })).catch(() => undefined);
 
         // The copy in the stage's middle, scaled down to fit, never up. Plain: the tab alone. A map: the whole battle screen
         // (1919 x 1079), the tab centred on it across and up-down, as the game shows it.
@@ -1141,7 +1146,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             fit();
         }
         showMap();
-        loadCopy().then((file) => {
+        loadCopy().then(feature.guard((file: CopyFile | null) => {
             if (open?.veil !== veil) return;
             if (file === null) {
                 frame.replaceWith(element('div', 'kasp-tab-editor-missing', TEXT.noCopy[language]));
@@ -1170,22 +1175,22 @@ export const kaspTabEditor: KaspTabEditor = (function () {
                 scaled.style.transform = `scale(${scale})`;
             };
             fit();
-        }).catch(() => undefined);
+        })).catch(() => undefined);
 
         // Its clicks and keys stop here, so the game behind never gets them. A click on the veil, started on the veil, closes it
         // (a drag from inside to outside does not); Escape closes it. Other keys keep their own use inside the window (Tab, Space
         // and Enter on a button, the colour picker), only the game does not get them.
         let downOnVeil = false;
-        veil.addEventListener('pointerdown', (event) => {
+        feature.onElement(veil, 'pointerdown', (event) => {
             downOnVeil = event.target === veil;
         });
         for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) {
-            veil.addEventListener(kind, (event) => event.stopPropagation());
+            feature.onElement(veil, kind, (event) => event.stopPropagation());
         }
-        veil.addEventListener('click', (event) => {
+        feature.onElement(veil, 'click', (event) => {
             if (event.target === veil && downOnVeil) closeEditor();
         });
-        closeButton.addEventListener('click', closeEditor);
+        feature.onElement(closeButton, 'click', closeEditor);
         const onKey = (event: KeyboardEvent): void => {
             event.stopImmediatePropagation();
             if (event.type === 'keydown' && event.key === 'Escape') {
@@ -1215,10 +1220,12 @@ export const kaspTabEditor: KaspTabEditor = (function () {
             if (!canScroll(event.target, event.deltaY, event.deltaX)) event.preventDefault();
         };
         const onResize = (): void => fit();
-        for (const kind of ['keydown', 'keyup', 'keypress']) window.addEventListener(kind, onKey as EventListener, true);
-        window.addEventListener('wheel', onWheel, { capture: true, passive: false });
-        window.addEventListener('resize', onResize);
-        open = { veil, onKey, onWheel, onResize };
+        const removers = [
+            ...['keydown', 'keyup', 'keypress'].map((kind) => feature.listen(window, kind, onKey, true)),
+            feature.listen(window, 'wheel', onWheel, { capture: true, passive: false }),
+            feature.listen(window, 'resize', onResize),
+        ];
+        open = { veil, removers };
         document.body.append(veil);
         fit();
         closeButton.focus();
@@ -1227,11 +1234,9 @@ export const kaspTabEditor: KaspTabEditor = (function () {
     // Closing drops the draft: nothing was saved but by Save.
     function closeEditor(): void {
         if (open === null) return;
-        const { veil, onKey, onWheel, onResize } = open;
+        const { veil, removers } = open;
         open = null;
-        for (const kind of ['keydown', 'keyup', 'keypress']) window.removeEventListener(kind, onKey as EventListener, true);
-        window.removeEventListener('wheel', onWheel, true);
-        window.removeEventListener('resize', onResize);
+        for (const remove of removers) remove();
         veil.remove();
     }
 
