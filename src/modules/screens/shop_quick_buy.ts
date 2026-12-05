@@ -11,16 +11,17 @@
 // cards turning SOLD and the greyed button are the feedback, and a refused purchase is explained by the game's own message.
 // It runs in a feature box (core/box.ts, build-plan 34f4): its timers, its button and the game's three calls go through the box.
 // Switched off, the Buy all button goes and a Buy all run stops; one-click buying itself is the injector's edit and keeps working.
+import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
 
 startBox('shop-quick-buy', (feature) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_shopquickbuy';
-    const GRID_SELECTOR = '[class*="ShopCategoryOfferSectionStyle-containerItem"]';
+    const GRID_SELECTOR = having(GAME_CLASS.shopGrid);
     const CARD_SELECTOR = '.shop-item-component';
     // A card that cannot be bought (sold, or disabled for another reason) has this overlay.
-    const OVERLAY_SELECTOR = '[class*="ShowcaseItemComponentStyle-disabledBackground"]';
+    const OVERLAY_SELECTOR = having(GAME_CLASS.shopCardTaken);
     const GRID_MARK = 'data-kasp-buyall';
     const BUTTON_CLASS = 'kasp-buyall';
     // The game ignores a card click while an earlier purchase waits for its answer; it was proven to take a card again 150 ms after

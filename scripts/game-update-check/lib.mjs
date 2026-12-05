@@ -506,18 +506,35 @@ export function compare({ root, now, good, nowText, goodText }) {
     return { hooks, warnings, code, classNames, drawing, blocking, broken };
 }
 
-// Where our code and stylesheets use a class name: { file (from the repo root, with / between folders), line }.
+// The file that holds every game class name our code uses (build-plan 34i), each under a key: `garage: 'GarageCommonStyle-...',`.
+const GAME_CLASSES_FILE = path.join('src', 'game_classes.ts');
+
+// Where our code and stylesheets use a class name: { file (from the repo root, with / between folders), line, key? }. The code
+// writes a name once, in src/game_classes.ts, and uses it by its key, so each use of that key (GAME_CLASS.<key>) is listed too,
+// with the key: otherwise the report would point only at the one line of that file.
 export function classNameUsers(root, className) {
     const files = [...filesUnder(path.join(root, 'src'), '.ts'), ...filesUnder(path.join(root, 'extension', 'styles'), '.css')];
+    const relative = (file) => path.relative(root, file).split(path.sep).join('/');
     const users = [];
     for (const file of files) {
         fs.readFileSync(file, 'utf8').split('\n').forEach((text, at) => {
             for (const m of text.matchAll(CLASS_NAME)) {
                 if (m[0] === className) {
-                    users.push({ file: path.relative(root, file).split(path.sep).join('/'), line: at + 1 });
+                    users.push({ file: relative(file), line: at + 1 });
                     break;
                 }
             }
+        });
+    }
+    const classesFile = path.join(root, GAME_CLASSES_FILE);
+    if (!fs.existsSync(classesFile)) return users;
+    const entry = fs.readFileSync(classesFile, 'utf8').split('\n').find((text) => text.trim().endsWith(`: '${className}',`));
+    if (entry === undefined) return users;
+    const key = entry.trim().split(':')[0];
+    const use = new RegExp(`\\bGAME_CLASS\\.${key}(?![\\w$])`);
+    for (const file of files.filter((name) => name.endsWith('.ts') && name !== classesFile)) {
+        fs.readFileSync(file, 'utf8').split('\n').forEach((text, at) => {
+            if (use.test(text)) users.push({ file: relative(file), line: at + 1, key });
         });
     }
     return users;
@@ -566,7 +583,7 @@ export function reportLines({ root, name, good, result, sameAsGood, injector = n
     out.push('', `4. Class names: ${classNames.count} used by our code and styles, ${classNames.gone.length === 0 ? 'none gone.' : `${classNames.gone.length} gone:`}`);
     for (const gone of classNames.gone) {
         out.push(`   - ${gone}`);
-        for (const user of classNameUsers(root, gone)) out.push(`       used in ${user.file}:${user.line}`);
+        for (const user of classNameUsers(root, gone)) out.push(`       used in ${user.file}:${user.line}${user.key === undefined ? '' : ` (GAME_CLASS.${user.key})`}`);
     }
     if (classNames.neverIn.length > 0) {
         out.push('   Not in either bundle (not a game change, but worth a look):');

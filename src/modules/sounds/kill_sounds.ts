@@ -5,6 +5,7 @@
 // so a page reload in the middle of a battle does not lose them, and are cleared when the battle ends. Three switches in
 // the extension's settings tab (the kill sounds, the death taunts, the grenade kill sound) each silence their own sounds at once.
 // It runs in a feature box (core/box.ts): switched off, it plays no more sounds; one already playing finishes (it is short).
+import { GAME_CLASS, dot } from '../../game_classes';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
@@ -17,7 +18,7 @@ startBox('kill-sounds', (box) => {
     const STATE_KEY = 'kasp_kill_state';
     const OWN_KEY = 'kasp_own_player';
     // The player's own name in the HUD, written as "[CLAN] nickname" or just "nickname".
-    const OWN_NAME_SELECTOR = '.UserInfoContainerStyle-userNameRank';
+    const OWN_NAME_SELECTOR = dot(GAME_CLASS.playerNameRank);
     const NAME_CHECK_MS = 500;
     // A multi-kill is the number of the player's kills inside one window that opens at the first of them: kills that
     // arrive within this time after it belong to it, and the next kill after the window opens a new one.

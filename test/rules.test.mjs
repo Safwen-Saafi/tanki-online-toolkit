@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { classNameUsers } from '../scripts/game-update-check/lib.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXTENSION = path.join(ROOT, 'extension');
@@ -127,7 +128,8 @@ const injectorImports = () =>
 
 test('every source file is imported by exactly one entry (core/box.ts by both)', () => {
     const imported = [...Object.keys(ENTRIES).flatMap(importsOf), ...injectorImports()];
-    const own = new Set(['injector.ts', 'game_file.ts', ...Object.keys(ENTRIES)]);
+    // game_classes.ts is plain data, imported by name wherever it is used, so no entry starts it (build-plan 34i)
+    const own = new Set(['injector.ts', 'game_file.ts', 'game_classes.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;
@@ -182,6 +184,37 @@ test('no any type in src', () => {
 // through the box, so they are undone when it goes off, and listens only through it: box.listen (window, document, anything kept)
 // and box.onElement (its own elements).
 const RAW_TIMERS = new Set(['setTimeout', 'setInterval', 'requestAnimationFrame']);
+// The game's class names (build-plan 34i) are written in code only in src/game_classes.ts, so a renamed one is a one-line fix there.
+// Comments may still name them. The stylesheets keep their own copies (a stylesheet cannot read a .ts file).
+const GAME_CLASS_NAME = /\b[A-Z][A-Za-z0-9]*Style-[A-Za-z0-9_-]+/;
+
+test('a game class name is written in code only in src/game_classes.ts', () => {
+    const found = [];
+    for (const file of sourceFiles.filter((name) => name !== 'game_classes.ts')) {
+        const source = ts.createSourceFile(file, fs.readFileSync(path.join(SRC, file), 'utf8'), ts.ScriptTarget.Latest, true);
+        const visit = (node) => {
+            const text = ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateLiteralToken(node) ? node.text : null;
+            const name = text === null ? null : GAME_CLASS_NAME.exec(text);
+            if (name !== null) found.push(`src/${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${name[0]}`);
+            ts.forEachChild(node, visit);
+        };
+        visit(source);
+    }
+    assert.deepEqual(found, [], `write these as GAME_CLASS names (src/game_classes.ts): ${found.join(', ')}`);
+});
+
+// The game update check's report (part 4) lists, for a gone class name, its line in src/game_classes.ts and each file that uses
+// its key, so a renamed class still points at the screens it breaks.
+test("the update check follows a gone class name's key to the files that use it", () => {
+    const users = classNameUsers(ROOT, 'GarageCommonStyle-garageContainer');
+    const files = new Set(users.map((user) => user.file));
+    assert.ok(files.has('src/game_classes.ts'), 'its line in src/game_classes.ts');
+    for (const file of ['src/modules/core/page_marks.ts', 'src/modules/core/garage_tab.ts', 'src/modules/garage/combos_screen.ts']) {
+        assert.ok(users.some((user) => user.file === file && user.key === 'garage'), `${file} uses GAME_CLASS.garage`);
+    }
+    assert.ok(users.some((user) => user.file.startsWith('extension/styles/') && user.key === undefined), 'a stylesheet that writes it');
+});
+
 test('a boxed file makes no timer, frame, observer or listener outside its box', () => {
     const found = [];
     for (const file of sourceFiles.filter((name) => name !== BOTH_WORLDS)) {

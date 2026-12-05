@@ -6,6 +6,8 @@
 
 // Published by src/modules/language.ts. get() is EN until the language is found; whenKnown resolves once with the
 // settled language (a language change reloads the page, so it does not change after that).
+import { GAME_CLASS, dot } from '../../game_classes';
+
 interface KaspLanguage {
     readonly get: () => KaspLanguageCode;
     readonly whenKnown: Promise<KaspLanguageCode>;
@@ -17,7 +19,7 @@ export const kaspLanguage: KaspLanguage = (function () {
     const LOG = '[KI-test][language]';
     const STORAGE_KEY = 'language_store_key';
     // The game fills <html lang> some time after start-up, so without an answer the check runs until the main menu is up.
-    const MAIN_MENU_SELECTOR = '.MainScreenComponentStyle-blockMainMenu, .MainScreenComponentStyle-buttonPlay';
+    const MAIN_MENU_SELECTOR = `${dot(GAME_CLASS.mainMenu)}, ${dot(GAME_CLASS.playButton)}`;
     const POLL_MS = 250;
 
     type Source = 'storage' | 'html' | 'hostname' | 'default';

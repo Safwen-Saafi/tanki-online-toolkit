@@ -16,6 +16,7 @@
 // those two screens are not used: see startArt.
 // Its start work runs in a feature box (core/box.ts); switched off, the stylesheets stay: the picture showing keeps showing, and
 // the next screens show the last pictures put in.
+import { GAME_CLASS, dot } from '../../game_classes';
 import type { KaspBox } from '../core/box';
 import { startBox } from '../core/box';
 import { kaspSwitches } from '../core/switches';
@@ -71,8 +72,8 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         const rules: string[] = [];
         // While the random pictures are on, the player's own battle and plain pictures are not used (owner 2026-11-29: one of the two).
         const art = kaspSwitches.isOn(ART_KEY);
-        if (!art && isPicture(battle)) rules.push(rule('.ApplicationLoaderComponentStyle-container.-background', battle));
-        if (!art && isPicture(plain)) rules.push(rule('.LobbyLoaderComponentStyle-container, #preloader', plain));
+        if (!art && isPicture(battle)) rules.push(rule(`${dot(GAME_CLASS.appLoader)}.-background`, battle));
+        if (!art && isPicture(plain)) rules.push(rule(`${dot(GAME_CLASS.lobbyLoader)}, #preloader`, plain));
         if (isPicture(entrance)) rules.push(rule('.-entranceBackground', entrance));
         if (rules.length === 0) return;
         const style = document.createElement('style');
@@ -129,8 +130,8 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
     const ART_NAME = /^[a-z0-9._-]+\.webp$/;
     // mark: the screen's animation name and the name of its CSS variable.
     const ART_SCREENS: ReadonlyArray<{ mark: string; selectors: readonly string[] }> = [
-        { mark: 'kasp-art-battle', selectors: ['.ApplicationLoaderComponentStyle-container.-background'] },
-        { mark: 'kasp-art-plain', selectors: ['.LobbyLoaderComponentStyle-container', '#preloader'] },
+        { mark: 'kasp-art-battle', selectors: [`${dot(GAME_CLASS.appLoader)}.-background`] },
+        { mark: 'kasp-art-plain', selectors: [dot(GAME_CLASS.lobbyLoader), '#preloader'] },
     ];
 
     async function readArt(): Promise<string[]> {

@@ -3,6 +3,7 @@
 // applies at once: off, nothing is painted, but every equip is still followed and learned.
 // It runs in a feature box (core/box.ts): switched off, the painted skins go, as with its switch off, since nothing follows new
 // equips any more and an old paint would show the wrong skin.
+import { GAME_CLASS, dot } from '../../game_classes';
 import { kaspGarage } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspGarageTab } from '../core/garage_tab';
@@ -33,16 +34,16 @@ startBox('garage-skins', (box) => {
     const EQUIP_DEBOUNCE_MS = 600;
     const DOUBLE_PRESS_MS = 500;
 
-    // The game's own class names, in one place so a renamed class is fixed once.
+    // The selectors this file finds the game's parts by (the game's class names themselves are in src/game_classes.ts).
     // Not the name that augments.ts draws on a hidden card: that card is not a skin the player has.
-    const SKIN_TITLE_SELECTOR = '.SkinCellStyle-nameDevices:not(.kasp-hidden-node)';
-    const SKINS_ROW_SELECTOR = '.SkinsAndAlterationsStyle-SkinsVerticalComponent';
-    const SUB_MENU_SELECTOR = '.GarageCommonStyle-subMenu';
+    const SKIN_TITLE_SELECTOR = `${dot(GAME_CLASS.cardName)}:not(.kasp-hidden-node)`;
+    const SKINS_ROW_SELECTOR = dot(GAME_CLASS.cardRow);
+    const SUB_MENU_SELECTOR = dot(GAME_CLASS.subMenu);
     const TILE_SELECTOR = '.garage-item';
-    const TILE_MAIN_IMG_SELECTOR = '.GarageItemComponentStyle-mainImg';
-    const MOUNTED_BLOCK_SELECTOR = '.MountedItemsStyle-commonBlockForTurretsHulls';
-    const MOUNTED_PREVIEW_SELECTOR = '.MountedItemsStyle-itemPreview';
-    const EQUIP_BUTTON_SELECTOR = '.GarageTurretsAlterationsComponentStyle-mountStandardButton, .AlterationButtonStyle-commonButton';
+    const TILE_MAIN_IMG_SELECTOR = dot(GAME_CLASS.itemImage);
+    const MOUNTED_BLOCK_SELECTOR = dot(GAME_CLASS.turretsHullsBlock);
+    const MOUNTED_PREVIEW_SELECTOR = dot(GAME_CLASS.itemPreview);
+    const EQUIP_BUTTON_SELECTOR = `${dot(GAME_CLASS.mountButton)}, ${dot(GAME_CLASS.alterationButton)}`;
 
     // Learned URLs end up inside a CSS url("...") and an attribute selector, so anything but a plain game image URL is
     // refused, wherever it comes from.
@@ -261,7 +262,7 @@ startBox('garage-skins', (box) => {
     ): boolean {
         let learned = false;
         for (const tile of document.querySelectorAll(TILE_SELECTOR)) {
-            const titleSpan = tile.querySelector('.GarageItemComponentStyle-descriptionDevice span');
+            const titleSpan = tile.querySelector(`${dot(GAME_CLASS.itemCardDescription)} span`);
             const imgMain = tile.querySelector(TILE_MAIN_IMG_SELECTOR);
             if (!titleSpan || !imgMain) continue;
 
@@ -314,11 +315,11 @@ startBox('garage-skins', (box) => {
         row.querySelectorAll(SKIN_TITLE_SELECTOR).forEach((titleEl) => {
             const card = titleEl.parentElement;
             if (!card) return;
-            const icon = card.querySelector('.SkinCellStyle-iconCell');
+            const icon = card.querySelector(dot(GAME_CLASS.cardIcon));
             cards.push({
                 title: (titleEl.textContent ?? '').trim(),
                 isStandard: (icon?.getAttribute('src') ?? '').includes('ic_standard'),
-                isEquipped: !!card.querySelector('.SkinCellStyle-mountIcon'),
+                isEquipped: !!card.querySelector(dot(GAME_CLASS.cardMountIcon)),
             });
         });
         return cards;

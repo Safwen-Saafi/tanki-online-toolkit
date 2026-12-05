@@ -23,6 +23,7 @@
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
+import { GAME_CLASS, dot } from './game_classes';
 
 (function () {
     'use strict';
@@ -1209,7 +1210,7 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     const CHAT_SENDER = /^UserLabelData\(userId=(-?\d+), uid=/;
     const CHAT_LANGUAGE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
     const CHAT_FROM = /^[a-z]{2,3}(-[a-z]{2,4})?$/i;
-    const CHAT_BATTLE = '.BattleComponentStyle-canvasContainer';
+    const CHAT_BATTLE = dot(GAME_CLASS.battleCanvas);
     // The letters of a chosen language's own script: a message with any other letter is surely in another language, so its dots
     // show at once. Latin for every language not named here.
     const CHAT_SCRIPTS: Readonly<Record<string, RegExp>> = {
@@ -2664,7 +2665,7 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     // holds its real name and rank, and the address of its picture. On request from augments.ts this copies those values, and
     // nothing else, onto each card of the row as data-kasp-card; it changes nothing in the game. React keeps a card's data on a property of its element, which the
     // isolated world cannot see, so only this world can read it. Nothing is printed: a card it cannot read just gets no attribute.
-    const CARD_ROW_SELECTOR = '.SkinsAndAlterationsStyle-SkinsVerticalComponent';
+    const CARD_ROW_SELECTOR = dot(GAME_CLASS.cardRow);
     const CARD_ATTRIBUTE = 'data-kasp-card';
     const CARD_REQUEST = 'kasp:cards-request';
     const MAX_FIBER_DEPTH = 8;
@@ -2880,9 +2881,9 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     // The list's field names are scrambled and change with the game, so it is found by what it holds: an array of objects of one class,
     // one of which has a field equal to the name the screen shows for the selected tile. The longest one is taken, because the list on
     // the screen's component shrinks when a rarity filter is on and the full one stays in the game's state. Only plain fields are read.
-    const REWARD_ROOT_SELECTOR = '.ContainerInfoComponentStyle-lootBoxContainer';
-    const REWARD_TILE_SELECTOR = '.RewardCardComponentStyle-imageBlock';
-    const REWARD_NAME_SELECTOR = '.ContainerInfoComponentStyle-rewardNameContainer';
+    const REWARD_ROOT_SELECTOR = dot(GAME_CLASS.containersScreen);
+    const REWARD_TILE_SELECTOR = dot(GAME_CLASS.rewardTile);
+    const REWARD_NAME_SELECTOR = dot(GAME_CLASS.rewardName);
     const REWARDS_ATTRIBUTE = 'data-kasp-rewards';
     const REWARDS_REQUEST = 'kasp:rewards-request';
     const MAX_REWARD_FIBERS = 60;

@@ -16,6 +16,7 @@
 // It runs in a feature box (core/box.ts, build-plan 34f5): its timers, pauses, frames, listeners and async actions go through the box,
 // and so do the calls page_marks.ts and the dock make to open it and to put its button back. Switched off, the window closes and its
 // button leaves the bottom bar.
+import { GAME_CLASS, dot } from '../../game_classes';
 import { startBox } from '../core/box';
 import { kaspGlide } from '../core/glide';
 import { kaspComboService } from '../garage/combos';
@@ -539,7 +540,7 @@ startBox('lobby-combos', (feature) => {
         kaspDock?.swapTo('chat');
         const until = performance.now() + SHARE_WAIT_MS;
         const find = (): HTMLInputElement | null => {
-            const all = document.querySelectorAll<HTMLInputElement>('.ChatComponentStyle-chatWindow input:not([type="hidden"], [type="checkbox"], [type="radio"])');
+            const all = document.querySelectorAll<HTMLInputElement>(`${dot(GAME_CLASS.chatWindow)} input:not([type="hidden"], [type="checkbox"], [type="radio"])`);
             return all[all.length - 1] ?? null;
         };
         let box = find();
@@ -766,7 +767,7 @@ startBox('lobby-combos', (feature) => {
 
     // ---- the bottom bar's button: an item of the game's own list, before the clan button ----
 
-    const MENU = 'FooterComponentStyle-containerMenu';
+    const MENU = GAME_CLASS.footerMenu;
     let item: HTMLElement | null = null;
 
     // page_marks.ts calls this each time the game draws the bottom bar anew (null: no bar): our item goes back into its list
@@ -774,7 +775,7 @@ startBox('lobby-combos', (feature) => {
         const list = bar?.querySelector('ul') ?? null;
         if (list === null || (item !== null && item.parentElement === list)) return;
         // the game's items: each a child of the list, holding (or being) a menu cell; ours is built the same way
-        const clan = list.querySelector('.FooterComponentStyle-clanButton');
+        const clan = list.querySelector(dot(GAME_CLASS.clanButton));
         const sample = (clan?.closest('ul > *') ?? list.firstElementChild) as HTMLElement | null;
         if (sample === null) return;
         item = document.createElement(sample.tagName);

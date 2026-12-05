@@ -13,6 +13,7 @@
 // It runs in a feature box (core/box.ts, build-plan 34f4): the Combos tab's answers go through it as hooks that give the game's own
 // answer for an empty category when ours throws or the box is off, and so do its listeners, timers and async actions. Switched off,
 // our screen closes; the tab stays in the game's bar with no name, and opening it shows the game's empty category.
+import { GAME_CLASS } from '../../game_classes';
 import { startBox } from '../core/box';
 import { kaspGlide } from '../core/glide';
 import { kaspComboAnim } from './combo_anim';
@@ -28,8 +29,8 @@ startBox('combos-screen', (feature) => {
 
     const SCREEN_ID = 'kasp-combos';
     const MARK = 'data-kasp-combos';
-    const BOX = 'GarageCommonStyle-garageContainer';
-    const ITEM = 'MenuComponentStyle-mainMenuItem';
+    const BOX = GAME_CLASS.garage;
+    const ITEM = GAME_CLASS.menuItem;
     const MAX_NAME = 32;
 
     type Words = Readonly<Record<string, string>>;

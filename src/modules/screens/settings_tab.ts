@@ -7,6 +7,7 @@
 // It runs in a feature box (core/box.ts; called feature here, since box names the game's panel box): switched off, our panel, the
 // preview, the big clip and the colours editor go. The tab button (the injector's) stays; opened after that, it shows an empty
 // panel until a reload, and closing settings no longer reloads for a start-up switch.
+import { GAME_CLASS } from '../../game_classes';
 import { kaspRowLooks } from '../battle/battle_tab';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
@@ -21,13 +22,13 @@ startBox('settings-tab', (feature) => {
     'use strict';
 
     const LOG = '[KI-test][settings_tab]';
-    const ROOT_CLASS = 'SettingsComponentStyle-blockContentOptions';
+    const ROOT_CLASS = GAME_CLASS.settingsContent;
     // The two places the game adds its settings screen to, as a direct child (probe, 2026-11-10): the app's root element in the
     // lobby and the garage, and the battle canvas's box in a battle (itself inside the app's root).
     const APP_ROOT_ID = 'app-root';
-    const BATTLE_CANVAS_CLASS = 'BattleComponentStyle-canvasContainer';
-    const BOX_CLASS = 'SettingsComponentStyle-containerBlock';
-    const ACTIVE_TAB_SELECTOR = 'ul > .SettingsMenuComponentStyle-activeItemOptions';
+    const BATTLE_CANVAS_CLASS = GAME_CLASS.battleCanvas;
+    const BOX_CLASS = GAME_CLASS.settingsWindow;
+    const ACTIVE_TAB_SELECTOR = `ul > .${GAME_CLASS.settingsActiveTab}`;
     // The name the injector gives our tab; the same in both game languages. The page's text is drawn in capitals by CSS.
     const TAB_LABEL = 'twizzy extension';
     const PANEL_MARK = 'kasp-panel';
@@ -35,12 +36,12 @@ startBox('settings-tab', (feature) => {
     const SWITCH_ON = 'kasp-on';
     // A switch, dropdown or colour square whose switch is off: greyed and locked (owner 2026-11-28).
     const BLOCKED = 'kasp-blocked';
-    const HEADING_CLASS = 'SettingsComponentStyle-textHeadlineOptions';
-    const FORM_CLASS = 'GameSettingsStyle-containerFormOptions';
+    const HEADING_CLASS = GAME_CLASS.settingsHeadline;
+    const FORM_CLASS = GAME_CLASS.settingsForm;
     // The game's own line between two sections of a panel. The game puts it alone in a block of its own, and the line gets its
     // height from that block: on its own it is 0 pixels tall (both measured on the Graphics tab, 2026-11-07).
-    const DIVIDER_CLASS = 'SettingsComponentStyle-borderLineOption';
-    const DIVIDER_BLOCK_CLASS = 'SettingsComponentStyle-commonBlock';
+    const DIVIDER_CLASS = GAME_CLASS.settingsBorderLine;
+    const DIVIDER_BLOCK_CLASS = GAME_CLASS.settingsBlock;
 
     type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'colour' | 'tabColours' | 'loading';
 
@@ -907,9 +908,9 @@ startBox('settings-tab', (feature) => {
 
     // A switch shows what is saved when the panel is made, and a flip is saved at once; changed runs after every saved flip.
     function makeSwitch(entry: SwitchEntry, language: KaspLanguageCode, changed: () => void): HTMLElement {
-        const row = element('div', `CheckBoxComponentStyle-oneSetting ${SWITCH_MARK}`);
+        const row = element('div', `${GAME_CLASS.settingsCheckRow} ${SWITCH_MARK}`);
         row.setAttribute('role', 'switch');
-        const box = element('div', 'CheckBoxStyle-checkbox');
+        const box = element('div', GAME_CLASS.checkbox);
         box.appendChild(element('span', 'kasp-pill'));
         const labelBox = element('div', 'kasp-label-box');
         const label = element('span', 'kasp-label', entry.label[language]);
@@ -1540,7 +1541,7 @@ startBox('settings-tab', (feature) => {
     // what is saved. Its preview (previewNode) is made with it.
     function makePanel(): HTMLElement {
         const language = kaspLanguage.get();
-        const panel = element('div', `${PANEL_MARK} SettingsComponentStyle-scrollingMenu SettingsComponentStyle-settingsBlockOptions`);
+        const panel = element('div', `${PANEL_MARK} ${GAME_CLASS.settingsScrollMenu} ${GAME_CLASS.settingsOptions}`);
         const rows: Array<[SwitchEntry, HTMLElement]> = [];
         const choices: Array<[ChoiceEntry, Choice]> = [];
         let palette: Choice | null = null;
@@ -1701,7 +1702,7 @@ startBox('settings-tab', (feature) => {
         // RESET ALL removes every key, so every switch is back to its default (on, but off for the few off by default) and every
         // dropdown shows its default; a key the browser refused to
         // remove keeps what it had.
-        const resetBox = element('div', 'SettingsButtonsComponentStyle-containerGroupButton');
+        const resetBox = element('div', GAME_CLASS.settingsButtons);
         const reset = element('div', 'kasp-reset');
         reset.setAttribute('role', 'button');
         reset.appendChild(element('span', '', TEXT.reset[language]));

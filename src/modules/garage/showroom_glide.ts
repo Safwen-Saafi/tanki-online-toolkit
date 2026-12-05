@@ -13,6 +13,7 @@
 // The arrows, the drag and the game's jump to the equipped item stay the game's own. Under the Showroom garage switch
 // (kasp_showroom); the switch applies after a reload. It runs in a feature box (core/box.ts): switched off, its card-row wheel
 // listener goes and its glide stops, so the card row has the game's own wheel again; the lists glide.ts hooked keep gliding.
+import { GAME_CLASS, dot } from '../../game_classes';
 import { startBox } from '../core/box';
 import { kaspGlide } from '../core/glide';
 
@@ -21,9 +22,9 @@ startBox('showroom-glide', (box) => {
 
     const SWITCH_KEY = 'kasp_showroom';
     // the card row (ListItems, on every item screen): scrolled sideways by the game
-    const CARD_ROW = '.GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsListContainer';
+    const CARD_ROW = `${dot(GAME_CLASS.garage)} ${dot(GAME_CLASS.itemList)}`;
     // the Augments, Skins and Shot colour lists: up-and-down scrollers, scrolled by the browser
-    const ITEM_LIST = '.GarageCommonStyle-garageContainer .GarageCommonStyle-subMenu > .SkinsAndAlterationsStyle-SkinsVerticalComponent';
+    const ITEM_LIST = `${dot(GAME_CLASS.garage)} ${dot(GAME_CLASS.subMenu)} > ${dot(GAME_CLASS.cardRow)}`;
 
     if (!(window.__kaspPage?.isOn(SWITCH_KEY) ?? true)) return;
     const glide = kaspGlide.glider(false);

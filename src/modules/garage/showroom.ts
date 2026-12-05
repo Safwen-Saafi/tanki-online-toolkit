@@ -25,6 +25,7 @@
 // It runs in a feature box (core/box.ts, build-plan 34f4): the game's calls go through it, camera and drone as hooks that answer null
 // (the game's own camera and drone) when ours throws or the box is off, and so do its listeners. Switched off, the floor goes, the
 // calm copy and the garage's mark come off and Paints ends, so the game's own background, camera and drone show.
+import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
 import { kaspComboAnim } from './combo_anim';
 
@@ -132,11 +133,13 @@ startBox('showroom', (feature) => {
     const HEADER_EM = 6.04;
     const PAINTS_COLUMN_RIGHT_EM = 14;
     const PAINTS_COLUMN_WIDTH_EM = 27.5;
-    const NO_DRAG = '.garage-item, button, a, input, [class*="PaintsCollectionComponentStyle-headlinePaint"], [class*="PaintsCollectionComponentStyle-fullDescriptionPaint"], '
-        + '[class*="PaintsCollectionComponentStyle-descriptionBlockCollection"], [class*="PaintsCollectionComponentStyle-captionPaint"], '
-        + '[class*="PaintsCollectionComponentStyle-commonBlockFOrInfoAndCaptionCategory"], [class*="PaintsCollectionComponentStyle-favoriteIconContainer"], '
-        + '[class*="ListItemsComponentStyle-"], [class*="TanksPartComponentStyle-tankPartUpgrades"], [class*="MenuComponentStyle-"], '
-        + '[class*="BreadcrumbsComponentStyle-"]';
+    const NO_DRAG = [
+        '.garage-item', 'button', 'a', 'input',
+        ...[GAME_CLASS.paintHeadline, GAME_CLASS.paintFullDescription, GAME_CLASS.paintCollection, GAME_CLASS.paintCaption,
+            GAME_CLASS.paintInfoBlock, GAME_CLASS.paintFavourite].map(having),
+        '[class*="ListItemsComponentStyle-"]', having(GAME_CLASS.itemUpgrades), '[class*="MenuComponentStyle-"]',
+        '[class*="BreadcrumbsComponentStyle-"]',
+    ].join(', ');
     // On <html> while Paints is lit; styles/showroom_paints.css shows the 360 icon and the round button only then.
     const PAINTS_MARK = 'data-kasp-showroom-paints';
     const TURN_ICON_ID = 'kasp-showroom-turn';
@@ -159,15 +162,15 @@ startBox('showroom', (feature) => {
     // Only the Grenades screen has these (its still picture, which the game draws for the grenades category only, and its count
     // box); live lists, so reading their length every frame costs next to nothing. Not the lit tab: the tab, the screen and the
     // tank change at slightly different moments.
-    const grenadePictures = document.getElementsByClassName('GarageGrenadePreviewComponentStyle-view');
-    const grenadeCounts = document.getElementsByClassName('TanksPartComponentStyle-amountItems');
+    const grenadePictures = document.getElementsByClassName(GAME_CLASS.grenadeView);
+    const grenadeCounts = document.getElementsByClassName(GAME_CLASS.itemAmount);
     // On <html> once the injector's grenade part is known to work: styles/showroom_grenades.css waits for it; the same for its
     // supplies part and styles/showroom_supplies.css.
     const GRENADES_MARK = 'data-kasp-showroom-grenades';
     const SUPPLIES_MARK = 'data-kasp-showroom-supplies';
 
     // A live list, so the check reads the page again only after the page changed.
-    const garageBoxes = document.getElementsByClassName('GarageCommonStyle-garageContainer');
+    const garageBoxes = document.getElementsByClassName(GAME_CLASS.garage);
 
     // The floor picture's address (src/modules/showroom_floor.ts), and the mark the injector puts on <html> once its garage edits
     // went in (the stylesheets wait for it too): without it there is no floor, so a game build the edits miss keeps the game's garage.

@@ -12,6 +12,7 @@
 // Google. A translation longer than the game's limit, or a failed one, leaves the text as typed and the button flashes red.
 // It runs in a feature box (core/box.ts): switched off, it tells the injector translation is off, so every line gets its original
 // back and none keeps its dots, and the buttons go.
+import { GAME_CLASS, dot, having } from '../../game_classes';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
@@ -49,10 +50,10 @@ startBox('chat-translation', (box) => {
     const CACHE_MAX = 200;
     // The key that switches the lines, by its place on the keyboard (under Esc), so it is the same key on every layout.
     const VIEW_KEY = 'Backquote';
-    const CHAT_INPUT = '[class*="BattleChatComponentStyle-input"]';
+    const CHAT_INPUT = having(GAME_CLASS.battleChatInput);
     // The game's chat row (the chat box and the button after it), and the bordered box around the text field.
-    const CHAT_ROW = '.BattleChatComponentStyle-container';
-    const CHAT_FIELD_BOX = '[class*="BattleChatComponentStyle-inputContainer"]';
+    const CHAT_ROW = dot(GAME_CLASS.battleChat);
+    const CHAT_FIELD_BOX = having(GAME_CLASS.battleChatInputBox);
     const BUTTONS_KEY = 'kasp_chatbuttons';
     // The settings tab's dropdown for each button, and the language it has when nothing is saved.
     const BUTTON_KEYS = ['kasp_chatbutton1', 'kasp_chatbutton2', 'kasp_chatbutton3'] as const;

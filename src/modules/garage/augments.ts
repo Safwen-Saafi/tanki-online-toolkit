@@ -8,6 +8,7 @@
 // It runs in a feature box (core/box.ts; called feature here, since box names the info boxes): switched off, the battle box hides
 // and the garage's drawings (hidden cards, the side panel and its spec, the Containers tiles' answers) go, since nothing would
 // follow the game's screens any more.
+import { GAME_CLASS, dot } from '../../game_classes';
 import { kaspGarage } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspGarageTab } from '../core/garage_tab';
@@ -205,7 +206,7 @@ startBox('augments', (feature) => {
 
     // The turret or hull screen prints the item's name in its title ("Tsunami Mk3-8" or "Цунами Mk3-8"); the
     // Augments tab replaces that block, so the name is remembered while the title is up.
-    const ITEM_TITLE_SELECTOR = '.TanksPartComponentStyle-descriptionContainer .ItemDescriptionComponentStyle-nameItem';
+    const ITEM_TITLE_SELECTOR = `${dot(GAME_CLASS.itemDescription)} ${dot(GAME_CLASS.itemName)}`;
 
     let itemNames: ReadonlyMap<string, string> | null = null;
     let currentItem: string | null = null;
@@ -346,8 +347,8 @@ startBox('augments', (feature) => {
 
     // An augment's advantages and disadvantages, drawn after the wiki's augment page: in the garage's left panel for the selected
     // augment (section 5b), and in the battle tab's box (section 7).
-    const CARD_ROW_SELECTOR = '.SkinsAndAlterationsStyle-SkinsVerticalComponent';
-    const CARD_TITLE_SELECTOR = '.SkinCellStyle-nameDevices';
+    const CARD_ROW_SELECTOR = dot(GAME_CLASS.cardRow);
+    const CARD_TITLE_SELECTOR = dot(GAME_CLASS.cardName);
     const BATTLE_BOX_GAP = 16;
     const HEADINGS = {
         EN: { advantages: 'Advantages', disadvantages: 'Disadvantages' },
@@ -544,7 +545,7 @@ startBox('augments', (feature) => {
     // The left panel again, at once when the game changes it, before the browser draws the frame: waiting for the next frame's pass
     // drew the old augment's list for a frame or two under the new name, which then slid up (the "flash" from a hidden augment to a
     // visible one, measured with blueprint/reference/garage-flash-probe.js, 2026-11-15). Only on the Augments tab the last pass saw.
-    const PANEL_SELECTOR = '.GarageCommonStyle-subMenu > :first-child';
+    const PANEL_SELECTOR = `${dot(GAME_CLASS.subMenu)} > :first-child`;
 
     function panelChanged(records: readonly MutationRecord[]): boolean {
         return records.some((record) => {
@@ -714,7 +715,7 @@ startBox('augments', (feature) => {
             frame.dataset['rank'] = rank;
             nodes.push(frame, icon(`kasp-hidden-corner ${OWN_NODE_CLASS}`, `corners/corner_${rank}.svg`));
         }
-        nodes.push(element('p', `SkinCellStyle-nameDevices ${OWN_NODE_CLASS}`, augment.name));
+        nodes.push(element('p', `${GAME_CLASS.cardName} ${OWN_NODE_CLASS}`, augment.name));
         picture.before(...nodes);
     }
 
@@ -911,8 +912,8 @@ startBox('augments', (feature) => {
     // and a hidden augment's name (the one drawn in section 5) too. Not drawn for Standard settings, which has no entry and no card to
     // say "no information".
     const SIDE_SPEC_CLASS = 'kasp-side-node';
-    const DESCRIPTION_BLOCK_SELECTOR = '.ItemDescriptionComponentStyle-descriptionBlockDevice';
-    const PANEL_NAME_SELECTOR = '.ItemDescriptionComponentStyle-nameItem';
+    const DESCRIPTION_BLOCK_SELECTOR = dot(GAME_CLASS.itemDescriptionBlock);
+    const PANEL_NAME_SELECTOR = dot(GAME_CLASS.itemName);
     // Since the game update of 2026-12-04 (bundle main.01e07fd1.js) the Augments, Skins and Shot colour lists no longer use that
     // description block: the panel's column draws its own box after the picture, the name in a small wrapper, then the description.
     // The box's own style has a generated class name, so it is found by its place and the game's shared scroll class. The name is never
@@ -1068,8 +1069,8 @@ startBox('augments', (feature) => {
     // A tile the rule is not sure of says there is no information, because a wrong spec is worse than none. Reading every picture takes
     // about a second, so the answers of the last few lists are saved and taken again, after a reload too, only for the exact same list,
     // augment file, version and rule. See blueprint/context/containers-augments-research.md.
-    const REWARD_ROOT_SELECTOR = '.ContainerInfoComponentStyle-lootBoxContainer';
-    const REWARD_TILE_SELECTOR = '.RewardCardComponentStyle-imageBlock';
+    const REWARD_ROOT_SELECTOR = dot(GAME_CLASS.containersScreen);
+    const REWARD_TILE_SELECTOR = dot(GAME_CLASS.rewardTile);
     const REWARD_PICTURE_SELECTOR = '[class~="-backgroundImageContain"]';
     const REWARDS_ATTRIBUTE = 'data-kasp-rewards';
     const REWARDS_REQUEST = 'kasp:rewards-request';
@@ -1353,7 +1354,7 @@ startBox('augments', (feature) => {
     // Like the garage's panel, it gets the augment's rank word and spec after a click on a tile. Many tiles share one name (an
     // Excelsior per turret), so the tile itself is remembered at the click, and its turret is the one worked out above. A click on the
     // card's probability label lands on the card around the tile, so the tile is found from there too.
-    const REWARD_NAME_SELECTOR = '.ContainerInfoComponentStyle-rewardNameContainer';
+    const REWARD_NAME_SELECTOR = dot(GAME_CLASS.rewardName);
     let clickedReward: Element | null = null;
 
     feature.listen<MouseEvent>(
