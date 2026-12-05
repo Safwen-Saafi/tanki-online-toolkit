@@ -70,15 +70,11 @@ Tracked commands record their activity first, with `node .claude/skills/doctor/s
 
 ## Commands
 
-Manifest V3 Chrome extension. Source is TypeScript (strict mode) in `src/`,
-compiled with `tsc` to the plain JS `extension/manifest.json` loads. No
-bundler. Everything inside `extension/` ships to Chrome; everything outside it
+Manifest V3 Chrome extension. Source is TypeScript (strict mode) in `src/`. `tsc` checks the types and esbuild (`scripts/build.mjs`) builds the three readable scripts `extension/manifest.json` loads: `js/injector.js` (the injector alone, first in the page's world), `js/page.js` (the page world's other files, in the order of the import lines in `src/page.ts`) and `js/content.js` (the extension world's files, in the order of `src/content.ts`). A new script is one import line in its world's entry, never a manifest line. Everything inside `extension/` ships to Chrome; everything outside it
 does not.
 
 - Install: `npm install`
-- Build: `npm run build` (compiles `src/injector.ts` and the files in
-  `src/modules/` (grouped in `core/`, `battle/`, `sounds/`, `garage/`, `lobby/` and `screens/`) to `extension/js/`, mirroring the `src/` folders, at the
-  paths the manifest references). Run this after any `.ts` change, before
+- Build: `npm run build` (`tsc` checks the types, then `scripts/build.mjs` empties `extension/js/` and builds `injector.js`, `page.js` and `content.js` there, each with a source map, so DevTools names the `.ts` file and line; the files in `src/modules/` are grouped in `core/`, `battle/`, `sounds/`, `garage/`, `lobby/` and `screens/`). Run this after any `.ts` change, before
   reloading the extension - `extension/js/` is gitignored build output, not
   source.
 - Load/run: `npm run build`, then `chrome://extensions` -> enable Developer

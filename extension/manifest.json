@@ -12,24 +12,7 @@
       ],
       "js": [
         "js/injector.js",
-        "js/modules/core/page_marks.js",
-        "js/modules/core/glide.js",
-        "js/modules/screens/shop_quick_buy.js",
-        "js/modules/garage/showroom.js",
-        "js/modules/garage/showroom_glide.js",
-        "js/modules/lobby/lobby_looks.js",
-        "js/modules/lobby/lobby_pass.js",
-        "js/modules/lobby/drone_roasts.js",
-        "js/modules/lobby/lobby_presets.js",
-        "js/modules/lobby/lobby_drone.js",
-        "js/modules/lobby/lobby.js",
-        "js/modules/lobby/hangar_files.js",
-        "js/modules/lobby/lobby_ui.js",
-        "js/modules/lobby/lobby_search.js",
-        "js/modules/garage/combos.js",
-        "js/modules/garage/combos_screen.js",
-        "js/modules/garage/combo_anim.js",
-        "js/modules/lobby/lobby_combos.js"
+        "js/page.js"
       ],
       "run_at": "document_start",
       "world": "MAIN"
@@ -39,27 +22,7 @@
         "*://*.tankionline.com/*"
       ],
       "js": [
-        "js/modules/core/language.js",
-        "js/modules/core/switches.js",
-        "js/modules/lobby/hangar_files_base.js",
-        "js/modules/screens/loading_screens.js",
-        "js/modules/screens/debug_line.js",
-        "js/modules/core/messages.js",
-        "js/modules/core/battle.js",
-        "js/modules/garage/showroom_floor.js",
-        "js/modules/battle/battle_tab.js",
-        "js/modules/core/old_pictures.js",
-        "js/modules/core/garage_tab.js",
-        "js/modules/battle/change_counter.js",
-        "js/modules/garage/garage_skins.js",
-        "js/modules/garage/augments.js",
-        "js/modules/sounds/kill_sounds.js",
-        "js/modules/sounds/battle_music.js",
-        "js/modules/sounds/grenade_sounds.js",
-        "js/modules/sounds/weapon_sounds.js",
-        "js/modules/screens/battle_tab_editor.js",
-        "js/modules/screens/settings_tab.js",
-        "js/modules/battle/chat_translation.js"
+        "js/content.js"
       ],
       "css": [
         "styles/theme_colour.css",

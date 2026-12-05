@@ -3,7 +3,7 @@
   "version": "1.8.0",
   "private": true,
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build.mjs",
     "check": "npm run build && node --test \"test/*.test.mjs\"",
     "package": "node scripts/package.mjs",
     "release": "node scripts/release.js"
@@ -12,6 +12,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "@types/chrome": "^0.0.280",
     "archiver": "^8.0.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.6.3"
   }
 }

@@ -28,9 +28,8 @@ function filesUnder(folder) {
     return found;
 }
 
-// The TypeScript files tsc builds into extension/js (types.d.ts only holds types and builds nothing).
+// The TypeScript files that go into the built scripts (types.d.ts only holds types and builds nothing).
 const sourceFiles = filesUnder(SRC).filter((file) => file.endsWith('.ts') && !file.endsWith('.d.ts'));
-const manifestScripts = manifest.content_scripts.flatMap((entry) => entry.js ?? []);
 
 test('every file the manifest names exists', () => {
     const missing = [];
@@ -53,20 +52,35 @@ test('every file the manifest names exists', () => {
     assert.deepEqual(missing, [], `the manifest names files that are not in extension/: ${missing.join(', ')}`);
 });
 
-test('every source file is a manifest script exactly once', () => {
+// scripts/build.mjs builds three scripts: the injector alone, then the page world's entry, and the extension world's entry.
+const ENTRIES = { 'page.ts': 'js/page.js', 'content.ts': 'js/content.js' };
+
+test('the manifest lists exactly the three built scripts, in their worlds', () => {
+    const lists = manifest.content_scripts.map((entry) => ({ world: entry.world ?? 'ISOLATED', js: entry.js ?? [] }));
+    assert.deepEqual(lists, [
+        { world: 'MAIN', js: ['js/injector.js', 'js/page.js'] },
+        { world: 'ISOLATED', js: ['js/content.js'] },
+    ]);
+});
+
+// The import lines of an entry, as source paths: "import './modules/core/glide';" is "modules/core/glide.ts".
+const importsOf = (entry) =>
+    [...fs.readFileSync(path.join(SRC, entry), 'utf8').matchAll(/^import '\.\/([^']+)';/gm)].map((line) => `${line[1]}.ts`);
+
+test('every source file is imported by exactly one entry', () => {
+    const imported = Object.keys(ENTRIES).flatMap(importsOf);
+    const own = new Set(['injector.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
-    for (const file of sourceFiles) {
-        const built = 'js/' + file.replace(/\.ts$/, '.js');
-        const times = manifestScripts.filter((script) => script === built).length;
-        if (times !== 1) problems.push(`src/${file} is in the manifest ${times} times as ${built}`);
+    for (const file of sourceFiles.filter((name) => !own.has(name))) {
+        const times = imported.filter((name) => name === file).length;
+        if (times !== 1) problems.push(`src/${file} is imported ${times} times`);
     }
     assert.deepEqual(problems, [], problems.join('; '));
 });
 
-test('every manifest script is built from a source file', () => {
-    const built = new Set(sourceFiles.map((file) => 'js/' + file.replace(/\.ts$/, '.js')));
-    const leftover = manifestScripts.filter((script) => !built.has(script));
-    assert.deepEqual(leftover, [], `the manifest names scripts no source file builds: ${leftover.join(', ')}`);
+test('every import line of an entry names a source file that exists', () => {
+    const missing = Object.keys(ENTRIES).flatMap((entry) => importsOf(entry).filter((file) => !sourceFiles.includes(file)).map((file) => `src/${entry} imports ${file}`));
+    assert.deepEqual(missing, [], missing.join('; '));
 });
 
 test('the version is the same in the manifest, package.json and the lockfile', () => {
