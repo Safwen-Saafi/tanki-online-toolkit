@@ -14,6 +14,10 @@
 // The Random Tanki loading screens switch (build-plan 30) puts a picture of the bundled pack (extension/loading_art/, listed in
 // data/loading_art.json) on the battle and plain screens, a new one each time; while it is on, the player's own pictures for
 // those two screens are not used: see startArt.
+// Its start work runs in a feature box (core/box.ts); switched off, the stylesheets stay: the picture showing keeps showing, and
+// the next screens show the last pictures put in.
+import type { KaspBox } from '../core/box';
+import { startBox } from '../core/box';
 import { kaspSwitches } from '../core/switches';
 
 // Published by src/modules/loading_screens.ts (build-plan 23). fromFile makes the saved picture of a loading screen from the
@@ -145,7 +149,7 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         }
     }
 
-    async function startArt(): Promise<void> {
+    async function startArt(box: KaspBox): Promise<void> {
         if (!kaspSwitches.isOn(ART_KEY)) return;
         const screens = ART_SCREENS;
         const pictures = await readArt();
@@ -192,7 +196,7 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         write();
         document.documentElement.appendChild(style);
 
-        document.addEventListener('animationstart', (event: AnimationEvent) => {
+        box.listen(document, 'animationstart', (event: AnimationEvent) => {
             const screen = screens.find((one) => one.mark === event.animationName);
             const shown = screen === undefined ? undefined : waiting.get(screen.mark);
             if (screen === undefined || shown === undefined || !(event.target instanceof HTMLElement)) return;
@@ -202,7 +206,9 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         }, true);
     }
 
-    start();
-    void startArt();
+    startBox('loading-screens', (box) => {
+        start();
+        box.guard(startArt)(box);
+    });
     return { fromFile, isPicture };
 })();

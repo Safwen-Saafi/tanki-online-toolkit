@@ -1,7 +1,10 @@
 // Isolated-world content script. Keeps the player's equipped skins shown on the garage tiles and the main screen; the
 // equipped skin's art URL is learned from the game's own Skins tab. Its switch in the extension's settings tab
 // applies at once: off, nothing is painted, but every equip is still followed and learned.
+// It runs in a feature box (core/box.ts): switched off, the painted skins go, as with its switch off, since nothing follows new
+// equips any more and an old paint would show the wrong skin.
 import { kaspGarage } from '../core/battle';
+import { startBox } from '../core/box';
 import { kaspGarageTab } from '../core/garage_tab';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
@@ -11,7 +14,7 @@ export interface SkinsDatabase {
     readonly defaults: Readonly<Record<string, string>>;
 }
 
-(function () {
+startBox('garage-skins', (box) => {
     'use strict';
 
     type SavedSkins = Record<string, string>;
@@ -130,7 +133,7 @@ export interface SkinsDatabase {
     // by the browser's storage event, as the tick's reads used to see it.
     let savedSkins: SavedSkins = readSavedSkins();
     let baseImages: DefaultImagesMap = readBaseImages();
-    window.addEventListener('storage', (event) => {
+    box.listen<StorageEvent>(window, 'storage', (event) => {
         if (event.key === null || event.key === STORAGE_KEY) savedSkins = readSavedSkins();
         if (event.key === null || event.key === BASE_IMG_KEY) baseImages = readBaseImages();
     });
@@ -419,7 +422,7 @@ export interface SkinsDatabase {
     // from the Skins tab). It names the turret or hull as the game does (as a tile's title starts) and gives the picture the Skins
     // tab shows for its skin, the one learned here, or null for standard; saved as if equipped on the Skins tab. Any screen: the
     // lobby's Combos window too, painted at the next garage visit.
-    kaspMessages.on('kasp:combo-skin', (data) => {
+    kaspMessages.on('kasp:combo-skin', box.guard((data) => {
         const name = data['item'];
         const art = data['art'];
         if (typeof name !== 'string' || skinsData === null) return;
@@ -427,7 +430,7 @@ export interface SkinsDatabase {
         if (item === null) return;
         if (art === null) applyLearn({ kind: 'clear', item });
         else if (isSafeUrl(art)) applyLearn({ kind: 'set', item, url: art });
-    });
+    }));
 
     function learnFromSkinsScreen(state: SkinsScreenState, prefilledDefaults: SkinsDatabase['defaults']): void {
         const stockUrl = state.kind === 'ready' ? prefilledDefaults[state.item] : undefined;
@@ -548,7 +551,7 @@ export interface SkinsDatabase {
     // already selected again (a double click). The button and Space are still watched.
     // On window, in the capture phase, and from pointerdown on: the game may handle the press early or redraw the button
     // before the click, and a press must be seen before anything else can stop it.
-    window.addEventListener('pointerdown', (event) => {
+    box.listen<PointerEvent>(window, 'pointerdown', (event) => {
         if (!garageOnScreen || !(event.target instanceof Element) || kaspGarageTab.read() !== 'skins') return;
         if (event.target.closest(EQUIP_BUTTON_SELECTOR) !== null) {
             saveOnEquip(true);
@@ -563,7 +566,7 @@ export interface SkinsDatabase {
         const state = readSkinsScreen(skinsData.names);
         if (state.kind === 'ready' && state.selectedTitle?.toLowerCase() === title.toLowerCase()) saveOnEquip(doublePress);
     }, true);
-    window.addEventListener('keydown', (event) => {
+    box.listen<KeyboardEvent>(window, 'keydown', (event) => {
         if (event.code === 'Space' && !event.repeat && garageOnScreen && !isTypingTarget(event.target)) saveOnEquip(true);
     }, true);
 
@@ -573,13 +576,18 @@ export interface SkinsDatabase {
     // (src/modules/switches.ts) calls back with every change. Off, the module still follows every equip and keeps learning,
     // so turning it back on shows the right skin; it only paints nothing. Without the service the switch counts as on.
     let switchedOn = kaspSwitches.isOn(SWITCH_KEY);
-    kaspSwitches.onChange(SWITCH_KEY, (on) => {
+    kaspSwitches.onChange(SWITCH_KEY, box.guard((on: boolean) => {
         switchedOn = on;
         // Turned off, what was painted goes at once, on any screen; turned on, the next tick paints it again.
         if (!on) {
             updateGlobalCSS({}, {});
             document.querySelectorAll('.kasp-unknown-skin').forEach((label) => label.remove());
         }
+    }));
+    // Switched off by its box: the paints go too, as with the switch off.
+    box.onOff(() => {
+        updateGlobalCSS({}, {});
+        document.querySelectorAll('.kasp-unknown-skin').forEach((label) => label.remove());
     });
 
     // ---- the tick ----
@@ -611,15 +619,15 @@ export interface SkinsDatabase {
     let tickTimer: number | undefined;
     function followGarage(on: boolean): void {
         garageOnScreen = on;
-        window.clearInterval(tickTimer);
+        if (tickTimer !== undefined) box.clear(tickTimer);
         tickTimer = undefined;
         if (!on) return;
-        tickTimer = window.setInterval(tick, TICK_MS);
+        tickTimer = box.interval(tick, TICK_MS);
         tick();
     }
 
     loadArtMemory();
     // without the service (its file did not run), always on
     followGarage(kaspGarage.isOn());
-    kaspGarage.onChange(followGarage);
-})();
+    kaspGarage.onChange(box.guard(followGarage));
+});

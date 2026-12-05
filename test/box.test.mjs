@@ -27,6 +27,10 @@ class StandInObserver {
         this.watching = false;
         log?.push('observer');
     }
+    // what the browser does on a page change, for the test
+    fire(records = []) {
+        if (this.watching) this.action(records);
+    }
 }
 let log;
 const sink = { warn: () => {}, error: () => {} };
@@ -168,4 +172,49 @@ test('a cleared timeout never runs, and a box with no errors reports itself on',
     assert.equal(runs, 1);
     assert.equal(box.on(), true);
     assert.deepEqual(stateOf('clean-box'), { name: 'clean-box', on: true, errors: 0, lastError: null });
+});
+
+test('a removed listener no longer runs, and going off does not remove it again', () => {
+    const target = new LoggedTarget();
+    let heard = 0;
+    let remove;
+    const box = startBox('removed-listener', (b) => {
+        remove = b.listen(target, 'ping', () => heard++);
+        b.listen(target, 'pong', throwing);
+    });
+    target.dispatchEvent(new Event('ping'));
+    remove();
+    remove();
+    target.dispatchEvent(new Event('ping'));
+    assert.equal(heard, 1);
+    assert.deepEqual(log, ['listener ping']);
+    log.length = 0;
+    for (let i = 0; i < 3; i++) target.dispatchEvent(new Event('pong'));
+    assert.equal(box.on(), false);
+    assert.deepEqual(log, ['listener pong']);
+});
+
+test('an observer from box.observer waits to be started, counts its errors, and is disconnected on off', () => {
+    let seen = 0;
+    let observer;
+    const box = startBox('started-later', (b) => {
+        observer = b.observer(() => {
+            seen++;
+            throwing();
+        });
+    });
+    assert.equal(observer.watching, false);
+    observer.fire();
+    assert.equal(seen, 0);
+    observer.observe();
+    observer.fire();
+    observer.disconnect();
+    observer.observe();
+    observer.fire();
+    log.length = 0;
+    observer.fire();
+    assert.equal(seen, 3);
+    assert.equal(box.on(), false);
+    assert.deepEqual(log, ['observer']);
+    assert.equal(observer.watching, false);
 });

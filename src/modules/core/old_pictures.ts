@@ -10,7 +10,9 @@
 // it, and it exports kaspOldPictures so the modules that draw a game picture themselves (augments.ts) show the same
 // picture: the page's hooks never see what an isolated script writes. The rule for a stable path and a file name is also written in
 // src/injector.ts and in scripts/old-style-picture/lib.mjs, on purpose, since scripts share no imports; change all three together.
-// Off when its switch, kasp_old_pictures, is off in the extension's settings tab.
+// Off when its switch, kasp_old_pictures, is off in the extension's settings tab. Its start work runs in a feature box
+// (core/box.ts); switched off, nothing changes: the list already sent stays with the injector, and swap still answers.
+import { startBox } from './box';
 import { kaspSwitches } from './switches';
 
 // Posted once by src/modules/old_pictures.ts to src/injector.ts: the address of the folder of bundled old augment pictures and the
@@ -132,7 +134,9 @@ export const kaspOldPictures: KaspOldPictures = (function () {
         }
     }
 
-    if (!switchedOn) console.log(`${LOG} disabled (switch ${SWITCH_KEY} is off)`);
-    else void load();
+    startBox('old-pictures', (box) => {
+        if (!switchedOn) console.log(`${LOG} disabled (switch ${SWITCH_KEY} is off)`);
+        else box.guard(load)();
+    });
     return service;
 })();

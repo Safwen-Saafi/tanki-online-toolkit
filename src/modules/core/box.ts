@@ -26,13 +26,16 @@ export interface KaspBox {
     // a timeout, interval or frame of this box, by the number the box gave it
     readonly clear: (id: number) => void;
     readonly frame: (action: (time: number) => void) => number;
+    // gives back a remover: it takes the listener off at once (a second call does nothing)
     readonly listen: <E extends Event = Event>(
         target: EventTarget,
         type: string,
         action: (event: E) => void,
         options?: AddEventListenerOptions | boolean,
-    ) => void;
+    ) => () => void;
     readonly observe: (target: Node, options: MutationObserverInit, action: (records: MutationRecord[]) => void) => MutationObserver;
+    // an observer not watching yet, for a feature that starts and stops it itself; the box disconnects it when it goes off
+    readonly observer: (action: (records: MutationRecord[]) => void) => MutationObserver;
     // for a callback handed to something else (a switch or message service): run through the catch, silent once the box is off
     readonly guard: <A extends unknown[]>(action: (...args: A) => unknown) => (...args: A) => void;
     // the feature's own clean-up (an attribute, a stylesheet), run when the box goes off
@@ -110,6 +113,14 @@ export function startBox(name: string, start: (box: KaspBox) => void): KaspBox {
         return next;
     }
 
+    // undoes one thing the box made, early, and forgets it, so going off does not undo it again
+    function drop(id: number): void {
+        const undo = made.get(id);
+        if (undo === undefined) return;
+        made.delete(id);
+        undo();
+    }
+
     const box: KaspBox = {
         name,
         on: () => record.on,
@@ -127,12 +138,7 @@ export function startBox(name: string, start: (box: KaspBox) => void): KaspBox {
             const handle = setInterval(() => call(action, []), ms);
             return keep(() => clearInterval(handle));
         },
-        clear(id) {
-            const undo = made.get(id);
-            if (undo === undefined) return;
-            made.delete(id);
-            undo();
-        },
+        clear: drop,
         frame(action) {
             if (!record.on) return 0;
             const id = keep(() => cancelAnimationFrame(handle));
@@ -143,16 +149,22 @@ export function startBox(name: string, start: (box: KaspBox) => void): KaspBox {
             return id;
         },
         listen(target, type, action, options) {
-            if (!record.on) return;
+            if (!record.on) return () => {};
             const handler = (event: Event): void => call(action as (event: Event) => void, [event]);
             target.addEventListener(type, handler, options);
-            keep(() => target.removeEventListener(type, handler, options));
+            const id = keep(() => target.removeEventListener(type, handler, options));
+            return () => drop(id);
         },
         observe(target, options, action) {
             const observer = new MutationObserver((records) => call(action, [records]));
             if (!record.on) return observer;
             observer.observe(target, options);
             keep(() => observer.disconnect());
+            return observer;
+        },
+        observer(action) {
+            const observer = new MutationObserver((records) => call(action, [records]));
+            if (record.on) keep(() => observer.disconnect());
             return observer;
         },
         guard(action) {
