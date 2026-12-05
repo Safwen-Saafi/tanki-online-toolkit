@@ -1,5 +1,5 @@
 // Builds the extension's four scripts with esbuild (npm run build runs it after tsc has checked the types):
-// - js/injector.js: src/injector.ts alone, first in the page's world (it must start before the game's script tag appears, and the
+// - js/injector.js: src/injector.ts alone, first in the page's world (it must start before the game's main file runs, and the
 //   game update check and the tests run it alone);
 // - js/page.js: the other page-world files, in the order of the import lines in src/page.ts;
 // - js/content.js: the extension-world files, in the order of src/content.ts;

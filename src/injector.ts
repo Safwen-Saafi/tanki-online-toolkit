@@ -33,7 +33,6 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     const log = console.log.bind(console);
     const warn = console.warn.bind(console);
     const error = console.error.bind(console);
-    const BUNDLE_PATH = '/static/js/main.';
     // The address suffix the network rule (extension/rules/game_file.json, build-plan 34h) lets through: our own download of the
     // game's file and every start of its original carry it, or the rule would send them to js/game_file.js again. src/game_file.ts
     // and the game update check's stand-in write the same text (a rule test checks all three).
@@ -2620,9 +2619,10 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     // (scripts/game-update-check/lib.mjs, MARK_LINE): change both together.
     const GAME_RAN_MARK = 'window.__kaspGameRan=1;';
 
-    // Puts the game's bundle back after it was held back. Whatever fails, the game still gets its code: its original file, by its
-    // own address (with ORIGINAL), when the download or the edits failed, or when the edited code did not start (the safety net).
-    // The original never runs after the edited code has started, even if that then throws: the game would start twice.
+    // Runs the game's bundle, edited, once js/game_file.js has given its address (the network rule ran it in the bundle's place).
+    // Whatever fails, the game still gets its code: its original file, by its own address (with ORIGINAL), when the download or the
+    // edits failed, or when the edited code did not start (the safety net). The original never runs after the edited code has
+    // started, even if that then throws: the game would start twice.
     async function loadBundle(src: string): Promise<void> {
         const script = document.createElement('script');
         const done: string[] = [];
@@ -3623,38 +3623,12 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     installCardReader();
     installRewardReader();
 
-    // The game's main file reaches loadBundle once, by the first way that brings it (build-plan 34h); any later one is ignored.
-    function catchGameFile(src: string, by: 'network rule' | 'page watch'): void {
+    // The game's main file (build-plan 34h): a network rule (extension/rules/game_file.json) sends the page's request for it to
+    // js/game_file.js, which runs in its place and gives its address here. The first call downloads, edits and runs it; any later
+    // one is ignored. Nothing on the page races the game for its file.
+    window.__kaspGameFile = (src: string): void => {
         if (injectorRecord.caughtBy !== null) return;
-        injectorRecord.caughtBy = by;
-        log(`${LOG} the game file was caught by: ${by}`);
-        void loadBundle(src);
-    }
-
-    // The network rule's way: js/game_file.js runs in the game file's place and gives its address here.
-    window.__kaspGameFile = (src: string): void => catchGameFile(String(src), 'network rule');
-
-    // Build-plan 34h step 1, the proof: the page watch only witnesses the game's tag, so the owner can see the rule work. If the tag's
-    // file ran and the rule had not caught it, the game file ran as it is, without our changes, and this says so. If the tag failed to
-    // load (the page refused our small file), the watch catches the file as it did before, so the game still starts with our changes.
-    const observer = new MutationObserver((mutations) => {
-        for (const mutation of mutations) {
-            for (const node of mutation.addedNodes) {
-                if (!(node instanceof HTMLScriptElement) || !node.src.includes(BUNDLE_PATH)) continue;
-                const src = node.src;
-                observer.disconnect();
-                node.addEventListener('load', () => {
-                    if (injectorRecord.caughtBy !== null) return;
-                    injectorRecord.original = true;
-                    error(`${LOG} the network rule did not catch the game file, the game runs without our changes this time`);
-                });
-                node.addEventListener('error', () => {
-                    if (injectorRecord.caughtBy === null) warn(`${LOG} the game file did not load through the network rule, the page watch takes it`);
-                    catchGameFile(src, 'page watch');
-                });
-                return;
-            }
-        }
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+        injectorRecord.caughtBy = 'network rule';
+        void loadBundle(String(src));
+    };
 })();

@@ -187,7 +187,7 @@ function startInjector(injectorPath, storage, scripts = 'compile') {
         createElement: (tag) => (String(tag).toLowerCase() === 'script' ? new HTMLScriptElement() : standIn()),
     });
 
-    // The injector's page watch, which never sees a tag here: the bundle comes through window.__kaspGameFile.
+    // Only the injector's other parts make observers, and nothing here changes what they watch.
     class MutationObserver {
         observe() {}
         disconnect() {}

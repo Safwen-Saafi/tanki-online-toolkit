@@ -70,11 +70,11 @@ Tracked commands record their activity first, with `node .claude/skills/doctor/s
 
 ## Commands
 
-Manifest V3 Chrome extension. Source is TypeScript (strict mode) in `src/`. `tsc` checks the types and esbuild (`scripts/build.mjs`) builds the three readable scripts `extension/manifest.json` loads: `js/injector.js` (the injector alone, first in the page's world), `js/page.js` (the page world's other files, in the order of the import lines in `src/page.ts`) and `js/content.js` (the extension world's files, in the order of `src/content.ts`). A new script is one import line in its world's entry, never a manifest line. Everything inside `extension/` ships to Chrome; everything outside it
+Manifest V3 Chrome extension. Source is TypeScript (strict mode) in `src/`. `tsc` checks the types and esbuild (`scripts/build.mjs`) builds the three readable scripts `extension/manifest.json` loads: `js/injector.js` (the injector alone, first in the page's world), `js/page.js` (the page world's other files, in the order of the import lines in `src/page.ts`) and `js/content.js` (the extension world's files, in the order of `src/content.ts`), plus `js/game_file.js` (`src/game_file.ts` alone), which a network rule in `extension/rules/game_file.json` runs in place of the game's main file. A new script is one import line in its world's entry, never a manifest line. Everything inside `extension/` ships to Chrome; everything outside it
 does not.
 
 - Install: `npm install`
-- Build: `npm run build` (`tsc` checks the types, then `scripts/build.mjs` empties `extension/js/` and builds `injector.js`, `page.js` and `content.js` there, each with a source map, so DevTools names the `.ts` file and line; the files in `src/modules/` are grouped in `core/`, `battle/`, `sounds/`, `garage/`, `lobby/` and `screens/`). Run this after any `.ts` change, before
+- Build: `npm run build` (`tsc` checks the types, then `scripts/build.mjs` empties `extension/js/` and builds `injector.js`, `page.js`, `content.js` and `game_file.js` there, each with a source map, so DevTools names the `.ts` file and line; the files in `src/modules/` are grouped in `core/`, `battle/`, `sounds/`, `garage/`, `lobby/` and `screens/`). Run this after any `.ts` change, before
   reloading the extension - `extension/js/` is gitignored build output, not
   source.
 - Load/run: `npm run build`, then `chrome://extensions` -> enable Developer

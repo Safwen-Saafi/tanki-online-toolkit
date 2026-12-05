@@ -288,12 +288,12 @@ interface KaspLobby {
 
 // What the injector did to the game's code (build-plan 34e), read by __kaspStatus() (core/status.ts): the hooks that went in, how
 // long patching took (null before it is done), whether the game runs from its original file, without our edits (the safety
-// net, or a failed download), and which way the game's main file reached the injector (build-plan 34h; null: not yet, or never).
+// net, or a failed download), and whether the game's main file reached the injector through the network rule (build-plan 34h; null: not yet, or never).
 interface KaspInjectorRecord {
     hooks: readonly string[];
     patchMs: number | null;
     original: boolean;
-    caughtBy: 'network rule' | 'page watch' | null;
+    caughtBy: 'network rule' | null;
 }
 
 // Published by src/injector.ts, the page's world's first script (audit 2026-11-30, F-77): the extension's saved settings for the

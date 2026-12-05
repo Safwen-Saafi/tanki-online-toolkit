@@ -36,7 +36,6 @@ test('a good game file starts once, edited, and the mark is cleared', async () =
     assert.ok(Array.isArray(record.hooks), 'no hooks list');
     assert.equal(record.original, false);
     assert.equal(record.caughtBy, 'network rule');
-    assert.equal(run.lines.log.filter((line) => line.includes('the game file was caught by: network rule')).length, 1);
 });
 
 test('a game file our edits break starts from its original file, without our page marks', async () => {
@@ -75,7 +74,6 @@ test('a second address given to the injector is ignored', async () => {
     run.page.__kaspGameFile(ADDRESS);
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(downloads, []);
-    assert.equal(run.lines.log.filter((line) => line.includes('the game file was caught by')).length, 1);
 });
 
 test('a failed download starts the original file with the suffix the rule lets through', async () => {
