@@ -13,6 +13,11 @@
 // card of its PLAY screen (Quick battle straight from the PLAY screen), then the mode's own card, ending on the game's matchmaking wait.
 // Each card is found by the game's own data on it (the mode's name in the game's code, such as SGE_ONLY), else by its written title in
 // English or Russian. The waiting lasts only from the click to the matchmaking wait (at most a few seconds per screen), then stops.
+// It runs in a feature box (core/box.ts, build-plan 34f5), made at load and kept: its frames, timers, observers and listeners go
+// through the box. Switched off, the lobby's own look comes back: the lobby-ui mark comes off (the game's chat, news and friends are
+// drawn where the game draws them), our tiles, arrows and dock tabs go, the Combos window closes, and a tile's trip ends unseen
+// screens and its marks at once.
+import { startBox } from '../core/box';
 import { kaspGlide } from '../core/glide';
 import { kaspComboService } from '../garage/combos';
 import type { KaspComboCodeAdd, KaspComboCodeState } from '../garage/combos';
@@ -32,6 +37,8 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
 
 export const kaspDock: KaspDock | undefined = (function () {
     'use strict';
+
+    const feature = startBox('lobby-ui', () => {});
 
     // The game's classes (its bundle main.01433a16.js and the PLAY screen as other tools have found it, 2026-11-22).
     const PLAY_BOX = 'MainScreenComponentStyle-playButtonContainer';
@@ -120,15 +127,27 @@ export const kaspDock: KaspDock | undefined = (function () {
         el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
     }
 
-    // Waits, frame by frame, up to STEP_MS for get() to give something; only while a tile's way into its mode runs.
+    // Waits, frame by frame, up to STEP_MS for get() to give something; only while a tile's way into its mode runs. The box's frames
+    // stop when it goes off, so each wait is also ended then (with nothing), never left hanging.
+    const waits = new Set<() => void>();
     function waitFor<T>(get: () => T | null): Promise<T | null> {
         const end = performance.now() + STEP_MS;
         return new Promise((done) => {
+            const finish = (got: T | null): void => {
+                waits.delete(stop);
+                done(got);
+            };
+            const stop = (): void => finish(null);
+            waits.add(stop);
             const tick = (): void => {
+                if (!feature.on()) {
+                    finish(null);
+                    return;
+                }
                 const got = get();
-                if (got !== null) done(got);
-                else if (performance.now() > end) done(null);
-                else requestAnimationFrame(tick);
+                if (got !== null) finish(got);
+                else if (performance.now() > end) finish(null);
+                else feature.frame(tick);
             };
             tick();
         });
@@ -161,9 +180,10 @@ export const kaspDock: KaspDock | undefined = (function () {
     }
 
     function showNote(text: string): void {
+        if (!feature.on()) return;
         note.textContent = text;
         document.body.append(note);
-        window.setTimeout(() => note.remove(), 3000);
+        feature.timeout(() => note.remove(), 3000);
     }
 
     // A tile's way that stopped half way leaves no half-open screen (independent review 2026-11-26): while the game's screens are still
@@ -205,7 +225,7 @@ export const kaspDock: KaspDock | undefined = (function () {
             }
         }
         busy = true;
-        window.clearTimeout(calmTimer);
+        feature.clear(calmTimer);
         document.documentElement.setAttribute(CALM_MARK, '');
         document.documentElement.setAttribute(TRIP_MARK, '');
         document.body.append(block);
@@ -242,7 +262,7 @@ export const kaspDock: KaspDock | undefined = (function () {
         document.documentElement.removeAttribute(TRIP_MARK);
         block.remove();
         busy = false;
-        calmTimer = window.setTimeout(() => document.documentElement.removeAttribute(CALM_MARK), CALM_AFTER_MS);
+        calmTimer = feature.timeout(() => document.documentElement.removeAttribute(CALM_MARK), CALM_AFTER_MS);
         if (failed !== null) showNote(modeNote(key, failed));
     }
 
@@ -334,7 +354,16 @@ export const kaspDock: KaspDock | undefined = (function () {
     // is drawn, every new row read first and all marked after, so the styles are worked out once.
     const CHAT_ROW = 'ChatComponentStyle-messageRow';
     const CHAT_LABEL = 'ChatComponentStyle-chatUserLabel';
-    let chatWatch: MutationObserver | null = null;
+    // one watcher, pointed at the open chat's list each time it is drawn
+    let chatList: HTMLElement | null = null;
+    const chatWatch = feature.observer(() => {
+        if (chatList === null) return;
+        if (chatList.isConnected) markChat(chatList);
+        else {
+            chatWatch.disconnect();
+            chatList = null;
+        }
+    });
 
     function markChat(list: HTMLElement): void {
         // read: each new row's sender and whether it is the player's own
@@ -428,8 +457,8 @@ export const kaspDock: KaspDock | undefined = (function () {
         b.className = 'kasp-chat-add';
         b.textContent = comboSay('add');
         // the press stays ours: the game's row and name menu never see it
-        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'] as const) b.addEventListener(type, (event) => event.stopPropagation());
-        b.addEventListener('click', () => void addFromChat(b, line));
+        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'] as const) feature.onElement(b, type, (event) => event.stopPropagation());
+        feature.onElement(b, 'click', () => startAddFromChat(b, line));
         // hidden until markSaved has asked whether it is saved already, so it never shows "Add combo" for a moment first
         b.classList.add('kasp-chat-checking');
         row.append(b);
@@ -472,14 +501,8 @@ export const kaspDock: KaspDock | undefined = (function () {
     }
 
     function watchChat(list: HTMLElement): void {
-        chatWatch?.disconnect();
-        chatWatch = new MutationObserver(() => {
-            if (list.isConnected) markChat(list);
-            else {
-                chatWatch?.disconnect();
-                chatWatch = null;
-            }
-        });
+        chatWatch.disconnect();
+        chatList = list;
         chatWatch.observe(list, { childList: true });
         markChat(list);
     }
@@ -489,7 +512,16 @@ export const kaspDock: KaspDock | undefined = (function () {
     // row's line gets the word in its brackets as data-kasp-group (or none). The rows are marked when the list is drawn (the list's
     // 1 ms animation, lobby_ui.css) and again whenever the game changes the list or a row's words (a friend joins a group), only
     // while the list is on the page; our own attribute is not watched, so marking never wakes the watcher.
-    let friendsWatch: MutationObserver | null = null;
+    // one watcher, pointed at the friends list each time it is drawn
+    let friendsList: HTMLElement | null = null;
+    const friendsWatch = feature.observer(() => {
+        if (friendsList === null) return;
+        if (friendsList.isConnected) markFriends(friendsList);
+        else {
+            friendsWatch.disconnect();
+            friendsList = null;
+        }
+    });
 
     function markFriends(list: HTMLElement): void {
         for (const line of Array.from(list.getElementsByClassName('FriendListComponentStyle-greenTextOnline'))) {
@@ -503,14 +535,8 @@ export const kaspDock: KaspDock | undefined = (function () {
     }
 
     function watchFriends(list: HTMLElement): void {
-        friendsWatch?.disconnect();
-        friendsWatch = new MutationObserver(() => {
-            if (list.isConnected) markFriends(list);
-            else {
-                friendsWatch?.disconnect();
-                friendsWatch = null;
-            }
-        });
+        friendsWatch.disconnect();
+        friendsList = list;
         friendsWatch.observe(list, { childList: true, subtree: true, characterData: true });
         markFriends(list);
     }
@@ -625,13 +651,13 @@ export const kaspDock: KaspDock | undefined = (function () {
             if (glide !== null) glide.by(row, false, delta);
             else row.scrollLeft = Math.max(0, Math.min(end(), row.scrollLeft + delta));
         };
-        row.addEventListener('wheel', (event) => {
+        feature.onElement(row, 'wheel', (event) => {
             if (event.ctrlKey || glide === null) return;
             event.preventDefault();
             event.stopPropagation();
             glide.notch(row, false, event);
         }, { passive: false });
-        row.addEventListener('scroll', edges, { passive: true });
+        feature.onElement(row, 'scroll', edges, { passive: true });
         return { by, edges };
     }
 
@@ -645,11 +671,11 @@ export const kaspDock: KaspDock | undefined = (function () {
             tile.className = 'kasp-mode';
             tile.dataset.mode = key;
             tile.append(document.createElement('i'), document.createElement('span'));
-            tile.addEventListener('click', () => void go(key));
+            feature.onElement(tile, 'click', () => startGo(key));
             box.append(tile);
         }
         document.body.append(box);
-        document.addEventListener('animationstart', onStars);
+        feature.listen<AnimationEvent>(document, 'animationstart', onStars);
         box.setAttribute('data-at-start', '');
         const glide = rowGlide(box);
         for (const way of [-1, 1]) {
@@ -657,7 +683,7 @@ export const kaspDock: KaspDock | undefined = (function () {
             arrow.type = 'button';
             arrow.className = 'kasp-modes-arrow';
             arrow.dataset.way = String(way);
-            arrow.addEventListener('click', () => {
+            feature.onElement(arrow, 'click', () => {
                 // one tile and the gap after it
                 const tile = box.firstElementChild;
                 const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
@@ -754,15 +780,15 @@ export const kaspDock: KaspDock | undefined = (function () {
         const step = (): void => {
             if (!combos.isOpen()) return;
             if (isOpen(key) || performance.now() > end) combos.close();
-            else requestAnimationFrame(step);
+            else feature.frame(step);
         };
-        requestAnimationFrame(step);
+        feature.frame(step);
     }
 
     function markSwap(): void {
-        window.clearTimeout(swapTimer);
+        feature.clear(swapTimer);
         document.documentElement.setAttribute(SWAP_MARK, '');
-        swapTimer = window.setTimeout(() => document.documentElement.removeAttribute(SWAP_MARK), SWAP_MS);
+        swapTimer = feature.timeout(() => document.documentElement.removeAttribute(SWAP_MARK), SWAP_MS);
     }
 
     // The closing animation (owner 2026-11-23: it only had one for opening). The game takes a window off the page the moment it closes,
@@ -778,21 +804,21 @@ export const kaspDock: KaspDock | undefined = (function () {
 
     function closeAnimated(key: DockKey, sheet: HTMLElement): void {
         closing = key;
-        window.clearTimeout(swapTimer);
+        feature.clear(swapTimer);
         document.documentElement.removeAttribute(SWAP_MARK);
         document.documentElement.setAttribute(CLOSING_MARK, '');
-        window.setTimeout(() => {
+        feature.timeout(() => {
             passClick(sheet);
             const end = performance.now() + GONE_WAIT_MS;
             const done = (): void => {
                 if (isOpen(key) && performance.now() < end) {
-                    requestAnimationFrame(done);
+                    feature.frame(done);
                     return;
                 }
                 document.documentElement.removeAttribute(CLOSING_MARK);
                 closing = null;
             };
-            requestAnimationFrame(done);
+            feature.frame(done);
         }, CLOSE_MS);
     }
 
@@ -883,18 +909,33 @@ export const kaspDock: KaspDock | undefined = (function () {
             tab.type = 'button';
             tab.className = 'kasp-dock-tab';
             tab.dataset.tab = name;
-            tab.addEventListener('click', () => swapTo(name));
+            feature.onElement(tab, 'click', () => swapTo(name));
             tabs.append(tab);
         }
         document.body.append(tabs);
     }
 
+    // the async actions as the clicks start them, through the box (a rejection counts as an error)
+    const startGo = feature.guard(go);
+    const startAddFromChat = feature.guard(addFromChat);
+
     if (!(window.__kaspPage?.isOn('kasp_lobbyui') ?? true)) return;
     document.documentElement.setAttribute('data-kasp-lobby-ui', '');
+    // Switched off: the game's own lobby look again, and nothing of ours left half done (the box has taken its listeners, frames,
+    // timers and watchers away).
+    feature.onOff(() => {
+        for (const stop of [...waits]) stop();
+        for (const mark of ['data-kasp-lobby-ui', TRIP_MARK, CALM_MARK, SWAP_MARK, CLOSING_MARK]) document.documentElement.removeAttribute(mark);
+        for (const ours of document.querySelectorAll('.kasp-modes, .kasp-modes-arrow, .kasp-dock-tabs')) ours.remove();
+        block.remove();
+        note.remove();
+        closing = null;
+        if (lobbyCombos?.isOpen() === true) lobbyCombos.close();
+    });
     // in the capture phase on the page's top, so they come before the game's own (its click handling sits lower, on its root; its keys
     // are added after this script)
-    document.addEventListener('click', onDockClick, true);
-    window.addEventListener('keydown', onDockKey, true);
+    feature.listen<MouseEvent>(document, 'click', onDockClick, true);
+    feature.listen<KeyboardEvent>(window, 'keydown', onDockKey, true);
     // for the Combos window's bar button (lobby_combos.ts): switch to it, or close it with the dock's closing animation
     const dock: KaspDock = {
         swapTo: (key) => {
@@ -915,6 +956,6 @@ export const kaspDock: KaspDock | undefined = (function () {
         addDockTabs();
     };
     if (document.body !== null) addOurs();
-    else document.addEventListener('DOMContentLoaded', addOurs, { once: true });
+    else feature.listen(document, 'DOMContentLoaded', addOurs, { once: true });
     return dock;
 })();

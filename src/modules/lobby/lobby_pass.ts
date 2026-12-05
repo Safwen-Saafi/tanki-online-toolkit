@@ -560,12 +560,17 @@ export interface KaspLobbyGpu {
 interface KaspLobbyPassApi {
     readonly make: (gl: WebGL2RenderingContext) => KaspLobbyGpu;
     readonly loadStandard: (folder: string) => Promise<KaspLobbyStandard>;
-    readonly nightPictures: (asset: KaspLobbyAsset) => Promise<ReadonlyMap<string, ImageBitmap>>;
+    // pause: the caller's box pause (lobby.ts's feature.sleep), a breath for the page while a picture is made
+    readonly nightPictures: (asset: KaspLobbyAsset, pause: (ms: number) => Promise<void>) => Promise<ReadonlyMap<string, ImageBitmap>>;
     // The Halloween hangar's lamp heads round the ring lamps' spots and their light cones (26f4c), from the extension's hangars/ folder.
     readonly loadFixtures: (base: string, lamps: ReadonlyArray<readonly number[]>) => Promise<KaspLobbyAsset>;
     // The overcast (26g1): the ring lamp lenses' factor picture, and the game's sky mesh with its picture greyed (saved once made).
     readonly lensPictures: (asset: KaspLobbyAsset) => Promise<ReadonlyMap<string, ImageBitmap>>;
-    readonly loadSky: (folder: string, grey: { readonly amount: number; readonly contrast: number; readonly tint: readonly number[] }) => Promise<KaspLobbyAsset>;
+    readonly loadSky: (
+        folder: string,
+        grey: { readonly amount: number; readonly contrast: number; readonly tint: readonly number[] },
+        pause: (ms: number) => Promise<void>,
+    ) => Promise<KaspLobbyAsset>;
     // A seasonal outside and the Halloween pumpkins (26k), from the extension's hangars/ folder.
     readonly loadSeason: (base: string, season: string) => Promise<KaspLobbySeason>;
     readonly loadPumpkins: (base: string) => Promise<KaspLobbyPumpkins>;
@@ -2522,7 +2527,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
     }
 
     // The factor pictures, one per picture with options; a picture the floor steps are missing for is left out.
-    async function nightPictures(asset: KaspLobbyAsset): Promise<ReadonlyMap<string, ImageBitmap>> {
+    async function nightPictures(asset: KaspLobbyAsset, pause: (ms: number) => Promise<void>): Promise<ReadonlyMap<string, ImageBitmap>> {
         const out = new Map<string, ImageBitmap>();
         const floorSteps = kaspHangarPictures;
         for (const [pic, bmp] of asset.pics) {
@@ -2549,7 +2554,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 }
                 // saved without loss (PNG), so a saved factor is the made one, byte for byte
                 g.putImageData(img, 0, 0);
-                await new Promise((r) => setTimeout(r, 0));
+                await pause(0);
                 return c.convertToBlob({ type: 'image/png' });
             };
             // made once and saved (hangar_files.ts's store); the floor's input depends on whether the floor is the cleaned one, the
@@ -2655,7 +2660,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
 
     // The game's sky mesh (Sky0) read from its hangar model with its picture greyed, made once and saved (hangar_files.ts's store;
     // the name holds the numbers, so other numbers make a new one).
-    async function loadSky(folder: string, o: SkyGrey): Promise<KaspLobbyAsset> {
+    async function loadSky(folder: string, o: SkyGrey, pause: (ms: number) => Promise<void>): Promise<KaspLobbyAsset> {
         const model = await sharedModel(folder + '/object.3ds');
         const batches = batchesOf(model, ['Sky0'], (pic) => folder + '/' + pic);
         if (batches.length === 0) throw new Error('no sky');
@@ -2671,7 +2676,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             const img = g.getImageData(0, 0, orig.width, orig.height);
             skyGrey(img.data, orig.width, orig.height, o);
             g.putImageData(img, 0, 0);
-            await new Promise((r) => setTimeout(r, 0));
+            await pause(0);
             return c.convertToBlob({ type: 'image/png' });
         };
         const store = kaspHangarPictures;

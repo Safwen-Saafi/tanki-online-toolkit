@@ -3,6 +3,7 @@
 // helpers to read and write the game's objects, and its live names, scene and broken state) and gets back the calls it makes: one
 // flight step per lobby frame, the drone system's end-of-update call, putting the drone back, forgetting the flight when the scene
 // changes, where the drone is, and the numbers for the console checks. Without this file the drone keeps the game's own hover.
+import { startBox } from '../core/box';
 import { kaspDroneRoasts } from './drone_roasts';
 import { kaspSearch } from './lobby_search';
 
@@ -44,6 +45,10 @@ export interface KaspLobbyDroneApi {
     // for the owner's console checks (window.__kaspLobby.state)
     readonly debug: () => Readonly<Record<string, unknown>>;
 }
+
+// The roasts' timers run in a feature box (core/box.ts, build-plan 34f5), made at load and kept; the flight itself runs in lobby.ts's box,
+// through its drone call. Switched off, the roast bubble goes.
+const feature = startBox('lobby-drone', () => {});
 
 export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
     'use strict';
@@ -399,6 +404,13 @@ export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
     let roastBroken = false;
     let roastTimer = 0;
     let roastOutTimer = 0;
+    // off: no roast from then on (the lobby's frames may still run)
+    feature.onOff(() => {
+        roastBroken = true;
+        roastEl?.remove();
+        roastEl = null;
+        roastShowing = false;
+    });
 
     // Where the drone is on the screen (pixels) and its half size there, from the camera's numbers alone (the same view as
     // keepInView); null behind the camera.
@@ -426,7 +438,7 @@ export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
             roastEl.className = 'kasp-roast';
             document.body.appendChild(roastEl);
         }
-        clearTimeout(roastOutTimer);
+        feature.clear(roastOutTimer);
         const el = roastEl;
         el.textContent = text;
         el.dataset.spot = String(spot);
@@ -436,18 +448,18 @@ export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
         el.dataset.state = 'in';
         roastShowing = true;
         // if the lobby frames stop during the hello (another screen, a battle), the bubble still goes
-        clearTimeout(roastTimer);
-        roastTimer = window.setTimeout(hideRoast, hold * 1000 + 1500);
+        feature.clear(roastTimer);
+        roastTimer = feature.timeout(hideRoast, hold * 1000 + 1500);
     }
 
     // Shrinks the bubble back into its tail, then takes it off.
     function hideRoast(): void {
-        clearTimeout(roastTimer);
+        feature.clear(roastTimer);
         roastShowing = false;
         const el = roastEl;
         if (el === null || el.dataset.state !== 'in') return;
         el.dataset.state = 'out';
-        roastOutTimer = window.setTimeout(() => {
+        roastOutTimer = feature.timeout(() => {
             if (el.dataset.state === 'out') el.dataset.state = '';
         }, 260);
     }

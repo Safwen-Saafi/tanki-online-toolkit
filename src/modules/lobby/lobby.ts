@@ -11,6 +11,12 @@
 // one passive mouse listener for the gentle mouse follow. With the drone flight's edit too (26c, kasp_lobbydrone), the drone flies
 // round the tank like an FPV drone and comes to say hello (see the flight section below), at two of its three hello spots with a
 // roast line in a comic bubble (26d step 11, kasp_droneroast). Nothing is printed: a game build that breaks a step just stops the look.
+// It runs in a feature box (core/box.ts, build-plan 34f5): the game's calls go through it (equipShow as a hook whose fallback is the
+// game's own answer, the equip with no show), and so do its timers, observer and listeners. Switched off, a show waiting for its
+// moment sends its equip at once and ends, the lobby's sounds stop and the frames go silent: the looks drawn over the game's picture
+// go, and the hangar keeps what the game holds. removesPart and removedTag stay plain answers: they are read once per hangar load and
+// must agree with each other, and hangar_files.ts already falls back to the game's own model, unsaved, if either throws.
+import { startBox } from '../core/box';
 import { kaspHangarPictures } from './hangar_files';
 import { kaspLobbyDroneMaker } from './lobby_drone';
 import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
@@ -20,7 +26,7 @@ import { kaspSearch } from './lobby_search';
 import type { KaspLobbyDroneApi } from './lobby_drone';
 import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, KaspLobbyNightExtras, KaspLobbyPassFrame, KaspLobbyPumpkins, KaspLobbyRoom, KaspLobbySeason, KaspLobbySiren, KaspLobbyStandard, KaspLobbyTrees } from './lobby_pass';
 
-(function () {
+startBox('lobby', (feature) => {
     'use strict';
 
     // The eleven looks' presets (lobby_presets.ts, which runs before this file).
@@ -1120,7 +1126,7 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
         if (!wanted || nightState !== 'none') return null;
         nightState = 'making';
         const started = performance.now();
-        api.nightPictures(std.std).then(
+        api.nightPictures(std.std, feature.sleep).then(
             (made) => {
                 nightPics = made;
                 nightMs = Math.round(performance.now() - started);
@@ -1164,7 +1170,7 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
         if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder)) return;
         skyState = 'making';
         const started = performance.now();
-        api.loadSky(folder, { amount: O.sky, contrast: O.contrast, tint: fromHex(O.tint) }).then(
+        api.loadSky(folder, { amount: O.sky, contrast: O.contrast, tint: fromHex(O.tint) }, feature.sleep).then(
             (got) => {
                 skyAsset = got;
                 skyMs = Math.round(performance.now() - started);
@@ -1294,12 +1300,11 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
     }
     if (document.documentElement.hasAttribute('data-kasp-hangar-folder')) loadEarly();
     else {
-        const seen = new MutationObserver(() => {
+        const seen = feature.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kasp-hangar-folder'] }, () => {
             if (!document.documentElement.hasAttribute('data-kasp-hangar-folder')) return;
             seen.disconnect();
             loadEarly();
         });
-        seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kasp-hangar-folder'] });
     }
 
     // The game's key and fill light from the hour table (the sun or the moon); true when written. Without the pass's names the light
@@ -1915,7 +1920,7 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
         const idx = STORM.seq;
         const delay = Math.max(0.2, K.delay * THUNDERS[idx].delayK * (0.8 + 0.4 * Math.random()));
         thunderPending = true;
-        window.setTimeout(() => {
+        feature.timeout(() => {
             thunderPending = false;
             playThunder(idx);
             maybeFlicker(THUNDERS[idx].level);
@@ -2431,15 +2436,15 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
     }
     let unlocked = false;
     if (wantedLoops().length > 0 || (look.rain !== null && look.rain.volume > 0)) {
+        let unlockOff: Array<() => void> = [];
         const unlock = (): void => {
             unlocked = true;
-            window.removeEventListener('pointerdown', unlock, true);
-            window.removeEventListener('keydown', unlock, true);
+            for (const off of unlockOff) off();
+            unlockOff = [];
             applySounds();
         };
-        window.addEventListener('pointerdown', unlock, true);
-        window.addEventListener('keydown', unlock, true);
-        window.setInterval(applySounds, 500);
+        unlockOff = [feature.listen(window, 'pointerdown', unlock, true), feature.listen(window, 'keydown', unlock, true)];
+        feature.interval(applySounds, 500);
     }
 
     // One frame of the pass (the probe's buildFrame, the groups of the day normal look).
@@ -3560,8 +3565,8 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
             };
             show = S;
             // the lobby's frames may stop (another screen): the equip goes out anyway, and the show (its sound) ends by its latest end
-            window.setTimeout(() => S.send(), SEND_AT + 400);
-            window.setTimeout(() => {
+            feature.timeout(() => S.send(), SEND_AT + 400);
+            feature.timeout(() => {
                 if (performance.now() - S.stepAt > SHOW_LOST_MS) dropShow(S);
             }, SHOW.most + SHOW.release + SHOW.hold + SHOW.down + 500);
         });
@@ -3802,7 +3807,8 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
     function start(found: KaspLobbyNames): void {
         if (names !== null) return;
         names = Object.freeze({ ...found, shadowFields: Object.freeze([...found.shadowFields]) });
-        window.addEventListener(
+        feature.listen<MouseEvent>(
+            window,
             'mousemove',
             (event) => {
                 mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
@@ -3812,15 +3818,27 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
         );
     }
 
+    // Switched off: a show still waiting sends its equip now (its timers are gone, so it would wait for ever) and ends with its sound;
+    // the lobby's sounds stop. The box has taken its listeners, timers and observer away.
+    feature.onOff(() => {
+        const S = show;
+        if (S !== null) {
+            S.send();
+            dropShow(S);
+        }
+        sound.ctx?.suspend().catch(() => {});
+    });
+
     window.__kaspLobby = {
-        start,
-        prepare,
+        start: feature.guard(start),
+        prepare: feature.guard(prepare),
         removesPart,
         removedTag,
-        frame,
-        drone: (system: unknown): void => droneApi?.drone(system),
-        equipShow: startShow,
-        equipPrepare,
+        frame: feature.guard(frame),
+        drone: feature.guard((system: unknown): void => droneApi?.drone(system)),
+        // off or broken: the equip goes out at once, with no show (the game's own answer)
+        equipShow: feature.hook(startShow, (equip: () => Promise<KaspComboReport>) => equip()),
+        equipPrepare: feature.guard(equipPrepare),
         get frames() {
             return frames;
         },
@@ -3858,4 +3876,4 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, Ka
             });
         },
     };
-})();
+});
