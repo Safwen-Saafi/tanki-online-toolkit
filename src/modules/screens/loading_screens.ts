@@ -16,6 +16,18 @@
 // those two screens are not used: see startArt.
 import { kaspSwitches } from '../core/switches';
 
+// Published by src/modules/loading_screens.ts (build-plan 23). fromFile makes the saved picture of a loading screen from the
+// player's file: "notImage" when the browser cannot open it, "tooBig" when it is over 25 MB or still too long as text at the lowest
+// quality. isPicture says whether a saved value is an image address the module would draw.
+type KaspLoadingPicture =
+    | { readonly ok: true; readonly value: string }
+    | { readonly ok: false; readonly reason: 'notImage' | 'tooBig' };
+
+interface KaspLoadingScreens {
+    readonly fromFile: (file: Blob) => Promise<KaspLoadingPicture>;
+    readonly isPicture: (value: string | null) => boolean;
+}
+
 export const kaspLoadingScreens: KaspLoadingScreens = (function () {
     'use strict';
 

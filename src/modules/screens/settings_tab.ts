@@ -11,6 +11,7 @@ import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
 import { kaspTabEditor } from './battle_tab_editor';
 import { kaspLoadingScreens } from './loading_screens';
+import type { KaspRowLook } from '../battle/battle_tab';
 
 (function () {
     'use strict';

@@ -11,6 +11,95 @@
 // missing ones, each in its saved slot when free); the augments, each fully checked before anything is sent (the game is asked for
 // the turret's or hull's augment list and waited for at most 2 s, right after the click); the worn paint selected again at the end,
 // so the 3D tank shows it. About 100 ms between two orders, like quick clicks. Nothing runs between equips: no clock, no watcher.
+
+// One saved part of a combo (load-bearing: the stored list and the export file, 31d). id: the game's item or augment id as text;
+// base: its item family (for an augment, its turret's or hull's family), so the highest Mk owned is equipped; name and picture as
+// last seen (the picture only as an https address on a tankionline.com host).
+export interface KaspComboPart {
+    readonly id: string;
+    readonly base: string;
+    readonly name: string;
+    readonly picture: string | null;
+}
+
+export type KaspComboSlot = 'turret' | 'hull' | 'grenade' | 'drone' | 'paint' | 'turretAugment' | 'hullAugment' | 'turretSkin' | 'hullSkin' | 'turretShot';
+
+// One saved combo (load-bearing). protections: exactly 4 slots, or null when the combo leaves protections alone.
+export type KaspCombo = { readonly id: string; readonly name: string; readonly order: number; readonly protections: readonly (KaspComboPart | null)[] | null } & {
+    readonly [slot in KaspComboSlot]: KaspComboPart | null;
+};
+
+// Published by src/modules/garage/combos.ts (MAIN world): the combo manager's service, which 31b and 31c use. ready(): the garage's
+// items are in the game's memory (the garage was opened this session). read(): what is worn now, as a combo not saved yet (null
+// before the garage was opened). save() stores what is worn ('not-loaded' before that, 'empty' with nothing worn, 'storage' when the
+// browser refused the write). equip() resolves with the report.
+export interface KaspComboService {
+    readonly ready: () => boolean;
+    readonly read: () => KaspCombo | null;
+    readonly save: () => Promise<{ readonly ok: true; readonly combo: KaspCombo } | { readonly ok: false; readonly reason: 'not-loaded' | 'empty' | 'storage' }>;
+    readonly list: () => readonly KaspCombo[];
+    readonly equip: (id: string) => Promise<KaspComboReport>;
+    readonly rename: (id: string, name: string) => boolean;
+    readonly remove: (id: string) => boolean;
+    readonly reorder: (ids: readonly string[]) => boolean;
+    readonly cooldownMs: () => number;
+    // 31b: the saved combo fully worn now, or null
+    readonly worn: () => string | null;
+    // each saved combo's parts as they are now in the game, the one fully worn and the one exactly worn (the Save card says it is
+    // already saved), from one read of the garage (a screen's drawing asks once, never per card); null before the garage is loaded
+    readonly snapshot: () => KaspComboSnapshot | null;
+    // the garage's data from the lobby (spike 2026-12-02): sends the game's own garage request when the garage is not loaded and
+    // waits for the data (when the lobby's Combos window opens, or a press of Equip after a failed try, up to 30 s); true once the
+    // garage is loaded
+    readonly loadGarage: () => Promise<boolean>;
+    // 31d1: these saved combos saved as one file through the browser's download (false when none of them is saved); the browser's file
+    // picker (null when closed without a file; call it from the click itself); a file's combos added (needs the garage loaded)
+    readonly exportFile: (ids: readonly string[]) => Promise<boolean>;
+    readonly chooseFile: () => Promise<File | null>;
+    readonly importFile: (file: Blob) => Promise<KaspComboImport>;
+    // 31d2: one saved combo's chat line `TOTK1 <turret> + <hull>: <code>` (at most 299 letters, the lobby chat box's limit; null when it is not saved); the chat
+    // line in a text, broken or not (null when there is none); a chat line's combo added (needs the garage loaded)
+    readonly shareLine: (id: string) => Promise<string | null>;
+    readonly findCode: (text: string) => string | null;
+    readonly addCode: (text: string) => Promise<KaspComboCodeAdd>;
+    // what each of these chat lines is before any click: broken, newer, a combo already saved, or new (one garage read for all;
+    // nothing written)
+    readonly codeStates: (lines: readonly string[]) => Promise<KaspComboCodeState[]>;
+}
+
+export type KaspComboCodeState = 'broken' | 'newer' | 'saved' | 'new';
+
+// What adding a chat code did (load-bearing): the added combo's name and how many of its parts this game does not list (left out),
+// or why nothing was added
+export type KaspComboCodeAdd =
+    | { readonly ok: true; readonly name: string; readonly left: number }
+    | { readonly ok: false; readonly reason: 'not-code' | 'broken' | 'newer' | 'known' | 'nothing' | 'not-loaded' | 'storage' };
+
+// What an import did (load-bearing for 31d2): the counts, or why the whole file was refused (nothing added then)
+export type KaspComboImport =
+    | { readonly ok: true; readonly added: number; readonly known: number; readonly broken: number }
+    | { readonly ok: false; readonly reason: 'not-ours' | 'damaged' | 'newer' | 'too-big' | 'not-loaded' | 'storage' };
+
+export interface KaspComboSnapshot {
+    readonly worn: string | null;
+    readonly same: string | null;
+    readonly views: ReadonlyMap<string, readonly KaspComboView[]>;
+}
+
+// One part of a saved combo as it is now (31b): its name and picture read live from the game, whether the player still owns it
+// (an augment whose list the game has not sent yet counts as owned) and whether it is worn now. slot: a KaspComboSlot, or
+// `protection` for each protection.
+export interface KaspComboView {
+    readonly slot: string;
+    readonly name: string;
+    readonly picture: string | null;
+    readonly owned: boolean;
+    readonly worn: boolean;
+    // a slot the combo left on standard (no augment, the standard skin or shot colour), or locked (the turret or hull has no skins
+    // or shot colours at all): the line shows the game's own picture for it
+    readonly state?: 'standard' | 'locked';
+}
+
 export const kaspComboService: KaspComboService | undefined = (function () {
     'use strict';
 

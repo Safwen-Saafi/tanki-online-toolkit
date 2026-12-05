@@ -3,6 +3,14 @@
 // settles; then it is also written on <html> as data-kasp-language, for the page's world. It stops at
 // the first real answer or when the main menu appears, and has no timeout, because the game can take any time to
 // load and a language change reloads the page.
+
+// Published by src/modules/language.ts. get() is EN until the language is found; whenKnown resolves once with the
+// settled language (a language change reloads the page, so it does not change after that).
+interface KaspLanguage {
+    readonly get: () => KaspLanguageCode;
+    readonly whenKnown: Promise<KaspLanguageCode>;
+}
+
 export const kaspLanguage: KaspLanguage = (function () {
     'use strict';
 

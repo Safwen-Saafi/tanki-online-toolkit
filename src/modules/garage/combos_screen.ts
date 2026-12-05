@@ -13,6 +13,7 @@
 import { kaspGlide } from '../core/glide';
 import { kaspComboAnim } from './combo_anim';
 import { kaspComboService } from './combos';
+import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, KaspComboSlot, KaspComboSnapshot, KaspComboView } from './combos';
 
 (function () {
     'use strict';

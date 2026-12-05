@@ -14,6 +14,25 @@
 // - stopOnPress(selector, glider): a press on such a list (a drag, an arrow, a card, the scroll bar) stops its glide, so that move
 //   wins. One pointerdown listener for every kind of list.
 // Both listeners are put in only when a script first asks, and are passive, so they never hold up the browser.
+
+// Published by src/modules/core/glide.ts (MAIN world, audit 2026-11-30, F-78): the page's one smooth mouse wheel. A glider glides
+// one list at a time: notch(box, down, event) a wheel notch, by(box, down, pixels) an arrow's step (down: scrollTop, else
+// scrollLeft), stop(), moving(). glider(yields): yields, any other move of the list ends the glide. hookLists(selector, glider):
+// up-and-down lists the browser scrolls, hooked as the mouse comes over them; stopOnPress(selector, glider): a press on such a box
+// stops its glide.
+interface KaspGlider {
+    readonly notch: (box: Element, down: boolean, event: WheelEvent) => void;
+    readonly by: (box: Element, down: boolean, pixels: number) => void;
+    readonly stop: () => void;
+    readonly moving: () => boolean;
+}
+
+interface KaspGlide {
+    readonly glider: (yields: boolean) => KaspGlider;
+    readonly hookLists: (selector: string, glider: KaspGlider) => void;
+    readonly stopOnPress: (selector: string, glider: KaspGlider) => void;
+}
+
 export const kaspGlide: KaspGlide = (function () {
     'use strict';
 

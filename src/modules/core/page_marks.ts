@@ -12,6 +12,9 @@
 // (data-kasp-garage-tab) here instead of reading the tab bar itself.
 // Before any style is worked out in a frame it also marks the boxes round PLAY (data-kasp-play-box, F-80), so lobby_ui.css keeps
 // them still with a plain attribute rule instead of asking every div of the page whether it holds PLAY.
+
+import type { KaspLobbyCombos } from '../lobby/lobby_combos';
+
 // The lobby's Combos window (lobby_combos.ts), handed over once it is made: this file starts first and that one last, so it cannot import it.
 let lobbyCombos: KaspLobbyCombos | undefined;
 export function linkLobbyCombos(combos: KaspLobbyCombos): void {

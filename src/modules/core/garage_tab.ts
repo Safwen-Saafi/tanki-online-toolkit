@@ -1,6 +1,14 @@
 // Isolated-world content script. Exports kaspGarageTab.read(), which says which tab of an item's
 // garage screen is open. The Augments, Skins and Shot color tabs share one row of cards, so the tab is told
 // apart by which menu item is active. The position is used, not the label, which changes with the language.
+
+export type KaspGarageTab = "augments" | "skins" | "shot-color";
+
+// Published by src/modules/garage_tab.ts; read() is null when no item tab menu is on screen.
+interface KaspGarageTabReader {
+    readonly read: () => KaspGarageTab | null;
+}
+
 export const kaspGarageTab: KaspGarageTabReader = (function () {
     'use strict';
 

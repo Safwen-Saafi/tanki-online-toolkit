@@ -17,6 +17,8 @@ import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
 import { kaspLobbyPass } from './lobby_pass';
 import { kaspLobbyPresets, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers } from './lobby_presets';
 import { kaspSearch } from './lobby_search';
+import type { KaspLobbyDroneApi } from './lobby_drone';
+import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, KaspLobbyNightExtras, KaspLobbyPassFrame, KaspLobbyPumpkins, KaspLobbyRoom, KaspLobbySeason, KaspLobbySiren, KaspLobbyStandard, KaspLobbyTrees } from './lobby_pass';
 
 (function () {
     'use strict';

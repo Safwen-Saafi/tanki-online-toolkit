@@ -10,6 +10,24 @@ import { kaspGarageTab } from '../core/garage_tab';
 import { kaspLanguage } from '../core/language';
 import { kaspOldPictures } from '../core/old_pictures';
 import { kaspSwitches } from '../core/switches';
+import type { KaspGarageTab } from '../core/garage_tab';
+
+// The augment file the Augments bot publishes (bot/src/contract.ts). The names are load-bearing.
+interface Augment {
+    readonly name: string;
+    readonly advantages: readonly string[];
+    readonly disadvantages: readonly string[];
+    // The wiki's rank word (rare, epic, legendary, exotic); null in a version 1 file or when the wiki gives none.
+    readonly rarity: string | null;
+}
+
+interface AugmentsFile {
+    readonly schemaVersion: 1 | 2;
+    readonly language: KaspLanguageCode;
+    readonly generatedAt: string;
+    // item slug (a turret, or "hulls") -> augment name -> augment
+    readonly items: Readonly<Record<string, Readonly<Record<string, Augment>>>>;
+}
 
 (function () {
     'use strict';

@@ -34,6 +34,19 @@
 // its peak exactly as the beam strikes on; the hum looping while the beam is on; the abduction rising as the tank is lifted and
 // peaking as it leaves the screen; a heavy impact as the new tank touches down; the fly-by again, quieter, as the ship leaves. Each
 // brought to the same peak, then set by its own loudness, all at the Lobby sounds slider's (off at 0%).
+
+// The combo equip animation (build-plan 31, combo_anim.ts): run(equip) plays the show around the combo service's equip and answers
+// with its report once the parts are back. showroom.ts asks it each garage frame for the drone's extra move (in the floor's axes,
+// from the drone's home place in screen terms), lets it shake the camera (camera) and move the hull and turret (frame, with the
+// camera and the tank's floor height).
+interface KaspComboAnim {
+    readonly run: (equip: () => Promise<KaspComboReport>) => Promise<KaspComboReport>;
+    readonly drone: (angle: number) => { readonly x: number; readonly y: number; readonly z: number } | null;
+    readonly frame: (model: unknown, names: KaspShowroomModel, camera: KaspShowroomCamera, ground: number) => void;
+    // the show's rumble and jolt: changes showroom.ts's camera answer for this frame in place
+    readonly camera: (answer: KaspShowroomCamera) => void;
+}
+
 export const kaspComboAnim: KaspComboAnim = (function () {
     'use strict';
 

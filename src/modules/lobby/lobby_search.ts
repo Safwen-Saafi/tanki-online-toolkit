@@ -7,6 +7,17 @@
 // comes or goes; this file only answers those animation events. The
 // switches and the Sound dropdown (Battle search, in the settings tab) are read at each search start, so a change applies at the
 // next search.
+
+// The battle search moment (26d step 9, src/modules/lobby_search.ts), read by lobby.ts in its lobby frames: on while the game
+// searches; the other four are the switches as they were at the search's start .
+interface KaspSearch {
+    on: boolean;
+    camera: boolean;
+    drone: boolean;
+    alert: boolean;
+    room: boolean;
+}
+
 export const kaspSearch: KaspSearch = (function () {
     'use strict';
 

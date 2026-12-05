@@ -6,6 +6,11 @@ import { kaspGarageTab } from '../core/garage_tab';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
 
+export interface SkinsDatabase {
+    readonly names: Readonly<Record<string, string>>;
+    readonly defaults: Readonly<Record<string, string>>;
+}
+
 (function () {
     'use strict';
 

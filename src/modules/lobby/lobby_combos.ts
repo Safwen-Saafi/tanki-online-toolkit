@@ -17,6 +17,16 @@ import { kaspGlide } from '../core/glide';
 import { kaspComboService } from '../garage/combos';
 import { linkLobbyCombos as linkToMarks } from '../core/page_marks';
 import { kaspDock, linkLobbyCombos as linkToDock } from './lobby_ui';
+import type { KaspCombo, KaspComboCodeAdd, KaspComboImport } from '../garage/combos';
+
+export interface KaspLobbyCombos {
+    readonly open: () => void;
+    readonly close: () => void;
+    readonly isOpen: () => boolean;
+    readonly closer: HTMLButtonElement;
+    // page_marks.ts: the lobby's bottom bar drawn anew (null: none), so the window's button goes back into it
+    readonly footer: (bar: Element | null) => void;
+}
 
 (function () {
     'use strict';

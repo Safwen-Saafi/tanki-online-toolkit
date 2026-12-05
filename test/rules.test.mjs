@@ -130,6 +130,44 @@ test('no extension-world helper on window in src', () => {
     assert.deepEqual(found, [], `window.kasp... is used at ${found.join(', ')}; export the helper and import it instead`);
 });
 
+// A type lives in the file that owns it; src/types.d.ts keeps only what has to be shared: what the injector (built alone) names, what
+// Window names, what files of both worlds name, and the types those use.
+test('every type in types.d.ts is shared', () => {
+    const idsIn = (file, text) => {
+        const ids = new Set();
+        const visit = (node) => {
+            if (ts.isIdentifier(node)) ids.add(node.text);
+            ts.forEachChild(node, visit);
+        };
+        visit(ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true));
+        return ids;
+    };
+    const declared = ts.createSourceFile('types.d.ts', fs.readFileSync(path.join(SRC, 'types.d.ts'), 'utf8'), ts.ScriptTarget.Latest, true);
+    const types = new Map(declared.statements.filter((s) => s.name !== undefined).map((s) => [s.name.text, s]));
+    const named = (files) => {
+        const ids = new Set();
+        for (const file of files) for (const id of idsIn(file, fs.readFileSync(path.join(SRC, file), 'utf8'))) ids.add(id);
+        return ids;
+    };
+    const injector = named(['injector.ts']);
+    const page = named(importsOf('page.ts'));
+    const content = named(importsOf('content.ts'));
+    const kept = new Set([...types.keys()].filter((name) => name === 'Window' || injector.has(name) || (page.has(name) && content.has(name))));
+    for (let grew = true; grew; ) {
+        grew = false;
+        for (const name of kept) {
+            for (const id of idsIn(name, types.get(name).getText())) {
+                if (types.has(id) && !kept.has(id)) {
+                    kept.add(id);
+                    grew = true;
+                }
+            }
+        }
+    }
+    const notShared = [...types.keys()].filter((name) => !kept.has(name));
+    assert.deepEqual(notShared, [], `only one world uses ${notShared.join(', ')}; move each to the file that owns it`);
+});
+
 // The page's world shares by import too. Its window keeps only what the injector (built apart, it cannot import) or the game's code
 // it patches reaches, so a name there must be one src/injector.ts uses as well, or the owner's console tool below.
 test('the page world keeps on window only what the injector or the console reaches', () => {

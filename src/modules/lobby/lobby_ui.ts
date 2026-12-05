@@ -15,6 +15,8 @@
 // English or Russian. The waiting lasts only from the click to the matchmaking wait (at most a few seconds per screen), then stops.
 import { kaspGlide } from '../core/glide';
 import { kaspComboService } from '../garage/combos';
+import type { KaspComboCodeAdd, KaspComboCodeState } from '../garage/combos';
+import type { KaspLobbyCombos } from './lobby_combos';
 
 // The lobby dock, for the Combos window's bar button (lobby_combos.ts): switch to a member, or close one with the closing animation.
 export interface KaspDock {

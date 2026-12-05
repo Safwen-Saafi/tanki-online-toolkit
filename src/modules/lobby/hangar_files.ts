@@ -17,6 +17,21 @@
 // Whatever fails, the game gets its own file. Nothing is printed.
 import { kaspLobbyLooks } from './lobby_looks';
 
+// MAIN world, defined by src/modules/hangar_files.ts (26e): its two floor steps, used by lobby_pass.ts for the night floor (26f2).
+interface KaspHangarPictures {
+    readonly removeSun: (px: Uint8ClampedArray, W: number, H: number) => void;
+    readonly flattenPicture: (px: Uint8ClampedArray, W: number, H: number) => void;
+    // The saved store of made files: the saved one for name, or make it and save it (null = could not be made).
+    readonly saved: (name: string, make: () => Promise<Blob | null>) => Promise<Blob | null>;
+    // Whether the floor picture the game gets is the cleaned one (the look's choice).
+    readonly floorCleaned: boolean;
+    // What was changed on the wall picture the game gets ('' = nothing, '-xmas' = the Christmas screens' shadows cleaned off,
+    // '-banners' = the Birthday banners), for the saved names of pictures made from it.
+    readonly wallTag: string;
+    // The hangar model's object names, filled once the game has its model (empty until then).
+    readonly modelParts: ReadonlySet<string>;
+}
+
 export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     'use strict';
 

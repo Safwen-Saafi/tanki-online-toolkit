@@ -14,6 +14,20 @@ import { kaspBattle } from '../core/battle';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
 
+interface KaspChatAnswerMessage {
+    readonly type: "kasp:chat-answer";
+    readonly id: number;
+    readonly text: string | null;
+    readonly from: string;
+}
+
+interface KaspChatSettingsMessage {
+    readonly type: "kasp:chat-settings";
+    readonly translate: boolean;
+    readonly language: string;
+    readonly original: boolean;
+}
+
 (function () {
     'use strict';
 

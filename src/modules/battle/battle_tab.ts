@@ -5,6 +5,47 @@
 // marks the root element and writes the picked colours as variables there.
 import { kaspSwitches } from '../core/switches';
 
+// One look behind the player's own row in the battle tab (build-plan 32c), from extension/data/row_looks.json: its id (the saved
+// kasp_tabrow_look), its kind, its name in both languages, and its CSS background layers with the extension's own address already
+// put in.
+// A flag's group, the editor's tabs over the flags: a country, a region, an organization, an empire, an order, a pirate flag or an old state.
+export type KaspFlagGroup = 'country' | 'region' | 'org' | 'empire' | 'order' | 'pirate' | 'state';
+
+export interface KaspRowLook {
+    readonly id: string;
+    readonly kind: 'shape' | 'flag' | 'stamp';
+    // flags only (a flag the file gives no known group is a country)
+    readonly group?: KaspFlagGroup;
+    readonly name: { readonly EN: string; readonly RU: string };
+    readonly layers: string;
+}
+
+// Published by src/modules/battle/battle_tab.ts (audit F-71): what a good battle tab key is, written once, so the battle and the
+// editor (battle_tab_editor.ts) read the keys the same way. Each read takes a saved value and gives it checked (a colour lower case),
+// or null for no key or a bad one. directions and effects are the good values in the editor's order; gameSolid is the game's 75.
+export type KaspTabDirection = '180deg' | '90deg' | '135deg';
+
+export type KaspTabEffect = 'shine' | 'glow' | 'pulse' | 'sparkle';
+
+export interface KaspTabRules {
+    readonly gameSolid: number;
+    readonly directions: readonly KaspTabDirection[];
+    readonly effects: readonly KaspTabEffect[];
+    readonly isSolid: (value: number) => boolean;
+    readonly isFrost: (value: number) => boolean;
+    readonly colour: (value: string | null) => string | null;
+    readonly direction: (value: string | null) => KaspTabDirection | null;
+    readonly effect: (value: string | null) => KaspTabEffect | null;
+    readonly solid: (value: string | null) => number | null;
+    readonly frost: (value: string | null) => number | null;
+}
+
+// Published by src/modules/battle/battle_tab.ts: the row looks, read from the file once and checked (null when the file is missing
+// or does not check out). The editor reads them here too.
+interface KaspRowLooks {
+    readonly load: () => Promise<readonly KaspRowLook[] | null>;
+}
+
 export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRules: KaspTabRules; readonly kaspRowLooks: KaspRowLooks } {
     'use strict';
 

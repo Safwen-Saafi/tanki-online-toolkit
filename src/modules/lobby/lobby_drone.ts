@@ -6,6 +6,45 @@
 import { kaspDroneRoasts } from './drone_roasts';
 import { kaspSearch } from './lobby_search';
 
+// The lobby drone (lobby_drone.ts, F-85): what lobby.ts hands it, the part of lobby.ts's scene it reads, and what it gives back.
+export interface KaspLobbyDroneScene {
+    readonly system: Record<string, unknown>;
+    readonly record: KaspLobbyRecord;
+    readonly want: { readonly c: KaspLobbyVector; readonly t: KaspLobbyVector; readonly rightX: number; readonly rightY: number };
+    readonly droneHome: KaspLobbyVector | null;
+}
+
+interface KaspLobbyDroneEnv {
+    readonly DEG: number;
+    readonly isBag: (value: unknown) => value is Record<string, unknown>;
+    readonly bag: (owner: Record<string, unknown>, name: string) => Record<string, unknown>;
+    readonly num: (owner: Record<string, unknown>, name: string) => number;
+    readonly readVector: (vector: Record<string, unknown>, n: KaspLobbyNames) => KaspLobbyVector;
+    readonly writeVector: (vector: Record<string, unknown>, n: KaspLobbyNames, value: KaspLobbyVector) => void;
+    readonly wrapAngle: (a: number) => number;
+    // lobby.ts's live state, read at each call
+    readonly names: () => KaspLobbyNames | null;
+    readonly scene: () => KaspLobbyDroneScene | null;
+    readonly broken: () => boolean;
+    // the battle search's waiting room still fading in (lobby.ts): the drone waits where it stopped until the hangar is gone
+    readonly roomComing: () => boolean;
+}
+
+export interface KaspLobbyDroneApi {
+    // one flight step, each lobby frame
+    readonly fly: (s: KaspLobbyDroneScene, n: KaspLobbyNames, now: number, dt: number) => void;
+    // the game's drone system's end-of-update call
+    readonly drone: (system: unknown) => void;
+    // the drone back to the game's own hover
+    readonly restore: (s: KaspLobbyDroneScene, n: KaspLobbyNames) => void;
+    // a new scene: the flight starts again
+    readonly reset: () => void;
+    // where the drone flies now, null before the flight
+    readonly position: () => KaspLobbyVector | null;
+    // for the owner's console checks (window.__kaspLobby.state)
+    readonly debug: () => Readonly<Record<string, unknown>>;
+}
+
 export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
     'use strict';
 

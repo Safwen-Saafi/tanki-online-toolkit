@@ -8,6 +8,15 @@
 //   data-kasp-at-containers), in a battle too, where the garage can be opened over it;
 // each with isOn(), and onChange(action), which is called with the new value only when it changes. It loads right after
 // switches.js, so every module finds it when it starts.
+
+// Exported by src/modules/core/battle.ts, which follows the screen marks page_marks.ts writes on <html>: kaspBattle (a
+// battle on screen) and kaspGarage (a garage screen or the Containers screen on screen). isOn() is the last answer;
+// onChange(action) is called with the new value only when it changes.
+interface KaspScreen {
+    readonly isOn: () => boolean;
+    readonly onChange: (action: (on: boolean) => void) => void;
+}
+
 export const { kaspBattle, kaspGarage } = (function (): { readonly kaspBattle: KaspScreen; readonly kaspGarage: KaspScreen } {
     'use strict';
 
