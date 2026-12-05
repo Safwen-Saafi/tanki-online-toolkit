@@ -11,7 +11,7 @@
 // does the owner's console tool. Switched off, the search's sound stops and the search counts as over for lobby.ts.
 import { startBox } from '../core/box';
 
-// The battle search moment (26d step 9, src/modules/lobby_search.ts), read by lobby.ts in its lobby frames: on while the game
+// The battle search moment (26d step 9, src/modules/lobby/lobby_search.ts), read by lobby.ts in its lobby frames: on while the game
 // searches; the other four are the switches as they were at the search's start .
 interface KaspSearch {
     on: boolean;

@@ -202,7 +202,7 @@ export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRu
 
     // The start work, in the feature box: each switch and choice read once and hooked, after every helper above is made.
     startBox('battle-tab', (box) => {
-        // The user's switches, set in the extension's settings tab: read at start, and the switch service (src/modules/switches.ts)
+        // The user's switches, set in the extension's settings tab: read at start, and the switch service (src/modules/core/switches.ts)
         // calls back with every change, so it applies at once. Without the service every switch counts as on.
         for (const { key, plain } of SWITCHES) {
             const apply = (on: boolean): void => {

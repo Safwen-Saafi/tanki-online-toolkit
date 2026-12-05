@@ -120,7 +120,7 @@ startBox('change-counter', (box) => {
         drawMarkers();
     }));
 
-    // The end of the battle has no message of its own, so the battle service (src/modules/battle.ts) says when the battle
+    // The end of the battle has no message of its own, so the battle service (src/modules/core/battle.ts) says when the battle
     // canvas goes away.
     function onBattle(on: boolean): void {
         isInBattle = on;

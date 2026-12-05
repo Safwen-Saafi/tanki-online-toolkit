@@ -9,7 +9,7 @@
 // A few switches are off by default (OFF_BY_DEFAULT): for those on is the exact text 1 and off is no key, so a fresh profile, or a
 // storage that cannot be read, has them off.
 
-// Published by src/modules/switches.ts, the one place that knows how a feature's switch is saved (off is the exact text 0 under its
+// Published by src/modules/core/switches.ts, the one place that knows how a feature's switch is saved (off is the exact text 0 under its
 // localStorage key, on is no key). isOn(key) reads the saved value; set(key, on) saves it (only the settings tab calls it) and is
 // false when the browser refused; onChange(key, action) leaves an action that set calls with the new value when that switch really
 // changes, which is how a live module learns of a change with no loop and no page event. A choice (such as the chat's target

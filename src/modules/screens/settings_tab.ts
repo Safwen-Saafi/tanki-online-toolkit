@@ -721,7 +721,7 @@ startBox('settings-tab', (feature) => {
     ];
 
     // The player's own pictures for the game's loading screens and its entrance frame (build-plan 23). The picture work and the drawing are
-    // src/modules/loading_screens.ts's: it reads the keys once when the page starts, so a new or removed picture applies at the next
+    // src/modules/screens/loading_screens.ts's: it reads the keys once when the page starts, so a new or removed picture applies at the next
     // start (the game reloads when the settings close, like the game colour). The keys are also written there; change both together.
     // excludedBy: the switch that puts its own pictures on this screen; while it is on, this row is greyed and locked and its saved
     // picture is not used (owner 2026-11-29: the random pictures or the player's own, one of the two).
@@ -833,7 +833,7 @@ startBox('settings-tab', (feature) => {
         },
     };
 
-    // Through the switch service (src/modules/switches.ts), which knows how a switch is saved and tells the live modules of a
+    // Through the switch service (src/modules/core/switches.ts), which knows how a switch is saved and tells the live modules of a
     // change. Without it every switch shows on and nothing can be saved.
     function isOn(key: string): boolean {
         return kaspSwitches.isOn(key);

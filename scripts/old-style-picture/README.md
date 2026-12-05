@@ -59,7 +59,7 @@ It also refuses a picture that holds anything a game picture never does, because
 
 ## One rule in three places
 
-Which addresses count, what a stable path is, and how it becomes a file name is written in `lib.mjs`, in `src/injector.ts` and in `src/modules/old_pictures.ts`, because scripts share no imports. If the rule ever changes, change all three, or a file saved here is never found by the extension.
+Which addresses count, what a stable path is, and how it becomes a file name is written in `lib.mjs`, in `src/injector.ts` and in `src/modules/core/old_pictures.ts`, because scripts share no imports. If the rule ever changes, change all three, or a file saved here is never found by the extension.
 
 ## The files
 

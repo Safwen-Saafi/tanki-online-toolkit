@@ -16,7 +16,7 @@ startBox('debug-line', (box) => {
         document.documentElement.toggleAttribute(SHOW_ATTRIBUTE, !on);
     }
 
-    // The user's switch, set in the extension's settings tab: read at start, and the switch service (src/modules/switches.ts)
+    // The user's switch, set in the extension's settings tab: read at start, and the switch service (src/modules/core/switches.ts)
     // calls back with every change, so it applies at once. Without the service the switch counts as on.
     box.onOff(() => document.documentElement.removeAttribute(SHOW_ATTRIBUTE));
     apply(kaspSwitches.isOn(SWITCH_KEY));

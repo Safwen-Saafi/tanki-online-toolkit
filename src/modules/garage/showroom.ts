@@ -172,7 +172,7 @@ startBox('showroom', (feature) => {
     // A live list, so the check reads the page again only after the page changed.
     const garageBoxes = document.getElementsByClassName(GAME_CLASS.garage);
 
-    // The floor picture's address (src/modules/showroom_floor.ts), and the mark the injector puts on <html> once its garage edits
+    // The floor picture's address (src/modules/garage/showroom_floor.ts), and the mark the injector puts on <html> once its garage edits
     // went in (the stylesheets wait for it too): without it there is no floor, so a game build the edits miss keeps the game's garage.
     const PICTURE_ATTRIBUTE = 'data-kasp-showroom-picture';
     const SHOWROOM_ON_ATTRIBUTE = 'data-kasp-showroom-floor';

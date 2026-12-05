@@ -51,7 +51,7 @@ startBox('battle-music', (box) => {
     }
 
     // The user's switch, set in the extension's settings tab: read once at start and kept here, and the switch service
-    // (src/modules/switches.ts) calls back with every change (at the end of this script), which applies it at once. Without the
+    // (src/modules/core/switches.ts) calls back with every change (at the end of this script), which applies it at once. Without the
     // service the switch counts as on.
     let switchedOn = kaspSwitches.isOn(SWITCH_KEY);
 
@@ -231,7 +231,7 @@ startBox('battle-music', (box) => {
         if (at !== null) timer = box.timeout(check, Math.max(0, at - Date.now()));
     }
 
-    // Leaving the battle (the battle service, src/modules/battle.ts, sees its canvas go away) ends it here too.
+    // Leaving the battle (the battle service, src/modules/core/battle.ts, sees its canvas go away) ends it here too.
     kaspBattle.onChange(box.guard((on: boolean) => {
         if (!on) endBattle();
     }));

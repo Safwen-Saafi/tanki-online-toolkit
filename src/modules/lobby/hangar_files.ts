@@ -17,7 +17,7 @@
 // Whatever fails, the game gets its own file. Nothing is printed.
 import { kaspLobbyLooks } from './lobby_looks';
 
-// MAIN world, defined by src/modules/hangar_files.ts (26e): its two floor steps, used by lobby_pass.ts for the night floor (26f2).
+// MAIN world, defined by src/modules/lobby/hangar_files.ts (26e): its two floor steps, used by lobby_pass.ts for the night floor (26f2).
 interface KaspHangarPictures {
     readonly removeSun: (px: Uint8ClampedArray, W: number, H: number) => void;
     readonly flattenPicture: (px: Uint8ClampedArray, W: number, H: number) => void;

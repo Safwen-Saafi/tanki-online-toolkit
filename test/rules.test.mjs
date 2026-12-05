@@ -325,3 +325,24 @@ test('the off-by-default switches are the same list in injector.ts and switches.
     };
     assert.deepEqual(listIn('injector.ts'), listIn('modules/core/switches.ts'));
 });
+
+// A comment that points to a file must point to one that is there: when the modules were grouped into folders, 42 comments kept
+// their old paths (audit F-73). Every path from the repo's root written in the code, the tests, the scripts (their READMEs too) and
+// the stylesheets must exist; one with a wildcard or a <placeholder> in it is a pattern, not a path. Runs after the build, so the
+// built scripts in extension/js are there.
+test('every file path written in the code, tests, scripts and stylesheets exists', () => {
+    // a path starts there, not inside a longer one (bot/src/contract.ts is the bot's)
+    const PATH = /(?<![\w./-])(?:src|test|scripts|extension)\/[\w./-]*\w\.(?:ts|mjs|js|json|css|md|cmd|webp|svg|ogg|mp3)\b/g;
+    const folders = ['src', 'test', 'scripts', 'extension/styles'];
+    const missing = [];
+    for (const folder of folders) {
+        for (const file of filesUnder(path.join(ROOT, folder)).filter((name) => /\.(?:ts|mjs|js|css|md)$/.test(name))) {
+            fs.readFileSync(path.join(ROOT, folder, file), 'utf8').split('\n').forEach((line, index) => {
+                for (const [found] of line.matchAll(PATH)) {
+                    if (!fs.existsSync(path.join(ROOT, found))) missing.push(`${found} at ${folder}/${file}:${index + 1}`);
+                }
+            });
+        }
+    }
+    assert.deepEqual(missing, [], `these paths do not exist: ${missing.join(', ')}`);
+});

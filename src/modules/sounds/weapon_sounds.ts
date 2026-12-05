@@ -18,7 +18,7 @@ import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
 import type { SkinsDatabase } from '../garage/garage_skins';
 
-// Posted once by src/modules/weapon_sounds.ts: the owner's files for sounds that depend on the mounted turret (the lock sounds).
+// Posted once by src/modules/sounds/weapon_sounds.ts: the owner's files for sounds that depend on the mounted turret (the lock sounds).
 // src/injector.ts writes each into the game's own decoded sound while the turret is the one named.
 interface KaspLateSoundGroup {
     readonly turret: string;
@@ -31,13 +31,13 @@ interface KaspLateSoundsMessage {
     readonly groups: KaspLateSoundGroup[];
 }
 
-// Posted by src/modules/weapon_sounds.ts whenever the mounted turret, as a plain item name ("gauss"), changes; "" when unknown.
+// Posted by src/modules/sounds/weapon_sounds.ts whenever the mounted turret, as a plain item name ("gauss"), changes; "" when unknown.
 interface KaspTurretMessage {
     readonly type: "kasp:turret";
     readonly turret: string;
 }
 
-// Posted by src/modules/weapon_sounds.ts once it is listening: src/injector.ts then says again the last kasp:mounted.
+// Posted by src/modules/sounds/weapon_sounds.ts once it is listening: src/injector.ts then says again the last kasp:mounted.
 interface KaspMountedRequestMessage {
     readonly type: "kasp:mounted-request";
 }
@@ -49,7 +49,7 @@ interface KaspSoundReplacement {
     readonly numbers: string[];
 }
 
-// Posted once by src/modules/weapon_sounds.ts to src/injector.ts: the files to decode in place of game sound files. Until
+// Posted once by src/modules/sounds/weapon_sounds.ts to src/injector.ts: the files to decode in place of game sound files. Until
 // it arrives the injector touches no sound.
 interface KaspSoundSwapMessage {
     readonly type: "kasp:sound-swap";
@@ -95,7 +95,7 @@ startBox('weapon-sounds', (box) => {
     const MAX_TURRETS = 40;
     const MAX_IDS = 10;
 
-    // A weapon's switch, set in the extension's settings tab: read through the switch service (src/modules/switches.ts) when
+    // A weapon's switch, set in the extension's settings tab: read through the switch service (src/modules/core/switches.ts) when
     // the list is read at start, so a change applies after a reload. Without the service every switch counts as on.
     function isWeaponOn(weapon: string): boolean {
         return kaspSwitches.isOn(SWITCH_PREFIX + weapon);

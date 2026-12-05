@@ -4,7 +4,7 @@
 // the first real answer or when the main menu appears, and has no timeout, because the game can take any time to
 // load and a language change reloads the page.
 
-// Published by src/modules/language.ts. get() is EN until the language is found; whenKnown resolves once with the
+// Published by src/modules/core/language.ts. get() is EN until the language is found; whenKnown resolves once with the
 // settled language (a language change reloads the page, so it does not change after that).
 import { GAME_CLASS, dot } from '../../game_classes';
 

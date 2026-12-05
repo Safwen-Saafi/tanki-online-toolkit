@@ -10,7 +10,7 @@ export const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'
 export const PICTURES_DIR = path.join(ROOT, 'extension', 'old_pictures');
 export const LIST_FILE = path.join(ROOT, 'extension', 'data', 'old_pictures.json');
 // The rule for which addresses count, what a stable path is and how it becomes a file name (GAME_HOST, STABLE_PATH, fileNameOf) is
-// also written in src/injector.ts (oldStablePath, oldAddress) and src/modules/old_pictures.ts (stablePath, fileOf). Scripts share
+// also written in src/injector.ts (oldStablePath, oldAddress) and src/modules/core/old_pictures.ts (stablePath, fileOf). Scripts share
 // no imports, so change all three together, or a file saved here is never found by the extension.
 const GAME_HOST = /(^|\.)tankionline\.com$/;
 const STABLE_PATH = /^(?:\/\d{1,12}){2,}\/image\.svg$/;

@@ -574,7 +574,7 @@ startBox('garage-skins', (box) => {
     // ---- the switch ----
 
     // The user's switch, set in the extension's settings tab: read once at start and kept here, and the switch service
-    // (src/modules/switches.ts) calls back with every change. Off, the module still follows every equip and keeps learning,
+    // (src/modules/core/switches.ts) calls back with every change. Off, the module still follows every equip and keeps learning,
     // so turning it back on shows the right skin; it only paints nothing. Without the service the switch counts as on.
     let switchedOn = kaspSwitches.isOn(SWITCH_KEY);
     kaspSwitches.onChange(SWITCH_KEY, box.guard((on: boolean) => {

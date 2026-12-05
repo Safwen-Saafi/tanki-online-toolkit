@@ -21,7 +21,7 @@ import type { KaspBox } from '../core/box';
 import { startBox } from '../core/box';
 import { kaspSwitches } from '../core/switches';
 
-// Published by src/modules/loading_screens.ts (build-plan 23). fromFile makes the saved picture of a loading screen from the
+// Published by src/modules/screens/loading_screens.ts (build-plan 23). fromFile makes the saved picture of a loading screen from the
 // player's file: "notImage" when the browser cannot open it, "tooBig" when it is over 25 MB or still too long as text at the lowest
 // quality. isPicture says whether a saved value is an image address the module would draw.
 type KaspLoadingPicture =
@@ -37,7 +37,7 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
     'use strict';
 
     const LOG = '[KI-test][loading-screens]';
-    // The saved pictures (src/modules/settings_tab.ts has the same two keys; change both together). Each is an image data: address,
+    // The saved pictures (src/modules/screens/settings_tab.ts has the same two keys; change both together). Each is an image data: address,
     // no key meaning the game's own screen. The page's security policy allows data: pictures but not blob: ones.
     const BATTLE_KEY = 'kasp_loadpic_battle';
     const PLAIN_KEY = 'kasp_loadpic_plain';

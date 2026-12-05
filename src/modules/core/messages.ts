@@ -4,7 +4,7 @@
 // once, and hands the rest to the modules waiting for that type. It exports kaspMessages for the other modules, which
 // share this isolated world, and loads right after switches.js, so every module finds it when it starts.
 
-// Published by src/modules/messages.ts, the one message listener of the isolated world. on(type, action) calls the action with
+// Published by src/modules/core/messages.ts, the one message listener of the isolated world. on(type, action) calls the action with
 // every message of that type posted from this window (an object, not yet checked beyond its type).
 interface KaspMessages {
     readonly on: (type: string, action: (data: Readonly<Record<string, unknown>>) => void) => void;

@@ -412,7 +412,7 @@ startBox('kill-sounds', (box) => {
     }
 
     // The user's switches, set in the extension's settings tab: each read once at start and kept here, and the switch
-    // service (src/modules/switches.ts) calls back with every change, so it applies at once with nothing read in between.
+    // service (src/modules/core/switches.ts) calls back with every change, so it applies at once with nothing read in between.
     // The sounds are always loaded for that. Without the service every switch counts as on.
     const switchedOn = new Map<string, boolean>();
     for (const key of new Set(Object.values(SWITCH_OF_KIND))) {
@@ -449,7 +449,7 @@ startBox('kill-sounds', (box) => {
         if (nameChecked) box.clear(nameTimer);
     }, NAME_CHECK_MS);
 
-    // Leaving the battle (the battle service, src/modules/battle.ts, sees its canvas go away) ends the battle's counters.
+    // Leaving the battle (the battle service, src/modules/core/battle.ts, sees its canvas go away) ends the battle's counters.
     kaspBattle.onChange(box.guard((on: boolean) => {
         if (on) return;
         state = FRESH_STATE;

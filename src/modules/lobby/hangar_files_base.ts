@@ -1,6 +1,6 @@
 // Isolated-world half of the lobby's hangar files (build-plan 26e). Only this world can ask Chrome for the extension's own address, so
 // while the lobby look is on (kasp_lobby) it puts the address of the bundled hangar files on the page's root element
-// (data-kasp-hangar-base), where src/modules/hangar_files.ts (MAIN world) and the later lobby parts read it. It loads right after
+// (data-kasp-hangar-base), where src/modules/lobby/hangar_files.ts (MAIN world) and the later lobby parts read it. It loads right after
 // switches.js and reads the switch through it (audit 2026-11-30, F-77).
 import { kaspSwitches } from '../core/switches';
 

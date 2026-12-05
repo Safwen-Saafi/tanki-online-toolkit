@@ -17,7 +17,7 @@ startBox('grenade-sounds', (box) => {
     const SWITCH_KEY = 'kasp_grenadesounds';
 
     // The user's switch, set in the extension's settings tab: read once at start and kept here, and the switch service
-    // (src/modules/switches.ts) calls back with every change, so it applies at once with nothing read in between. The sound
+    // (src/modules/core/switches.ts) calls back with every change, so it applies at once with nothing read in between. The sound
     // is always loaded for that. Without the service the switch counts as on.
     let switchedOn = kaspSwitches.isOn(SWITCH_KEY);
     kaspSwitches.onChange(SWITCH_KEY, box.guard((on: boolean) => {

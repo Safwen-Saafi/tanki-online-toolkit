@@ -92,7 +92,7 @@ interface KaspGameCard {
     readonly preview: string | null;
 }
 
-// Defined by src/modules/showroom.ts (MAIN world, build-plan 25) and called only by the 3D tank code the injector edits, once per
+// Defined by src/modules/garage/showroom.ts (MAIN world, build-plan 25) and called only by the 3D tank code the injector edits, once per
 // frame. camera(tankHeight, photo) (photo: the game's photo mode is on) gives the lens (fov, radians), the distance, camera height and look height (game units), the angle
 // (radians) and the sideways pan to add, or null outside the garage (the game's own camera); drone() gives the move from the game's
 // drone place (game units) and whether the Drones tab is open, or null when no garage camera ran this frame. One object each, reused.
@@ -155,7 +155,7 @@ interface KaspShowroom {
 }
 
 // The game's own names the lobby needs (build-plan 26), found by src/injector.ts in the game's code at start and handed to
-// src/modules/lobby.ts once, so lobby.ts never spells a game name. Load-bearing: later lobby parts add their names here.
+// src/modules/lobby/lobby.ts once, so lobby.ts never spells a game name. Load-bearing: later lobby parts add their names here.
 interface KaspLobbyNames {
     // The hangar system: its camera point, look-at point, tank base, platform node, camera component, breathing offset, the
     // light direction it copies into the key light every frame, and the ring lamps' turn speed.
@@ -261,7 +261,7 @@ interface KaspLobbyRecord {
     readonly sharpness: number;
 }
 
-// MAIN world, defined by src/modules/lobby.ts (build-plan 26a). The injector calls start once its lobby edit went in; the game's
+// MAIN world, defined by src/modules/lobby/lobby.ts (build-plan 26a). The injector calls start once its lobby edit went in; the game's
 // hangar system calls frame first thing in every lobby frame.
 interface KaspLobby {
     readonly start: (names: KaspLobbyNames) => void;
@@ -444,7 +444,7 @@ interface Window {
     __kaspShopSkipUntil?: number;
     __kaspShopHide?: (dialog: object) => boolean;
     __kaspShopMounted?: (dialog: object, close: () => void) => void;
-    // MAIN world only, defined by src/modules/shop_quick_buy.ts: called by each showcase card the game mounts (adds the Buy all button),
+    // MAIN world only, defined by src/modules/screens/shop_quick_buy.ts: called by each showcase card the game mounts (adds the Buy all button),
     // and, with the injector's skipped dialog, the signal that a purchase of a running Buy all went through.
     __kaspShopCard?: () => void;
     // Called by each showcase card the game unmounts (takes the Buy all button out, the game reuses its grid for the other shop tabs).

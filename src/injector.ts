@@ -19,7 +19,7 @@
 // and writes its answer into the game's own message, then redraws the game's chat (window.__kaspChatView).
 // The game colour part paints the game's blue look in the colour saved under kasp_theme, by rewriting the colours in the game's
 // code once before it runs; a new colour applies at the next start.
-// The showroom part edits the garage's 3D code at start so it calls window.__kaspShowroom (src/modules/showroom.ts) every frame.
+// The showroom part edits the garage's 3D code at start so it calls window.__kaspShowroom (src/modules/garage/showroom.ts) every frame.
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
@@ -1551,7 +1551,7 @@ import { GAME_CLASS, dot } from './game_classes';
 
     // ---- the showroom garage (build-plan 25, see blueprint/context/garage-restyle-research.md) ----
     // Four edits, all or none, so the garage's 3D looks and moves like the official skins preview page; the work itself is in
-    // src/modules/showroom.ts (window.__kaspShowroom). Every name is read from this bundle by its shape, as in this build:
+    // src/modules/garage/showroom.ts (window.__kaspShowroom). Every name is read from this bundle by its shape, as in this build:
     //   settings: "TankPreviewSettings(cameraHeight="+this.aah_1+", distanceToTank="+this.bah_1+", lookAtZOffset="+this.cah_1+...
     //   camera:   Gr(ph).gai=function(t,n,i,r,e,u,s,o){var _=-r/i*Math.sin(n),h=r/i*Math.cos(n),a=-e/i,c=1/i/s,f=this.sah_1.bah_1*c,...
     //             this.qah_1.h38(_,h,this.vah_1.t35_1.h20_1+this.sah_1.cah_1+a)   (the scene, once per frame: angle n, sideways pan r,
@@ -1924,7 +1924,7 @@ import { GAME_CLASS, dot } from './game_classes';
         return -1;
     }
 
-    // The lobby's mode tiles (build-plan 26d1, src/modules/lobby_ui.ts): one click starts a battle mode the way the game's own Modes
+    // The lobby's mode tiles (build-plan 26d1, src/modules/lobby/lobby_ui.ts): one click starts a battle mode the way the game's own Modes
     // screen does, without opening any screen (owner, 2026-11-23: nothing may flash). On that screen a mode card's press runs, in this
     // build (names change per build):
     //   function(t,n){t.aar().gaq(new xq(n,$q(),jq())),t.aar().gaq(new oq(mq()))}

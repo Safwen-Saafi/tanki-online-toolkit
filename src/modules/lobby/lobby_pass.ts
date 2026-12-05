@@ -1,5 +1,5 @@
 // MAIN-world content script: the lobby's picture pass (build-plan 26f, see blueprint/context/lobby-restyle-research.md). After the
-// game has drawn its whole lobby picture, src/modules/lobby.ts calls this pass's draw with one frame object, and the pass draws over
+// game has drawn its whole lobby picture, src/modules/lobby/lobby.ts calls this pass's draw with one frame object, and the pass draws over
 // the game's picture with the game's own GL context, reading the game's depth, so what it adds sits behind the tank and the drone
 // where it should. It is the lobby probe's own pass (v1.87), ported as it is: the shaders are its text, the stages keep its numbers
 // and its order (0a ... 4), and the game's GL state is saved first and put back exactly after, whatever happens. A later lobby
@@ -9,7 +9,7 @@
 // window.fetch, so hangar_files.ts answers it) into triangle lists and pictures. Nothing here spells a game name; nothing is printed.
 import { kaspHangarPictures } from './hangar_files';
 
-// The lobby's picture pass (build-plan 26f, src/modules/lobby_pass.ts), driven by src/modules/lobby.ts.
+// The lobby's picture pass (build-plan 26f, src/modules/lobby/lobby_pass.ts), driven by src/modules/lobby/lobby.ts.
 // A triangle list of one object and one material of a hangar model, with its picture's file name and address; mode 2 = see-through,
 // 1 = cut out, 0 = solid.
 export interface KaspLobbyBatch {

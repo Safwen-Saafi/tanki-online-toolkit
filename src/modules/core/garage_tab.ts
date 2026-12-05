@@ -6,7 +6,7 @@ import { GAME_CLASS, dot, having } from '../../game_classes';
 
 export type KaspGarageTab = "augments" | "skins" | "shot-color";
 
-// Published by src/modules/garage_tab.ts; read() is null when no item tab menu is on screen.
+// Published by src/modules/core/garage_tab.ts; read() is null when no item tab menu is on screen.
 interface KaspGarageTabReader {
     readonly read: () => KaspGarageTab | null;
 }

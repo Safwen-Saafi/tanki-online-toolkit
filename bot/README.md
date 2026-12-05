@@ -44,5 +44,5 @@ per-language JSON. It has its own `package.json` and lockfile; run these inside
   page at the same root is the `site` branch (see its `AGENTS.md`).
 - The file shape (`schemaVersion: 2`, `items`, item slugs, augment-name keys,
   `name`, `advantages`, `disadvantages`, `rarity`) is defined in `bot/src/contract.ts` and
-  is read by the extension's `src/modules/augments.ts` (types in
+  is read by the extension's `src/modules/garage/augments.ts` (types in
   `src/types.d.ts`); do not rename these.

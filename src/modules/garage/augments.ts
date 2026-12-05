@@ -117,7 +117,7 @@ startBox('augments', (feature) => {
         return Object.values(file.items).reduce((total, byName) => total + Object.keys(byName).length, 0);
     }
 
-    // The user's switches, set in the extension's settings tab, through the switch service (src/modules/switches.ts). The
+    // The user's switches, set in the extension's settings tab, through the switch service (src/modules/core/switches.ts). The
     // garage's two are read once at start, so a change applies after a reload; the battle tab's is followed live (18e).
     // Without the service every switch counts as on.
     const infoOn = kaspSwitches.isOn(INFO_SWITCH_KEY);
