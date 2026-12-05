@@ -67,13 +67,17 @@ test('the manifest lists exactly the three built scripts, in their worlds', () =
 const importsOf = (entry) =>
     [...fs.readFileSync(path.join(SRC, entry), 'utf8').matchAll(/^import '\.\/([^']+)';/gm)].map((line) => `${line[1]}.ts`);
 
-test('every source file is imported by exactly one entry', () => {
+const BOTH_WORLDS = 'modules/core/box.ts';
+
+test('every source file is imported by exactly one entry (core/box.ts by both)', () => {
     const imported = Object.keys(ENTRIES).flatMap(importsOf);
     const own = new Set(['injector.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;
-        if (times !== 1) problems.push(`src/${file} is imported ${times} times`);
+        // core/box.ts is started by both entries on purpose: one copy of the feature box in each world (build-plan 34e)
+        const wanted = file === BOTH_WORLDS ? 2 : 1;
+        if (times !== wanted) problems.push(`src/${file} is imported ${times} times`);
     }
     assert.deepEqual(problems, [], problems.join('; '));
 });
@@ -171,7 +175,7 @@ test('every type in types.d.ts is shared', () => {
 // The page's world shares by import too. Its window keeps only what the injector (built apart, it cannot import) or the game's code
 // it patches reaches, so a name there must be one src/injector.ts uses as well, or the owner's console tool below.
 test('the page world keeps on window only what the injector or the console reaches', () => {
-    const CONSOLE = new Set(['__kaspSearchSound']);
+    const CONSOLE = new Set(['__kaspSearchSound', '__kaspStatus']);
     const injector = new Set(fs.readFileSync(path.join(SRC, 'injector.ts'), 'utf8').match(/__kasp[A-Z]\w*/g));
     const found = [];
     for (const file of filesUnder(path.join(SRC, 'modules')).filter((name) => name.endsWith('.ts'))) {

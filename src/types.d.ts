@@ -286,6 +286,15 @@ interface KaspLobby {
     readonly state: Readonly<Record<string, unknown>>;
 }
 
+// What the injector did to the game's code (build-plan 34e), read by __kaspStatus() (core/status.ts): the hooks that went in, how
+// long patching took (null before it is done), and whether the game runs from its original file, without our edits (the safety
+// net, or a failed download).
+interface KaspInjectorRecord {
+    hooks: readonly string[];
+    patchMs: number | null;
+    original: boolean;
+}
+
 // Published by src/injector.ts, the page's world's first script (audit 2026-11-30, F-77): the extension's saved settings for the
 // page's world, which cannot import kaspSwitches. isOn(key): a switch by the rule of switches.ts; choice(key): the text under
 // a key, null with none; volume(key): a 0 to 100 slider (no key: 100) as a loudness, the square of its share; language(): the
@@ -375,6 +384,9 @@ interface KaspComboReport {
 
 interface Window {
     __kaspPage?: KaspPageSettings;
+    __kaspInjector?: KaspInjectorRecord;
+    // The owner's console command (build-plan 34e, core/status.ts): prints what the extension did and each world's feature boxes.
+    __kaspStatus?: () => void;
     __kaspRequests?: KaspRequests;
     __kaspLobby?: KaspLobby;
     // For the owner's console checks (26d step 10, lobby_search.ts): stop or start the search's sound.

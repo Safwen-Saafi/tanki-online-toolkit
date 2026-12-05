@@ -80,6 +80,10 @@
 
     window.__kaspPage = { isOn, choice, volume, language };
 
+    // What this script did to the game's code (build-plan 34e), for the owner's __kaspStatus() (core/status.ts); loadBundle fills it.
+    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false };
+    window.__kaspInjector = injectorRecord;
+
     // The parts that look at the page's own requests (wrapRequests, below, the one wrapper of each): set by their parts when they
     // start, null while a part is off or could not start.
     const requestParts: {
@@ -2714,6 +2718,8 @@
             const started = performance.now();
             const patched = patchBundle(original);
             const took = Math.round(performance.now() - started);
+            injectorRecord.hooks = patched.hooked;
+            injectorRecord.patchMs = took;
             script.textContent = `${GAME_RAN_MARK}\n${patched.code}`;
             if (patched.hooked.includes('showroom')) showroomOn();
             if (lobbyNames !== null) lobbyOn(lobbyNames);
@@ -2721,6 +2727,7 @@
             done.push(`${LOG} patching the game's code took ${took} ms`);
         } catch (e: unknown) {
             warn(`${LOG} could not fetch the game bundle, starting it without the hook:`, e instanceof Error ? e.message : e);
+            injectorRecord.original = true;
             script.src = src;
         }
         runScript(script);
@@ -2732,6 +2739,7 @@
         }
         error(`${LOG} the game's code did not start after our changes, so the game was started from its original file, without them`);
         gameEditsOff();
+        injectorRecord.original = true;
         const original = document.createElement('script');
         original.src = src;
         runScript(original);

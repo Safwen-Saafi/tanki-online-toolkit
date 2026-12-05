@@ -28,6 +28,11 @@ test('a good game file starts once, edited, and the mark is cleared', async () =
     assert.equal(has(run.page, '__kaspGameRan'), false);
     assert.deepEqual(result.errors, []);
     assert.ok(logged(run, "patching the game's code took "), run.lines.log.join('\n'));
+    // the record the owner's __kaspStatus() prints (build-plan 34e)
+    const record = run.page.__kaspInjector;
+    assert.equal(typeof record.patchMs, 'number');
+    assert.ok(Array.isArray(record.hooks), 'no hooks list');
+    assert.equal(record.original, false);
 });
 
 test('a game file our edits break starts from its original file, without our page marks', async () => {
@@ -43,6 +48,7 @@ test('a game file our edits break starts from its original file, without our pag
     assert.equal(logged(run, "patching the game's code took "), false);
     assert.equal(run.page.document.documentElement.hasAttribute('data-kasp-showroom-floor'), false);
     assert.equal(run.page.document.documentElement.hasAttribute('data-kasp-lobby'), false);
+    assert.equal(run.page.__kaspInjector.original, true);
 });
 
 test('a game that started is never started again, even when it throws right after', async () => {

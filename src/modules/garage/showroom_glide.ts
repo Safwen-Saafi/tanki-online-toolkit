@@ -11,10 +11,12 @@
 //   scrolls by itself): the browser's own step is stopped on each list box, hooked the first time the mouse comes over it
 //   (blueprint/reference/garage-lists-glide-probe.js).
 // The arrows, the drag and the game's jump to the equipped item stay the game's own. Under the Showroom garage switch
-// (kasp_showroom); the switch applies after a reload.
+// (kasp_showroom); the switch applies after a reload. It runs in a feature box (core/box.ts): switched off, its card-row wheel
+// listener goes and its glide stops, so the card row has the game's own wheel again; the lists glide.ts hooked keep gliding.
+import { startBox } from '../core/box';
 import { kaspGlide } from '../core/glide';
 
-(function () {
+startBox('showroom-glide', (box) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_showroom';
@@ -25,6 +27,7 @@ import { kaspGlide } from '../core/glide';
 
     if (!(window.__kaspPage?.isOn(SWITCH_KEY) ?? true)) return;
     const glide = kaspGlide.glider(false);
+    box.onOff(() => glide.stop());
 
     // the card row's own scroll box: the first box from the wheel's target up to the row that can move sideways
     function cardRowScroller(target: EventTarget | null): Element | null {
@@ -43,7 +46,7 @@ import { kaspGlide } from '../core/glide';
 
     // the card row: taken on the window before the game's own handler, which would jump the row; in battle too (owner 2026-11-24:
     // the garage opened in a battle glides like the lobby's; a wheel away from the card row only costs one closest() and goes on)
-    window.addEventListener('wheel', (event) => {
+    box.listen<WheelEvent>(window, 'wheel', (event) => {
         if (event.ctrlKey) return;
         const row = cardRowScroller(event.target);
         if (!row) return;
@@ -53,4 +56,4 @@ import { kaspGlide } from '../core/glide';
 
     kaspGlide.hookLists(ITEM_LIST, glide);
     kaspGlide.stopOnPress(CARD_ROW, glide);
-})();
+});

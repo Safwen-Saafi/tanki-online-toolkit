@@ -1,5 +1,7 @@
 // The page world's scripts after the injector (js/injector.js, on its own), built into js/page.js by scripts/build.mjs.
 // They start in this order: a new page-world script is one import line here, in its place.
+import './modules/core/box';
+import './modules/core/status';
 import './modules/core/page_marks';
 import './modules/core/glide';
 import './modules/screens/shop_quick_buy';
