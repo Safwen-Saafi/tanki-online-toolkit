@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "build": "tsc",
+    "check": "npm run build && node --test \"test/*.test.mjs\"",
     "package": "node scripts/package.mjs",
     "release": "node scripts/release.js"
   },

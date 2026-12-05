@@ -15,10 +15,11 @@ const LOG_PREFIX = '[KI-test][injector]';
 const HOOKS_LINE = 'hooks added to the game: ';
 const BUNDLE_HOST = 'https://s.eu.tankionline.com';
 const PAGE_URL = 'https://tankionline.com/play/';
+const PAGE_ORIGIN = 'https://tankionline.com';
 const WAIT_MS = 60000;
 
-// Every switch is on when its key is missing, so the stand-in storage has no keys, except the game colour: with the game's own
-// blue the colour edit does nothing, so a colour is set to make it run too.
+// The update check's storage. Every switch is on when its key is missing, so it has no keys, except the game colour: with the
+// game's own blue the colour edit does nothing, so a colour is set to make it run too.
 const STORAGE = { kasp_theme: 'pink' };
 
 // A stand-in for anything the injector reaches that this file does not answer on purpose: every property is another stand-in,
@@ -69,18 +70,34 @@ function readHooks(line) {
     return list.split(/, (?![^(]*\))/).map((s) => s.trim()).filter(Boolean);
 }
 
-// Runs the built injector on one bundle's text. Resolves with the hooks that went in, the injector's warnings and errors (its
-// prefix taken off), and the patched code; `failed` is set when the run itself went wrong, which is a fault of this check (a
-// stand-in that is missing something), never of the game.
-export async function runInjector(injectorPath, bundleText, bundleName) {
-    const result = { hooked: [], warnings: [], errors: [], patchedCode: null, failed: null };
-    // The injector holds back only a tag whose address holds "/static/js/main."; any other name would leave it waiting.
-    if (!/^main\.[\w.-]+\.js$/.test(bundleName)) {
-        result.failed = `"${bundleName}" is not a game bundle name (main.<hash>.js)`;
-        return result;
+// The stand-in storage: the saved keys given, or one that throws on every read, as a browser's does when storage is blocked.
+function storageOf(saved) {
+    if (saved === 'throws') {
+        const blocked = () => {
+            throw new Error('the storage cannot be read');
+        };
+        return withStandIn({ getItem: blocked, setItem: blocked, removeItem: blocked });
     }
+    return withStandIn({
+        getItem: (key) => (Object.prototype.hasOwnProperty.call(saved, key) ? String(saved[key]) : null),
+        setItem() {},
+        removeItem() {},
+    });
+}
+
+// Starts the built injector in the stand-in page with the given storage, the way the page does at document_start. Never throws:
+// a run that went wrong (a fault of the stand-in, never of the game) is in `failed`.
+// - page: the page's window, to read what the injector put on it (__kaspPage, __kaspSendKill and the rest);
+// - lines: what it printed, as { log, warn, error };
+// - posted: every message it posted, copied the way the browser copies a posted message;
+// - send(data): delivers a message to the page from the page itself, the way the extension's own scripts post one;
+// - giveBundle(name, text): adds the game's bundle tag, once, as the page does, and resolves with the bundle's result (below).
+function startInjector(injectorPath, storage) {
     const injector = fs.readFileSync(injectorPath, 'utf8');
     const lines = { log: [], warn: [], error: [] };
+    const posted = [];
+    const listeners = [];
+    let patchedCode = null;
     let finish;
     const done = new Promise((resolve) => {
         finish = resolve;
@@ -100,11 +117,27 @@ export async function runInjector(injectorPath, bundleText, bundleName) {
         }
         remove() {}
     }
+    // The page's elements, as far as the old pictures part reads them: their attributes, and listeners that never fire. Made for
+    // each run, since the injector replaces the page's own setAttribute with its hook.
+    class Element {
+        constructor() {
+            this.attributes = new Map();
+        }
+        setAttribute(name, value) {
+            this.attributes.set(String(name).toLowerCase(), String(value));
+        }
+        getAttribute(name) {
+            return this.attributes.get(String(name).toLowerCase()) ?? null;
+        }
+        addEventListener() {}
+        removeEventListener() {}
+    }
+    class HTMLImageElement extends Element {}
     const documentElement = withStandIn({});
     // The injector puts the patched code on a script element it appends, then empties it; the code is taken at the append.
     const appendChild = (node) => {
         if (node instanceof HTMLScriptElement) {
-            if (node.textContent !== '') result.patchedCode = node.textContent;
+            if (node.textContent !== '') patchedCode = node.textContent;
             finish();
         }
         return node;
@@ -130,32 +163,44 @@ export async function runInjector(injectorPath, bundleText, bundleName) {
         }
     }
 
-    const bundleUrl = `${BUNDLE_HOST}/static/js/${bundleName}`;
+    // The one bundle the page asks for: its address and text are set by giveBundle.
+    const bundle = { url: null, text: '' };
     const fetch = async (url) => {
-        if (String(url) === bundleUrl) return { ok: true, status: 200, text: async () => bundleText };
+        if (bundle.url !== null && String(url) === bundle.url) return { ok: true, status: 200, text: async () => bundle.text };
         return { ok: false, status: 404, text: async () => '', json: async () => null };
     };
 
-    const localStorage = withStandIn({
-        getItem: (key) => (Object.prototype.hasOwnProperty.call(STORAGE, key) ? STORAGE[key] : null),
-        setItem() {},
-        removeItem() {},
-    });
+    const localStorage = storageOf(storage);
 
     const context = vm.createContext({
         console,
         document,
         MutationObserver,
         HTMLScriptElement,
+        Element,
+        HTMLImageElement,
+        // A browser's URL, which a vm page does not have: the old pictures part reads every address with it.
+        URL,
         fetch,
         localStorage,
         sessionStorage: localStorage,
-        location: withStandIn({ href: PAGE_URL, origin: 'https://tankionline.com', hostname: 'tankionline.com', protocol: 'https:' }),
+        location: withStandIn({ href: PAGE_URL, origin: PAGE_ORIGIN, hostname: 'tankionline.com', protocol: 'https:' }),
         // The injector's own one-shot timers (its watchdog) never need to run for this check.
         setTimeout: () => 0,
         clearTimeout() {},
         setInterval: () => 0,
         clearInterval() {},
+        // Only the page's messages are answered; any other event is noted and never fires.
+        postMessage: (message) => {
+            posted.push(structuredClone(message));
+        },
+        addEventListener: (type, listener) => {
+            listeners.push({ type, listener });
+        },
+        removeEventListener: (type, listener) => {
+            const at = listeners.findIndex((entry) => entry.type === type && entry.listener === listener);
+            if (at >= 0) listeners.splice(at, 1);
+        },
     });
     // Any browser name the injector reads that is not given above (HTMLImageElement, XMLHttpRequest, CSS, chrome and so on) is
     // found on the global's prototype, as a stand-in. The real JavaScript built-ins are the global's own and are found first.
@@ -163,32 +208,77 @@ export async function runInjector(injectorPath, bundleText, bundleName) {
         new Proxy({}, { has: (t, key) => typeof key === 'string', get: (t, key) => (typeof key === 'string' ? standIn() : undefined) }),
     );
 
-    const timer = setTimeout(() => {
-        result.failed = `the injector did not finish within ${WAIT_MS / 1000} s`;
-        finish();
-    }, WAIT_MS);
+    const reason = (e) => (e instanceof Error ? e.message : String(e));
+    let failed = null;
     try {
         vm.runInContext(injector, context, { filename: 'injector.js' });
-        if (bundleArrived === null) throw new Error('the injector did not start watching the page for the game bundle');
-        // What the page does: the game's bundle tag is added to the page.
-        bundleArrived([{ addedNodes: [new HTMLScriptElement(bundleUrl)] }]);
-        await done;
+        if (bundleArrived === null) failed = 'the injector did not start watching the page for the game bundle';
     } catch (e) {
-        result.failed = e instanceof Error ? e.message : String(e);
-    } finally {
-        clearTimeout(timer);
+        failed = reason(e);
     }
 
-    const strip = (text) => (text.startsWith(LOG_PREFIX) ? text.slice(LOG_PREFIX.length).trim() : text);
-    const hooksLine = lines.log.find((line) => line.includes(HOOKS_LINE));
-    if (hooksLine !== undefined) result.hooked = readHooks(hooksLine);
-    result.warnings = lines.warn.map(strip);
-    result.errors = lines.error.map(strip);
-    if (result.failed === null && result.patchedCode === null) {
-        // The injector gave the page the bundle's address instead of patched code: its download or its patch failed.
-        result.failed = 'the injector did not patch the bundle' + (result.warnings.length > 0 ? `: ${result.warnings.at(-1)}` : '');
+    // A bundle's result: the hooks that went in, the injector's warnings and errors (its prefix taken off), and the patched code;
+    // `failed` is set when the run itself went wrong.
+    function resultOf(runFailed) {
+        const strip = (text) => (text.startsWith(LOG_PREFIX) ? text.slice(LOG_PREFIX.length).trim() : text);
+        const result = { hooked: [], warnings: lines.warn.map(strip), errors: lines.error.map(strip), patchedCode, failed: runFailed };
+        const hooksLine = lines.log.find((line) => line.includes(HOOKS_LINE));
+        if (hooksLine !== undefined) result.hooked = readHooks(hooksLine);
+        if (result.failed === null && result.patchedCode === null) {
+            // The injector gave the page the bundle's address instead of patched code: its download or its patch failed.
+            result.failed = 'the injector did not patch the bundle' + (result.warnings.length > 0 ? `: ${result.warnings.at(-1)}` : '');
+        }
+        return result;
     }
-    return result;
+
+    let given = false;
+    async function giveBundle(name, text) {
+        if (failed !== null) return resultOf(failed);
+        if (given) return resultOf('a bundle was already given; the injector catches only one');
+        given = true;
+        // The injector holds back only a tag whose address holds "/static/js/main."; any other name would leave it waiting.
+        if (!/^main\.[\w.-]+\.js$/.test(name)) return resultOf(`"${name}" is not a game bundle name (main.<hash>.js)`);
+        bundle.url = `${BUNDLE_HOST}/static/js/${name}`;
+        bundle.text = text;
+        let runFailed = null;
+        const timer = setTimeout(() => {
+            runFailed = `the injector did not finish within ${WAIT_MS / 1000} s`;
+            finish();
+        }, WAIT_MS);
+        try {
+            // What the page does: the game's bundle tag is added to the page.
+            bundleArrived([{ addedNodes: [new HTMLScriptElement(bundle.url)] }]);
+            await done;
+        } catch (e) {
+            runFailed = reason(e);
+        } finally {
+            clearTimeout(timer);
+        }
+        return resultOf(runFailed);
+    }
+
+    function send(data) {
+        for (const { type, listener } of [...listeners]) {
+            if (type === 'message') listener({ type: 'message', data, source: context.window, origin: PAGE_ORIGIN });
+        }
+    }
+
+    return { page: context.window, lines, posted, send, giveBundle, failed };
+}
+
+// The injector started in the stand-in page for a test, with the saved keys given (`storage: 'throws'` for a storage that
+// cannot be read). Throws when it did not start; see startInjector for what it gives.
+export async function loadInjector(injectorPath, { storage = {} } = {}) {
+    const run = startInjector(injectorPath, storage);
+    if (run.failed !== null) throw new Error(`the injector did not start in the stand-in: ${run.failed}`);
+    return run;
+}
+
+// Runs the built injector on one bundle's text with the update check's storage. Resolves with the hooks that went in, the
+// injector's warnings and errors, and the patched code; `failed` is set when the run itself went wrong, which is a fault of this
+// check (a stand-in that is missing something), never of the game.
+export async function runInjector(injectorPath, bundleText, bundleName) {
+    return startInjector(injectorPath, STORAGE).giveBundle(bundleName, bundleText);
 }
 
 // ---- the game's current bundle ----

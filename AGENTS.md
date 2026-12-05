@@ -84,7 +84,8 @@ does not.
 - Load/run: `npm run build`, then `chrome://extensions` -> enable Developer
   mode -> Load unpacked -> select this repo's `extension/` folder. Reload the
   extension after any rebuild.
-- Lint: none configured. `tsc`'s strict-mode type check is the current
+- Verify: `npm run check`. Builds, then runs the tests in `test/` with Node's own test runner (Node only, no browser, about 7 seconds): rule tests on the manifest, the versions and `any`, and tests of the built injector in the game update check's stand-in page. Run it after every change; it is the one stand-in run the owner allows.
+- Lint: none configured. `tsc`'s strict-mode type check and `npm run check` are the
   correctness gate.
 - Package: `npm run package` (after `npm run build`) zips the whole
   `extension/` folder into `release/tanki-online-toolkit-v<version>.zip`, with
@@ -126,12 +127,7 @@ does not.
 
 A separate Node project, never shipped in the zip, with its own `package.json`, lockfile and tests (run them inside `bot/`). Its commands, the daily run, publishing and the file shape the extension reads are in `bot/README.md`.
 
-Testing for the extension is opt-in and not yet set up; there is no unit test
-runner for `src/`. Run `/tests` or `$tests` if one is wanted later.
-Verification there is manual: load unpacked, play against `tankionline.com`,
-check DevTools console for the `[KI-test]` log prefixes and behavior (battle
-stats warning icon, garage skin overrides). The bot is the exception, with its
-own tests, described in `bot/README.md`.
+The extension's tests are in `test/` and run with `npm run check` (what they cover and how they reach the built scripts is in `blueprint/context/coding-standards.md`, Testing). They test from outside, on the built scripts; screens, sounds and the extension-world scripts are still checked by hand: load unpacked, play against `tankionline.com`, check the DevTools console for the `[KI-test]` log prefixes and the behaviour. The bot has its own tests, described in `bot/README.md`.
 
 Browser testing is also opt-in and not set up. Run `/tests browser` or
 `$tests browser` to add a harness if automated browser verification becomes
