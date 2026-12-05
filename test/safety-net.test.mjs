@@ -8,6 +8,8 @@ import { openPage } from './page.mjs';
 const MARK = 'window.__kaspGameRan=1;\n';
 const NAME = 'main.5afe7e57.js';
 const ADDRESS = `https://s.eu.tankionline.com/static/js/${NAME}`;
+// the game's original file is always started with the suffix the network rule lets through (build-plan 34h)
+const ORIGINAL_ADDRESS = `${ADDRESS}?kasp-original`;
 const FELL_BACK = "the game's code did not start after our changes";
 
 const has = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
@@ -33,6 +35,8 @@ test('a good game file starts once, edited, and the mark is cleared', async () =
     assert.equal(typeof record.patchMs, 'number');
     assert.ok(Array.isArray(record.hooks), 'no hooks list');
     assert.equal(record.original, false);
+    assert.equal(record.caughtBy, 'network rule');
+    assert.equal(run.lines.log.filter((line) => line.includes('the game file was caught by: network rule')).length, 1);
 });
 
 test('a game file our edits break starts from its original file, without our page marks', async () => {
@@ -42,7 +46,7 @@ test('a game file our edits break starts from its original file, without our pag
         page.document.documentElement.setAttribute('data-kasp-showroom-floor', '');
         page.document.documentElement.setAttribute('data-kasp-lobby', '');
     });
-    assert.deepEqual(result.scripts, [{ text: MARK + game }, { src: ADDRESS }]);
+    assert.deepEqual(result.scripts, [{ text: MARK + game }, { src: ORIGINAL_ADDRESS }]);
     assert.equal(result.errors.filter((line) => line.includes(FELL_BACK)).length, 1, result.errors.join('\n'));
     assert.equal(logged(run, 'hooks added to the game: '), false);
     assert.equal(logged(run, "patching the game's code took "), false);
@@ -57,4 +61,32 @@ test('a game that started is never started again, even when it throws right afte
     assert.equal(result.scripts.length, 1);
     assert.equal(run.page.gameStarted, true);
     assert.deepEqual(result.errors, []);
+});
+
+// The network rule's way in (build-plan 34h): js/game_file.js gives the injector the game file's address; only the first counts.
+test('a second address given to the injector is ignored', async () => {
+    const { run } = await startGame('window.gameStarted = true;');
+    const downloads = [];
+    const download = run.page.fetch;
+    run.page.fetch = (url, options) => {
+        downloads.push(String(url));
+        return download(url, options);
+    };
+    run.page.__kaspGameFile(ADDRESS);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.deepEqual(downloads, []);
+    assert.equal(run.lines.log.filter((line) => line.includes('the game file was caught by')).length, 1);
+});
+
+test('a failed download starts the original file with the suffix the rule lets through', async () => {
+    const run = await openPage({}, { scripts: 'run' });
+    const downloads = [];
+    run.page.fetch = async (url) => {
+        downloads.push(String(url));
+        return { ok: false, status: 503, text: async () => '' };
+    };
+    const result = await run.giveBundle(NAME, 'window.gameStarted = true;');
+    assert.deepEqual(downloads, [ORIGINAL_ADDRESS]);
+    assert.deepEqual(result.scripts, [{ src: ORIGINAL_ADDRESS }]);
+    assert.equal(run.page.__kaspInjector.original, true);
 });

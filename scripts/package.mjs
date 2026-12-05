@@ -25,6 +25,7 @@ export function zipProblems(manifest, entries) {
         for (const file of script.js ?? []) check(file, 'a content script');
         for (const file of script.css ?? []) check(file, 'a content stylesheet');
     }
+    for (const rules of manifest.declarative_net_request?.rule_resources ?? []) check(rules.path, 'a network rule set');
     for (const group of manifest.web_accessible_resources ?? []) {
         for (const resource of group.resources ?? []) {
             if (resource.endsWith('/*')) {
@@ -75,7 +76,8 @@ function main() {
     });
 
     archive.pipe(output);
-    archive.directory(EXTENSION_DIR, false);
+    // _metadata/ is Chrome's own copy of the network rule, written into the folder when it is loaded unpacked; never shipped
+    archive.directory(EXTENSION_DIR, false, (entry) => (entry.name === '_metadata' || entry.name.startsWith('_metadata/') ? false : entry));
     archive.finalize().catch(fail);
 }
 

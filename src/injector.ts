@@ -34,7 +34,10 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     const warn = console.warn.bind(console);
     const error = console.error.bind(console);
     const BUNDLE_PATH = '/static/js/main.';
-    const WATCHDOG_MS = 8000;
+    // The address suffix the network rule (extension/rules/game_file.json, build-plan 34h) lets through: our own download of the
+    // game's file and every start of its original carry it, or the rule would send them to js/game_file.js again. src/game_file.ts
+    // and the game update check's stand-in write the same text (a rule test checks all three).
+    const ORIGINAL = '?kasp-original';
     // A download that hangs would leave the game waiting, so after this long the original script address is used instead.
     const BUNDLE_TIMEOUT_MS = 30000;
     // How deep into the action object strings are collected, and how long one may be. change_counter.ts reads
@@ -85,7 +88,7 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     window.__kaspPage = { isOn, choice, volume, language };
 
     // What this script did to the game's code (build-plan 34e), for the owner's __kaspStatus() (core/status.ts); loadBundle fills it.
-    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false };
+    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false, caughtBy: null };
     window.__kaspInjector = injectorRecord;
 
     // The parts that look at the page's own requests (wrapRequests, below, the one wrapper of each): set by their parts when they
@@ -2618,13 +2621,13 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     const GAME_RAN_MARK = 'window.__kaspGameRan=1;';
 
     // Puts the game's bundle back after it was held back. Whatever fails, the game still gets its code: its original file, by its
-    // own address, when the download or the edits failed, or when the edited code did not start (the safety net). The original
-    // never runs after the edited code has started, even if that then throws: the game would start twice.
+    // own address (with ORIGINAL), when the download or the edits failed, or when the edited code did not start (the safety net).
+    // The original never runs after the edited code has started, even if that then throws: the game would start twice.
     async function loadBundle(src: string): Promise<void> {
         const script = document.createElement('script');
         const done: string[] = [];
         try {
-            const res = await fetch(src, { signal: AbortSignal.timeout(BUNDLE_TIMEOUT_MS) });
+            const res = await fetch(src + ORIGINAL, { signal: AbortSignal.timeout(BUNDLE_TIMEOUT_MS) });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const original = await res.text();
             const started = performance.now();
@@ -2640,7 +2643,7 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
         } catch (e: unknown) {
             warn(`${LOG} could not fetch the game bundle, starting it without the hook:`, e instanceof Error ? e.message : e);
             injectorRecord.original = true;
-            script.src = src;
+            script.src = src + ORIGINAL;
         }
         runScript(script);
         if (script.src !== '') return;
@@ -2653,7 +2656,7 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
         gameEditsOff();
         injectorRecord.original = true;
         const original = document.createElement('script');
-        original.src = src;
+        original.src = src + ORIGINAL;
         runScript(original);
     }
 
@@ -3620,31 +3623,38 @@ import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
     installCardReader();
     installRewardReader();
 
-    let caughtBundle = false;
+    // The game's main file reaches loadBundle once, by the first way that brings it (build-plan 34h); any later one is ignored.
+    function catchGameFile(src: string, by: 'network rule' | 'page watch'): void {
+        if (injectorRecord.caughtBy !== null) return;
+        injectorRecord.caughtBy = by;
+        log(`${LOG} the game file was caught by: ${by}`);
+        void loadBundle(src);
+    }
 
+    // The network rule's way: js/game_file.js runs in the game file's place and gives its address here.
+    window.__kaspGameFile = (src: string): void => catchGameFile(String(src), 'network rule');
+
+    // Build-plan 34h step 1, the proof: the page watch only witnesses the game's tag, so the owner can see the rule work. If the tag's
+    // file ran and the rule had not caught it, the game file ran as it is, without our changes, and this says so. If the tag failed to
+    // load (the page refused our small file), the watch catches the file as it did before, so the game still starts with our changes.
     const observer = new MutationObserver((mutations) => {
         for (const mutation of mutations) {
             for (const node of mutation.addedNodes) {
                 if (!(node instanceof HTMLScriptElement) || !node.src.includes(BUNDLE_PATH)) continue;
                 const src = node.src;
-                caughtBundle = true;
-                node.type = 'javascript/blocked';
-                node.remove();
                 observer.disconnect();
-                void loadBundle(src);
+                node.addEventListener('load', () => {
+                    if (injectorRecord.caughtBy !== null) return;
+                    injectorRecord.original = true;
+                    error(`${LOG} the network rule did not catch the game file, the game runs without our changes this time`);
+                });
+                node.addEventListener('error', () => {
+                    if (injectorRecord.caughtBy === null) warn(`${LOG} the game file did not load through the network rule, the page watch takes it`);
+                    catchGameFile(src, 'page watch');
+                });
                 return;
             }
         }
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
-
-    // If the bundle's tag was never caught and is on the page, the observer lost the race and the game runs unpatched.
-    // The observer itself stays on until the tag is caught, so a tag added late is still held back.
-    function watchdog(): void {
-        if (!caughtBundle && [...document.scripts].some((script) => script.src.includes(BUNDLE_PATH))) {
-            error(`${LOG} the game's main bundle ran before it could be held back, the hook is not installed`);
-        }
-    }
-
-    setTimeout(watchdog, WATCHDOG_MS);
 })();

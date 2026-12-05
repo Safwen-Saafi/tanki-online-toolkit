@@ -38,7 +38,8 @@ import { describeBoxes } from './box';
                     ? 'no record, the injector did not run'
                     : `hooks: ${record.hooks.length > 0 ? record.hooks.join(', ') : 'none'}; ` +
                       `patching took ${record.patchMs === null ? '(not done yet)' : `${record.patchMs} ms`}; ` +
-                      (record.original ? 'the game runs from its original file, without our edits' : 'the game runs with our edits')),
+                      (record.original ? 'the game runs from its original file, without our edits' : 'the game runs with our edits') +
+                      `; the game file was caught by: ${record.caughtBy ?? 'nothing yet'}`),
         );
         const saved = savedSettings();
         log(`${LOG} saved settings (${saved.length}; a setting not listed is at its default):\n${saved.join('\n')}`);

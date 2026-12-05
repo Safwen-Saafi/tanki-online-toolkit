@@ -3,6 +3,21 @@
   "name": "Tanki Online ToolKit",
   "version": "1.8.0",
   "minimum_chrome_version": "139",
+  "permissions": [
+    "declarativeNetRequestWithHostAccess"
+  ],
+  "host_permissions": [
+    "*://*.tankionline.com/*"
+  ],
+  "declarative_net_request": {
+    "rule_resources": [
+      {
+        "id": "game_file",
+        "enabled": true,
+        "path": "rules/game_file.json"
+      }
+    ]
+  },
   "description": "Quality-of-life features for Tanki Online: augment info, hidden cards, old augment pictures, battle sounds, garage skins and more.",
   "content_scripts": [
     {
@@ -76,7 +91,8 @@
         "battle_tab_copy/*",
         "battle_tab_copy/maps/*",
         "data/row_looks.json",
-        "row_flags/*"
+        "row_flags/*",
+        "js/game_file.js"
       ],
       "matches": [
         "*://*.tankionline.com/*"

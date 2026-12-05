@@ -287,12 +287,13 @@ interface KaspLobby {
 }
 
 // What the injector did to the game's code (build-plan 34e), read by __kaspStatus() (core/status.ts): the hooks that went in, how
-// long patching took (null before it is done), and whether the game runs from its original file, without our edits (the safety
-// net, or a failed download).
+// long patching took (null before it is done), whether the game runs from its original file, without our edits (the safety
+// net, or a failed download), and which way the game's main file reached the injector (build-plan 34h; null: not yet, or never).
 interface KaspInjectorRecord {
     hooks: readonly string[];
     patchMs: number | null;
     original: boolean;
+    caughtBy: 'network rule' | 'page watch' | null;
 }
 
 // Published by src/injector.ts, the page's world's first script (audit 2026-11-30, F-77): the extension's saved settings for the
@@ -385,6 +386,9 @@ interface KaspComboReport {
 interface Window {
     __kaspPage?: KaspPageSettings;
     __kaspInjector?: KaspInjectorRecord;
+    // The injector's entry for the game's main file (build-plan 34h): js/game_file.js, which the network rule runs in its place,
+    // gives it the file's real address; the first call downloads, edits and runs it, any later one is ignored.
+    __kaspGameFile?: (src: string) => void;
     // The owner's console command (build-plan 34e, core/status.ts): prints what the extension did and each world's feature boxes.
     __kaspStatus?: () => void;
     __kaspRequests?: KaspRequests;

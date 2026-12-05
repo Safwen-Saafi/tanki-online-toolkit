@@ -9,6 +9,7 @@ import { ROOT } from './page.mjs';
 
 const MANIFEST = {
     content_scripts: [{ js: ['js/injector.js'], css: ['styles/look.css'] }],
+    declarative_net_request: { rule_resources: [{ id: 'game_file', enabled: true, path: 'rules/game_file.json' }] },
     web_accessible_resources: [{ resources: ['data/skins.json', 'sounds/*'] }],
 };
 
@@ -16,6 +17,7 @@ const GOOD = [
     { name: 'manifest.json', size: 900 },
     { name: 'js/injector.js', size: 120000 },
     { name: 'styles/look.css', size: 3000 },
+    { name: 'rules/game_file.json', size: 400 },
     { name: 'data/skins.json', size: 4000 },
     { name: 'sounds/kill.mp3', size: 20000 },
 ];
@@ -31,6 +33,7 @@ test('a missing or empty file the manifest names is named', () => {
     assert.deepEqual(zipProblems(MANIFEST, without('js/injector.js')), ['js/injector.js (a content script) is not in the zip']);
     assert.deepEqual(zipProblems(MANIFEST, emptied('styles/look.css')), ['styles/look.css (a content stylesheet) is empty in the zip']);
     assert.deepEqual(zipProblems(MANIFEST, without('data/skins.json')), ['data/skins.json (a resource) is not in the zip']);
+    assert.deepEqual(zipProblems(MANIFEST, without('rules/game_file.json')), ['rules/game_file.json (a network rule set) is not in the zip']);
 });
 
 test('a resource folder needs a file of its own, not one in a folder inside it', () => {

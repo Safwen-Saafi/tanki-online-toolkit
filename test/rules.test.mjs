@@ -49,10 +49,62 @@ test('every file the manifest names exists', () => {
             }
         }
     }
+    for (const rules of manifest.declarative_net_request?.rule_resources ?? []) {
+        if (!fs.existsSync(path.join(EXTENSION, rules.path))) missing.push(rules.path);
+    }
     assert.deepEqual(missing, [], `the manifest names files that are not in extension/: ${missing.join(', ')}`);
 });
 
-// scripts/build.mjs builds three scripts: the injector alone, then the page world's entry, and the extension world's entry.
+// The network rule (build-plan 34h): the game's main file, asked for by the page or its service worker, goes to js/game_file.js.
+// Chrome reads the pattern with RE2, case ignored; this pattern uses nothing RE2 and JavaScript read differently.
+const gameFileRules = () => {
+    const sets = manifest.declarative_net_request?.rule_resources ?? [];
+    assert.equal(sets.length, 1, 'the manifest should name one rule set');
+    return readJson(path.join('extension', sets[0].path));
+};
+
+test('the network rule sends the game file to the small file, which the page may load', () => {
+    const rules = gameFileRules();
+    assert.equal(rules.length, 1, 'one rule');
+    const [rule] = rules;
+    assert.equal(rule.action.type, 'redirect');
+    const target = rule.action.redirect.extensionPath.replace(/^\//, '');
+    assert.ok(fs.existsSync(path.join(EXTENSION, target)), `${target} is not in extension/ (run npm run build)`);
+    const shared = manifest.web_accessible_resources.some((group) => group.resources.includes(target));
+    assert.ok(shared, `${target} is not in web_accessible_resources`);
+    assert.deepEqual([...rule.condition.resourceTypes].sort(), ['script', 'xmlhttprequest']);
+    assert.ok(manifest.permissions.includes('declarativeNetRequestWithHostAccess'), 'the rule needs its permission');
+});
+
+test("the network rule's pattern takes only the game's main file, and never an address with the suffix", () => {
+    const pattern = new RegExp(gameFileRules()[0].condition.regexFilter, 'i');
+    for (const address of [
+        'https://s.eu.tankionline.com/play/static/js/main.65064b57.js',
+        'https://s.ru.tankionline.com/static/js/main.5afe7e57.js',
+        'https://tankionline.com/browser-public/static/js/main.ABC123.js',
+    ]) {
+        assert.ok(pattern.test(address), `should take ${address}`);
+    }
+    for (const address of [
+        'https://s.eu.tankionline.com/play/static/js/main.65064b57.js?kasp-original',
+        'https://s.eu.tankionline.com/play/static/css/main.65064b57.css',
+        'https://s.eu.tankionline.com/play/static/js/main.65064b57.js.map',
+        'https://s.eu.tankionline.com/play/static/js/runtime.65064b57.js',
+        'https://example.com/static/js/main.65064b57.js',
+        'https://tankionline.com.example.com/static/js/main.65064b57.js',
+    ]) {
+        assert.ok(!pattern.test(address), `should not take ${address}`);
+    }
+});
+
+test('the suffix past the network rule is the same text in the injector, the small file and the stand-in', () => {
+    const files = ['src/injector.ts', 'src/game_file.ts', 'scripts/game-update-check/lib.mjs'];
+    const wrong = files.filter((file) => !fs.readFileSync(path.join(ROOT, file), 'utf8').includes("const ORIGINAL = '?kasp-original';"));
+    assert.deepEqual(wrong, [], `these do not write const ORIGINAL = '?kasp-original': ${wrong.join(', ')}`);
+});
+
+// scripts/build.mjs builds four scripts: the injector alone, then the page world's entry, the extension world's entry, and the network
+// rule's small file alone (src/game_file.ts, not a content script).
 const ENTRIES = { 'page.ts': 'js/page.js', 'content.ts': 'js/content.js' };
 
 test('the manifest lists exactly the three built scripts, in their worlds', () => {
@@ -75,7 +127,7 @@ const injectorImports = () =>
 
 test('every source file is imported by exactly one entry (core/box.ts by both)', () => {
     const imported = [...Object.keys(ENTRIES).flatMap(importsOf), ...injectorImports()];
-    const own = new Set(['injector.ts', ...Object.keys(ENTRIES)]);
+    const own = new Set(['injector.ts', 'game_file.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;

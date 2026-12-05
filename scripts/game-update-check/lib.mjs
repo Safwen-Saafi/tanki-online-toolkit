@@ -14,6 +14,9 @@ import { compareDrawing, drawingReportLines } from './drawing.mjs';
 const LOG_PREFIX = '[KI-test][injector]';
 const HOOKS_LINE = 'hooks added to the game: ';
 const BUNDLE_HOST = 'https://s.eu.tankionline.com';
+// The address suffix the injector's own download of the game's file carries, past the network rule (build-plan 34h); src/injector.ts
+// and src/game_file.ts write the same text.
+const ORIGINAL = '?kasp-original';
 const PAGE_URL = 'https://tankionline.com/play/';
 const PAGE_ORIGIN = 'https://tankionline.com';
 const WAIT_MS = 60000;
@@ -93,7 +96,8 @@ function storageOf(saved) {
 // - lines: what it printed, as { log, warn, error };
 // - posted: every message it posted, copied the way the browser copies a posted message;
 // - send(data): delivers a message to the page from the page itself, the way the extension's own scripts post one;
-// - giveBundle(name, text): adds the game's bundle tag, once, as the page does, and resolves with the bundle's result (below).
+// - giveBundle(name, text): gives the injector the game's bundle address, once, as js/game_file.js does in the page (the network
+//   rule runs it in the bundle's place, build-plan 34h), and resolves with the bundle's result (below).
 // An inline script the injector adds is compiled first, as a browser does. With scripts 'run' it then runs in the page; with
 // 'compile' (the update check: the 10 MB game is never run) only its first line runs, and only when that line is the injector's
 // mark (MARK_LINE), so the injector sees that a good file started.
@@ -183,24 +187,19 @@ function startInjector(injectorPath, storage, scripts = 'compile') {
         createElement: (tag) => (String(tag).toLowerCase() === 'script' ? new HTMLScriptElement() : standIn()),
     });
 
-    let bundleArrived = null;
+    // The injector's page watch, which never sees a tag here: the bundle comes through window.__kaspGameFile.
     class MutationObserver {
-        constructor(callback) {
-            this.callback = callback;
-        }
-        observe(target) {
-            if (target === documentElement) bundleArrived = this.callback;
-        }
+        observe() {}
         disconnect() {}
         takeRecords() {
             return [];
         }
     }
 
-    // The one bundle the page asks for: its address and text are set by giveBundle.
+    // The one bundle the page asks for: its address and text are set by giveBundle; the injector downloads it with ORIGINAL added.
     const bundle = { url: null, text: '' };
     const fetch = async (url) => {
-        if (bundle.url !== null && String(url) === bundle.url) return { ok: true, status: 200, text: async () => bundle.text };
+        if (bundle.url !== null && String(url) === bundle.url + ORIGINAL) return { ok: true, status: 200, text: async () => bundle.text };
         return { ok: false, status: 404, text: async () => '', json: async () => null };
     };
 
@@ -220,7 +219,7 @@ function startInjector(injectorPath, storage, scripts = 'compile') {
         localStorage,
         sessionStorage: localStorage,
         location: withStandIn({ href: PAGE_URL, origin: PAGE_ORIGIN, hostname: 'tankionline.com', protocol: 'https:' }),
-        // The injector's own one-shot timers (its watchdog) never need to run for this check.
+        // The injector's own one-shot timers never need to run for this check.
         setTimeout: () => 0,
         clearTimeout() {},
         setInterval: () => 0,
@@ -247,7 +246,7 @@ function startInjector(injectorPath, storage, scripts = 'compile') {
     let failed = null;
     try {
         vm.runInContext(injector, context, { filename: 'injector.js' });
-        if (bundleArrived === null) failed = 'the injector did not start watching the page for the game bundle';
+        if (typeof context.window.__kaspGameFile !== 'function') failed = 'the injector did not set up window.__kaspGameFile for the game bundle';
     } catch (e) {
         failed = reason(e);
     }
@@ -271,7 +270,7 @@ function startInjector(injectorPath, storage, scripts = 'compile') {
         if (failed !== null) return resultOf(failed);
         if (given) return resultOf('a bundle was already given; the injector catches only one');
         given = true;
-        // The injector holds back only a tag whose address holds "/static/js/main."; any other name would leave it waiting.
+        // The network rule sends only an address of the form main.<hash>.js to js/game_file.js.
         if (!/^main\.[\w.-]+\.js$/.test(name)) return resultOf(`"${name}" is not a game bundle name (main.<hash>.js)`);
         bundle.url = `${BUNDLE_HOST}/static/js/${name}`;
         bundle.text = text;
@@ -281,8 +280,8 @@ function startInjector(injectorPath, storage, scripts = 'compile') {
             finish();
         }, WAIT_MS);
         try {
-            // What the page does: the game's bundle tag is added to the page.
-            bundleArrived([{ addedNodes: [new HTMLScriptElement(bundle.url)] }]);
+            // What the page does: the network rule runs js/game_file.js in the bundle's place, which gives the injector its address.
+            context.window.__kaspGameFile(bundle.url);
             await done;
         } catch (e) {
             runFailed = reason(e);
@@ -448,8 +447,8 @@ export function classNameIn(bundleText, className) {
 
 // ---- the comparison ----
 
-// Runs the injector on a bundle file; the bundle's real name is passed on, since the injector only takes a tag whose address
-// holds "/static/js/main.". A run that went wrong is a fault of this check, never of the game.
+// Runs the injector on a bundle file; the bundle's real name is passed on, since the network rule only takes an address of the form
+// main.<hash>.js. A run that went wrong is a fault of this check, never of the game.
 export async function runOnFile(injectorPath, file, name) {
     const run = await runInjector(injectorPath, fs.readFileSync(file, 'utf8'), name);
     if (run.failed !== null) throw new Plain(`The check itself failed on ${name} (not the game): ${run.failed}`);
