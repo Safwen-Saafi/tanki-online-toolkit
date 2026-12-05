@@ -11,6 +11,9 @@
 // A file that cannot be loaded leaves its numbers as the game's own sound; when nothing can be loaded, nothing is sent. Each
 // group names its weapon ("weapon": "magnum"), and each weapon has its own switch in the extension's settings tab, read once at
 // start: a weapon switched off keeps the game's own sounds, and with every weapon off nothing is set up at all.
+// It runs in a feature box (core/box.ts): switched off, it follows the mounted turret no more; the sounds already swapped stay
+// swapped (only the injector can undo that). A file that cannot be loaded is not an error of the box: start() warns and stops.
+import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
 import type { SkinsDatabase } from '../garage/garage_skins';
@@ -70,7 +73,7 @@ interface WeaponSoundConfig {
     readonly turrets?: Readonly<Record<string, readonly string[]>>;
 }
 
-(function () {
+startBox('weapon-sounds', (box) => {
     'use strict';
 
     const LOG = '[KI-test][weapon_sounds]';
@@ -274,7 +277,7 @@ interface WeaponSoundConfig {
         };
 
         // set up before the sound files load, since the message may come while they do
-        kaspMessages.on('kasp:mounted', (data) => {
+        kaspMessages.on('kasp:mounted', box.guard((data) => {
             const next = readMountedTurret(data);
             if (next === null) return;
             // an item the garage names teaches the id for the battle's lists, which give no names
@@ -287,7 +290,7 @@ interface WeaponSoundConfig {
             }
             mounted = next;
             refresh();
-        });
+        }));
         // the game may have said it before this listener was set up (while the list was read, say), so the injector, which keeps
         // the game's last announcement, is asked to say it again
         const request: KaspMountedRequestMessage = { type: 'kasp:mounted-request' };
@@ -332,4 +335,4 @@ interface WeaponSoundConfig {
     start().catch((error: unknown) => {
         console.warn(LOG, 'the game keeps its own weapon sounds:', error instanceof Error ? error.message : error);
     });
-})();
+});

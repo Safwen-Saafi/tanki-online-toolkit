@@ -122,6 +122,38 @@ test('no any type in src', () => {
     assert.deepEqual(found, [], `any is used at ${found.join(', ')}`);
 });
 
+// A file in a feature box (core/box.ts, build-plan 34f) makes its timers, frames, observers and window or document listeners
+// through the box, so they are undone when it goes off. Listeners on the feature's own elements stay plain, with a guarded handler.
+const RAW_TIMERS = new Set(['setTimeout', 'setInterval', 'requestAnimationFrame']);
+test('a boxed file makes no timer, frame, observer or window/document listener outside its box', () => {
+    const found = [];
+    for (const file of sourceFiles.filter((name) => name !== BOTH_WORLDS)) {
+        const source = ts.createSourceFile(file, fs.readFileSync(path.join(SRC, file), 'utf8'), ts.ScriptTarget.Latest, true);
+        let boxed = false;
+        const raw = [];
+        const note = (node, what) => raw.push(`src/${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1} ${what}`);
+        const visit = (node) => {
+            if (ts.isCallExpression(node)) {
+                const callee = node.expression;
+                if (ts.isIdentifier(callee)) {
+                    if (callee.text === 'startBox') boxed = true;
+                    if (RAW_TIMERS.has(callee.text)) note(node, callee.text);
+                } else if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
+                    const owner = callee.expression.text;
+                    const name = callee.name.text;
+                    if (owner === 'window' && RAW_TIMERS.has(name)) note(node, `window.${name}`);
+                    if ((owner === 'window' || owner === 'document') && name === 'addEventListener') note(node, `${owner}.addEventListener`);
+                }
+            }
+            if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'MutationObserver') note(node, 'new MutationObserver');
+            ts.forEachChild(node, visit);
+        };
+        visit(source);
+        if (boxed) found.push(...raw);
+    }
+    assert.deepEqual(found, [], `made outside the box: ${found.join(', ')}`);
+});
+
 // The extension's world shares a helper by import: the file that makes it exports it, its users import it. Nothing of ours hangs
 // on that world's window (the page's world's window.__kasp... names are another matter).
 test('no extension-world helper on window in src', () => {

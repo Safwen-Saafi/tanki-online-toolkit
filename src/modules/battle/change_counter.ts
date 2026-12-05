@@ -2,10 +2,12 @@
 // itself draws the column (build-plan 18a): src/injector.ts adds a header and one more cell to every player row, and the
 // cell carries the player's nickname in data-kasp-change. This script only keeps the list of players who changed and
 // writes one style rule that shows the marker in their cells, so there is nothing to find, measure or redraw in the page.
+// It runs in a feature box (core/box.ts): switched off, its blink stops with the blink attribute off; the markers stay.
 import { kaspBattle } from '../core/battle';
+import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
 
-(function () {
+startBox('change-counter', (box) => {
     'use strict';
 
     const CACHE_KEY = 'kasp_player_changes_cache';
@@ -53,15 +55,17 @@ import { kaspMessages } from '../core/messages';
     // The one blink clock of every marker (why it is an attribute on the root element: change_counter.css). It runs only while
     // someone is marked in a battle.
     let blinkTimer: number | undefined;
+    // switched off half-way through a blink, the attribute comes off, so the markers show
+    box.onOff(() => document.documentElement?.removeAttribute(BLINK_ATTRIBUTE));
 
     function updateBlink(): void {
         const wanted = isInBattle && changedPlayers.size > 0;
         if (wanted === (blinkTimer !== undefined)) return;
         if (wanted) {
-            blinkTimer = window.setInterval(() => document.documentElement?.toggleAttribute(BLINK_ATTRIBUTE), BLINK_MS);
+            blinkTimer = box.interval(() => document.documentElement?.toggleAttribute(BLINK_ATTRIBUTE), BLINK_MS);
             return;
         }
-        window.clearInterval(blinkTimer);
+        if (blinkTimer !== undefined) box.clear(blinkTimer);
         blinkTimer = undefined;
         document.documentElement?.removeAttribute(BLINK_ATTRIBUTE);
     }
@@ -103,7 +107,7 @@ import { kaspMessages } from '../core/messages';
         return typeof found === 'string' ? found : undefined;
     }
 
-    kaspMessages.on('kasp:useraction', (data) => {
+    kaspMessages.on('kasp:useraction', box.guard((data) => {
         if (!isKaspUserActionMessage(data)) return;
         const detail = data.detail;
         if (detail[0] !== 'TankUserActionLog' || !detail.includes('CHANGE_EQUIPMENT')) return;
@@ -114,7 +118,7 @@ import { kaspMessages } from '../core/messages';
         changedPlayers.add(nickname);
         saveCache();
         drawMarkers();
-    });
+    }));
 
     // The end of the battle has no message of its own, so the battle service (src/modules/battle.ts) says when the battle
     // canvas goes away.
@@ -130,11 +134,11 @@ import { kaspMessages } from '../core/messages';
 
     loadCache();
     if (document.documentElement) drawMarkers();
-    else document.addEventListener('DOMContentLoaded', drawMarkers, { once: true });
+    else box.listen(document, 'DOMContentLoaded', drawMarkers, { once: true });
 
     // The game draws the change column's header itself, with this picture; only this world can ask the extension for its
     // address.
     window.postMessage({ type: 'kasp:change-header', address: chrome.runtime.getURL('icons/change-header.svg') }, window.location.origin);
 
-    kaspBattle.onChange(onBattle);
-})();
+    kaspBattle.onChange(box.guard(onBattle));
+});

@@ -6,11 +6,13 @@
 // no padding), decoded once and played from memory with loop = true, which repeats it sample for sample; an audio element
 // leaves a small gap at every restart, so it is only the fallback when the sound cannot be decoded. Its switch, set in the
 // extension's settings tab, applies at once: turned off, the music stops, and turned on again before the end, it starts.
+// It runs in a feature box (core/box.ts): switched off, the music stops and nothing starts it again until a reload.
 import { kaspBattle } from '../core/battle';
+import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
 
-(function () {
+startBox('battle-music', (box) => {
     'use strict';
 
     const LOG = '[KI-test][battle_music]';
@@ -194,9 +196,9 @@ import { kaspSwitches } from '../core/switches';
         }
     }
 
-    kaspMessages.on('kasp:battle-time', (data) => {
+    kaspMessages.on('kasp:battle-time', box.guard((data) => {
         if (isBattleTimeMessage(data)) onBattleTime(data.detail);
-    });
+    }));
 
     function check(): void {
         if (endAt !== null) {
@@ -220,22 +222,23 @@ import { kaspSwitches } from '../core/switches';
     // The next moment check() has something to do: the start of the last 50 seconds, or, while the music plays, the end of the
     // grace time after the calculated end. Nothing, when the battle is too far gone for the music or the switch is off.
     function schedule(): void {
-        window.clearTimeout(timer);
+        if (timer !== undefined) box.clear(timer);
         timer = undefined;
         if (endAt === null || !switchedOn) return;
         let at: number | null = null;
         if (!started && endAt > Date.now()) at = endAt - END_MUSIC_SECONDS * 1000;
         else if (playing) at = endAt + END_GRACE_MS;
-        if (at !== null) timer = window.setTimeout(check, Math.max(0, at - Date.now()));
+        if (at !== null) timer = box.timeout(check, Math.max(0, at - Date.now()));
     }
 
     // Leaving the battle (the battle service, src/modules/battle.ts, sees its canvas go away) ends it here too.
-    kaspBattle.onChange((on) => {
+    kaspBattle.onChange(box.guard((on: boolean) => {
         if (!on) endBattle();
-    });
+    }));
     // A flip in the settings tab: checked at once, so the music stops, or starts inside the last 50 seconds.
-    kaspSwitches.onChange(SWITCH_KEY, (on) => {
+    kaspSwitches.onChange(SWITCH_KEY, box.guard((on: boolean) => {
         switchedOn = on;
         check();
-    });
-})();
+    }));
+    box.onOff(stopMusic);
+});
