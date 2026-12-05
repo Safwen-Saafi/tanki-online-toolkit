@@ -234,3 +234,52 @@ test('a box.onElement listener counts its errors, is silent once off, and is not
     target.dispatchEvent(new Event('ping'));
     assert.equal(heard, 3);
 });
+
+test('a box.hook gives the fallback when it throws, counts the error, and gives the fallback once off', () => {
+    let calls = 0;
+    let hook;
+    const box = startBox('value-hook', (b) => {
+        hook = b.hook(
+            (n) => {
+                calls++;
+                if (n < 0) throwing();
+                return n * 2;
+            },
+            (n) => `game ${n}`,
+        );
+    });
+    assert.equal(hook(3), 6);
+    assert.equal(hook(-1), 'game -1');
+    assert.equal(stateOf('value-hook').errors, 1);
+    hook(-2);
+    hook(-3);
+    assert.equal(box.on(), false);
+    assert.equal(hook(5), 'game 5');
+    assert.equal(calls, 4, 'the action ran once the box was off');
+});
+
+test('box.sleep ends after its time, and still ends when the box goes off first', async () => {
+    let first = false;
+    let second = false;
+    let broken;
+    const box = startBox('sleeping', (b) => {
+        b.sleep(100).then(() => (first = true));
+        broken = b.guard(throwing);
+    });
+    mock.timers.tick(99);
+    await Promise.resolve();
+    assert.equal(first, false);
+    mock.timers.tick(1);
+    await Promise.resolve();
+    assert.equal(first, true);
+    box.sleep(5000).then(() => (second = true));
+    broken();
+    broken();
+    broken();
+    assert.equal(box.on(), false);
+    await Promise.resolve();
+    assert.equal(second, true, 'a sleep hung when the box went off');
+    let third = false;
+    await box.sleep(5000).then(() => (third = true));
+    assert.equal(third, true);
+});

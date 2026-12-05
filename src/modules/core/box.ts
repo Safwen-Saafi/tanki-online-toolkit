@@ -49,6 +49,12 @@ export interface KaspBox {
     };
     // for a callback handed to something else (a switch or message service): run through the catch, silent once the box is off
     readonly guard: <A extends unknown[]>(action: (...args: A) => unknown) => (...args: A) => void;
+    // for a function the game's code calls and reads an answer from: run through the catch; when it throws, or once the box is off,
+    // the answer is fallback's, called with the same arguments. The fallback is the game's own answer and does no work of its own.
+    readonly hook: <A extends unknown[], R>(action: (...args: A) => R, fallback: (...args: A) => R) => (...args: A) => R;
+    // a pause inside an async step, on the box's own timer; it always ends, at once when the box is off or goes off first, so a step
+    // waiting on it never hangs
+    readonly sleep: (ms: number) => Promise<void>;
     // the feature's own clean-up (an attribute, a stylesheet), run when the box goes off
     readonly onOff: (undo: () => void) => void;
 }
@@ -184,6 +190,33 @@ export function startBox(name: string, start: (box: KaspBox) => void): KaspBox {
         },
         guard(action) {
             return (...args) => call(action, args);
+        },
+        hook(action, fallback) {
+            return (...args) => {
+                if (!record.on) return fallback(...args);
+                try {
+                    return action(...args);
+                } catch (e: unknown) {
+                    fail(e);
+                    return fallback(...args);
+                }
+            };
+        },
+        sleep(ms) {
+            return new Promise<void>((resolve) => {
+                if (!record.on) {
+                    resolve();
+                    return;
+                }
+                const id = keep(() => {
+                    clearTimeout(handle);
+                    resolve();
+                });
+                const handle = setTimeout(() => {
+                    made.delete(id);
+                    resolve();
+                }, ms);
+            });
         },
         onOff(undo) {
             if (record.on) keep(undo);

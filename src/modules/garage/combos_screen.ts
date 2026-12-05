@@ -10,12 +10,16 @@
 // longer owned dimmed), and its Equip button puts it on through the combo service (combos.ts). <html> carries data-kasp-combos
 // while it is up (showroom.ts: the Turrets pose). Only with the showroom garage switch (its column), read at start. Nothing runs
 // between clicks; the cooldown is a CSS animation.
+// It runs in a feature box (core/box.ts, build-plan 34f4): the Combos tab's answers go through it as hooks that give the game's own
+// answer for an empty category when ours throws or the box is off, and so do its listeners, timers and async actions. Switched off,
+// our screen closes; the tab stays in the game's bar with no name, and opening it shows the game's empty category.
+import { startBox } from '../core/box';
 import { kaspGlide } from '../core/glide';
 import { kaspComboAnim } from './combo_anim';
 import { kaspComboService } from './combos';
 import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, KaspComboSlot, KaspComboSnapshot, KaspComboView } from './combos';
 
-(function () {
+startBox('combos-screen', (feature) => {
     'use strict';
 
     const service = kaspComboService;
@@ -231,7 +235,10 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
     let note: string | null = null;
     // the delete dialog while it is up, and its key catcher (the game sees no key while it is up)
     let dialog: HTMLDivElement | null = null;
-    let dialogKeys: ((event: KeyboardEvent) => void) | null = null;
+    // the delete question's key listeners on the window, by their removers
+    let dialogKeys: Array<() => void> = [];
+    // the window's resize listener while our screen is up, by its remover
+    let stopResize = (): void => {};
     let renaming = false;
     let equipping = false;
     let dragId: string | null = null;
@@ -249,7 +256,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         img.alt = '';
         img.draggable = false;
         if (address !== null) img.src = address;
-        img.addEventListener('error', () => (img.style.visibility = 'hidden'));
+        feature.onElement(img, 'error', () => (img.style.visibility = 'hidden'));
         return img;
     };
 
@@ -290,7 +297,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         hookRow(row, list);
         screen.append(col, row);
         owner.append(screen);
-        window.addEventListener('resize', edges);
+        stopResize = feature.listen(window, 'resize', edges);
         document.documentElement.setAttribute(MARK, '');
         note = null;
         report = null;
@@ -312,24 +319,31 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         row = null;
         held = null;
         list = null;
-        window.removeEventListener('resize', edges);
+        stopResize();
+        stopResize = (): void => {};
     }
 
+    // Each answer falls back to the game's own for its empty category: no name, the game's index, no title, no tank.
     window.__kaspCombosTab = {
-        label: () => say('tab'),
+        label: feature.hook(() => say('tab'), () => ''),
         // the tab the game lights: its own answer, or ours when the current category is ours (not in its list: -1)
-        index: (game, category) => (game < 0 && isOurs(category) ? Math.max(0, ourPlace()) : game),
+        index: feature.hook(
+            (game: number, category: unknown) => (game < 0 && isOurs(category) ? Math.max(0, ourPlace()) : game),
+            (game: number) => game,
+        ),
         // the screen title: the category's name, which the game leaves empty for ours
-        title: (category) => (isOurs(category) ? say('tab') : ''),
+        title: feature.hook((category: unknown) => (isOurs(category) ? say('tab') : ''), () => ''),
         // the 3D tank stays shown on our screen, as on Turrets
-        shows: (category) => isOurs(category),
+        shows: feature.hook((category: unknown) => isOurs(category), () => false),
         // page_marks.ts: the garage's lit tab now (its place, 'main', or null with no garage)
-        seen: (tab) => {
+        seen: feature.guard((tab: string | null) => {
             const place = ourPlace();
             if (tab !== null && place >= 0 && tab === String(place)) open();
             else close();
-        },
+        }),
     };
+    // switched off: our screen closes (the box has taken its window listeners off)
+    feature.onOff(close);
 
     // ---- drawing ----
 
@@ -365,7 +379,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         save.type = 'button';
         save.append(el('small', undefined, known === null ? say('saveWhat') : known.name));
         save.disabled = selecting !== null;
-        save.addEventListener('click', () => (known === null ? void onSave() : showKnown(known.id)));
+        feature.onElement(save, 'click', () => (known === null ? startSave() : showKnown(known.id)));
         held.append(save, fileCard(combos));
         for (const combo of combos) {
             const card = el('button', 'kasp-cb-card kasp-cb-glass');
@@ -382,7 +396,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
                 card.classList.toggle('kasp-cb-ticked', selecting.has(combo.id));
                 card.append(el('i', 'kasp-cb-tick'));
             }
-            card.addEventListener('click', () => {
+            feature.onElement(card, 'click', () => {
                 if (selecting !== null) {
                     if (!selecting.delete(combo.id)) selecting.add(combo.id);
                     render();
@@ -540,7 +554,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
             const b = el('button', `kasp-cb-fbtn ${cls}`, word);
             b.type = 'button';
             if (tip !== null) b.title = tip;
-            b.addEventListener('click', click);
+            feature.onElement(b, 'click', click);
             return b;
         };
         const chosen = selecting;
@@ -551,7 +565,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
                 render();
             });
             const out = button('kasp-cb-out kasp-cb-go', `${say('export')} ${chosen.size}`, null, () => {
-                void service?.exportFile([...chosen]);
+                startExport([...chosen]);
                 selecting = null;
                 render();
             });
@@ -565,7 +579,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         }
         const id = picked;
         const out = button('kasp-cb-out', say('export'), say('exportTip'), () => {
-            if (id !== null) void service?.exportFile([id]);
+            if (id !== null) startExport([id]);
         });
         out.disabled = id === null;
         const select = button('kasp-cb-sel', say('select'), say('selectTip'), () => {
@@ -575,7 +589,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
             render();
         });
         select.disabled = combos.length === 0;
-        const into = button('kasp-cb-in', say('import'), say('importTip'), () => void onImport());
+        const into = button('kasp-cb-in', say('import'), say('importTip'), startImport);
         into.disabled = importing;
         // 31d2 (the owner's pick B of blueprint/reference/combo-ideas/code-buttons.html): Paste code, the fourth button
         const code = button('kasp-cb-paste', say('paste'), say('pasteTip'), openPaste);
@@ -633,7 +647,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         b.type = 'button';
         b.title = say('copyTip');
         b.setAttribute('aria-label', b.title);
-        b.addEventListener('click', () => void onCopy(combo.id));
+        feature.onElement(b, 'click', () => startCopy(combo.id));
         return b;
     }
 
@@ -674,18 +688,18 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         const cancel = el('button', 'kasp-cb-pill', say('cancel'));
         cancel.type = 'button';
         for (const type of ['keydown', 'keyup', 'keypress'] as const) {
-            input.addEventListener(type, (event) => {
+            feature.onElement(input, type, (event) => {
                 event.stopPropagation();
-                if (type === 'keydown' && event.key === 'Enter') void onAdd(input.value, add);
+                if (type === 'keydown' && event.key === 'Enter') startAdd(input.value, add);
                 if (type === 'keydown' && event.key === 'Escape') closePaste();
             });
         }
-        add.addEventListener('click', () => void onAdd(input.value, add));
-        cancel.addEventListener('click', closePaste);
+        feature.onElement(add, 'click', () => startAdd(input.value, add));
+        feature.onElement(cancel, 'click', closePaste);
         line.append(input, add, cancel);
         screen.append(line);
         paste = line;
-        window.setTimeout(() => input.focus(), 0);
+        feature.timeout(() => input.focus(), 0);
     }
 
     function closePaste(): void {
@@ -757,7 +771,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
             const pencil = el('button', 'kasp-cb-pencil');
             pencil.type = 'button';
             pencil.title = say('rename');
-            pencil.addEventListener('click', startRename);
+            feature.onElement(pencil, 'click', startRename);
             head.append(el('span', undefined, combo.name), pencil);
             return head;
         }
@@ -773,7 +787,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         };
         // the game never sees a key typed here
         for (const type of ['keydown', 'keyup', 'keypress'] as const) {
-            input.addEventListener(type, (event) => {
+            feature.onElement(input, type, (event) => {
                 event.stopPropagation();
                 if (type === 'keydown' && event.key === 'Enter') done();
                 if (type === 'keydown' && event.key === 'Escape') {
@@ -782,9 +796,9 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
                 }
             });
         }
-        input.addEventListener('blur', done);
+        feature.onElement(input, 'blur', done);
         head.append(input);
-        window.setTimeout(() => {
+        feature.timeout(() => {
             input.focus();
             input.select();
         }, 0);
@@ -806,10 +820,10 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         sw.setAttribute('aria-label', sw.title);
         sw.append(el('i'));
         // saved by the switch service in the extension's world (the one place a switch is written), which answers at once
-        sw.addEventListener('click', () => {
+        feature.onElement(sw, 'click', () => {
             window.postMessage({ type: 'kasp:combo-protections', on: !on }, window.location.origin);
             sw.setAttribute('aria-checked', String(!on));
-            window.setTimeout(render, 50);
+            feature.timeout(render, 50);
         });
         return sw;
     }
@@ -827,13 +841,13 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
             b.classList.add('kasp-cb-cool');
             b.style.setProperty('--kasp-cb-from', String(seconds));
             b.style.animationDuration = `${seconds}s`;
-            b.addEventListener('animationend', (event) => {
+            feature.onElement(b, 'animationend', (event) => {
                 if (event.animationName === 'kasp-cb-countdown') render();
             });
         }
-        b.addEventListener('click', () => {
+        feature.onElement(b, 'click', () => {
             if (equipping || b.classList.contains('kasp-cb-cool')) return;
-            void onEquip(combo.id);
+            startEquip(combo.id);
         });
         return b;
     }
@@ -853,7 +867,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         del.type = 'button';
         del.title = say('delete');
         del.setAttribute('aria-label', del.title);
-        del.addEventListener('click', () => askDelete(combo));
+        feature.onElement(del, 'click', () => askDelete(combo));
         return del;
     }
 
@@ -887,13 +901,13 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
             report = null;
             render();
         };
-        cross.addEventListener('click', closeDialog);
-        cancel.addEventListener('click', closeDialog);
-        ok.addEventListener('click', confirm);
-        shade.addEventListener('click', (event) => {
+        feature.onElement(cross, 'click', closeDialog);
+        feature.onElement(cancel, 'click', closeDialog);
+        feature.onElement(ok, 'click', confirm);
+        feature.onElement(shade, 'click', (event) => {
             if (event.target === shade) closeDialog();
         });
-        dialogKeys = (event: KeyboardEvent): void => {
+        const keys = (event: KeyboardEvent): void => {
             event.stopPropagation();
             if (event.type !== 'keydown') return;
             if (event.key === 'Escape') {
@@ -906,15 +920,15 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
                 else confirm();
             }
         };
-        for (const type of ['keydown', 'keyup', 'keypress'] as const) window.addEventListener(type, dialogKeys, true);
+        dialogKeys = (['keydown', 'keyup', 'keypress'] as const).map((type) => feature.listen<KeyboardEvent>(window, type, keys, true));
         dialog = shade;
         screen.append(shade);
         ok.focus();
     }
 
     function closeDialog(): void {
-        if (dialogKeys !== null) for (const type of ['keydown', 'keyup', 'keypress'] as const) window.removeEventListener(type, dialogKeys, true);
-        dialogKeys = null;
+        for (const remove of dialogKeys) remove();
+        dialogKeys = [];
         dialog?.remove();
         dialog = null;
     }
@@ -973,6 +987,14 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         }
     }
 
+    // the async actions as the clicks start them, through the box (a rejection counts as an error)
+    const startSave = feature.guard(onSave);
+    const startImport = feature.guard(onImport);
+    const startCopy = feature.guard(onCopy);
+    const startAdd = feature.guard(onAdd);
+    const startEquip = feature.guard(onEquip);
+    const startExport = feature.guard((ids: readonly string[]) => service?.exportFile(ids));
+
     // ---- the card row: its arrows, the wheel glide and dragging a card to a new place ----
 
     // one of the game's card row arrows (its ListItems row: a strip at each end, shown only while the list can go that way, a click
@@ -982,7 +1004,7 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
         b.type = 'button';
         b.tabIndex = -1;
         b.setAttribute('aria-hidden', 'true');
-        b.addEventListener('click', () => {
+        feature.onElement(b, 'click', () => {
             const card = list?.querySelector<HTMLElement>('.kasp-cb-card');
             if (list === null || card === null || card === undefined) return;
             const step = card.offsetWidth + (parseFloat(getComputedStyle(list).columnGap) || 0);
@@ -1002,7 +1024,8 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
     function hookRow(row: HTMLDivElement, list: HTMLDivElement): void {
         const glide = kaspGlide.glider(false);
         // the wheel anywhere on the row (the held cards too) moves the list
-        row.addEventListener(
+        feature.onElement(
+            row,
             'wheel',
             (event) => {
                 if (event.ctrlKey) return;
@@ -1013,18 +1036,18 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
             },
             { passive: false },
         );
-        list.addEventListener('scroll', edges, { passive: true });
-        list.addEventListener('dragstart', (event) => {
+        feature.onElement(list, 'scroll', edges, { passive: true });
+        feature.onElement(list, 'dragstart', (event) => {
             const card = event.target instanceof Element ? event.target.closest<HTMLElement>('.kasp-cb-card[data-id]') : null;
             if (card === null) return;
             dragId = card.dataset['id'] ?? null;
             card.classList.add('kasp-cb-drag');
             event.dataTransfer?.setData('text/plain', dragId ?? '');
         });
-        list.addEventListener('dragover', (event) => {
+        feature.onElement(list, 'dragover', (event) => {
             if (dragId !== null) event.preventDefault();
         });
-        list.addEventListener('drop', (event) => {
+        feature.onElement(list, 'drop', (event) => {
             event.preventDefault();
             const target = event.target instanceof Element ? event.target.closest<HTMLElement>('.kasp-cb-card[data-id]') : null;
             const moving = dragId;
@@ -1040,11 +1063,11 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, Ka
             service?.reorder(ids);
             render();
         });
-        list.addEventListener('dragend', () => {
+        feature.onElement(list, 'dragend', () => {
             if (dragId !== null) {
                 dragId = null;
                 render();
             }
         });
     }
-})();
+});

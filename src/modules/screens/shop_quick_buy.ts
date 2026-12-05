@@ -9,7 +9,11 @@
 // from a purchase and end by themselves: 150 ms between two purchases, one stop timer of a few seconds that is cleared by the
 // signal, and one short timeout after a purchase that greys the button when every card is taken. This file draws no dialog: the
 // cards turning SOLD and the greyed button are the feedback, and a refused purchase is explained by the game's own message.
-(function () {
+// It runs in a feature box (core/box.ts, build-plan 34f4): its timers, its button and the game's three calls go through the box.
+// Switched off, the Buy all button goes and a Buy all run stops; one-click buying itself is the injector's edit and keeps working.
+import { startBox } from '../core/box';
+
+startBox('shop-quick-buy', (feature) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_shopquickbuy';
@@ -76,8 +80,8 @@
     let refreshTimer = 0;
 
     function refreshSoon(): void {
-        window.clearTimeout(refreshTimer);
-        refreshTimer = window.setTimeout(refreshButton, REFRESH_MS);
+        feature.clear(refreshTimer);
+        refreshTimer = feature.timeout(refreshButton, REFRESH_MS);
     }
 
     function setBusy(busy: boolean): void {
@@ -100,8 +104,8 @@
         if (run === null) return;
         const ended = run;
         run = null;
-        window.clearTimeout(ended.stopTimer);
-        window.clearTimeout(ended.nextTimer);
+        feature.clear(ended.stopTimer);
+        feature.clear(ended.nextTimer);
         setBusy(false);
         refreshButton();
     }
@@ -124,8 +128,8 @@
                     finish();
                     return;
                 }
-                window.clearTimeout(current.stopTimer);
-                current.stopTimer = window.setTimeout(finish, STOP_MS);
+                feature.clear(current.stopTimer);
+                current.stopTimer = feature.timeout(finish, STOP_MS);
                 handler({ preventDefault() {}, stopPropagation() {} });
             } catch {
                 // The game's own click function threw: end the run now, the shop stays as the game left it.
@@ -137,13 +141,13 @@
     }
 
     // Called by the injector when it has skipped a success dialog, for a purchase made by hand as well as by a run.
-    window.__kaspShopDialogShown = (): void => {
+    window.__kaspShopDialogShown = feature.guard((): void => {
         refreshSoon();
         if (run === null) return;
-        window.clearTimeout(run.stopTimer);
-        window.clearTimeout(run.nextTimer);
-        run.nextTimer = window.setTimeout(clickNext, NEXT_CARD_MS);
-    };
+        feature.clear(run.stopTimer);
+        feature.clear(run.nextTimer);
+        run.nextTimer = feature.timeout(clickNext, NEXT_CARD_MS);
+    });
 
     function onButton(): void {
         if (run !== null) return;
@@ -181,7 +185,7 @@
             const button = element('div', BUTTON_CLASS);
             button.id = BUTTON_CLASS;
             button.append(element('span', '', buttonText()));
-            button.addEventListener('click', onButton);
+            feature.onElement(button, 'click', onButton);
             grid.append(button);
         }
         refreshButton();
@@ -194,24 +198,20 @@
         if (button === null) return;
         button.parentElement?.removeAttribute(GRID_MARK);
         button.remove();
-        window.clearTimeout(refreshTimer);
+        feature.clear(refreshTimer);
     }
 
+    // Switched off: a run stops (the box has cleared its timers) and the button goes.
+    feature.onOff(() => {
+        run = null;
+        removeButton();
+    });
+
     if (window.__kaspPage?.isOn(SWITCH_KEY) ?? true) {
-        window.__kaspShopCard = (): void => {
-            try {
-                ensureButton();
-            } catch {
-                // a button that cannot be added leaves the shop as the game drew it
-            }
-        };
+        // a button that cannot be added leaves the shop as the game drew it
+        window.__kaspShopCard = feature.guard(ensureButton);
         // Called by each showcase card the game unmounts (six calls when the player leaves the showcase, the later ones find nothing).
-        window.__kaspShopCardGone = (): void => {
-            try {
-                removeButton();
-            } catch {
-                // the game's own unmounting goes on whatever happens here
-            }
-        };
+        // The game's own unmounting goes on whatever happens here.
+        window.__kaspShopCardGone = feature.guard(removeButton);
     }
-})();
+});

@@ -139,6 +139,8 @@ test('a boxed file makes no timer, frame, observer or listener outside its box',
                 if (ts.isIdentifier(callee)) {
                     if (callee.text === 'startBox') boxed = true;
                     if (RAW_TIMERS.has(callee.text)) note(node, callee.text);
+                    // a bare call, with no window. in front, is the window's own listener
+                    if (callee.text === 'addEventListener' || callee.text === 'removeEventListener') note(node, callee.text);
                 } else if (ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)) {
                     const owner = callee.expression.text;
                     const name = callee.name.text;

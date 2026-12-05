@@ -11,6 +11,9 @@
 // missing ones, each in its saved slot when free); the augments, each fully checked before anything is sent (the game is asked for
 // the turret's or hull's augment list and waited for at most 2 s, right after the click); the worn paint selected again at the end,
 // so the 3D tank shows it. About 100 ms between two orders, like quick clicks. Nothing runs between equips: no clock, no watcher.
+// It runs in a feature box (core/box.ts, build-plan 34f4), made at load and kept: its pauses and timers go through the box.
+// Switched off, the server messages in slices end, and an equip already running sends nothing more and reports back.
+import { startBox } from '../core/box';
 
 // One saved part of a combo (load-bearing: the stored list and the export file, 31d). id: the game's item or augment id as text;
 // base: its item family (for an augment, its turret's or hull's family), so the highest Mk owned is equipped; name and picture as
@@ -103,6 +106,8 @@ export interface KaspComboView {
 export const kaspComboService: KaspComboService | undefined = (function () {
     'use strict';
 
+    const feature = startBox('combos', () => {});
+
     const STORE_KEY = 'kasp_combos';
     const GAP_MS = 100;
     const LIST_WAIT_MS = 2000;
@@ -125,7 +130,8 @@ export const kaspComboService: KaspComboService | undefined = (function () {
 
     type Raw = Record<string, unknown>;
     const isObject = (v: unknown): v is Raw => v !== null && typeof v === 'object';
-    const sleep = (ms: number): Promise<void> => new Promise((done) => window.setTimeout(done, ms));
+    // the box's pause: it ends at once when the box is off, so every loop waiting on it also asks whether the box is on
+    const sleep = feature.sleep;
     const text = (v: unknown): string => {
         try {
             return v === null || v === undefined ? '' : String(v);
@@ -278,7 +284,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
     async function loadAugments(h: KaspCombosHook, g: Garage, owners: readonly Raw[]): Promise<void> {
         for (const owner of owners) if (!augmentsKnown(g, owner)) h.loadDevices(owner);
         const until = performance.now() + LIST_WAIT_MS;
-        while (!owners.every((owner) => augmentsKnown(g, owner)) && performance.now() < until) await sleep(LIST_CHECK_MS);
+        while (feature.on() && !owners.every((owner) => augmentsKnown(g, owner)) && performance.now() < until) await sleep(LIST_CHECK_MS);
     }
 
     // `all`: the augment list when the caller has already read it (one read of the garage per drawing, see snapshot())
@@ -584,7 +590,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             if (h === null || !h.load()) return false;
             // waited for right after the click, as the game's loader waits after the Garage button
             const until = performance.now() + LOAD_WAIT_MS;
-            while (!ready() && performance.now() < until) await sleep(LOAD_CHECK_MS);
+            while (feature.on() && !ready() && performance.now() < until) await sleep(LOAD_CHECK_MS);
             return ready();
         })().finally(() => {
             window.__kaspSocketSlices = false;
@@ -690,9 +696,10 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         const n = g.names;
         const parts: KaspComboReportPart[] = [];
         let sent = false;
-        // one order to the game, after the gap since the last one
+        // one order to the game, after the gap since the last one; none once the box is off (each part left reports failed)
         const order = async (send: () => boolean): Promise<boolean> => {
             if (sent) await sleep(GAP_MS);
+            if (!feature.on()) return false;
             sent = true;
             return send();
         };
@@ -912,17 +919,18 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         link.href = address;
         link.download = combos.length === 1 ? `combo-${slug}.json` : `tanki-combos-${combos.length}-${day}.json`;
         link.click();
-        window.setTimeout(() => URL.revokeObjectURL(address), 1000);
+        feature.timeout(() => URL.revokeObjectURL(address), 1000);
         return true;
     }
 
     function chooseFile(): Promise<File | null> {
+        if (!feature.on()) return Promise.resolve(null);
         return new Promise((done) => {
             const input = document.createElement('input');
             input.type = 'file';
             input.accept = '.json,application/json';
-            input.addEventListener('change', () => done(input.files?.[0] ?? null), { once: true });
-            input.addEventListener('cancel', () => done(null), { once: true });
+            feature.onElement(input, 'change', () => done(input.files?.[0] ?? null), { once: true });
+            feature.onElement(input, 'cancel', () => done(null), { once: true });
             input.click();
         });
     }
@@ -1203,6 +1211,11 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         const name = untaken(named.slice(0, MAX_NAME - 3).trim(), new Set(had.map((c) => c.name)));
         return store([{ ...combo, name }, ...had]) ? { ok: true, name, left } : { ok: false, reason: 'storage' };
     }
+
+    // switched off: the game's server messages run whole again
+    feature.onOff(() => {
+        window.__kaspSocketSlices = false;
+    });
 
     // the hook comes with the game's code, later; the service is there from the start while the switch is on (applies at the next start)
     if (!(window.__kaspPage?.isOn('kasp_combomanager') ?? true)) return;

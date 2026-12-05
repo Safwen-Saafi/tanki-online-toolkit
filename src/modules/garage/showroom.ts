@@ -22,9 +22,13 @@
 // Nothing watches the page: no observer, no interval. Work happens only inside the frames the game draws for a 3D tank; the mouse
 // listener and Paints' pointer listeners take themselves away on the first mouse move after the garage stopped drawing, and come
 // back with the garage.
+// It runs in a feature box (core/box.ts, build-plan 34f4): the game's calls go through it, camera and drone as hooks that answer null
+// (the game's own camera and drone) when ours throws or the box is off, and so do its listeners. Switched off, the floor goes, the
+// calm copy and the garage's mark come off and Paints ends, so the game's own background, camera and drone show.
+import { startBox } from '../core/box';
 import { kaspComboAnim } from './combo_anim';
 
-(function () {
+startBox('showroom', (feature) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_showroom';
@@ -577,26 +581,24 @@ import { kaspComboAnim } from './combo_anim';
     }
 
     // The mouse listener and Paints' pointer listeners (25d1) come with the garage's frames and go on the first mouse move after
-    // they stopped; Paints ends with them.
+    // they stopped; Paints ends with them. Each is the box's, kept here by its remover.
+    let removers: Array<() => void> = [];
     function startListening(): void {
-        addEventListener('mousemove', onMove, true);
-        document.addEventListener('pointerdown', onPointerDown, true);
-        addEventListener('pointermove', onPointerMove, true);
-        addEventListener('pointerup', endDrag, true);
-        addEventListener('pointercancel', endDrag, true);
-        document.addEventListener('dblclick', onDoubleClick, true);
-        addEventListener('wheel', onWheel, { capture: true, passive: true });
+        removers = [
+            feature.listen<MouseEvent>(window, 'mousemove', onMove, true),
+            feature.listen<PointerEvent>(document, 'pointerdown', onPointerDown, true),
+            feature.listen<PointerEvent>(window, 'pointermove', onPointerMove, true),
+            feature.listen(window, 'pointerup', endDrag, true),
+            feature.listen(window, 'pointercancel', endDrag, true),
+            feature.listen<MouseEvent>(document, 'dblclick', onDoubleClick, true),
+            feature.listen<WheelEvent>(window, 'wheel', onWheel, { capture: true, passive: true }),
+        ];
         listening = true;
     }
 
     function stopListening(): void {
-        removeEventListener('mousemove', onMove, true);
-        document.removeEventListener('pointerdown', onPointerDown, true);
-        removeEventListener('pointermove', onPointerMove, true);
-        removeEventListener('pointerup', endDrag, true);
-        removeEventListener('pointercancel', endDrag, true);
-        document.removeEventListener('dblclick', onDoubleClick, true);
-        removeEventListener('wheel', onWheel, true);
+        for (const remove of removers) remove();
+        removers = [];
         listening = false;
         setPaints(false);
     }
@@ -1009,7 +1011,7 @@ import { kaspComboAnim } from './combo_anim';
             turnBackButton.type = 'button';
             turnBackButton.id = TURN_BACK_ID;
             turnBackButton.setAttribute('aria-label', 'Turn the view back');
-            turnBackButton.addEventListener('click', onTurnBack);
+            feature.onElement(turnBackButton, 'click', onTurnBack);
         }
         if (turnBackButton.parentElement === box) return;
         if (turnIcon !== null) box.append(turnIcon);
@@ -1256,9 +1258,26 @@ import { kaspComboAnim } from './combo_anim';
         kaspComboAnim.frame(model, names, cameraAnswer, groundNow);
     }
 
+    // Switched off: no floor from then on (its canvas and its calm copy go), the garage's box loses its mark and Paints ends, so the
+    // screens paint the game's own background again. The box has taken its listeners off.
+    feature.onOff(() => {
+        floorFailed = true;
+        floor?.canvas.remove();
+        floor = null;
+        document.documentElement.style.removeProperty(CALM_VARIABLE);
+        for (const marked of document.querySelectorAll(`[${GARAGE_MARK}]`)) marked.removeAttribute(GARAGE_MARK);
+        setPaints(false);
+    });
+
     // The floor is the background from the first screen on, before any 3D tank is drawn: made when the injector's edits went in
-    // (start), and put in the page when it has loaded (or by the first 3D frame).
-    window.__kaspShowroom = { start: () => keepFloor(false), camera, drone, parts };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => keepFloor(false), { once: true });
+    // (start), and put in the page when it has loaded (or by the first 3D frame). camera and drone answer null, the game's own,
+    // when they throw or the box is off.
+    window.__kaspShowroom = {
+        start: feature.guard(() => keepFloor(false)),
+        camera: feature.hook(camera, () => null),
+        drone: feature.hook(drone, () => null),
+        parts: feature.guard(parts),
+    };
+    if (document.readyState === 'loading') feature.listen(document, 'DOMContentLoaded', () => keepFloor(false), { once: true });
     else keepFloor(false);
-})();
+});
