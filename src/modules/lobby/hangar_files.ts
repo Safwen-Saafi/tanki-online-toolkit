@@ -15,7 +15,9 @@
 //   there, their stand and their cables are removed from the model too, and their shadows painted on the wall picture are cleaned
 //   off (see wallWithoutShadows).
 // Whatever fails, the game gets its own file. Nothing is printed.
-(function () {
+import { kaspLobbyLooks } from './lobby_looks';
+
+export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     'use strict';
 
     // The lobby look (kasp_lobby_look, from the shared list in lobby_looks.ts; no key or an unknown one is the list's first look):
@@ -55,9 +57,8 @@
     if (!(page?.isOn('kasp_lobby') ?? true) || requests === undefined) return;
     const banners = page?.isOn('kasp_lobbybanners') ?? false;
     const savedLook = page?.choice('kasp_lobby_look') ?? null;
-    const lookEntry = window.__kaspLobbyLooks?.find((l) => l.value === savedLook) ?? window.__kaspLobbyLooks?.[0];
-    // without the list (its file did not run) the game's own floor, as the day
-    const cleanFloor = lookEntry !== undefined && !lookEntry.sunlit;
+    const lookEntry = kaspLobbyLooks.find((l) => l.value === savedLook) ?? kaspLobbyLooks[0];
+    const cleanFloor = !lookEntry.sunlit;
     const christmas = lookEntry?.value === 'christmas';
 
     // The hangar's folder on the game's server, once its meta.info was seen.
@@ -1023,7 +1024,7 @@
     // The two floor steps and the saved store, shared with lobby_pass.ts, which makes the night pictures with them (26f2).
     // the wall picture's own changes, in the saved names of anything made from it
     const wallTag = `${christmas ? '-xmas' : ''}${banners ? '-banners' : ''}`;
-    window.__kaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag, modelParts };
+    const pictures: KaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag, modelParts };
 
     // The injector's fetch wrapper asks this for each request (after the old pictures' part): the answer made here, or null to let
     // the request go out.
@@ -1055,4 +1056,5 @@
         }
         return null;
     };
+    return pictures;
 })();

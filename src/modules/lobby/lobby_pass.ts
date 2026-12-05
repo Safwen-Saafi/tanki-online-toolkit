@@ -7,7 +7,9 @@
 // hangar floor carried into the road outside) and stage 2 (the atmosphere: the sun's glow; fog, snow on the ground, stars, clouds,
 // lightning come with their looks). It also reads the game's own hangar model (the 3ds file of the game's hangar folder, through
 // window.fetch, so hangar_files.ts answers it) into triangle lists and pictures. Nothing here spells a game name; nothing is printed.
-(function () {
+import { kaspHangarPictures } from './hangar_files';
+
+export const kaspLobbyPass: KaspLobbyPassApi = (function () {
     'use strict';
 
     // ---- the shaders, the probe's own text ----
@@ -1956,7 +1958,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
     // The factor pictures, one per picture with options; a picture the floor steps are missing for is left out.
     async function nightPictures(asset: KaspLobbyAsset): Promise<ReadonlyMap<string, ImageBitmap>> {
         const out = new Map<string, ImageBitmap>();
-        const floorSteps = window.__kaspHangarPictures;
+        const floorSteps = kaspHangarPictures;
         for (const [pic, bmp] of asset.pics) {
             const o = NIGHT_OPTIONS[pic];
             if (o === undefined) continue;
@@ -2014,7 +2016,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             g.fillRect(760 / 4 - 2, 3795 / 4 - 2, (1300 - 760) / 4 + 4, (3895 - 3795) / 4 + 4);
             return c.convertToBlob({ type: 'image/png' });
         };
-        const store = window.__kaspHangarPictures;
+        const store = kaspHangarPictures;
         const blob = store === undefined ? await make() : await store.saved(`lens-${room.pic}-760-3795-1300-3895.png`, make);
         if (blob === null) return new Map();
         return new Map([[room.pic, await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })]]);
@@ -2106,7 +2108,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             await new Promise((r) => setTimeout(r, 0));
             return c.convertToBlob({ type: 'image/png' });
         };
-        const store = window.__kaspHangarPictures;
+        const store = kaspHangarPictures;
         const name = `sky-grey-${pic}-${o.amount}-${o.contrast}-${o.tint.map((x) => x.toFixed(4)).join('-')}.png`;
         const blob = store === undefined ? await make() : await store.saved(name, make);
         if (blob === null) throw new Error('sky not made');
@@ -4396,5 +4398,5 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         return { fire, logs, rug, pivot: FIREPLACE_PIVOT };
     }
 
-    window.__kaspLobbyPass = { make, loadStandard, nightPictures, loadFixtures, lensPictures, loadSky, loadSeason, loadPumpkins, loadTrees, loadFireplace };
+    return { make, loadStandard, nightPictures, loadFixtures, lensPictures, loadSky, loadSeason, loadPumpkins, loadTrees, loadFireplace };
 })();

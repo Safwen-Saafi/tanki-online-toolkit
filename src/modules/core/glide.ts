@@ -2,7 +2,7 @@
 // written three times, in showroom_glide.ts, which ran in the extension's world, and twice in lobby_ui.ts). A wheel notch moves a
 // list a whole step at once, with no motion in between, which reads as a stutter (the page itself keeps its frame rate), so the
 // wheel is taken and the list glides there itself: each notch adds its step to a goal and every frame the list covers part of the
-// way (EASE at 60 fps, eased the same at any frame rate). Nothing runs while a list is still. It publishes window.__kaspGlide for
+// way (EASE at 60 fps, eased the same at any frame rate). Nothing runs while a list is still. It exports kaspGlide for
 // the scripts of this world that load after it:
 // - glider(yields): one glide, one list at a time. notch(box, down, event) adds a wheel notch (the larger of its two moves, in
 //   pixels), by(box, down, pixels) an arrow's step, stop() ends it. down: the box scrolls up and down (scrollTop), else sideways
@@ -14,7 +14,7 @@
 // - stopOnPress(selector, glider): a press on such a list (a drag, an arrow, a card, the scroll bar) stops its glide, so that move
 //   wins. One pointerdown listener for every kind of list.
 // Both listeners are put in only when a script first asks, and are passive, so they never hold up the browser.
-(function () {
+export const kaspGlide: KaspGlide = (function () {
     'use strict';
 
     // part of the way to the goal covered each frame at 60 fps
@@ -116,5 +116,5 @@
         pressed.push({ selector, glide });
     }
 
-    window.__kaspGlide = { glider, hookLists, stopOnPress };
+    return { glider, hookLists, stopOnPress };
 })();

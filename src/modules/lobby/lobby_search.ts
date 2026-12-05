@@ -1,13 +1,13 @@
 // MAIN-world content script (26d step 9, owner 2026-11-24): the battle search moment. While the game searches, the one sound the
 // player picked plays in a loop from the search's start to its end, then fades out (Battle search > Search sound: a sonar or one
 // of two alarms; never two together); the files are in extension/sounds/ (credits in SEARCH-SOUNDS-CREDITS.txt; the first try's
-// sounds made by code were not liked). lobby.ts reads window.__kaspSearch in its own lobby frames for the rest: the camera's ready
+// sounds made by code were not liked). lobby.ts reads kaspSearch in its own lobby frames for the rest: the camera's ready
 // shot, the drone escort, the hangar on alert (the emergency lights) and the hangar sounds turned down.
 // Nothing watches the page: the stylesheet (end of lobby_ui.css) plays a 1 ms animation on <body> each time the game's search box
 // comes or goes; this file only answers those animation events. The
 // switches and the Sound dropdown (Battle search, in the settings tab) are read at each search start, so a change applies at the
 // next search.
-(function () {
+export const kaspSearch: KaspSearch = (function () {
     'use strict';
 
     const KEYS = {
@@ -44,7 +44,6 @@
     }
 
     const search: KaspSearch = { on: false, camera: false, drone: false, alert: false, room: false };
-    window.__kaspSearch = search;
     // the sound of this search (null = none)
     let pick: Pick | null = null;
     let offAt = -Infinity;
@@ -213,4 +212,5 @@
             if (search.on && pick !== null) play(pick);
         },
     };
+    return search;
 })();

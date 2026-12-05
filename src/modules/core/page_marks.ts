@@ -12,6 +12,12 @@
 // (data-kasp-garage-tab) here instead of reading the tab bar itself.
 // Before any style is worked out in a frame it also marks the boxes round PLAY (data-kasp-play-box, F-80), so lobby_ui.css keeps
 // them still with a plain attribute rule instead of asking every div of the page whether it holds PLAY.
+// The lobby's Combos window (lobby_combos.ts), handed over once it is made: this file starts first and that one last, so it cannot import it.
+let lobbyCombos: KaspLobbyCombos | undefined;
+export function linkLobbyCombos(combos: KaspLobbyCombos): void {
+    lobbyCombos = combos;
+}
+
 (function () {
     'use strict';
 
@@ -134,7 +140,7 @@
         if (name === 'data-kasp-garage-tab') window.__kaspCombosTab?.seen(value);
         // the lobby's Combos window (31c) closes when the lobby goes (a battle, the garage, any other screen): only its back arrow
         // closes it on the lobby itself
-        if (name === 'data-kasp-at-play' && value === null) window.__kaspLobbyCombos?.close();
+        if (name === 'data-kasp-at-play' && value === null) lobbyCombos?.close();
     }
     const mark = (name: string, on: boolean): void => note(name, on ? '' : null);
 
@@ -147,7 +153,7 @@
     function frame(): void {
         if (footers[0] !== footerSeen) {
             footerSeen = footers[0];
-            window.__kaspLobbyCombos?.footer(footerSeen ?? null);
+            lobbyCombos?.footer(footerSeen ?? null);
         }
         const atPlay = on(play);
         const atSearch = on(search);

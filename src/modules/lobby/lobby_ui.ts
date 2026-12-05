@@ -13,7 +13,22 @@
 // card of its PLAY screen (Quick battle straight from the PLAY screen), then the mode's own card, ending on the game's matchmaking wait.
 // Each card is found by the game's own data on it (the mode's name in the game's code, such as SGE_ONLY), else by its written title in
 // English or Russian. The waiting lasts only from the click to the matchmaking wait (at most a few seconds per screen), then stops.
-(function () {
+import { kaspGlide } from '../core/glide';
+import { kaspComboService } from '../garage/combos';
+
+// The lobby dock, for the Combos window's bar button (lobby_combos.ts): switch to a member, or close one with the closing animation.
+export interface KaspDock {
+    readonly swapTo: (key: string) => void;
+    readonly close: (key: string) => void;
+}
+
+// The lobby's Combos window (lobby_combos.ts), handed over once it is made: it uses this file's dock, which would make a loop, so it cannot import it.
+let lobbyCombos: KaspLobbyCombos | undefined;
+export function linkLobbyCombos(combos: KaspLobbyCombos): void {
+    lobbyCombos = combos;
+}
+
+export const kaspDock: KaspDock | undefined = (function () {
     'use strict';
 
     // The game's classes (its bundle main.01433a16.js and the PLAY screen as other tools have found it, 2026-11-22).
@@ -402,7 +417,7 @@
     }
 
     function addComboButton(row: HTMLElement): { readonly button: HTMLButtonElement; readonly line: string } | null {
-        const service = window.__kaspComboService;
+        const service = kaspComboService;
         if (service === undefined || row.getElementsByClassName('kasp-chat-add').length > 0) return null;
         const line = service.findCode(messageText(row));
         if (line === null) return null;
@@ -423,7 +438,7 @@
     // the chat was opened again it said Add combo for a combo he had added, and for a code the chat had broken), one ask of the combo
     // service for all of them
     function markSaved(codes: readonly { readonly button: HTMLButtonElement; readonly line: string }[]): void {
-        const service = window.__kaspComboService;
+        const service = kaspComboService;
         const show = (states: readonly KaspComboCodeState[]): void => {
             codes.forEach(({ button }, i) => {
                 button.classList.remove('kasp-chat-checking');
@@ -440,7 +455,7 @@
     }
 
     async function addFromChat(b: HTMLButtonElement, line: string): Promise<void> {
-        const service = window.__kaspComboService;
+        const service = kaspComboService;
         if (service === undefined || b.disabled) return;
         b.disabled = true;
         b.classList.remove('kasp-chat-added', 'kasp-chat-bad', 'kasp-chat-known');
@@ -499,7 +514,7 @@
     }
 
     // The news list and the chat's messages glide under the mouse wheel like the garage's Augments, Skins and Shot colour lists (owner
-    // 2026-11-23), by the page's one glide (core/glide.ts, window.__kaspGlide, audit 2026-11-30, F-78): a notch adds its step to a
+    // 2026-11-23), by the page's one glide (core/glide.ts, kaspGlide, audit 2026-11-30, F-78): a notch adds its step to a
     // goal and every frame the list covers part of the way, the same feel at any frame rate. Each list box is hooked the first time
     // the mouse comes over it; nothing runs while a list is still. A press on a list (the scroll bar, a drag) stops the glide; so does
     // any other move of the list meanwhile (the game's jump to a new message at the chat's foot), so that move wins.
@@ -586,7 +601,7 @@
     // covers part of the way, the same feel at any frame rate). Two arrows at the row's ends glide it one tile. The row is our own box:
     // its wheel listener is on it alone, and nothing runs while it is still. Without the glide (its file did not run) the row jumps.
     function rowGlide(row: HTMLElement): { by(delta: number): void; edges(): void } {
-        const glide = window.__kaspGlide?.glider(false) ?? null;
+        const glide = kaspGlide.glider(false);
         const end = (): number => Math.max(0, row.scrollWidth - row.clientWidth);
         // the marks that hide an arrow with nothing more on its side, and those of a side where a tile is cut by the row's edge, which
         // fades that side (lobby_ui.css); measured on the row's own 8 tiles, at each step of its scroll
@@ -663,7 +678,7 @@
     // patchFriendsOverLobby (the lobby and its 3D hangar stay). Its box is the game's -container holding the garage's tab bar and the
     // friends list or the requests; it has no close sheet, so it is closed through its own back button (its top bar is hidden by
     // the stylesheet, a press on the hidden button still runs the game's handler), and a press off it is caught below.
-    // Combos is the fourth (build-plan 31c, lobby_combos.ts): our own window, opened and closed by window.__kaspLobbyCombos (its
+    // Combos is the fourth (build-plan 31c, lobby_combos.ts): our own window, opened and closed through lobbyCombos (its
     // closer, a button not on the page, closes it at once), with its own button on the bottom bar; only its back arrow closes it (a
     // press off it and Esc do not), a press on one of the game's bar buttons switches to that one (ours closes once it is drawn).
     const FRIENDS_BOX = '.-container:has(> .GarageMenuComponentStyle-garageMenuContainer):has([class*="FriendListComponentStyle-"], [class*="FriendRequestComponentStyle-"])';
@@ -674,7 +689,7 @@
     } as const;
     type DockKey = keyof typeof DOCK | 'combos';
     const DOCK_KEYS: readonly DockKey[] = [...(Object.keys(DOCK) as (keyof typeof DOCK)[]), 'combos'];
-    const combosWindow = (): KaspLobbyCombos | undefined => window.__kaspLobbyCombos;
+    const combosWindow = (): KaspLobbyCombos | undefined => lobbyCombos;
     const SWAP_MARK = 'data-kasp-dock-swap';
     const SWAP_MS = 600;
     let swapTimer = 0;
@@ -879,7 +894,7 @@
     document.addEventListener('click', onDockClick, true);
     window.addEventListener('keydown', onDockKey, true);
     // for the Combos window's bar button (lobby_combos.ts): switch to it, or close it with the dock's closing animation
-    window.__kaspDock = {
+    const dock: KaspDock = {
         swapTo: (key) => {
             if (DOCK_KEYS.includes(key as DockKey)) {
                 if (!DOCK_KEYS.some((k) => k !== key && isOpen(k)) && key === 'combos') combosWindow()?.open();
@@ -892,12 +907,12 @@
         },
     };
     // the news and chat lists' glide: hooked on each list the first time the mouse comes over it; a press on a list stops its glide
-    const glides = window.__kaspGlide;
-    if (glides !== undefined) glides.hookLists(DOCK_LISTS, glides.glider(true));
+    kaspGlide.hookLists(DOCK_LISTS, kaspGlide.glider(true));
     const addOurs = (): void => {
         addTiles();
         addDockTabs();
     };
     if (document.body !== null) addOurs();
     else document.addEventListener('DOMContentLoaded', addOurs, { once: true });
+    return dock;
 })();

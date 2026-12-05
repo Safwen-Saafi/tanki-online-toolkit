@@ -1,4 +1,4 @@
-// MAIN-world content script: the combo manager's service (build-plan 31a), window.__kaspComboService. It reads what the player wears,
+// MAIN-world content script: the combo manager's service (build-plan 31a), kaspComboService. It reads what the player wears,
 // saves it as a combo in localStorage["kasp_combos"], and puts a whole saved combo back on with the game's own actions, through the
 // injector's hook in the game's garage module (window.__kaspCombos, patchCombos). The garage panel (31b) and the lobby's dock tab
 // (31c) only call it.
@@ -11,7 +11,7 @@
 // missing ones, each in its saved slot when free); the augments, each fully checked before anything is sent (the game is asked for
 // the turret's or hull's augment list and waited for at most 2 s, right after the click); the worn paint selected again at the end,
 // so the 3D tank shows it. About 100 ms between two orders, like quick clicks. Nothing runs between equips: no clock, no watcher.
-(function () {
+export const kaspComboService: KaspComboService | undefined = (function () {
     'use strict';
 
     const STORE_KEY = 'kasp_combos';
@@ -1117,7 +1117,7 @@
 
     // the hook comes with the game's code, later; the service is there from the start while the switch is on (applies at the next start)
     if (!(window.__kaspPage?.isOn('kasp_combomanager') ?? true)) return;
-    window.__kaspComboService = {
+    return {
         ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, worn, snapshot, loadGarage, exportFile, chooseFile, importFile, shareLine, findCode, addCode, codeStates,
     };
 })();

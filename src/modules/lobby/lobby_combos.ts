@@ -13,10 +13,15 @@
 // The window is built once when it opens (its parts' opening animations play then only); a pick only moves the white edge, an equip
 // refreshes the parts that change. Its list scrolls as the friends list does (the game's own overflowScrollFriends style, the same
 // padding and fades). Only with the combo manager (the service) and the lobby screen restyle (the dock). Nothing runs between clicks.
+import { kaspGlide } from '../core/glide';
+import { kaspComboService } from '../garage/combos';
+import { linkLobbyCombos as linkToMarks } from '../core/page_marks';
+import { kaspDock, linkLobbyCombos as linkToDock } from './lobby_ui';
+
 (function () {
     'use strict';
 
-    const service = window.__kaspComboService;
+    const service = kaspComboService;
     const page = window.__kaspPage;
     if (service === undefined || !(page?.isOn('kasp_lobbyui') ?? true)) return;
 
@@ -185,7 +190,7 @@
             back = el('button', 'kasp-lc-back');
             back.type = 'button';
             back.addEventListener('click', () => {
-                const dock = window.__kaspDock;
+                const dock = kaspDock;
                 if (dock !== undefined) dock.close('combos');
                 else close();
             });
@@ -513,7 +518,7 @@
     async function onShare(id: string): Promise<void> {
         const line = (await service?.shareLine(id)) ?? null;
         if (line === null) return;
-        window.__kaspDock?.swapTo('chat');
+        kaspDock?.swapTo('chat');
         const until = performance.now() + SHARE_WAIT_MS;
         const find = (): HTMLInputElement | null => {
             const all = document.querySelectorAll<HTMLInputElement>('.ChatComponentStyle-chatWindow input:not([type="hidden"], [type="checkbox"], [type="radio"])');
@@ -725,7 +730,7 @@
     }
 
     // the list glides under the wheel, the page's one glide (core/glide.ts)
-    const glide = window.__kaspGlide?.glider(true) ?? null;
+    const glide = kaspGlide.glider(true);
     function hookWheel(box: HTMLDivElement): void {
         box.addEventListener(
             'wheel',
@@ -761,7 +766,7 @@
         item.addEventListener('click', () => {
             // locked while the game searches for a battle (lobby_combos.css greys the button)
             if (isOpen() || document.documentElement.hasAttribute('data-kasp-at-search')) return;
-            const dock = window.__kaspDock;
+            const dock = kaspDock;
             if (dock !== undefined) dock.swapTo('combos');
             else open();
         });
@@ -769,6 +774,8 @@
         list.insertBefore(item, clanItem);
     }
 
-    window.__kaspLobbyCombos = { open, close, isOpen, closer, footer };
+    const combosWindow: KaspLobbyCombos = { open, close, isOpen, closer, footer };
+    linkToMarks(combosWindow);
+    linkToDock(combosWindow);
     document.documentElement.setAttribute(ON_MARK, '');
 })();

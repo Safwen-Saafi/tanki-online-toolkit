@@ -1374,10 +1374,8 @@ interface KaspComboView {
 
 interface Window {
     __kaspPage?: KaspPageSettings;
-    __kaspGlide?: KaspGlide;
     __kaspRequests?: KaspRequests;
     __kaspLobby?: KaspLobby;
-    __kaspSearch?: KaspSearch;
     // For the owner's console checks (26d step 10, lobby_search.ts): stop or start the search's sound.
     __kaspSearchSound?: { readonly stop: () => void; readonly play: () => void };
     // Added to the game's code by the injector (26d1, the lobby's mode tiles): starts the battle mode whose game name is in names with
@@ -1388,7 +1386,6 @@ interface Window {
     __kaspStartBattleFiles?: () => void;
     // The combo manager (31): the injector's hook in the game's garage module, and the service combos.ts makes of it.
     __kaspCombos?: KaspCombosHook;
-    __kaspComboService?: KaspComboService;
     // on while the lobby's Combos window waits for the garage: the game's server messages are carried out in slices (injector.ts)
     __kaspSocketSlices?: boolean;
     // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
@@ -1401,25 +1398,10 @@ interface Window {
         readonly shows: (category: unknown) => boolean;
         readonly seen: (tab: string | null) => void;
     };
-    __kaspLobbyPass?: KaspLobbyPassApi;
-    // The one lobby look list (lobby_looks.ts), in the page's world only; missing if that file did not run.
-    __kaspLobbyLooks?: typeof KASP_LOBBY_LOOKS;
-    // The lobby drone's roast lines in English and Russian (drone_roasts.ts), in the page's world only; missing if that file did not run.
-    // The eleven looks' presets (lobby_presets.ts, F-85), read by lobby.ts.
-    __kaspLobbyPresets?: Readonly<Record<KaspLobbyLookName, LobbyLook>>;
-    // Makes the lobby drone's flight and roast bubble (lobby_drone.ts, F-85), called once by lobby.ts.
-    __kaspLobbyDroneMaker?: (env: KaspLobbyDroneEnv) => KaspLobbyDroneApi;
-    __kaspDroneRoasts?: ReadonlyArray<Readonly<Record<KaspLanguageCode, string>>>;
-    __kaspHangarPictures?: KaspHangarPictures;
     __kaspShowroom?: KaspShowroom;
-    __kaspComboAnim?: KaspComboAnim;
     // The garage tank's field names (src/injector.ts, also written by the garage's camera function): the node fields the lobby equip
     // show's spring uses too (31c2).
     __kaspShowroomModel?: KaspShowroomModel;
-    // The lobby's Combos window (31c, lobby_combos.ts): opened and closed by the dock (lobby_ui.ts), its closer pressed to close it.
-    __kaspLobbyCombos?: KaspLobbyCombos;
-    // The lobby dock (lobby_ui.ts) for the Combos window's bar button: switch to a member, or close one with the closing animation.
-    __kaspDock?: { readonly swapTo: (key: string) => void; readonly close: (key: string) => void };
     __kaspShowroomParts?: KaspShowroomParts;
     __kaspSendAction?: (className: string, obj: unknown) => void;
     __kaspSendKill?: (className: string, obj: unknown) => void;

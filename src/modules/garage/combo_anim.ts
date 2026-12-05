@@ -34,7 +34,7 @@
 // its peak exactly as the beam strikes on; the hum looping while the beam is on; the abduction rising as the tank is lifted and
 // peaking as it leaves the screen; a heavy impact as the new tank touches down; the fly-by again, quieter, as the ship leaves. Each
 // brought to the same peak, then set by its own loudness, all at the Lobby sounds slider's (off at 0%).
-(function () {
+export const kaspComboAnim: KaspComboAnim = (function () {
     'use strict';
 
     const SCREEN_MARK = 'data-kasp-combos';
@@ -735,5 +735,5 @@
         return report;
     }
 
-    window.__kaspComboAnim = { run, drone: droneFlight, frame, camera };
+    return { run, drone: droneFlight, frame, camera };
 })();

@@ -1,9 +1,11 @@
 // The eleven lobby looks' presets (build-plan 26f on), moved out of lobby.ts (audit 2026-11-26, F-85): their types and each look's
 // numbers, the owner's final probe presets (blueprint/context/lobby-look-procedure.md says how a look is ported). MAIN world, runs
-// before lobby.js, which reads the table from window.__kaspLobbyPresets (without it the lobby keeps the game's own look). The types
-// are global (this file is no module), so lobby.ts uses them too; the numbers stay inside this file's own scope.
+// before lobby.js, which imports the table (kaspLobbyPresets). The types are exported, so lobby.ts uses them too; the numbers stay
+// inside this file's own scope.
 
-interface RoadNumbers {
+import type { KaspLobbyLookName } from './lobby_looks';
+
+export interface RoadNumbers {
     readonly amount: number;
     readonly reach: number;
     readonly line: number;
@@ -17,7 +19,7 @@ interface RoadNumbers {
     readonly inside: number;
 }
 // The night lights (the probe's "Night lights" group).
-interface NightLights {
+export interface NightLights {
     readonly lamps: number;
     readonly reach: number;
     readonly glow: number;
@@ -28,7 +30,7 @@ interface NightLights {
 }
 // The game-side light and sway (the probe's key, fill, shadow, aniso, lamps, breath, follow and sweep groups). With the picture
 // pass the key and fill come from the hour table; these key and fill numbers are then only the light without it.
-interface LightNumbers {
+export interface LightNumbers {
     readonly keySide: number;
     readonly keyHeight: number;
     readonly keyStrength: number;
@@ -46,7 +48,7 @@ interface LightNumbers {
     readonly sweepAmount: number;
     readonly sweepSpeed: number;
 }
-interface LobbyLook {
+export interface LobbyLook {
     readonly light: LightNumbers;
     readonly time: { readonly hour: number; readonly strength: number; readonly inside: number; readonly sunSide: number };
     readonly door: number;
@@ -371,7 +373,7 @@ interface LobbyLook {
         readonly sound: number;
     } | null;
 }
-interface ShootNumbers {
+export interface ShootNumbers {
     readonly every: number;
     readonly bright: number;
     readonly length: number;
@@ -379,7 +381,7 @@ interface ShootNumbers {
     readonly width: number;
     readonly height: number;
 }
-interface LeafNumbers {
+export interface LeafNumbers {
     readonly count: number;
     readonly dist: number;
     readonly inside: number;
@@ -388,7 +390,7 @@ interface LeafNumbers {
     readonly gusts: number;
 }
 
-(function () {
+export const kaspLobbyPresets: Readonly<Record<KaspLobbyLookName, LobbyLook>> = (function () {
     'use strict';
 
     const DAY_NORMAL: LobbyLook = {
@@ -845,5 +847,5 @@ interface LeafNumbers {
         'day-foggy': DAY_FOGGY_LOOK,
         'night-foggy': NIGHT_FOGGY,
     };
-    window.__kaspLobbyPresets = LOOKS;
+    return LOOKS;
 })();

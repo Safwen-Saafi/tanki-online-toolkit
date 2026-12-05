@@ -1,5 +1,5 @@
 // MAIN-world content script for the showroom garage (build-plan 25): a smooth wheel on the garage's scrolling rows, by the page's
-// one glide (core/glide.ts, window.__kaspGlide: each notch adds its step to a goal and every frame the row covers part of the way;
+// one glide (core/glide.ts, kaspGlide: each notch adds its step to a goal and every frame the row covers part of the way;
 // audit 2026-11-30, F-78, this file moved from the extension's world so the garage, the lobby's dock lists and its mode row glide
 // with the same code). One glide at a time for both kinds of rows; a press on a row (a drag, an arrow, a card, the scroll bar) stops
 // it, so that move wins.
@@ -12,6 +12,8 @@
 //   (blueprint/reference/garage-lists-glide-probe.js).
 // The arrows, the drag and the game's jump to the equipped item stay the game's own. Under the Showroom garage switch
 // (kasp_showroom); the switch applies after a reload.
+import { kaspGlide } from '../core/glide';
+
 (function () {
     'use strict';
 
@@ -21,9 +23,8 @@
     // the Augments, Skins and Shot colour lists: up-and-down scrollers, scrolled by the browser
     const ITEM_LIST = '.GarageCommonStyle-garageContainer .GarageCommonStyle-subMenu > .SkinsAndAlterationsStyle-SkinsVerticalComponent';
 
-    const glides = window.__kaspGlide;
-    if (glides === undefined || !(window.__kaspPage?.isOn(SWITCH_KEY) ?? true)) return;
-    const glide = glides.glider(false);
+    if (!(window.__kaspPage?.isOn(SWITCH_KEY) ?? true)) return;
+    const glide = kaspGlide.glider(false);
 
     // the card row's own scroll box: the first box from the wheel's target up to the row that can move sideways
     function cardRowScroller(target: EventTarget | null): Element | null {
@@ -50,6 +51,6 @@
         glide.notch(row, false, event);
     }, { capture: true, passive: true });
 
-    glides.hookLists(ITEM_LIST, glide);
-    glides.stopOnPress(CARD_ROW, glide);
+    kaspGlide.hookLists(ITEM_LIST, glide);
+    kaspGlide.stopOnPress(CARD_ROW, glide);
 })();

@@ -22,6 +22,8 @@
 // Nothing watches the page: no observer, no interval. Work happens only inside the frames the game draws for a 3D tank; the mouse
 // listener and Paints' pointer listeners take themselves away on the first mouse move after the garage stopped drawing, and come
 // back with the garage.
+import { kaspComboAnim } from './combo_anim';
+
 (function () {
     'use strict';
 
@@ -1209,7 +1211,7 @@
         if (viewTilt.shown !== 0 || viewZoom.shown !== 1) fitCamera(cameraAnswer, groundNow);
         if (onPaints) keepPaintsParts(garageBoxes[0]);
         // the combo equip show's rumble and jolt (the floor shakes with them, it is drawn from this answer)
-        if (dronePose === 'combos') window.__kaspComboAnim?.camera(cameraAnswer);
+        if (dronePose === 'combos') kaspComboAnim.camera(cameraAnswer);
         // Photo mode: no sideways push, so the tank stands in the middle of the screen as in the game's own photo mode.
         if (photo) cameraAnswer.side = 0;
         framed = true;
@@ -1240,7 +1242,7 @@
         framed = false;
         const wanted = droneShown && droneSits === dronePose;
         const at = wanted ? droneAt(poseNow) : droneSits === 'combos' ? combosDrone : stillDrone;
-        const flight = droneSits === 'combos' ? (window.__kaspComboAnim?.drone(cameraAnswer.angle) ?? null) : null;
+        const flight = droneSits === 'combos' ? kaspComboAnim.drone(cameraAnswer.angle) : null;
         // the flight in and out, straight down and up, with the landing's wobble (droneLift, worked out in camera())
         droneAnswer.x = at.x + (flight?.x ?? 0);
         droneAnswer.y = at.y + (flight?.y ?? 0);
@@ -1251,7 +1253,7 @@
 
     // The tank's parts each frame: only the Combos screen's equip animation moves them (it touches only the garage tank it started on).
     function parts(model: unknown, names: KaspShowroomModel): void {
-        window.__kaspComboAnim?.frame(model, names, cameraAnswer, groundNow);
+        kaspComboAnim.frame(model, names, cameraAnswer, groundNow);
     }
 
     // The floor is the background from the first screen on, before any 3D tank is drawn: made when the injector's edits went in

@@ -1,9 +1,12 @@
 // The lobby drone's flight (26c) and its roast bubble (26d step 11), moved out of lobby.ts (audit 2026-11-26, F-85). MAIN world, runs
-// before lobby.js. This file only defines window.__kaspLobbyDroneMaker: lobby.ts calls it once with what the flight needs from it (its
+// before lobby.js. This file only exports kaspLobbyDroneMaker: lobby.ts calls it once with what the flight needs from it (its
 // helpers to read and write the game's objects, and its live names, scene and broken state) and gets back the calls it makes: one
 // flight step per lobby frame, the drone system's end-of-update call, putting the drone back, forgetting the flight when the scene
 // changes, where the drone is, and the numbers for the console checks. Without this file the drone keeps the game's own hover.
-window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
+import { kaspDroneRoasts } from './drone_roasts';
+import { kaspSearch } from './lobby_search';
+
+export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
     'use strict';
 
     type Bag = Record<string, unknown>;
@@ -331,12 +334,12 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
         perLetter: 0.055,
         minHold: 3.5,
     } as const;
-    // The lines live in drone_roasts.ts (window.__kaspDroneRoasts), each in English and Russian. A shuffled order, drawn from the
+    // The lines live in drone_roasts.ts (kaspDroneRoasts), each in English and Russian. A shuffled order, drawn from the
     // end: no line twice before all were said. null when that file did not run (the drone stays silent).
     let roastDeck: number[] = [];
     function nextRoast(): string | null {
-        const lines = window.__kaspDroneRoasts;
-        if (lines === undefined || lines.length === 0) return null;
+        const lines = kaspDroneRoasts;
+        if (lines.length === 0) return null;
         if (roastDeck.length === 0) {
             roastDeck = lines.map((_, i) => i);
             for (let i = roastDeck.length - 1; i > 0; i--) {
@@ -752,8 +755,8 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
     const COMBOS_MARK = 'data-kasp-lobby-combos';
 
     function escortStep(s: Scene, n: KaspLobbyNames, f: Flight): void {
-        const S = window.__kaspSearch;
-        const on = S !== undefined && S.on && S.drone;
+        const S = kaspSearch;
+        const on = S.on && S.drone;
         // free as soon as the window starts to close (lobby_ui.ts's closing mark), with the camera's glide back
         const root = document.documentElement;
         const combos = root.hasAttribute(COMBOS_MARK) && !root.hasAttribute('data-kasp-dock-closing');
@@ -829,4 +832,4 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
             roast: roastBroken ? 'broken' : roastShowing ? 'showing' : flight !== null && flight.roast !== null ? 'next hello' : 'quiet',
         }),
     };
-};
+}

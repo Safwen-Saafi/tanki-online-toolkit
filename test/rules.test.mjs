@@ -83,6 +83,16 @@ test('every import line of an entry names a source file that exists', () => {
     assert.deepEqual(missing, [], missing.join('; '));
 });
 
+// An import starts the imported file first, so a file importing one listed after it would start it early, and an import loop
+// starts files out of their place. esbuild writes a "// src/..." line above each file in the built script, in start order.
+test('each built script starts its files in the order of its entry', () => {
+    for (const [entry, built] of Object.entries(ENTRIES)) {
+        const text = fs.readFileSync(path.join(EXTENSION, built), 'utf8');
+        const started = [...text.matchAll(/^ {2}\/\/ src\/(modules\/\S+\.ts)$/gm)].map((line) => line[1]);
+        assert.deepEqual(started, importsOf(entry), `extension/${built} starts its files out of the order of src/${entry}`);
+    }
+});
+
 test('the version is the same in the manifest, package.json and the lockfile', () => {
     const lock = readJson('package-lock.json');
     const versions = {
@@ -118,6 +128,22 @@ test('no extension-world helper on window in src', () => {
         });
     }
     assert.deepEqual(found, [], `window.kasp... is used at ${found.join(', ')}; export the helper and import it instead`);
+});
+
+// The page's world shares by import too. Its window keeps only what the injector (built apart, it cannot import) or the game's code
+// it patches reaches, so a name there must be one src/injector.ts uses as well, or the owner's console tool below.
+test('the page world keeps on window only what the injector or the console reaches', () => {
+    const CONSOLE = new Set(['__kaspSearchSound']);
+    const injector = new Set(fs.readFileSync(path.join(SRC, 'injector.ts'), 'utf8').match(/__kasp[A-Z]\w*/g));
+    const found = [];
+    for (const file of filesUnder(path.join(SRC, 'modules')).filter((name) => name.endsWith('.ts'))) {
+        fs.readFileSync(path.join(SRC, 'modules', file), 'utf8').split('\n').forEach((line, index) => {
+            for (const [, name] of line.matchAll(/window\.(__kasp[A-Z]\w*)/g)) {
+                if (!injector.has(name) && !CONSOLE.has(name)) found.push(`${name} at src/modules/${file}:${index + 1}`);
+            }
+        });
+    }
+    assert.deepEqual(found, [], `on window but not reached by the injector: ${found.join(', ')}; export it and import it instead`);
 });
 
 // injector.ts (the page's world) and switches.ts (the extension's world) cannot share code, so each keeps the list of switches

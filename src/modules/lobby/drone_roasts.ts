@@ -1,8 +1,7 @@
 // The lines the lobby drone says in its comic bubble (26d step 11, kasp_droneroast), each in English and Russian. lobby.ts picks
 // one at each speaking hello and shows it in the game's language. A line is added or changed here only; lobby.ts never names
-// KASP_DRONE_ROASTS itself. Shared in the page's world as window.__kaspDroneRoasts, as lobby_looks.ts shares its list (this file
-// runs before lobby.js); with this file missing, the drone just stays silent.
-const KASP_DRONE_ROASTS: ReadonlyArray<Readonly<Record<KaspLanguageCode, string>>> = [
+// kaspDroneRoasts itself; lobby_drone.ts imports it.
+export const kaspDroneRoasts: ReadonlyArray<Readonly<Record<KaspLanguageCode, string>>> = [
     { EN: 'Nice tank. Shame about the driver.', RU: 'Танк красивый. Жаль, водитель не очень.' },
     { EN: "I've seen you play. I'm safer up here.", RU: 'Я видел, как ты играешь. Лучше посижу в сторонке.' },
     { EN: 'Your K/D called. It wants a refund.', RU: 'Звонило твоё У/П. Просит возмещение морального ущерба.' },
@@ -46,4 +45,3 @@ const KASP_DRONE_ROASTS: ReadonlyArray<Readonly<Record<KaspLanguageCode, string>
     { EN: 'Containers opened: many. Battles won: let me check... no.', RU: 'Контейнеров открыто: много. Боёв выиграно: сейчас проверю... нет.' },
     { EN: 'Your parking is better than your aiming. Barely.', RU: 'Паркуешься ты лучше, чем целишься. Чуть-чуть.' },
 ];
-window.__kaspDroneRoasts = KASP_DRONE_ROASTS;

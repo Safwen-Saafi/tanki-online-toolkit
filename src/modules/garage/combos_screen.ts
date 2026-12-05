@@ -10,10 +10,14 @@
 // longer owned dimmed), and its Equip button puts it on through the combo service (combos.ts). <html> carries data-kasp-combos
 // while it is up (showroom.ts: the Turrets pose). Only with the showroom garage switch (its column), read at start. Nothing runs
 // between clicks; the cooldown is a CSS animation.
+import { kaspGlide } from '../core/glide';
+import { kaspComboAnim } from './combo_anim';
+import { kaspComboService } from './combos';
+
 (function () {
     'use strict';
 
-    const service = window.__kaspComboService;
+    const service = kaspComboService;
     const page = window.__kaspPage;
     if (service === undefined || !(page?.isOn('kasp_showroom') ?? true)) return;
 
@@ -959,10 +963,9 @@
         render();
         try {
             // the equip show around the equip (combo_anim.ts), unless it is switched off or this combo is worn already
-            const anim = window.__kaspComboAnim;
             const show = window.__kaspPage?.isOn('kasp_comboshow') ?? true;
             const equip = (): Promise<KaspComboReport> => service.equip(id);
-            report = { id, report: await (anim !== undefined && show && service.worn() !== id ? anim.run(equip) : equip()) };
+            report = { id, report: await (show && service.worn() !== id ? kaspComboAnim.run(equip) : equip()) };
         } finally {
             equipping = false;
             render();
@@ -996,7 +999,7 @@
     }
 
     function hookRow(row: HTMLDivElement, list: HTMLDivElement): void {
-        const glide = window.__kaspGlide?.glider(false) ?? null;
+        const glide = kaspGlide.glider(false);
         // the wheel anywhere on the row (the held cards too) moves the list
         row.addEventListener(
             'wheel',
