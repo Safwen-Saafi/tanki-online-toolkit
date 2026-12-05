@@ -2438,6 +2438,13 @@
         window.__kaspShowroom?.start();
     }
 
+    // The game started from its original file (loadBundle's safety net): the showroom and lobby stylesheets must not restyle a game
+    // that has none of our edits. The scripts already started find no hooks in it and wait.
+    function gameEditsOff(): void {
+        document.documentElement.removeAttribute(SHOWROOM_ON_ATTRIBUTE);
+        document.documentElement.removeAttribute('data-kasp-lobby');
+    }
+
     // The game's lookups by class (owner's trace 2026-12-02): the game keeps its parts in tables keyed by a class (its model
     // registry, which it asks for every garage item when the garage loads, among others). A class's hash code is the hash of its
     // name, and the game is built with every class of its own named "" (about 316 of them), so they all have the hash code 0: each
@@ -2689,24 +2696,45 @@
         if (script.src === '') script.textContent = '';
     }
 
-    // Puts the game's bundle back after it was held back. Whatever fails, the game still gets its code: the fetched
-    // copy unpatched when only the patch failed, or the original address when the download failed.
+    // The first line of the edited game code. A browser runs none of a script that does not compile, so if this line has not run
+    // once the script is added, our edits broke the game's code. The game update check's stand-in reads the same line
+    // (scripts/game-update-check/lib.mjs, MARK_LINE): change both together.
+    const GAME_RAN_MARK = 'window.__kaspGameRan=1;';
+
+    // Puts the game's bundle back after it was held back. Whatever fails, the game still gets its code: its original file, by its
+    // own address, when the download or the edits failed, or when the edited code did not start (the safety net). The original
+    // never runs after the edited code has started, even if that then throws: the game would start twice.
     async function loadBundle(src: string): Promise<void> {
         const script = document.createElement('script');
+        const done: string[] = [];
         try {
             const res = await fetch(src, { signal: AbortSignal.timeout(BUNDLE_TIMEOUT_MS) });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const original = await res.text();
+            const started = performance.now();
             const patched = patchBundle(original);
-            script.textContent = patched.code;
+            const took = Math.round(performance.now() - started);
+            script.textContent = `${GAME_RAN_MARK}\n${patched.code}`;
             if (patched.hooked.includes('showroom')) showroomOn();
             if (lobbyNames !== null) lobbyOn(lobbyNames);
-            if (patched.hooked.length > 0) log(`${LOG} hooks added to the game: ${patched.hooked.join(', ')}`);
+            if (patched.hooked.length > 0) done.push(`${LOG} hooks added to the game: ${patched.hooked.join(', ')}`);
+            done.push(`${LOG} patching the game's code took ${took} ms`);
         } catch (e: unknown) {
             warn(`${LOG} could not fetch the game bundle, starting it without the hook:`, e instanceof Error ? e.message : e);
             script.src = src;
         }
         runScript(script);
+        if (script.src !== '') return;
+        if (window.__kaspGameRan === 1) {
+            delete window.__kaspGameRan;
+            for (const line of done) log(line);
+            return;
+        }
+        error(`${LOG} the game's code did not start after our changes, so the game was started from its original file, without them`);
+        gameEditsOff();
+        const original = document.createElement('script');
+        original.src = src;
+        runScript(original);
     }
 
     // The Augments tab draws an augment the player cannot see as a "?" card, but the game's own React data for that card still

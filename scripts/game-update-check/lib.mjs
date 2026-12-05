@@ -17,6 +17,8 @@ const BUNDLE_HOST = 'https://s.eu.tankionline.com';
 const PAGE_URL = 'https://tankionline.com/play/';
 const PAGE_ORIGIN = 'https://tankionline.com';
 const WAIT_MS = 60000;
+// The first line of the injector's patched game code (its safety net): it runs only if the whole edited file compiles.
+const MARK_LINE = 'window.__kaspGameRan=1;';
 
 // The update check's storage. Every switch is on when its key is missing, so it has no keys, except the game colour: with the
 // game's own blue the colour edit does nothing, so a colour is set to make it run too.
@@ -92,12 +94,16 @@ function storageOf(saved) {
 // - posted: every message it posted, copied the way the browser copies a posted message;
 // - send(data): delivers a message to the page from the page itself, the way the extension's own scripts post one;
 // - giveBundle(name, text): adds the game's bundle tag, once, as the page does, and resolves with the bundle's result (below).
-function startInjector(injectorPath, storage) {
+// An inline script the injector adds is compiled first, as a browser does. With scripts 'run' it then runs in the page; with
+// 'compile' (the update check: the 10 MB game is never run) only its first line runs, and only when that line is the injector's
+// mark (MARK_LINE), so the injector sees that a good file started.
+function startInjector(injectorPath, storage, scripts = 'compile') {
     const injector = fs.readFileSync(injectorPath, 'utf8');
     const lines = { log: [], warn: [], error: [] };
     const posted = [];
     const listeners = [];
     let patchedCode = null;
+    const added = [];
     let finish;
     const done = new Promise((resolve) => {
         finish = resolve;
@@ -129,15 +135,43 @@ function startInjector(injectorPath, storage) {
         getAttribute(name) {
             return this.attributes.get(String(name).toLowerCase()) ?? null;
         }
+        hasAttribute(name) {
+            return this.attributes.has(String(name).toLowerCase());
+        }
+        removeAttribute(name) {
+            this.attributes.delete(String(name).toLowerCase());
+        }
         addEventListener() {}
         removeEventListener() {}
     }
     class HTMLImageElement extends Element {}
-    const documentElement = withStandIn({});
+    // <html>, with real attributes, so the marks the injector puts on it can be read.
+    const documentElement = withStandIn(new Element());
+    // A script that does not compile never runs, and an error thrown by one stops only that script, as in a browser.
+    const runAdded = (text) => {
+        let compiled;
+        try {
+            compiled = new vm.Script(text, { filename: 'game.js' });
+        } catch {
+            return;
+        }
+        try {
+            if (scripts === 'run') compiled.runInContext(context);
+            else if (text.startsWith(MARK_LINE + '\n')) vm.runInContext(MARK_LINE, context);
+        } catch {
+            // an uncaught error of the game's own code
+        }
+    };
     // The injector puts the patched code on a script element it appends, then empties it; the code is taken at the append.
     const appendChild = (node) => {
         if (node instanceof HTMLScriptElement) {
-            if (node.textContent !== '') patchedCode = node.textContent;
+            if (node.src !== '') {
+                added.push({ src: node.src });
+            } else {
+                added.push({ text: node.textContent });
+                if (patchedCode === null && node.textContent !== '') patchedCode = node.textContent;
+                runAdded(node.textContent);
+            }
             finish();
         }
         return node;
@@ -179,6 +213,7 @@ function startInjector(injectorPath, storage) {
         HTMLScriptElement,
         Element,
         HTMLImageElement,
+        performance,
         // A browser's URL, which a vm page does not have: the old pictures part reads every address with it.
         URL,
         fetch,
@@ -221,7 +256,7 @@ function startInjector(injectorPath, storage) {
     // `failed` is set when the run itself went wrong.
     function resultOf(runFailed) {
         const strip = (text) => (text.startsWith(LOG_PREFIX) ? text.slice(LOG_PREFIX.length).trim() : text);
-        const result = { hooked: [], warnings: lines.warn.map(strip), errors: lines.error.map(strip), patchedCode, failed: runFailed };
+        const result = { hooked: [], warnings: lines.warn.map(strip), errors: lines.error.map(strip), patchedCode, scripts: [...added], failed: runFailed };
         const hooksLine = lines.log.find((line) => line.includes(HOOKS_LINE));
         if (hooksLine !== undefined) result.hooked = readHooks(hooksLine);
         if (result.failed === null && result.patchedCode === null) {
@@ -267,9 +302,9 @@ function startInjector(injectorPath, storage) {
 }
 
 // The injector started in the stand-in page for a test, with the saved keys given (`storage: 'throws'` for a storage that
-// cannot be read). Throws when it did not start; see startInjector for what it gives.
-export async function loadInjector(injectorPath, { storage = {} } = {}) {
-    const run = startInjector(injectorPath, storage);
+// cannot be read; `scripts: 'run'` runs the scripts it adds). Throws when it did not start; see startInjector for what it gives.
+export async function loadInjector(injectorPath, { storage = {}, scripts = 'compile' } = {}) {
+    const run = startInjector(injectorPath, storage, scripts);
     if (run.failed !== null) throw new Error(`the injector did not start in the stand-in: ${run.failed}`);
     return run;
 }

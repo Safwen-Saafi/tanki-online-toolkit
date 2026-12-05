@@ -1423,6 +1423,8 @@ interface Window {
     __kaspShowroomParts?: KaspShowroomParts;
     __kaspSendAction?: (className: string, obj: unknown) => void;
     __kaspSendKill?: (className: string, obj: unknown) => void;
+    // Set by the first line of the edited game code (injector.ts, GAME_RAN_MARK) and deleted at once: the edited code started.
+    __kaspGameRan?: number;
     __kaspSendBattleTime?: (className: string, obj: unknown) => void;
     __kaspSendGrenadeThrow?: (reload?: unknown) => void;
     __kaspSendTankInfo?: (className: string, obj: unknown) => void;

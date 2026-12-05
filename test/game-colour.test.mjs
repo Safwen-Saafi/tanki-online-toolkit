@@ -39,6 +39,9 @@ const KEPT_STYLE =
     'function Os(t){return t.color="#1e3650",t}function Cs(){var a=this.quw([],Os),c=se;this.o1x4_1=a.iuv(this,gt("circleLoader",1,c))}' +
     'Ss(Cs,"StartScreenComponentStyle")';
 
+// The safety net's first line, in front of every edited game file (test/safety-net.test.mjs).
+const MARK = 'window.__kaspGameRan=1;\n';
+
 // A tiny made-up game file holding the given colours.
 const gameFile = (c) =>
     [
@@ -58,16 +61,16 @@ const patchedWith = async (storage) => {
 
 test('a saved colour repaints every game blue in its own form and keeps every other colour', async () => {
     const result = await patchedWith({ kasp_theme: 'pink' });
-    assert.equal(result.patchedCode, gameFile(PINKS));
+    assert.equal(result.patchedCode, MARK + gameFile(PINKS));
     assert.ok(result.hooked.some((hook) => hook.startsWith('game-colour (') && hook.includes('1 kept styles')), `hooks: ${result.hooked.join(', ')}`);
 });
 
 test('no saved colour leaves the game file as it was', async () => {
     const result = await patchedWith({});
-    assert.equal(result.patchedCode, gameFile(BLUES));
+    assert.equal(result.patchedCode, MARK + gameFile(BLUES));
 });
 
 test('a colour saved before the current list (grey) leaves the game file as it was', async () => {
     const result = await patchedWith({ kasp_theme: 'grey' });
-    assert.equal(result.patchedCode, gameFile(BLUES));
+    assert.equal(result.patchedCode, MARK + gameFile(BLUES));
 });
