@@ -84,14 +84,14 @@ does not.
 - Load/run: `npm run build`, then `chrome://extensions` -> enable Developer
   mode -> Load unpacked -> select this repo's `extension/` folder. Reload the
   extension after any rebuild.
-- Verify: `npm run check`. Builds, then runs the tests in `test/` with Node's own test runner (Node only, no browser, about 7 seconds): rule tests on the manifest, the versions and `any`, and tests of the built injector in the game update check's stand-in page. Run it after every change; it is the one stand-in run the owner allows.
+- Verify: `npm run check`. Builds, then runs the tests in `test/` with Node's own test runner (Node only, no browser, about 7 seconds): rule tests on the manifest, the versions and `any`, and tests of the built injector in the game update check's stand-in page. Run it after every change; it is the one stand-in run the owner allows. GitHub runs the same command on every pull request and every push to `main` (`.github/workflows/verify.yml`; the saved game file test is skipped there).
 - Lint: none configured. `tsc`'s strict-mode type check and `npm run check` are the
   correctness gate.
 - Package: `npm run package` (after `npm run build`) zips the whole
   `extension/` folder into `release/tanki-online-toolkit-v<version>.zip`, with
   `manifest.json`, `js/`, `styles/`, `data/` and `icons/` at the zip root. There is no
   file list to maintain: a new file the manifest references just has to live
-  inside `extension/`. The script stops if `extension/js/` is missing.
+  inside `extension/`. The script stops if `extension/js/` is missing. Once the zip is written it checks that every file the manifest names went in and is not empty; if not, it names them, deletes the zip and ends with an error.
 - Release: `npm run release -- <patch|minor|major|x.y.z> [--dry-run]
   [--notes-file <path>]`. Bumps the version in `extension/manifest.json` and
   `package.json`, commits, tags `v<version>`, and pushes. Refuses to run
@@ -119,7 +119,7 @@ does not.
   report in the gitignored `reports/` folder (read the latest one to fix a break) and downloads stay in the gitignored `bundles/` folder. Reads code only,
   blind to layout and looks, so look at the game too. Not part of the extension, never commits. See `scripts/game-update-check/README.md`.
 - Pushing a `v*.*.*` tag triggers `.github/workflows/release.yml`, which
-  builds, packages, and opens a **draft** GitHub Release with the zip
+  builds and tests (`npm run check`; a failing test means no release), packages, and opens a **draft** GitHub Release with the zip
   attached and the release commit's body as the description - it never
   auto-publishes; open the draft on GitHub to review, edit, and publish it.
 
