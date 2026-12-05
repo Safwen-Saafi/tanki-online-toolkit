@@ -11,7 +11,69 @@
 // A file that cannot be loaded leaves its numbers as the game's own sound; when nothing can be loaded, nothing is sent. Each
 // group names its weapon ("weapon": "magnum"), and each weapon has its own switch in the extension's settings tab, read once at
 // start: a weapon switched off keeps the game's own sounds, and with every weapon off nothing is set up at all.
-(function () {
+// It runs in a feature box (core/box.ts): switched off, it follows the mounted turret no more; the sounds already swapped stay
+// swapped (only the injector can undo that). A file that cannot be loaded is not an error of the box: start() warns and stops.
+import { startBox } from '../core/box';
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+import type { SkinsDatabase } from '../garage/garage_skins';
+
+// Posted once by src/modules/weapon_sounds.ts: the owner's files for sounds that depend on the mounted turret (the lock sounds).
+// src/injector.ts writes each into the game's own decoded sound while the turret is the one named.
+interface KaspLateSoundGroup {
+    readonly turret: string;
+    readonly data: ArrayBuffer;
+    readonly numbers: string[];
+}
+
+interface KaspLateSoundsMessage {
+    readonly type: "kasp:late-sounds";
+    readonly groups: KaspLateSoundGroup[];
+}
+
+// Posted by src/modules/weapon_sounds.ts whenever the mounted turret, as a plain item name ("gauss"), changes; "" when unknown.
+interface KaspTurretMessage {
+    readonly type: "kasp:turret";
+    readonly turret: string;
+}
+
+// Posted by src/modules/weapon_sounds.ts once it is listening: src/injector.ts then says again the last kasp:mounted.
+interface KaspMountedRequestMessage {
+    readonly type: "kasp:mounted-request";
+}
+
+// One of the owner's sound files and the resource numbers of the game's sound files (four numbers joined with "/", for
+// example "0/16723/73/223") that decode it instead of their own data.
+interface KaspSoundReplacement {
+    readonly data: ArrayBuffer;
+    readonly numbers: string[];
+}
+
+// Posted once by src/modules/weapon_sounds.ts to src/injector.ts: the files to decode in place of game sound files. Until
+// it arrives the injector touches no sound.
+interface KaspSoundSwapMessage {
+    readonly type: "kasp:sound-swap";
+    readonly replacements: KaspSoundReplacement[];
+}
+
+// extension/data/weapon_sounds.json: for each file in extension/sounds/, the resource numbers it replaces. A group with a turret (an item name from skins.json, such as "gauss") is used only while that turret is the
+// mounted one, for sound files that several turrets share (the injector rewrites the game's decoded sound for them). Every group
+// names the weapon it belongs to (a plain item name, such as "magnum"), whose switch in the extension's settings tab is
+// kasp_weaponsounds_<weapon>.
+interface WeaponSoundGroup {
+    readonly file: string;
+    readonly numbers: readonly string[];
+    readonly weapon: string;
+    readonly turret?: string;
+}
+
+interface WeaponSoundConfig {
+    readonly replace: readonly WeaponSoundGroup[];
+    // for each turret (a plain item name) the ids the game gives it in a battle (the ones the garage's item carries)
+    readonly turrets?: Readonly<Record<string, readonly string[]>>;
+}
+
+startBox('weapon-sounds', (box) => {
     'use strict';
 
     const LOG = '[KI-test][weapon_sounds]';
@@ -36,7 +98,7 @@
     // A weapon's switch, set in the extension's settings tab: read through the switch service (src/modules/switches.ts) when
     // the list is read at start, so a change applies after a reload. Without the service every switch counts as on.
     function isWeaponOn(weapon: string): boolean {
-        return window.kaspSwitches?.isOn(SWITCH_PREFIX + weapon) ?? true;
+        return kaspSwitches.isOn(SWITCH_PREFIX + weapon);
     }
 
     // What the data file holds that was left out. They are printed in one warning when the file is read, so a typo in the
@@ -215,7 +277,7 @@
         };
 
         // set up before the sound files load, since the message may come while they do
-        window.kaspMessages?.on('kasp:mounted', (data) => {
+        kaspMessages.on('kasp:mounted', box.guard((data) => {
             const next = readMountedTurret(data);
             if (next === null) return;
             // an item the garage names teaches the id for the battle's lists, which give no names
@@ -228,7 +290,7 @@
             }
             mounted = next;
             refresh();
-        });
+        }));
         // the game may have said it before this listener was set up (while the list was read, say), so the injector, which keeps
         // the game's last announcement, is asked to say it again
         const request: KaspMountedRequestMessage = { type: 'kasp:mounted-request' };
@@ -273,4 +335,4 @@
     start().catch((error: unknown) => {
         console.warn(LOG, 'the game keeps its own weapon sounds:', error instanceof Error ? error.message : error);
     });
-})();
+});

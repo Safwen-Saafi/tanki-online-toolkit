@@ -1,6 +1,6 @@
 // Isolated-world content script: the switch service. It is the one place that knows how a feature's switch is saved: off is the
 // exact text 0 under its localStorage key, on is no key, any other value is on, and a storage that cannot be read counts as on.
-// It publishes window.kaspSwitches for the other modules, which share this isolated world, and loads right after language.js so
+// It exports kaspSwitches for the other modules, which share this isolated world, and loads right after language.js so
 // every module finds it when it starts. The settings tab saves through set(); a live module reads its switch once and leaves an
 // action with onChange(), which set() calls directly with the new value, so a change reaches it at once, with no loop and no
 // event the game's page could see. A reload module just reads its switch once at start. A choice (such as the chat's target
@@ -8,7 +8,25 @@
 // storage that cannot be read, means the module's own default.
 // A few switches are off by default (OFF_BY_DEFAULT): for those on is the exact text 1 and off is no key, so a fresh profile, or a
 // storage that cannot be read, has them off.
-(function () {
+
+// Published by src/modules/switches.ts, the one place that knows how a feature's switch is saved (off is the exact text 0 under its
+// localStorage key, on is no key). isOn(key) reads the saved value; set(key, on) saves it (only the settings tab calls it) and is
+// false when the browser refused; onChange(key, action) leaves an action that set calls with the new value when that switch really
+// changes, which is how a live module learns of a change with no loop and no page event. A choice (such as the chat's target
+// language) is the same with a text: getChoice(key) is the saved text, or null for the module's default; setChoice(key, null)
+// goes back to that default; onChoice(key, action) is called with the new value when it really changes.
+interface KaspSwitches {
+    readonly isOn: (key: string) => boolean;
+    readonly set: (key: string, on: boolean) => boolean;
+    readonly onChange: (key: string, action: (on: boolean) => void) => void;
+    readonly getChoice: (key: string) => string | null;
+    readonly setChoice: (key: string, value: string | null) => boolean;
+    readonly onChoice: (key: string, action: (value: string | null) => void) => void;
+    // false only for the few switches that are off on a fresh profile (switches.ts OFF_BY_DEFAULT)
+    readonly onByDefault: (key: string) => boolean;
+}
+
+export const kaspSwitches: KaspSwitches = (function () {
     'use strict';
 
     const LOG = '[KI-test][switches]';
@@ -97,5 +115,5 @@
     // a switch's value on a fresh profile and after the settings tab's RESET ALL (the one list of off-by-default switches is here)
     const onByDefault = (key: string): boolean => !OFF_BY_DEFAULT.has(key);
 
-    window.kaspSwitches = { isOn, set, onChange, getChoice, setChoice, onChoice, onByDefault };
+    return { isOn, set, onChange, getChoice, setChoice, onChoice, onByDefault };
 })();

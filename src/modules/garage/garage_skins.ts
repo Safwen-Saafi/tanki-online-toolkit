@@ -1,7 +1,21 @@
 // Isolated-world content script. Keeps the player's equipped skins shown on the garage tiles and the main screen; the
 // equipped skin's art URL is learned from the game's own Skins tab. Its switch in the extension's settings tab
 // applies at once: off, nothing is painted, but every equip is still followed and learned.
-(function () {
+// It runs in a feature box (core/box.ts): switched off, the painted skins go, as with its switch off, since nothing follows new
+// equips any more and an old paint would show the wrong skin.
+import { GAME_CLASS, dot } from '../../game_classes';
+import { kaspGarage } from '../core/battle';
+import { startBox } from '../core/box';
+import { kaspGarageTab } from '../core/garage_tab';
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+
+export interface SkinsDatabase {
+    readonly names: Readonly<Record<string, string>>;
+    readonly defaults: Readonly<Record<string, string>>;
+}
+
+startBox('garage-skins', (box) => {
     'use strict';
 
     type SavedSkins = Record<string, string>;
@@ -20,16 +34,16 @@
     const EQUIP_DEBOUNCE_MS = 600;
     const DOUBLE_PRESS_MS = 500;
 
-    // The game's own class names, in one place so a renamed class is fixed once.
+    // The selectors this file finds the game's parts by (the game's class names themselves are in src/game_classes.ts).
     // Not the name that augments.ts draws on a hidden card: that card is not a skin the player has.
-    const SKIN_TITLE_SELECTOR = '.SkinCellStyle-nameDevices:not(.kasp-hidden-node)';
-    const SKINS_ROW_SELECTOR = '.SkinsAndAlterationsStyle-SkinsVerticalComponent';
-    const SUB_MENU_SELECTOR = '.GarageCommonStyle-subMenu';
+    const SKIN_TITLE_SELECTOR = `${dot(GAME_CLASS.cardName)}:not(.kasp-hidden-node)`;
+    const SKINS_ROW_SELECTOR = dot(GAME_CLASS.cardRow);
+    const SUB_MENU_SELECTOR = dot(GAME_CLASS.subMenu);
     const TILE_SELECTOR = '.garage-item';
-    const TILE_MAIN_IMG_SELECTOR = '.GarageItemComponentStyle-mainImg';
-    const MOUNTED_BLOCK_SELECTOR = '.MountedItemsStyle-commonBlockForTurretsHulls';
-    const MOUNTED_PREVIEW_SELECTOR = '.MountedItemsStyle-itemPreview';
-    const EQUIP_BUTTON_SELECTOR = '.GarageTurretsAlterationsComponentStyle-mountStandardButton, .AlterationButtonStyle-commonButton';
+    const TILE_MAIN_IMG_SELECTOR = dot(GAME_CLASS.itemImage);
+    const MOUNTED_BLOCK_SELECTOR = dot(GAME_CLASS.turretsHullsBlock);
+    const MOUNTED_PREVIEW_SELECTOR = dot(GAME_CLASS.itemPreview);
+    const EQUIP_BUTTON_SELECTOR = `${dot(GAME_CLASS.mountButton)}, ${dot(GAME_CLASS.alterationButton)}`;
 
     // Learned URLs end up inside a CSS url("...") and an attribute selector, so anything but a plain game image URL is
     // refused, wherever it comes from.
@@ -120,7 +134,7 @@
     // by the browser's storage event, as the tick's reads used to see it.
     let savedSkins: SavedSkins = readSavedSkins();
     let baseImages: DefaultImagesMap = readBaseImages();
-    window.addEventListener('storage', (event) => {
+    box.listen<StorageEvent>(window, 'storage', (event) => {
         if (event.key === null || event.key === STORAGE_KEY) savedSkins = readSavedSkins();
         if (event.key === null || event.key === BASE_IMG_KEY) baseImages = readBaseImages();
     });
@@ -248,7 +262,7 @@
     ): boolean {
         let learned = false;
         for (const tile of document.querySelectorAll(TILE_SELECTOR)) {
-            const titleSpan = tile.querySelector('.GarageItemComponentStyle-descriptionDevice span');
+            const titleSpan = tile.querySelector(`${dot(GAME_CLASS.itemCardDescription)} span`);
             const imgMain = tile.querySelector(TILE_MAIN_IMG_SELECTOR);
             if (!titleSpan || !imgMain) continue;
 
@@ -301,11 +315,11 @@
         row.querySelectorAll(SKIN_TITLE_SELECTOR).forEach((titleEl) => {
             const card = titleEl.parentElement;
             if (!card) return;
-            const icon = card.querySelector('.SkinCellStyle-iconCell');
+            const icon = card.querySelector(dot(GAME_CLASS.cardIcon));
             cards.push({
                 title: (titleEl.textContent ?? '').trim(),
                 isStandard: (icon?.getAttribute('src') ?? '').includes('ic_standard'),
-                isEquipped: !!card.querySelector('.SkinCellStyle-mountIcon'),
+                isEquipped: !!card.querySelector(dot(GAME_CLASS.cardMountIcon)),
             });
         });
         return cards;
@@ -336,7 +350,7 @@
     function readSkinsScreen(nameTranslate: SkinsDatabase['names']): SkinsScreenState {
         // The Augments tab reuses this row and its cards, so an equipped augment would be read as a skin.
         // An unknown tab (null) keeps the old behaviour.
-        const tab = window.kaspGarageTab?.read() ?? null;
+        const tab = kaspGarageTab.read();
         if (tab !== null && tab !== 'skins') return { kind: 'absent' };
         const row = document.querySelector(SKINS_ROW_SELECTOR);
         const menu = document.querySelector(SUB_MENU_SELECTOR);
@@ -409,7 +423,7 @@
     // from the Skins tab). It names the turret or hull as the game does (as a tile's title starts) and gives the picture the Skins
     // tab shows for its skin, the one learned here, or null for standard; saved as if equipped on the Skins tab. Any screen: the
     // lobby's Combos window too, painted at the next garage visit.
-    window.kaspMessages?.on('kasp:combo-skin', (data) => {
+    kaspMessages.on('kasp:combo-skin', box.guard((data) => {
         const name = data['item'];
         const art = data['art'];
         if (typeof name !== 'string' || skinsData === null) return;
@@ -417,7 +431,7 @@
         if (item === null) return;
         if (art === null) applyLearn({ kind: 'clear', item });
         else if (isSafeUrl(art)) applyLearn({ kind: 'set', item, url: art });
-    });
+    }));
 
     function learnFromSkinsScreen(state: SkinsScreenState, prefilledDefaults: SkinsDatabase['defaults']): void {
         const stockUrl = state.kind === 'ready' ? prefilledDefaults[state.item] : undefined;
@@ -490,7 +504,7 @@
     // One press can arrive more than once, so the ones right after the first are ignored.
     // `allowUnequip`: pressing the skin that is already equipped takes it off, and the game goes back to Standard.
     function saveOnEquip(allowUnequip: boolean): void {
-        if (!skinsData || window.kaspGarageTab?.read() !== 'skins') return;
+        if (!skinsData || kaspGarageTab.read() !== 'skins') return;
         const now = Date.now();
         if (now - lastEquipPressAt < EQUIP_DEBOUNCE_MS) return;
         lastEquipPressAt = now;
@@ -538,8 +552,8 @@
     // already selected again (a double click). The button and Space are still watched.
     // On window, in the capture phase, and from pointerdown on: the game may handle the press early or redraw the button
     // before the click, and a press must be seen before anything else can stop it.
-    window.addEventListener('pointerdown', (event) => {
-        if (!garageOnScreen || !(event.target instanceof Element) || window.kaspGarageTab?.read() !== 'skins') return;
+    box.listen<PointerEvent>(window, 'pointerdown', (event) => {
+        if (!garageOnScreen || !(event.target instanceof Element) || kaspGarageTab.read() !== 'skins') return;
         if (event.target.closest(EQUIP_BUTTON_SELECTOR) !== null) {
             saveOnEquip(true);
             return;
@@ -553,7 +567,7 @@
         const state = readSkinsScreen(skinsData.names);
         if (state.kind === 'ready' && state.selectedTitle?.toLowerCase() === title.toLowerCase()) saveOnEquip(doublePress);
     }, true);
-    window.addEventListener('keydown', (event) => {
+    box.listen<KeyboardEvent>(window, 'keydown', (event) => {
         if (event.code === 'Space' && !event.repeat && garageOnScreen && !isTypingTarget(event.target)) saveOnEquip(true);
     }, true);
 
@@ -562,14 +576,19 @@
     // The user's switch, set in the extension's settings tab: read once at start and kept here, and the switch service
     // (src/modules/switches.ts) calls back with every change. Off, the module still follows every equip and keeps learning,
     // so turning it back on shows the right skin; it only paints nothing. Without the service the switch counts as on.
-    let switchedOn = window.kaspSwitches?.isOn(SWITCH_KEY) ?? true;
-    window.kaspSwitches?.onChange(SWITCH_KEY, (on) => {
+    let switchedOn = kaspSwitches.isOn(SWITCH_KEY);
+    kaspSwitches.onChange(SWITCH_KEY, box.guard((on: boolean) => {
         switchedOn = on;
         // Turned off, what was painted goes at once, on any screen; turned on, the next tick paints it again.
         if (!on) {
             updateGlobalCSS({}, {});
             document.querySelectorAll('.kasp-unknown-skin').forEach((label) => label.remove());
         }
+    }));
+    // Switched off by its box: the paints go too, as with the switch off.
+    box.onOff(() => {
+        updateGlobalCSS({}, {});
+        document.querySelectorAll('.kasp-unknown-skin').forEach((label) => label.remove());
     });
 
     // ---- the tick ----
@@ -601,15 +620,15 @@
     let tickTimer: number | undefined;
     function followGarage(on: boolean): void {
         garageOnScreen = on;
-        window.clearInterval(tickTimer);
+        if (tickTimer !== undefined) box.clear(tickTimer);
         tickTimer = undefined;
         if (!on) return;
-        tickTimer = window.setInterval(tick, TICK_MS);
+        tickTimer = box.interval(tick, TICK_MS);
         tick();
     }
 
     loadArtMemory();
     // without the service (its file did not run), always on
-    followGarage(window.kaspGarage?.isOn() ?? true);
-    window.kaspGarage?.onChange(followGarage);
-})();
+    followGarage(kaspGarage.isOn());
+    kaspGarage.onChange(box.guard(followGarage));
+});

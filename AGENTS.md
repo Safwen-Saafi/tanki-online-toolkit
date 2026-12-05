@@ -70,27 +70,24 @@ Tracked commands record their activity first, with `node .claude/skills/doctor/s
 
 ## Commands
 
-Manifest V3 Chrome extension. Source is TypeScript (strict mode) in `src/`,
-compiled with `tsc` to the plain JS `extension/manifest.json` loads. No
-bundler. Everything inside `extension/` ships to Chrome; everything outside it
+Manifest V3 Chrome extension. Source is TypeScript (strict mode) in `src/`. `tsc` checks the types and esbuild (`scripts/build.mjs`) builds the three readable scripts `extension/manifest.json` loads: `js/injector.js` (the injector alone, first in the page's world), `js/page.js` (the page world's other files, in the order of the import lines in `src/page.ts`) and `js/content.js` (the extension world's files, in the order of `src/content.ts`), plus `js/game_file.js` (`src/game_file.ts` alone), which a network rule in `extension/rules/game_file.json` runs in place of the game's main file. A new script is one import line in its world's entry, never a manifest line. Everything inside `extension/` ships to Chrome; everything outside it
 does not.
 
 - Install: `npm install`
-- Build: `npm run build` (compiles `src/injector.ts` and the files in
-  `src/modules/` (grouped in `core/`, `battle/`, `sounds/`, `garage/`, `lobby/` and `screens/`) to `extension/js/`, mirroring the `src/` folders, at the
-  paths the manifest references). Run this after any `.ts` change, before
+- Build: `npm run build` (`tsc` checks the types, then `scripts/build.mjs` empties `extension/js/` and builds `injector.js`, `page.js`, `content.js` and `game_file.js` there, each with a source map, so DevTools names the `.ts` file and line; the files in `src/modules/` are grouped in `core/`, `battle/`, `sounds/`, `garage/`, `lobby/` and `screens/`). Run this after any `.ts` change, before
   reloading the extension - `extension/js/` is gitignored build output, not
   source.
 - Load/run: `npm run build`, then `chrome://extensions` -> enable Developer
   mode -> Load unpacked -> select this repo's `extension/` folder. Reload the
   extension after any rebuild.
-- Lint: none configured. `tsc`'s strict-mode type check is the current
+- Verify: `npm run check`. Builds, then runs the tests in `test/` with Node's own test runner (Node only, no browser, about 7 seconds): rule tests on the manifest, the versions and `any`, and tests of the built injector in the game update check's stand-in page. Run it after every change; it is the one stand-in run the owner allows. GitHub runs the same command on every pull request and every push to `main` (`.github/workflows/verify.yml`; the saved game file test is skipped there).
+- Lint: none configured. `tsc`'s strict-mode type check and `npm run check` are the
   correctness gate.
 - Package: `npm run package` (after `npm run build`) zips the whole
   `extension/` folder into `release/tanki-online-toolkit-v<version>.zip`, with
   `manifest.json`, `js/`, `styles/`, `data/` and `icons/` at the zip root. There is no
   file list to maintain: a new file the manifest references just has to live
-  inside `extension/`. The script stops if `extension/js/` is missing.
+  inside `extension/`. The script stops if `extension/js/` is missing. Once the zip is written it checks that every file the manifest names went in and is not empty; if not, it names them, deletes the zip and ends with an error.
 - Release: `npm run release -- <patch|minor|major|x.y.z> [--dry-run]
   [--notes-file <path>]`. Bumps the version in `extension/manifest.json` and
   `package.json`, commits, tags `v<version>`, and pushes. Refuses to run
@@ -118,7 +115,7 @@ does not.
   report in the gitignored `reports/` folder (read the latest one to fix a break) and downloads stay in the gitignored `bundles/` folder. Reads code only,
   blind to layout and looks, so look at the game too. Not part of the extension, never commits. See `scripts/game-update-check/README.md`.
 - Pushing a `v*.*.*` tag triggers `.github/workflows/release.yml`, which
-  builds, packages, and opens a **draft** GitHub Release with the zip
+  builds and tests (`npm run check`; a failing test means no release), packages, and opens a **draft** GitHub Release with the zip
   attached and the release commit's body as the description - it never
   auto-publishes; open the draft on GitHub to review, edit, and publish it.
 
@@ -126,12 +123,7 @@ does not.
 
 A separate Node project, never shipped in the zip, with its own `package.json`, lockfile and tests (run them inside `bot/`). Its commands, the daily run, publishing and the file shape the extension reads are in `bot/README.md`.
 
-Testing for the extension is opt-in and not yet set up; there is no unit test
-runner for `src/`. Run `/tests` or `$tests` if one is wanted later.
-Verification there is manual: load unpacked, play against `tankionline.com`,
-check DevTools console for the `[KI-test]` log prefixes and behavior (battle
-stats warning icon, garage skin overrides). The bot is the exception, with its
-own tests, described in `bot/README.md`.
+The extension's tests are in `test/` and run with `npm run check` (what they cover and how they reach the built scripts is in `blueprint/context/coding-standards.md`, Testing). They test from outside, on the built scripts; screens, sounds and the extension-world scripts are still checked by hand: load unpacked, play against `tankionline.com`, check the DevTools console for the `[KI-test]` log prefixes and the behaviour. The bot has its own tests, described in `bot/README.md`.
 
 Browser testing is also opt-in and not set up. Run `/tests browser` or
 `$tests browser` to add a harness if automated browser verification becomes

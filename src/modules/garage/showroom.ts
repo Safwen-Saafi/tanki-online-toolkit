@@ -22,7 +22,14 @@
 // Nothing watches the page: no observer, no interval. Work happens only inside the frames the game draws for a 3D tank; the mouse
 // listener and Paints' pointer listeners take themselves away on the first mouse move after the garage stopped drawing, and come
 // back with the garage.
-(function () {
+// It runs in a feature box (core/box.ts, build-plan 34f4): the game's calls go through it, camera and drone as hooks that answer null
+// (the game's own camera and drone) when ours throws or the box is off, and so do its listeners. Switched off, the floor goes, the
+// calm copy and the garage's mark come off and Paints ends, so the game's own background, camera and drone show.
+import { GAME_CLASS, having } from '../../game_classes';
+import { startBox } from '../core/box';
+import { kaspComboAnim } from './combo_anim';
+
+startBox('showroom', (feature) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_showroom';
@@ -126,11 +133,13 @@
     const HEADER_EM = 6.04;
     const PAINTS_COLUMN_RIGHT_EM = 14;
     const PAINTS_COLUMN_WIDTH_EM = 27.5;
-    const NO_DRAG = '.garage-item, button, a, input, [class*="PaintsCollectionComponentStyle-headlinePaint"], [class*="PaintsCollectionComponentStyle-fullDescriptionPaint"], '
-        + '[class*="PaintsCollectionComponentStyle-descriptionBlockCollection"], [class*="PaintsCollectionComponentStyle-captionPaint"], '
-        + '[class*="PaintsCollectionComponentStyle-commonBlockFOrInfoAndCaptionCategory"], [class*="PaintsCollectionComponentStyle-favoriteIconContainer"], '
-        + '[class*="ListItemsComponentStyle-"], [class*="TanksPartComponentStyle-tankPartUpgrades"], [class*="MenuComponentStyle-"], '
-        + '[class*="BreadcrumbsComponentStyle-"]';
+    const NO_DRAG = [
+        '.garage-item', 'button', 'a', 'input',
+        ...[GAME_CLASS.paintHeadline, GAME_CLASS.paintFullDescription, GAME_CLASS.paintCollection, GAME_CLASS.paintCaption,
+            GAME_CLASS.paintInfoBlock, GAME_CLASS.paintFavourite].map(having),
+        '[class*="ListItemsComponentStyle-"]', having(GAME_CLASS.itemUpgrades), '[class*="MenuComponentStyle-"]',
+        '[class*="BreadcrumbsComponentStyle-"]',
+    ].join(', ');
     // On <html> while Paints is lit; styles/showroom_paints.css shows the 360 icon and the round button only then.
     const PAINTS_MARK = 'data-kasp-showroom-paints';
     const TURN_ICON_ID = 'kasp-showroom-turn';
@@ -153,15 +162,15 @@
     // Only the Grenades screen has these (its still picture, which the game draws for the grenades category only, and its count
     // box); live lists, so reading their length every frame costs next to nothing. Not the lit tab: the tab, the screen and the
     // tank change at slightly different moments.
-    const grenadePictures = document.getElementsByClassName('GarageGrenadePreviewComponentStyle-view');
-    const grenadeCounts = document.getElementsByClassName('TanksPartComponentStyle-amountItems');
+    const grenadePictures = document.getElementsByClassName(GAME_CLASS.grenadeView);
+    const grenadeCounts = document.getElementsByClassName(GAME_CLASS.itemAmount);
     // On <html> once the injector's grenade part is known to work: styles/showroom_grenades.css waits for it; the same for its
     // supplies part and styles/showroom_supplies.css.
     const GRENADES_MARK = 'data-kasp-showroom-grenades';
     const SUPPLIES_MARK = 'data-kasp-showroom-supplies';
 
     // A live list, so the check reads the page again only after the page changed.
-    const garageBoxes = document.getElementsByClassName('GarageCommonStyle-garageContainer');
+    const garageBoxes = document.getElementsByClassName(GAME_CLASS.garage);
 
     // The floor picture's address (src/modules/showroom_floor.ts), and the mark the injector puts on <html> once its garage edits
     // went in (the stylesheets wait for it too): without it there is no floor, so a game build the edits miss keeps the game's garage.
@@ -575,26 +584,24 @@
     }
 
     // The mouse listener and Paints' pointer listeners (25d1) come with the garage's frames and go on the first mouse move after
-    // they stopped; Paints ends with them.
+    // they stopped; Paints ends with them. Each is the box's, kept here by its remover.
+    let removers: Array<() => void> = [];
     function startListening(): void {
-        addEventListener('mousemove', onMove, true);
-        document.addEventListener('pointerdown', onPointerDown, true);
-        addEventListener('pointermove', onPointerMove, true);
-        addEventListener('pointerup', endDrag, true);
-        addEventListener('pointercancel', endDrag, true);
-        document.addEventListener('dblclick', onDoubleClick, true);
-        addEventListener('wheel', onWheel, { capture: true, passive: true });
+        removers = [
+            feature.listen<MouseEvent>(window, 'mousemove', onMove, true),
+            feature.listen<PointerEvent>(document, 'pointerdown', onPointerDown, true),
+            feature.listen<PointerEvent>(window, 'pointermove', onPointerMove, true),
+            feature.listen(window, 'pointerup', endDrag, true),
+            feature.listen(window, 'pointercancel', endDrag, true),
+            feature.listen<MouseEvent>(document, 'dblclick', onDoubleClick, true),
+            feature.listen<WheelEvent>(window, 'wheel', onWheel, { capture: true, passive: true }),
+        ];
         listening = true;
     }
 
     function stopListening(): void {
-        removeEventListener('mousemove', onMove, true);
-        document.removeEventListener('pointerdown', onPointerDown, true);
-        removeEventListener('pointermove', onPointerMove, true);
-        removeEventListener('pointerup', endDrag, true);
-        removeEventListener('pointercancel', endDrag, true);
-        document.removeEventListener('dblclick', onDoubleClick, true);
-        removeEventListener('wheel', onWheel, true);
+        for (const remove of removers) remove();
+        removers = [];
         listening = false;
         setPaints(false);
     }
@@ -1007,7 +1014,7 @@
             turnBackButton.type = 'button';
             turnBackButton.id = TURN_BACK_ID;
             turnBackButton.setAttribute('aria-label', 'Turn the view back');
-            turnBackButton.addEventListener('click', onTurnBack);
+            feature.onElement(turnBackButton, 'click', onTurnBack);
         }
         if (turnBackButton.parentElement === box) return;
         if (turnIcon !== null) box.append(turnIcon);
@@ -1209,7 +1216,7 @@
         if (viewTilt.shown !== 0 || viewZoom.shown !== 1) fitCamera(cameraAnswer, groundNow);
         if (onPaints) keepPaintsParts(garageBoxes[0]);
         // the combo equip show's rumble and jolt (the floor shakes with them, it is drawn from this answer)
-        if (dronePose === 'combos') window.__kaspComboAnim?.camera(cameraAnswer);
+        if (dronePose === 'combos') kaspComboAnim.camera(cameraAnswer);
         // Photo mode: no sideways push, so the tank stands in the middle of the screen as in the game's own photo mode.
         if (photo) cameraAnswer.side = 0;
         framed = true;
@@ -1240,7 +1247,7 @@
         framed = false;
         const wanted = droneShown && droneSits === dronePose;
         const at = wanted ? droneAt(poseNow) : droneSits === 'combos' ? combosDrone : stillDrone;
-        const flight = droneSits === 'combos' ? (window.__kaspComboAnim?.drone(cameraAnswer.angle) ?? null) : null;
+        const flight = droneSits === 'combos' ? kaspComboAnim.drone(cameraAnswer.angle) : null;
         // the flight in and out, straight down and up, with the landing's wobble (droneLift, worked out in camera())
         droneAnswer.x = at.x + (flight?.x ?? 0);
         droneAnswer.y = at.y + (flight?.y ?? 0);
@@ -1251,12 +1258,29 @@
 
     // The tank's parts each frame: only the Combos screen's equip animation moves them (it touches only the garage tank it started on).
     function parts(model: unknown, names: KaspShowroomModel): void {
-        window.__kaspComboAnim?.frame(model, names, cameraAnswer, groundNow);
+        kaspComboAnim.frame(model, names, cameraAnswer, groundNow);
     }
 
+    // Switched off: no floor from then on (its canvas and its calm copy go), the garage's box loses its mark and Paints ends, so the
+    // screens paint the game's own background again. The box has taken its listeners off.
+    feature.onOff(() => {
+        floorFailed = true;
+        floor?.canvas.remove();
+        floor = null;
+        document.documentElement.style.removeProperty(CALM_VARIABLE);
+        for (const marked of document.querySelectorAll(`[${GARAGE_MARK}]`)) marked.removeAttribute(GARAGE_MARK);
+        setPaints(false);
+    });
+
     // The floor is the background from the first screen on, before any 3D tank is drawn: made when the injector's edits went in
-    // (start), and put in the page when it has loaded (or by the first 3D frame).
-    window.__kaspShowroom = { start: () => keepFloor(false), camera, drone, parts };
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => keepFloor(false), { once: true });
+    // (start), and put in the page when it has loaded (or by the first 3D frame). camera and drone answer null, the game's own,
+    // when they throw or the box is off.
+    window.__kaspShowroom = {
+        start: feature.guard(() => keepFloor(false)),
+        camera: feature.hook(camera, () => null),
+        drone: feature.hook(drone, () => null),
+        parts: feature.guard(parts),
+    };
+    if (document.readyState === 'loading') feature.listen(document, 'DOMContentLoaded', () => keepFloor(false), { once: true });
     else keepFloor(false);
-})();
+});

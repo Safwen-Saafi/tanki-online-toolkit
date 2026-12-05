@@ -13,12 +13,37 @@
 // card of its PLAY screen (Quick battle straight from the PLAY screen), then the mode's own card, ending on the game's matchmaking wait.
 // Each card is found by the game's own data on it (the mode's name in the game's code, such as SGE_ONLY), else by its written title in
 // English or Russian. The waiting lasts only from the click to the matchmaking wait (at most a few seconds per screen), then stops.
-(function () {
+// It runs in a feature box (core/box.ts, build-plan 34f5), made at load and kept: its frames, timers, observers and listeners go
+// through the box. Switched off, the lobby's own look comes back: the lobby-ui mark comes off (the game's chat, news and friends are
+// drawn where the game draws them), our tiles, arrows and dock tabs go, the Combos window closes, and a tile's trip ends unseen
+// screens and its marks at once.
+import { GAME_CLASS, dot } from '../../game_classes';
+import { startBox } from '../core/box';
+import { kaspGlide } from '../core/glide';
+import { kaspComboService } from '../garage/combos';
+import type { KaspComboCodeAdd, KaspComboCodeState } from '../garage/combos';
+import type { KaspLobbyCombos } from './lobby_combos';
+
+// The lobby dock, for the Combos window's bar button (lobby_combos.ts): switch to a member, or close one with the closing animation.
+export interface KaspDock {
+    readonly swapTo: (key: string) => void;
+    readonly close: (key: string) => void;
+}
+
+// The lobby's Combos window (lobby_combos.ts), handed over once it is made: it uses this file's dock, which would make a loop, so it cannot import it.
+let lobbyCombos: KaspLobbyCombos | undefined;
+export function linkLobbyCombos(combos: KaspLobbyCombos): void {
+    lobbyCombos = combos;
+}
+
+export const kaspDock: KaspDock | undefined = (function () {
     'use strict';
 
+    const feature = startBox('lobby-ui', () => {});
+
     // The game's classes (its bundle main.01433a16.js and the PLAY screen as other tools have found it, 2026-11-22).
-    const PLAY_BOX = 'MainScreenComponentStyle-playButtonContainer';
-    const PLAY_OFF = 'MainScreenComponentStyle-disabledButtonPlay';
+    const PLAY_BOX = GAME_CLASS.playBox;
+    const PLAY_OFF = GAME_CLASS.playDisabled;
     const CARD_SELECTOR = '[class*="commonStyleBlock"], .blockCard';
     const WAIT_SELECTOR = '[class*="MatchmakingWaitComponentStyle-"]';
     const STEP_MS = 5000;
@@ -103,15 +128,27 @@
         el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
     }
 
-    // Waits, frame by frame, up to STEP_MS for get() to give something; only while a tile's way into its mode runs.
+    // Waits, frame by frame, up to STEP_MS for get() to give something; only while a tile's way into its mode runs. The box's frames
+    // stop when it goes off, so each wait is also ended then (with nothing), never left hanging.
+    const waits = new Set<() => void>();
     function waitFor<T>(get: () => T | null): Promise<T | null> {
         const end = performance.now() + STEP_MS;
         return new Promise((done) => {
+            const finish = (got: T | null): void => {
+                waits.delete(stop);
+                done(got);
+            };
+            const stop = (): void => finish(null);
+            waits.add(stop);
             const tick = (): void => {
+                if (!feature.on()) {
+                    finish(null);
+                    return;
+                }
                 const got = get();
-                if (got !== null) done(got);
-                else if (performance.now() > end) done(null);
-                else requestAnimationFrame(tick);
+                if (got !== null) finish(got);
+                else if (performance.now() > end) finish(null);
+                else feature.frame(tick);
             };
             tick();
         });
@@ -144,15 +181,16 @@
     }
 
     function showNote(text: string): void {
+        if (!feature.on()) return;
         note.textContent = text;
         document.body.append(note);
-        window.setTimeout(() => note.remove(), 3000);
+        feature.timeout(() => note.remove(), 3000);
     }
 
     // A tile's way that stopped half way leaves no half-open screen (independent review 2026-11-26): while the game's screens are still
     // drawn unseen, its own back arrow is pressed until the lobby's PLAY is back, at most three screens deep; a search that started
     // after all is left as it is.
-    const BACK = 'BreadcrumbsComponentStyle-backButton';
+    const BACK = GAME_CLASS.backButton;
     async function backToLobby(): Promise<void> {
         for (let i = 0; i < 3 && document.getElementsByClassName(PLAY_BOX).length === 0; i++) {
             if (document.querySelector(WAIT_SELECTOR) !== null) return;
@@ -188,7 +226,7 @@
             }
         }
         busy = true;
-        window.clearTimeout(calmTimer);
+        feature.clear(calmTimer);
         document.documentElement.setAttribute(CALM_MARK, '');
         document.documentElement.setAttribute(TRIP_MARK, '');
         document.body.append(block);
@@ -225,7 +263,7 @@
         document.documentElement.removeAttribute(TRIP_MARK);
         block.remove();
         busy = false;
-        calmTimer = window.setTimeout(() => document.documentElement.removeAttribute(CALM_MARK), CALM_AFTER_MS);
+        calmTimer = feature.timeout(() => document.documentElement.removeAttribute(CALM_MARK), CALM_AFTER_MS);
         if (failed !== null) showNote(modeNote(key, failed));
     }
 
@@ -236,7 +274,7 @@
     const STARS = /(\d+)\s*\/\s*\d+/;
     // How full the game's XP line is (0 to 1): its filled part (its ::after) against the line itself, by width or by a sideways scale.
     function rankProgress(numbers: Element): number {
-        const line = numbers.closest('.UserInfoContainerStyle-containerProgressMainScreen')?.children[1];
+        const line = numbers.closest(dot(GAME_CLASS.progress))?.children[1];
         if (!(line instanceof HTMLElement)) return 1;
         const whole = line.getBoundingClientRect().width;
         const fill = getComputedStyle(line, '::after');
@@ -315,9 +353,18 @@
     // list is watched while the chat is open (only its rows being added or taken off; the list's own tiny animation, once per opened
     // chat, starts the watch and the next one ends the old): the marks go on in the same moment the game adds the rows, before anything
     // is drawn, every new row read first and all marked after, so the styles are worked out once.
-    const CHAT_ROW = 'ChatComponentStyle-messageRow';
-    const CHAT_LABEL = 'ChatComponentStyle-chatUserLabel';
-    let chatWatch: MutationObserver | null = null;
+    const CHAT_ROW = GAME_CLASS.chatRow;
+    const CHAT_LABEL = GAME_CLASS.chatName;
+    // one watcher, pointed at the open chat's list each time it is drawn
+    let chatList: HTMLElement | null = null;
+    const chatWatch = feature.observer(() => {
+        if (chatList === null) return;
+        if (chatList.isConnected) markChat(chatList);
+        else {
+            chatWatch.disconnect();
+            chatList = null;
+        }
+    });
 
     function markChat(list: HTMLElement): void {
         // read: each new row's sender and whether it is the player's own
@@ -359,8 +406,8 @@
     // adds the combo through the combo service (the garage asked for first when it is not loaded) and the button then says what
     // happened. Only with the combo manager on (its service); the code is looked for in the message's own text (the names and the time
     // left out, as the time stands right after the text).
-    const CHAT_LABELS = 'ChatComponentStyle-chatUserLabelsContainer';
-    const CHAT_TIME = 'ChatComponentStyle-timeContainer';
+    const CHAT_LABELS = GAME_CLASS.chatNameBox;
+    const CHAT_TIME = GAME_CLASS.chatTime;
     const COMBO_WORDS: Readonly<Record<'EN' | 'RU', Readonly<Record<string, string>>>> = {
         EN: {
             add: 'Add combo',
@@ -402,7 +449,7 @@
     }
 
     function addComboButton(row: HTMLElement): { readonly button: HTMLButtonElement; readonly line: string } | null {
-        const service = window.__kaspComboService;
+        const service = kaspComboService;
         if (service === undefined || row.getElementsByClassName('kasp-chat-add').length > 0) return null;
         const line = service.findCode(messageText(row));
         if (line === null) return null;
@@ -411,8 +458,8 @@
         b.className = 'kasp-chat-add';
         b.textContent = comboSay('add');
         // the press stays ours: the game's row and name menu never see it
-        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'] as const) b.addEventListener(type, (event) => event.stopPropagation());
-        b.addEventListener('click', () => void addFromChat(b, line));
+        for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click'] as const) feature.onElement(b, type, (event) => event.stopPropagation());
+        feature.onElement(b, 'click', () => startAddFromChat(b, line));
         // hidden until markSaved has asked whether it is saved already, so it never shows "Add combo" for a moment first
         b.classList.add('kasp-chat-checking');
         row.append(b);
@@ -423,7 +470,7 @@
     // the chat was opened again it said Add combo for a combo he had added, and for a code the chat had broken), one ask of the combo
     // service for all of them
     function markSaved(codes: readonly { readonly button: HTMLButtonElement; readonly line: string }[]): void {
-        const service = window.__kaspComboService;
+        const service = kaspComboService;
         const show = (states: readonly KaspComboCodeState[]): void => {
             codes.forEach(({ button }, i) => {
                 button.classList.remove('kasp-chat-checking');
@@ -440,7 +487,7 @@
     }
 
     async function addFromChat(b: HTMLButtonElement, line: string): Promise<void> {
-        const service = window.__kaspComboService;
+        const service = kaspComboService;
         if (service === undefined || b.disabled) return;
         b.disabled = true;
         b.classList.remove('kasp-chat-added', 'kasp-chat-bad', 'kasp-chat-known');
@@ -455,14 +502,8 @@
     }
 
     function watchChat(list: HTMLElement): void {
-        chatWatch?.disconnect();
-        chatWatch = new MutationObserver(() => {
-            if (list.isConnected) markChat(list);
-            else {
-                chatWatch?.disconnect();
-                chatWatch = null;
-            }
-        });
+        chatWatch.disconnect();
+        chatList = list;
         chatWatch.observe(list, { childList: true });
         markChat(list);
     }
@@ -472,10 +513,19 @@
     // row's line gets the word in its brackets as data-kasp-group (or none). The rows are marked when the list is drawn (the list's
     // 1 ms animation, lobby_ui.css) and again whenever the game changes the list or a row's words (a friend joins a group), only
     // while the list is on the page; our own attribute is not watched, so marking never wakes the watcher.
-    let friendsWatch: MutationObserver | null = null;
+    // one watcher, pointed at the friends list each time it is drawn
+    let friendsList: HTMLElement | null = null;
+    const friendsWatch = feature.observer(() => {
+        if (friendsList === null) return;
+        if (friendsList.isConnected) markFriends(friendsList);
+        else {
+            friendsWatch.disconnect();
+            friendsList = null;
+        }
+    });
 
     function markFriends(list: HTMLElement): void {
-        for (const line of Array.from(list.getElementsByClassName('FriendListComponentStyle-greenTextOnline'))) {
+        for (const line of Array.from(list.getElementsByClassName(GAME_CLASS.friendOnline))) {
             const group = /\(([^)]*)\)/.exec(line.textContent ?? '')?.[1]?.trim();
             if (group) {
                 if (line.getAttribute('data-kasp-group') !== group) line.setAttribute('data-kasp-group', group);
@@ -486,27 +536,21 @@
     }
 
     function watchFriends(list: HTMLElement): void {
-        friendsWatch?.disconnect();
-        friendsWatch = new MutationObserver(() => {
-            if (list.isConnected) markFriends(list);
-            else {
-                friendsWatch?.disconnect();
-                friendsWatch = null;
-            }
-        });
+        friendsWatch.disconnect();
+        friendsList = list;
         friendsWatch.observe(list, { childList: true, subtree: true, characterData: true });
         markFriends(list);
     }
 
     // The news list and the chat's messages glide under the mouse wheel like the garage's Augments, Skins and Shot colour lists (owner
-    // 2026-11-23), by the page's one glide (core/glide.ts, window.__kaspGlide, audit 2026-11-30, F-78): a notch adds its step to a
+    // 2026-11-23), by the page's one glide (core/glide.ts, kaspGlide, audit 2026-11-30, F-78): a notch adds its step to a
     // goal and every frame the list covers part of the way, the same feel at any frame rate. Each list box is hooked the first time
     // the mouse comes over it; nothing runs while a list is still. A press on a list (the scroll bar, a drag) stops the glide; so does
     // any other move of the list meanwhile (the game's jump to a new message at the chat's foot), so that move wins.
     // Not the friends list (owner 2026-11-25: its scrolling felt heavy): the glide moves a list on the page's main thread, the one the
     // lobby's 3D hangar keeps busy every frame, so its steps came late; the browser's own scrolling, smooth by itself and run apart
     // from that thread, is left to it.
-    const DOCK_LISTS = '.NewsComponentStyle-newsContainer, .ChatComponentStyle-messagesContainer';
+    const DOCK_LISTS = `${dot(GAME_CLASS.newsList)}, ${dot(GAME_CLASS.chatList)}`;
 
     // The battle search capsule (26d step 8, owner 2026-11-24): centred between the back arrow and the rubies and crystals column of the
     // top bar. Everything in that span is a fixed size of the stylesheet except the column's width, which grows with the numbers, so it
@@ -514,7 +558,9 @@
     // a screen's bar is drawn) and of the search box (its card or capsule appearing, leaving the lobby included), so nothing runs between.
     // The lobby's column is the same as the other bars' (the same pieces and sizes, probe 9: 160.1 px both), so measured in the lobby it
     // already gives the next screen's place, shown on the loading screen in between.
-    const MONEY = '.BreadcrumbsComponentStyle-rightButtonsContainer > div:has(> .HeaderCommonStyle-icons):not(.UserScoreComponentStyle-coinsContainer), .UserScoreComponentStyle-blockRightPanel > div:has(.HeaderCommonStyle-icons)';
+    const MONEY =
+        `${dot(GAME_CLASS.headerRight)} > div:has(> ${dot(GAME_CLASS.headerIcons)}):not(${dot(GAME_CLASS.coins)}), ` +
+        `${dot(GAME_CLASS.scorePanel)} > div:has(${dot(GAME_CLASS.headerIcons)})`;
     const MONEY_MOMENTS = new Set(['kasp-lu-money-seen', 'kasp-search-card-in', 'kasp-search-pill-in']);
 
     function measureMoney(): void {
@@ -535,7 +581,7 @@
         const names = dataNames(box);
         let key = KEYS.find((k) => MODES[k].data.some((n) => names.has(n)));
         if (key === undefined) {
-            const label = (box.getElementsByClassName('MatchmakingWaitComponentStyle-battleModeLabel')[0]?.textContent ?? '').toUpperCase();
+            const label = (box.getElementsByClassName(GAME_CLASS.searchModeLabel)[0]?.textContent ?? '').toUpperCase();
             let best = 0;
             for (const k of KEYS) {
                 for (const title of MODES[k].titles) {
@@ -586,7 +632,7 @@
     // covers part of the way, the same feel at any frame rate). Two arrows at the row's ends glide it one tile. The row is our own box:
     // its wheel listener is on it alone, and nothing runs while it is still. Without the glide (its file did not run) the row jumps.
     function rowGlide(row: HTMLElement): { by(delta: number): void; edges(): void } {
-        const glide = window.__kaspGlide?.glider(false) ?? null;
+        const glide = kaspGlide.glider(false);
         const end = (): number => Math.max(0, row.scrollWidth - row.clientWidth);
         // the marks that hide an arrow with nothing more on its side, and those of a side where a tile is cut by the row's edge, which
         // fades that side (lobby_ui.css); measured on the row's own 8 tiles, at each step of its scroll
@@ -608,13 +654,13 @@
             if (glide !== null) glide.by(row, false, delta);
             else row.scrollLeft = Math.max(0, Math.min(end(), row.scrollLeft + delta));
         };
-        row.addEventListener('wheel', (event) => {
+        feature.onElement(row, 'wheel', (event) => {
             if (event.ctrlKey || glide === null) return;
             event.preventDefault();
             event.stopPropagation();
             glide.notch(row, false, event);
         }, { passive: false });
-        row.addEventListener('scroll', edges, { passive: true });
+        feature.onElement(row, 'scroll', edges, { passive: true });
         return { by, edges };
     }
 
@@ -628,11 +674,11 @@
             tile.className = 'kasp-mode';
             tile.dataset.mode = key;
             tile.append(document.createElement('i'), document.createElement('span'));
-            tile.addEventListener('click', () => void go(key));
+            feature.onElement(tile, 'click', () => startGo(key));
             box.append(tile);
         }
         document.body.append(box);
-        document.addEventListener('animationstart', onStars);
+        feature.listen<AnimationEvent>(document, 'animationstart', onStars);
         box.setAttribute('data-at-start', '');
         const glide = rowGlide(box);
         for (const way of [-1, 1]) {
@@ -640,7 +686,7 @@
             arrow.type = 'button';
             arrow.className = 'kasp-modes-arrow';
             arrow.dataset.way = String(way);
-            arrow.addEventListener('click', () => {
+            feature.onElement(arrow, 'click', () => {
                 // one tile and the gap after it
                 const tile = box.firstElementChild;
                 const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
@@ -663,18 +709,18 @@
     // patchFriendsOverLobby (the lobby and its 3D hangar stay). Its box is the game's -container holding the garage's tab bar and the
     // friends list or the requests; it has no close sheet, so it is closed through its own back button (its top bar is hidden by
     // the stylesheet, a press on the hidden button still runs the game's handler), and a press off it is caught below.
-    // Combos is the fourth (build-plan 31c, lobby_combos.ts): our own window, opened and closed by window.__kaspLobbyCombos (its
+    // Combos is the fourth (build-plan 31c, lobby_combos.ts): our own window, opened and closed through lobbyCombos (its
     // closer, a button not on the page, closes it at once), with its own button on the bottom bar; only its back arrow closes it (a
     // press off it and Esc do not), a press on one of the game's bar buttons switches to that one (ours closes once it is drawn).
-    const FRIENDS_BOX = '.-container:has(> .GarageMenuComponentStyle-garageMenuContainer):has([class*="FriendListComponentStyle-"], [class*="FriendRequestComponentStyle-"])';
+    const FRIENDS_BOX = `.-container:has(> ${dot(GAME_CLASS.garageTabBar)}):has([class*="FriendListComponentStyle-"], [class*="FriendRequestComponentStyle-"])`;
     const DOCK = {
-        news: { window: 'NewsComponentStyle-newsWindow', close: 'NewsComponentStyle-closeArea', button: 'FooterComponentStyle-newsButton' },
-        chat: { window: 'ChatComponentStyle-chatWindow', close: 'ChatComponentStyle-closeArea', button: 'FooterComponentStyle-chatButton' },
-        friends: { window: '', close: '', button: 'FooterComponentStyle-friendButton' },
+        news: { window: GAME_CLASS.newsWindow, close: GAME_CLASS.newsClose, button: GAME_CLASS.newsButton },
+        chat: { window: GAME_CLASS.chatWindow, close: GAME_CLASS.chatClose, button: GAME_CLASS.chatButton },
+        friends: { window: '', close: '', button: GAME_CLASS.friendButton },
     } as const;
     type DockKey = keyof typeof DOCK | 'combos';
     const DOCK_KEYS: readonly DockKey[] = [...(Object.keys(DOCK) as (keyof typeof DOCK)[]), 'combos'];
-    const combosWindow = (): KaspLobbyCombos | undefined => window.__kaspLobbyCombos;
+    const combosWindow = (): KaspLobbyCombos | undefined => lobbyCombos;
     const SWAP_MARK = 'data-kasp-dock-swap';
     const SWAP_MS = 600;
     let swapTimer = 0;
@@ -683,7 +729,7 @@
 
     // The garage's tab bar is on the page only with the friends screen or the garage open: without it the page-wide :has() search is
     // skipped (audit 2026-11-26: it ran on every click, every mouse shot in a battle included).
-    const tabBars = document.getElementsByClassName('GarageMenuComponentStyle-garageMenuContainer');
+    const tabBars = document.getElementsByClassName(GAME_CLASS.garageTabBar);
     // ... and only over the lobby (its PLAY on the page): the clan page has the same tab bar and the friends screens' classes, and a
     // press there was taken for a press off the friends dock (owner 2026-11-26, the dock tabs showed on the clan page)
     const playBoxes = document.getElementsByClassName(PLAY_BOX);
@@ -693,7 +739,7 @@
     // what closes it: the close sheet, for friends its back button, for combos its closer
     function closerOf(key: DockKey): HTMLElement | null {
         if (key === 'combos') return combosWindow()?.closer ?? null;
-        const el = key === 'friends' ? friendsBox()?.querySelector('.BreadcrumbsComponentStyle-backButton') : document.getElementsByClassName(DOCK[key].close)[0];
+        const el = key === 'friends' ? friendsBox()?.querySelector(dot(GAME_CLASS.backButton)) : document.getElementsByClassName(DOCK[key].close)[0];
         return el instanceof HTMLElement ? el : null;
     }
 
@@ -737,15 +783,15 @@
         const step = (): void => {
             if (!combos.isOpen()) return;
             if (isOpen(key) || performance.now() > end) combos.close();
-            else requestAnimationFrame(step);
+            else feature.frame(step);
         };
-        requestAnimationFrame(step);
+        feature.frame(step);
     }
 
     function markSwap(): void {
-        window.clearTimeout(swapTimer);
+        feature.clear(swapTimer);
         document.documentElement.setAttribute(SWAP_MARK, '');
-        swapTimer = window.setTimeout(() => document.documentElement.removeAttribute(SWAP_MARK), SWAP_MS);
+        swapTimer = feature.timeout(() => document.documentElement.removeAttribute(SWAP_MARK), SWAP_MS);
     }
 
     // The closing animation (owner 2026-11-23: it only had one for opening). The game takes a window off the page the moment it closes,
@@ -761,21 +807,21 @@
 
     function closeAnimated(key: DockKey, sheet: HTMLElement): void {
         closing = key;
-        window.clearTimeout(swapTimer);
+        feature.clear(swapTimer);
         document.documentElement.removeAttribute(SWAP_MARK);
         document.documentElement.setAttribute(CLOSING_MARK, '');
-        window.setTimeout(() => {
+        feature.timeout(() => {
             passClick(sheet);
             const end = performance.now() + GONE_WAIT_MS;
             const done = (): void => {
                 if (isOpen(key) && performance.now() < end) {
-                    requestAnimationFrame(done);
+                    feature.frame(done);
                     return;
                 }
                 document.documentElement.removeAttribute(CLOSING_MARK);
                 closing = null;
             };
-            requestAnimationFrame(done);
+            feature.frame(done);
         }, CLOSE_MS);
     }
 
@@ -784,7 +830,7 @@
     function barKeyAt(x: number, y: number): DockKey | null | undefined {
         for (const el of document.elementsFromPoint(x, y)) {
             if (el.closest('.kasp-lc-button') !== null) return 'combos';
-            if (el.closest('.FooterComponentStyle-footer') === null) continue;
+            if (el.closest(dot(GAME_CLASS.footer)) === null) continue;
             return DOCK_KEYS.find((k) => k !== 'combos' && el.closest(`.${DOCK[k].button}`) !== null) ?? null;
         }
         return undefined;
@@ -818,7 +864,7 @@
         const combos = combosWindow();
         if (combos !== undefined && combos.isOpen()) {
             if (target.closest('#kasp-lobby-combos, .kasp-dock-tabs, .kasp-lc-button, #modal-root') !== null) return;
-            if (target.closest('.FooterComponentStyle-footer') !== null) {
+            if (target.closest(dot(GAME_CLASS.footer)) !== null) {
                 // news, chat or friends: ours goes once the game has drawn it; anything else on the bar (the clan): at once
                 const key = DOCK_KEYS.find((k) => k !== 'combos' && target.closest(`.${DOCK[k].button}`) !== null);
                 markSwap();
@@ -866,20 +912,35 @@
             tab.type = 'button';
             tab.className = 'kasp-dock-tab';
             tab.dataset.tab = name;
-            tab.addEventListener('click', () => swapTo(name));
+            feature.onElement(tab, 'click', () => swapTo(name));
             tabs.append(tab);
         }
         document.body.append(tabs);
     }
 
+    // the async actions as the clicks start them, through the box (a rejection counts as an error)
+    const startGo = feature.guard(go);
+    const startAddFromChat = feature.guard(addFromChat);
+
     if (!(window.__kaspPage?.isOn('kasp_lobbyui') ?? true)) return;
     document.documentElement.setAttribute('data-kasp-lobby-ui', '');
+    // Switched off: the game's own lobby look again, and nothing of ours left half done (the box has taken its listeners, frames,
+    // timers and watchers away).
+    feature.onOff(() => {
+        for (const stop of [...waits]) stop();
+        for (const mark of ['data-kasp-lobby-ui', TRIP_MARK, CALM_MARK, SWAP_MARK, CLOSING_MARK]) document.documentElement.removeAttribute(mark);
+        for (const ours of document.querySelectorAll('.kasp-modes, .kasp-modes-arrow, .kasp-dock-tabs')) ours.remove();
+        block.remove();
+        note.remove();
+        closing = null;
+        if (lobbyCombos?.isOpen() === true) lobbyCombos.close();
+    });
     // in the capture phase on the page's top, so they come before the game's own (its click handling sits lower, on its root; its keys
     // are added after this script)
-    document.addEventListener('click', onDockClick, true);
-    window.addEventListener('keydown', onDockKey, true);
+    feature.listen<MouseEvent>(document, 'click', onDockClick, true);
+    feature.listen<KeyboardEvent>(window, 'keydown', onDockKey, true);
     // for the Combos window's bar button (lobby_combos.ts): switch to it, or close it with the dock's closing animation
-    window.__kaspDock = {
+    const dock: KaspDock = {
         swapTo: (key) => {
             if (DOCK_KEYS.includes(key as DockKey)) {
                 if (!DOCK_KEYS.some((k) => k !== key && isOpen(k)) && key === 'combos') combosWindow()?.open();
@@ -892,12 +953,12 @@
         },
     };
     // the news and chat lists' glide: hooked on each list the first time the mouse comes over it; a press on a list stops its glide
-    const glides = window.__kaspGlide;
-    if (glides !== undefined) glides.hookLists(DOCK_LISTS, glides.glider(true));
+    kaspGlide.hookLists(DOCK_LISTS, kaspGlide.glider(true));
     const addOurs = (): void => {
         addTiles();
         addDockTabs();
     };
     if (document.body !== null) addOurs();
-    else document.addEventListener('DOMContentLoaded', addOurs, { once: true });
+    else feature.listen(document, 'DOMContentLoaded', addOurs, { once: true });
+    return dock;
 })();

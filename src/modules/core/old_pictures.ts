@@ -7,11 +7,34 @@
 // server and never change, and an augment added after the devs' change has no old picture and keeps the game's own, so there is
 // no upkeep.
 // This script does two things. It tells the page (kasp:old-pictures), where src/injector.ts swaps an address as the game assigns
-// it, and it publishes window.kaspOldPictures so the modules that draw a game picture themselves (augments.ts) show the same
+// it, and it exports kaspOldPictures so the modules that draw a game picture themselves (augments.ts) show the same
 // picture: the page's hooks never see what an isolated script writes. The rule for a stable path and a file name is also written in
 // src/injector.ts and in scripts/old-style-picture/lib.mjs, on purpose, since scripts share no imports; change all three together.
-// Off when its switch, kasp_old_pictures, is off in the extension's settings tab.
-(function () {
+// Off when its switch, kasp_old_pictures, is off in the extension's settings tab. Its start work runs in a feature box
+// (core/box.ts); switched off, nothing changes: the list already sent stays with the injector, and swap still answers.
+import { startBox } from './box';
+import { kaspSwitches } from './switches';
+
+// Posted once by src/modules/old_pictures.ts to src/injector.ts: the address of the folder of bundled old augment pictures and the
+// stable path of each one that has a file in it (a picture's address without its version folder, for example
+// /634/112237/40/362/image.svg). Until it arrives, and unless it checks out, the injector swaps no picture.
+interface KaspOldPicturesMessage {
+    readonly type: "kasp:old-pictures";
+    readonly base: string;
+    readonly keys: string[];
+}
+
+// Published by src/modules/old_pictures.ts. swap(address) is the address of the old picture for a game picture's address, or the
+// address itself when there is none, or before the list is loaded, or when the module is off. keyOf(address) is a picture's
+// stable path, whether it is the game's address or the bundled file that stands for it, and any other address comes back as it is.
+// markFailed(address) is for a game address whose old picture did not load: swap gives the game's own from then on.
+interface KaspOldPictures {
+    readonly swap: (address: string) => string;
+    readonly keyOf: (address: string) => string;
+    readonly markFailed: (address: string) => void;
+}
+
+export const kaspOldPictures: KaspOldPictures = (function () {
     'use strict';
 
     const LOG = '[KI-test][old pictures]';
@@ -32,7 +55,7 @@
 
     // The user's switch, set in the extension's settings tab: read once at start through the switch service
     // (src/modules/switches.ts), so a change applies after a reload. Without the service the switch counts as on.
-    const switchedOn = window.kaspSwitches?.isOn(SWITCH_KEY) ?? true;
+    const switchedOn = kaspSwitches.isOn(SWITCH_KEY);
 
     function describeError(e: unknown): string {
         return e instanceof Error ? e.message : String(e);
@@ -82,7 +105,7 @@
         if (path !== null) failed.add(path);
     }
 
-    window.kaspOldPictures = { swap, keyOf, markFailed };
+    const service: KaspOldPictures = { swap, keyOf, markFailed };
 
     function readList(value: unknown): ReadonlySet<string> | null {
         if (typeof value !== 'object' || value === null) return null;
@@ -111,6 +134,9 @@
         }
     }
 
-    if (!switchedOn) console.log(`${LOG} disabled (switch ${SWITCH_KEY} is off)`);
-    else void load();
+    startBox('old-pictures', (box) => {
+        if (!switchedOn) console.log(`${LOG} disabled (switch ${SWITCH_KEY} is off)`);
+        else box.guard(load)();
+    });
+    return service;
 })();

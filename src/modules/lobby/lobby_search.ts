@@ -1,14 +1,30 @@
 // MAIN-world content script (26d step 9, owner 2026-11-24): the battle search moment. While the game searches, the one sound the
 // player picked plays in a loop from the search's start to its end, then fades out (Battle search > Search sound: a sonar or one
 // of two alarms; never two together); the files are in extension/sounds/ (credits in SEARCH-SOUNDS-CREDITS.txt; the first try's
-// sounds made by code were not liked). lobby.ts reads window.__kaspSearch in its own lobby frames for the rest: the camera's ready
+// sounds made by code were not liked). lobby.ts reads kaspSearch in its own lobby frames for the rest: the camera's ready
 // shot, the drone escort, the hangar on alert (the emergency lights) and the hangar sounds turned down.
 // Nothing watches the page: the stylesheet (end of lobby_ui.css) plays a 1 ms animation on <body> each time the game's search box
 // comes or goes; this file only answers those animation events. The
 // switches and the Sound dropdown (Battle search, in the settings tab) are read at each search start, so a change applies at the
 // next search.
-(function () {
+// It runs in a feature box (core/box.ts, build-plan 34f5), made at load and kept: its timer and listeners go through the box, and so
+// does the owner's console tool. Switched off, the search's sound stops and the search counts as over for lobby.ts.
+import { startBox } from '../core/box';
+
+// The battle search moment (26d step 9, src/modules/lobby_search.ts), read by lobby.ts in its lobby frames: on while the game
+// searches; the other four are the switches as they were at the search's start .
+interface KaspSearch {
+    on: boolean;
+    camera: boolean;
+    drone: boolean;
+    alert: boolean;
+    room: boolean;
+}
+
+export const kaspSearch: KaspSearch = (function () {
     'use strict';
+
+    const feature = startBox('lobby-search', () => {});
 
     const KEYS = {
         camera: 'kasp_searchcamera',
@@ -44,7 +60,6 @@
     }
 
     const search: KaspSearch = { on: false, camera: false, drone: false, alert: false, room: false };
-    window.__kaspSearch = search;
     // the sound of this search (null = none)
     let pick: Pick | null = null;
     let offAt = -Infinity;
@@ -168,8 +183,8 @@
     // before); audio() wakes it at the next search.
     let sleepTimer = 0;
     function sleepAfter(seconds: number): void {
-        window.clearTimeout(sleepTimer);
-        sleepTimer = window.setTimeout(() => {
+        feature.clear(sleepTimer);
+        sleepTimer = feature.timeout(() => {
             if (ctx !== null && ctx.state === 'running' && !search.on && playing === null) ctx.suspend().catch(() => {});
         }, seconds * 1000);
     }
@@ -187,7 +202,7 @@
         else if (event.animationName === 'kasp-search-off') end();
     }
 
-    document.addEventListener('animationstart', onAnimation);
+    feature.listen<AnimationEvent>(document, 'animationstart', onAnimation);
 
     // Made ahead (2026-11-26, the owner's trace of a first search: making the audio and reading the sound at the click took about 50 ms,
     // right as the lift started): once the page has loaded (the game's loading screen, nobody playing yet), the audio is made and the
@@ -201,16 +216,24 @@
         sleepAfter(0);
     }
     if (document.readyState === 'complete') warm();
-    else window.addEventListener('load', () => window.setTimeout(warm, 0), { once: true });
+    else feature.listen(window, 'load', () => feature.timeout(warm, 0), { once: true });
+
+    // Switched off: the sound stops at once and the search counts as over (lobby.ts reads it each lobby frame).
+    feature.onOff(() => {
+        search.on = false;
+        fadeOut(0);
+        ctx?.suspend().catch(() => {});
+    });
 
     // For the owner's console checks (probe 15): stop the search's sound, or start it again.
     window.__kaspSearchSound = {
-        stop: () => {
+        stop: feature.guard(() => {
             fadeOut(0.1);
             sleepAfter(0.3);
-        },
-        play: () => {
+        }),
+        play: feature.guard(() => {
             if (search.on && pick !== null) play(pick);
-        },
+        }),
     };
+    return search;
 })();

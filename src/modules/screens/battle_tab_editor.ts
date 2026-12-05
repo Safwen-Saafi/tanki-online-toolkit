@@ -1,5 +1,5 @@
 // Isolated-world content script: the battle tab colours editor (build-plan 32b; its look, layout B, build-plan 32e). The settings
-// tab's Edit button opens it (window.kaspTabEditor.open): a window in our garage and lobby glass, in the page's body, with a full
+// tab's Edit button opens it (kaspTabEditor.open): a window in our garage and lobby glass, in the page's body, with a full
 // copy of the real battle tab on the left (extension/data/battle_tab_copy.json, made by scripts/battle-tab-copy/make.mjs, made-up
 // names and the game's pictures bundled in extension/battle_tab_copy/), over no map or one of the owner's battle screenshots
 // (extension/battle_tab_copy/maps/), and on the right a glass panel showing one part at a time, picked on a rail of three buttons:
@@ -7,21 +7,47 @@
 // (the draft); Save writes the draft to the saved keys in one go, and battle_tab.ts applies them to the real tab. Undo puts the
 // draft back to what is saved; closing drops it. While the window is open its keys and clicks stop here, so the game behind never
 // gets them. Nothing of it runs in a battle, and nothing runs while it is closed.
-(function () {
+// It has a feature box (core/box.ts; called feature here, since box is one of its colours), made at load with nothing to start and
+// kept for the window: switched off, the editor closes, as with its close button, and nothing unsaved is saved.
+import { kaspRowLooks, kaspTabRules } from '../battle/battle_tab';
+import { startBox } from '../core/box';
+import { kaspSwitches } from '../core/switches';
+import type { KaspFlagGroup, KaspRowLook, KaspTabDirection, KaspTabEffect, KaspTabRules } from '../battle/battle_tab';
+
+// Published by src/modules/screens/battle_tab_editor.ts (build-plan 32b), the battle tab colours editor. open(language, saved) opens
+// its window over the settings (saved is called after each Save); close() closes it and drops what is not saved; summary() is what the
+// settings panel's card shows (32e): the saved background (a colour or a gradient), allies, enemies, own row, text and box colours as
+// CSS, whether everything is the game's own, and for its small own row the row's and the text's colours, the saved look's id (or
+// null; settings_tab.ts finds it in kaspRowLooks) and the effect with its name in the language asked.
+interface KaspTabEditorSummary {
+    readonly swatches: readonly string[];
+    readonly gameOwn: boolean;
+    readonly own: string;
+    readonly text: string;
+    readonly look: string | null;
+    readonly effect: string | null;
+    readonly effectName: string | null;
+}
+
+interface KaspTabEditor {
+    readonly open: (language: KaspLanguageCode, saved?: () => void) => void;
+    readonly close: () => void;
+    readonly summary: (language: KaspLanguageCode) => KaspTabEditorSummary;
+}
+
+export const kaspTabEditor: KaspTabEditor = (function () {
     'use strict';
 
     const LOG = '[KI-test][tab-editor]';
+    // nothing to start at load: the box is kept for the window, and closes it when it goes off
+    const feature = startBox('battle-tab-editor', () => undefined);
+    feature.onOff(closeEditor);
     const COPY_FILE = 'data/battle_tab_copy.json';
     // In the copy every extension address starts with this (make.mjs); it becomes the extension's own address here.
     const EXT = '{ext}';
-    // What a good key is: battle_tab.ts's rules (window.kaspTabRules, audit F-71), so the editor reads and saves the keys exactly as
-    // a battle reads them. battle_tab.js loads before this script; without it there is no editor.
-    const published = window.kaspTabRules;
-    if (published === undefined) {
-        console.warn(`${LOG} the battle tab rules are missing; the editor is off`);
-        return;
-    }
-    const rules: KaspTabRules = published;
+    // What a good key is: battle_tab.ts's rules (kaspTabRules, audit F-71), so the editor reads and saves the keys exactly as
+    // a battle reads them.
+    const rules: KaspTabRules = kaspTabRules;
 
     // The saved keys (battle_tab.ts reads them; 32c and 32d read them too). No key = the game's own colour (FALLBACK); the own row
     // with no key follows the allies' colour, and the background with no second colour is one colour, as before the editor.
@@ -49,7 +75,7 @@
     const GAME_SOLID = rules.gameSolid;
     const isFrostOrOff = (value: number): boolean => value === 0 || rules.isFrost(value);
 
-    // My row look (build-plan 32c): a look from data/row_looks.json (window.kaspRowLooks, battle_tab.ts) behind the own row and an
+    // My row look (build-plan 32c): a look from data/row_looks.json (kaspRowLooks, battle_tab.ts) behind the own row and an
     // effect over it. Their keys are locked (32d's presets store them); battle_tab.ts reads them too.
     const LOOK_KEY = 'kasp_tabrow_look';
     const EFFECT_KEY = 'kasp_tabrow_effect';
@@ -166,7 +192,7 @@
 
     // ---- the saved colours ----
 
-    const choice = (key: string): string | null => window.kaspSwitches?.getChoice(key) ?? null;
+    const choice = (key: string): string | null => kaspSwitches.getChoice(key);
     const colourOf = (key: string): string | null => rules.colour(choice(key));
 
     function readSaved(): Colours {
@@ -197,7 +223,7 @@
     // Writes every key; a value equal to its default removes the key, as the colour rows always did.
     function writeSaved(colours: Colours): void {
         const set = (key: string, value: string | null): void => {
-            window.kaspSwitches?.setChoice(key, value);
+            kaspSwitches.setChoice(key, value);
         };
         for (const part of ['bg', 'allies', 'enemies', 'box', 'text'] as const) set(KEYS[part], colours[part] === FALLBACK[part] ? null : colours[part]);
         set(KEYS.own, colours.own);
@@ -283,7 +309,7 @@
     }
 
     function writeSlot(key: string, c: Colours | null): void {
-        window.kaspSwitches?.setChoice(key, c === null ? null : JSON.stringify({ v: SLOT_VERSION, ...c }));
+        kaspSwitches.setChoice(key, c === null ? null : JSON.stringify({ v: SLOT_VERSION, ...c }));
     }
 
     // ---- the copy's data, checked before use ----
@@ -511,9 +537,8 @@
 
     interface Open {
         readonly veil: HTMLElement;
-        readonly onKey: (event: KeyboardEvent) => void;
-        readonly onWheel: (event: WheelEvent) => void;
-        readonly onResize: () => void;
+        // the removers of its window listeners
+        readonly removers: ReadonlyArray<() => void>;
     }
     let open: Open | null = null;
 
@@ -551,7 +576,7 @@
             made.setAttribute('role', 'radio');
             if (id !== 'plain') made.style.setProperty('background-image', `url("${mapAddress(id)}")`);
             made.append(element('span', '', TEXT.maps[language][id]));
-            made.addEventListener('click', () => {
+            feature.onElement(made, 'click', () => {
                 map = id;
                 showMap();
             });
@@ -626,7 +651,7 @@
             made.type = 'button';
             made.className = 'kasp-tab-editor-preset';
             made.append(strip(preset.c), element('span', '', preset.name[language]));
-            made.addEventListener('click', () => load(preset.c));
+            feature.onElement(made, 'click', () => load(preset.c));
             presets.append(made);
             return [preset.c, made];
         });
@@ -667,22 +692,22 @@
                     const yes = small(TEXT.yes[language]);
                     const no = small(TEXT.no[language]);
                     actions.append(element('span', 'kasp-tab-editor-muted', asking === 'overwrite' ? TEXT.overwriteAsk[language] : TEXT.removeAsk[language]), yes, no);
-                    yes.addEventListener('click', () => {
+                    feature.onElement(yes, 'click', () => {
                         writeSlot(key, asking === 'overwrite' ? draft : null);
                         kept = readSlot(key);
                         render(null, true);
                     });
-                    no.addEventListener('click', () => render(null, true));
+                    feature.onElement(no, 'click', () => render(null, true));
                     yes.focus();
                     return;
                 }
                 const loadButton = small(TEXT.load[language]);
                 loadButton.disabled = kept === null;
-                loadButton.addEventListener('click', () => {
+                feature.onElement(loadButton, 'click', () => {
                     if (kept !== null) load(kept);
                 });
                 const store = small(kept === null ? TEXT.saveHere[language] : TEXT.overwrite[language]);
-                store.addEventListener('click', () => {
+                feature.onElement(store, 'click', () => {
                     if (kept !== null) {
                         render('overwrite');
                         return;
@@ -697,7 +722,7 @@
                     const remove = small('✕', `${TEXT.remove[language]}: ${name}`);
                     remove.classList.add('kasp-tab-editor-icon');
                     remove.title = TEXT.remove[language];
-                    remove.addEventListener('click', () => render('remove'));
+                    feature.onElement(remove, 'click', () => render('remove'));
                     actions.append(remove);
                 }
             };
@@ -761,19 +786,19 @@
             made.title = TEXT.dirNames[language][dir];
             made.setAttribute('role', 'radio');
             made.setAttribute('aria-label', TEXT.dirNames[language][dir]);
-            made.addEventListener('click', () => change({ ...draft, dir }));
+            feature.onElement(made, 'click', () => change({ ...draft, dir }));
             directions.append(made);
             return [dir, made];
         });
         gradient.append(toggle, element('span', '', TEXT.gradient[language]), bg2Chip, directions);
         colours.append(bgCell.cell, gradient);
-        bgCell.input.addEventListener('input', () => change({ ...draft, bg: bgCell.input.value.toLowerCase() }));
-        bg2Input.addEventListener('input', () => {
+        feature.onElement(bgCell.input, 'input', () => change({ ...draft, bg: bgCell.input.value.toLowerCase() }));
+        feature.onElement(bg2Input, 'input', () => {
             lastBg2 = bg2Input.value.toLowerCase();
             change({ ...draft, bg2: lastBg2 });
         });
-        toggle.addEventListener('click', () => change({ ...draft, bg2: draft.bg2 === null ? lastBg2 : null }));
-        bgCell.reset.addEventListener('click', () => change({ ...draft, bg: FALLBACK.bg, bg2: null, dir: '180deg' }));
+        feature.onElement(toggle, 'click', () => change({ ...draft, bg2: draft.bg2 === null ? lastBg2 : null }));
+        feature.onElement(bgCell.reset, 'click', () => change({ ...draft, bg: FALLBACK.bg, bg2: null, dir: '180deg' }));
         refreshers.push(() => {
             showColour(bgCell, draft.bg);
             const on = draft.bg2 !== null;
@@ -794,8 +819,8 @@
         // the plain colours, and the own row, which follows the allies' colour until one is picked
         const plain = (part: Exclude<Plain, 'bg'>, label: string): void => {
             const made = colourCell(label);
-            made.input.addEventListener('input', () => change({ ...draft, [part]: made.input.value.toLowerCase() }));
-            made.reset.addEventListener('click', () => change({ ...draft, [part]: FALLBACK[part] }));
+            feature.onElement(made.input, 'input', () => change({ ...draft, [part]: made.input.value.toLowerCase() }));
+            feature.onElement(made.reset, 'click', () => change({ ...draft, [part]: FALLBACK[part] }));
             refreshers.push(() => {
                 showColour(made, draft[part]);
                 made.reset.disabled = draft[part] === FALLBACK[part];
@@ -805,11 +830,11 @@
         plain('allies', TEXT.allies[language]);
         plain('enemies', TEXT.enemies[language]);
         const ownCell = colourCell(TEXT.own[language]);
-        ownCell.input.addEventListener('input', () => {
+        feature.onElement(ownCell.input, 'input', () => {
             const value = ownCell.input.value.toLowerCase();
             change({ ...draft, own: value === draft.allies ? null : value });
         });
-        ownCell.reset.addEventListener('click', () => change({ ...draft, own: null }));
+        feature.onElement(ownCell.reset, 'click', () => change({ ...draft, own: null }));
         refreshers.push(() => {
             showColour(ownCell, draft.own ?? draft.allies, draft.own ?? TEXT.followsAllies[language]);
             ownCell.reset.disabled = draft.own === null;
@@ -828,7 +853,7 @@
             input.min = String(range.min);
             input.max = String(range.max);
             input.step = String(range.step);
-            input.addEventListener('input', () => change(set(Number(input.value))));
+            feature.onElement(input, 'input', () => change(set(Number(input.value))));
             cell.append(element('span', '', name), shown, input, element('small', '', hint));
             refreshers.push(() => {
                 input.value = String(value(draft));
@@ -843,7 +868,7 @@
         parts.colours.append(section(heading(TEXT.colours[language]), colours), section(heading(TEXT.background[language]), solid, frost));
 
         // ---- My row: the look (32c), the three kinds, a search over the flags, and the kind's tiles, each a small own row with
-        // that look, None first. The looks come from their file (window.kaspRowLooks, read once); until it is read the part is
+        // that look, None first. The looks come from their file (kaspRowLooks, read once); until it is read the part is
         // empty, and if it cannot be read a line says so, while the colours and the effect work as ever. Then the effect. ----
         let looks = new Map<string, KaspRowLook>();
         // whether the file's answer came (the looks, or that it cannot be read)
@@ -871,7 +896,7 @@
             const kinds = segment(TEXT.look[language]);
             const kindButtons = KINDS.map((kind): [Kind, HTMLButtonElement] => {
                 const made = segButton(TEXT.kinds[language][kind]);
-                made.addEventListener('click', () => {
+                feature.onElement(made, 'click', () => {
                     shown = kind;
                     show();
                 });
@@ -883,7 +908,7 @@
             groups.classList.add('kasp-tab-editor-groups');
             const groupButtons = GROUPS.map((g): [KaspFlagGroup, HTMLButtonElement] => {
                 const made = segButton(TEXT.groups[language][g]);
-                made.addEventListener('click', () => {
+                feature.onElement(made, 'click', () => {
                     group = g;
                     search.value = '';
                     filter();
@@ -913,7 +938,7 @@
                 const picture = document.createElement('i');
                 picture.style.setProperty('background', layers);
                 made.append(picture, element('span', '', name));
-                made.addEventListener('click', () => change({ ...draft, look: id }));
+                feature.onElement(made, 'click', () => change({ ...draft, look: id }));
                 tileIds.set(made, id);
                 return made;
             };
@@ -952,7 +977,7 @@
                     made.setAttribute('aria-pressed', String(on));
                 }
             };
-            search.addEventListener('input', filter);
+            feature.onElement(search, 'input', filter);
             const refreshTiles = (): void => {
                 const on = drawnLook()?.id ?? null;
                 for (const [made, id] of tileIds) {
@@ -994,7 +1019,7 @@
         const effectButtons = [null, ...EFFECTS].map((effect): [Effect | null, HTMLButtonElement] => {
             const made = segButton(effect === null ? TEXT.none[language] : TEXT.effects[language][effect]);
             made.setAttribute('role', 'radio');
-            made.addEventListener('click', () => change({ ...draft, effect }));
+            feature.onElement(made, 'click', () => change({ ...draft, effect }));
             effects.append(made);
             return [effect, made];
         });
@@ -1013,8 +1038,8 @@
         const undo = button('', TEXT.undo[language]);
         const save = button('kasp-tab-editor-save', TEXT.save[language]);
         foot.append(state, undo, save);
-        undo.addEventListener('click', () => change(stored));
-        save.addEventListener('click', () => {
+        feature.onElement(undo, 'click', () => change(stored));
+        feature.onElement(save, 'click', () => {
             writeSaved(draft);
             stored = readSaved();
             draft = stored;
@@ -1041,7 +1066,7 @@
             made.className = 'kasp-tab-editor-rail-button kasp-tab-editor-glass';
             made.setAttribute('role', 'tab');
             made.append(drawing(RAIL_ICONS[id]), element('span', '', TEXT.parts[language][id]));
-            made.addEventListener('click', () => {
+            feature.onElement(made, 'click', () => {
                 part = id;
                 showPart();
             });
@@ -1095,8 +1120,7 @@
         paint();
         showPart();
 
-        const rowLooks = window.kaspRowLooks;
-        (rowLooks === undefined ? Promise.resolve(null) : rowLooks.load()).then((list) => {
+        kaspRowLooks.load().then(feature.guard((list: readonly KaspRowLook[] | null) => {
             if (open?.veil !== veil) return;
             if (list === null) {
                 lookPart.append(element('div', 'kasp-tab-editor-missing', TEXT.noLooks[language]));
@@ -1107,7 +1131,7 @@
             }
             buildLooks(list);
             paint();
-        }).catch(() => undefined);
+        })).catch(() => undefined);
 
         // The copy in the stage's middle, scaled down to fit, never up. Plain: the tab alone. A map: the whole battle screen
         // (1919 x 1079), the tab centred on it across and up-down, as the game shows it.
@@ -1122,7 +1146,7 @@
             fit();
         }
         showMap();
-        loadCopy().then((file) => {
+        loadCopy().then(feature.guard((file: CopyFile | null) => {
             if (open?.veil !== veil) return;
             if (file === null) {
                 frame.replaceWith(element('div', 'kasp-tab-editor-missing', TEXT.noCopy[language]));
@@ -1151,22 +1175,22 @@
                 scaled.style.transform = `scale(${scale})`;
             };
             fit();
-        }).catch(() => undefined);
+        })).catch(() => undefined);
 
         // Its clicks and keys stop here, so the game behind never gets them. A click on the veil, started on the veil, closes it
         // (a drag from inside to outside does not); Escape closes it. Other keys keep their own use inside the window (Tab, Space
         // and Enter on a button, the colour picker), only the game does not get them.
         let downOnVeil = false;
-        veil.addEventListener('pointerdown', (event) => {
+        feature.onElement(veil, 'pointerdown', (event) => {
             downOnVeil = event.target === veil;
         });
         for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick', 'contextmenu']) {
-            veil.addEventListener(kind, (event) => event.stopPropagation());
+            feature.onElement(veil, kind, (event) => event.stopPropagation());
         }
-        veil.addEventListener('click', (event) => {
+        feature.onElement(veil, 'click', (event) => {
             if (event.target === veil && downOnVeil) closeEditor();
         });
-        closeButton.addEventListener('click', closeEditor);
+        feature.onElement(closeButton, 'click', closeEditor);
         const onKey = (event: KeyboardEvent): void => {
             event.stopImmediatePropagation();
             if (event.type === 'keydown' && event.key === 'Escape') {
@@ -1196,10 +1220,12 @@
             if (!canScroll(event.target, event.deltaY, event.deltaX)) event.preventDefault();
         };
         const onResize = (): void => fit();
-        for (const kind of ['keydown', 'keyup', 'keypress']) window.addEventListener(kind, onKey as EventListener, true);
-        window.addEventListener('wheel', onWheel, { capture: true, passive: false });
-        window.addEventListener('resize', onResize);
-        open = { veil, onKey, onWheel, onResize };
+        const removers = [
+            ...['keydown', 'keyup', 'keypress'].map((kind) => feature.listen(window, kind, onKey, true)),
+            feature.listen(window, 'wheel', onWheel, { capture: true, passive: false }),
+            feature.listen(window, 'resize', onResize),
+        ];
+        open = { veil, removers };
         document.body.append(veil);
         fit();
         closeButton.focus();
@@ -1208,13 +1234,11 @@
     // Closing drops the draft: nothing was saved but by Save.
     function closeEditor(): void {
         if (open === null) return;
-        const { veil, onKey, onWheel, onResize } = open;
+        const { veil, removers } = open;
         open = null;
-        for (const kind of ['keydown', 'keyup', 'keypress']) window.removeEventListener(kind, onKey as EventListener, true);
-        window.removeEventListener('wheel', onWheel, true);
-        window.removeEventListener('resize', onResize);
+        for (const remove of removers) remove();
         veil.remove();
     }
 
-    window.kaspTabEditor = { open: openEditor, close: closeEditor, summary };
+    return { open: openEditor, close: closeEditor, summary };
 })();

@@ -2,7 +2,11 @@
 // The line is hidden by a stylesheet (extension/styles/debug_line.css), which the manifest always loads, so this script only
 // switches it: while its switch is off, it puts the attribute data-kasp-show-debug-line on the page's root element, and the
 // stylesheet's rule applies only without it. It runs at document_start, before the game draws anything, so the line never shows first.
-(function () {
+// It runs in a feature box (core/box.ts): switched off, it takes its attribute away, as if it never ran (the line hidden).
+import { startBox } from '../core/box';
+import { kaspSwitches } from '../core/switches';
+
+startBox('debug-line', (box) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_debugline';
@@ -14,6 +18,7 @@
 
     // The user's switch, set in the extension's settings tab: read at start, and the switch service (src/modules/switches.ts)
     // calls back with every change, so it applies at once. Without the service the switch counts as on.
-    apply(window.kaspSwitches?.isOn(SWITCH_KEY) ?? true);
-    window.kaspSwitches?.onChange(SWITCH_KEY, apply);
-})();
+    box.onOff(() => document.documentElement.removeAttribute(SHOW_ATTRIBUTE));
+    apply(kaspSwitches.isOn(SWITCH_KEY));
+    kaspSwitches.onChange(SWITCH_KEY, box.guard(apply));
+});

@@ -3,7 +3,53 @@
 // script only switches it and hands it the player's colours: while an icon switch is off, it puts that switch's attribute on the
 // page's root element, and its colour rules apply only without it, so the game's own icons show; while "Own colours" is on, it
 // marks the root element and writes the picked colours as variables there.
-(function () {
+// Its start work runs in a feature box (core/box.ts): switched off, the tab keeps its last colours, and a change in the settings
+// applies after a reload. The rules and the row looks it exports stay outside the box; a file that calls them runs them in its own.
+import { startBox } from '../core/box';
+import { kaspSwitches } from '../core/switches';
+
+// One look behind the player's own row in the battle tab (build-plan 32c), from extension/data/row_looks.json: its id (the saved
+// kasp_tabrow_look), its kind, its name in both languages, and its CSS background layers with the extension's own address already
+// put in.
+// A flag's group, the editor's tabs over the flags: a country, a region, an organization, an empire, an order, a pirate flag or an old state.
+export type KaspFlagGroup = 'country' | 'region' | 'org' | 'empire' | 'order' | 'pirate' | 'state';
+
+export interface KaspRowLook {
+    readonly id: string;
+    readonly kind: 'shape' | 'flag' | 'stamp';
+    // flags only (a flag the file gives no known group is a country)
+    readonly group?: KaspFlagGroup;
+    readonly name: { readonly EN: string; readonly RU: string };
+    readonly layers: string;
+}
+
+// Published by src/modules/battle/battle_tab.ts (audit F-71): what a good battle tab key is, written once, so the battle and the
+// editor (battle_tab_editor.ts) read the keys the same way. Each read takes a saved value and gives it checked (a colour lower case),
+// or null for no key or a bad one. directions and effects are the good values in the editor's order; gameSolid is the game's 75.
+export type KaspTabDirection = '180deg' | '90deg' | '135deg';
+
+export type KaspTabEffect = 'shine' | 'glow' | 'pulse' | 'sparkle';
+
+export interface KaspTabRules {
+    readonly gameSolid: number;
+    readonly directions: readonly KaspTabDirection[];
+    readonly effects: readonly KaspTabEffect[];
+    readonly isSolid: (value: number) => boolean;
+    readonly isFrost: (value: number) => boolean;
+    readonly colour: (value: string | null) => string | null;
+    readonly direction: (value: string | null) => KaspTabDirection | null;
+    readonly effect: (value: string | null) => KaspTabEffect | null;
+    readonly solid: (value: string | null) => number | null;
+    readonly frost: (value: string | null) => number | null;
+}
+
+// Published by src/modules/battle/battle_tab.ts: the row looks, read from the file once and checked (null when the file is missing
+// or does not check out). The editor reads them here too.
+interface KaspRowLooks {
+    readonly load: () => Promise<readonly KaspRowLook[] | null>;
+}
+
+export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRules: KaspTabRules; readonly kaspRowLooks: KaspRowLooks } {
     'use strict';
 
     // The switch key, and the attribute that turns its colour rules off: the protection icons and their marker, then the
@@ -12,16 +58,6 @@
         { key: 'kasp_protectioncolours', plain: 'data-kasp-plain-protections' },
         { key: 'kasp_turretcolours', plain: 'data-kasp-plain-turrets' },
     ] as const;
-
-    // The user's switches, set in the extension's settings tab: read at start, and the switch service (src/modules/switches.ts)
-    // calls back with every change, so it applies at once. Without the service every switch counts as on.
-    for (const { key, plain } of SWITCHES) {
-        const apply = (on: boolean): void => {
-            document.documentElement.toggleAttribute(plain, !on);
-        };
-        apply(window.kaspSwitches?.isOn(key) ?? true);
-        window.kaspSwitches?.onChange(key, apply);
-    }
 
     // The battle tab's own colours (owner, 2026-11-11): while the switch is on, the root element carries data-kasp-tab-colours and
     // the stylesheet gives the Tab screen these colours; each saved one is written as a variable on the root element, and one
@@ -41,7 +77,7 @@
     // The gradient's direction key: top to bottom, left to right, or the diagonal; anything else is no key (top to bottom).
     const TAB_DIRECTION = 'kasp_tabcolour_dir';
 
-    // What a good key is, written once here and published (window.kaspTabRules) for the editor (battle_tab_editor.ts), so the
+    // What a good key is, written once here and exported (kaspTabRules) for the editor (battle_tab_editor.ts), so the
     // battle and the editor read the keys the same way (audit F-71). Each read gives the checked value, or null for no key or a
     // bad one. Solid is a whole 0 to 100 (the game's own 75); Frost an even 2 to 30 px (no key: off).
     const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
@@ -63,32 +99,15 @@
         solid: (value) => whole(value, isSolid),
         frost: (value) => whole(value, isFrost),
     };
-    window.kaspTabRules = rules;
-
     const ownColours = (on: boolean): void => {
         document.documentElement.toggleAttribute('data-kasp-tab-colours', on);
     };
-    ownColours(window.kaspSwitches?.isOn(TAB_SWITCH) ?? true);
-    window.kaspSwitches?.onChange(TAB_SWITCH, ownColours);
-    for (const { key, variable, mark } of TAB_COLOURS) {
-        const apply = (value: string | null): void => {
-            const style = document.documentElement.style;
-            const colour = rules.colour(value);
-            if (colour !== null) style.setProperty(variable, colour);
-            else style.removeProperty(variable);
-            if (mark !== undefined) document.documentElement.toggleAttribute(mark, colour !== null);
-        };
-        apply(window.kaspSwitches?.getChoice(key) ?? null);
-        window.kaspSwitches?.onChoice(key, apply);
-    }
     const applyDirection = (value: string | null): void => {
         const style = document.documentElement.style;
         const direction = rules.direction(value);
         if (direction !== null) style.setProperty('--kasp-tab-dir', direction);
         else style.removeProperty('--kasp-tab-dir');
     };
-    applyDirection(window.kaspSwitches?.getChoice(TAB_DIRECTION) ?? null);
-    window.kaspSwitches?.onChoice(TAB_DIRECTION, applyDirection);
 
     // Solid and Frost (build-plan 32e). Solid is how solid the background is (no key: the game's 75%); Frost blurs the battle behind
     // the tab (no key: off). A bad key is no key (rules above). Frost also marks the root element, so the stylesheet's blur exists
@@ -101,8 +120,6 @@
         if (solid !== null) style.setProperty('--kasp-tab-solid', `${solid}%`);
         else style.removeProperty('--kasp-tab-solid');
     };
-    applySolid(window.kaspSwitches?.getChoice(TAB_SOLID) ?? null);
-    window.kaspSwitches?.onChoice(TAB_SOLID, applySolid);
     const applyFrost = (value: string | null): void => {
         const root = document.documentElement;
         const frost = rules.frost(value);
@@ -110,8 +127,6 @@
         else root.style.removeProperty('--kasp-tab-frost');
         root.toggleAttribute('data-kasp-tab-frost', frost !== null);
     };
-    applyFrost(window.kaspSwitches?.getChoice(TAB_FROST) ?? null);
-    window.kaspSwitches?.onChoice(TAB_FROST, applyFrost);
 
     // My row look (build-plan 32c): a look behind the player's own row and an effect over it. The looks are in a bundled file, read
     // once, the first time one is needed (at start, or when the player picks one), never in a battle's frames. A saved look writes
@@ -154,11 +169,9 @@
             return loading;
         },
     };
-    window.kaspRowLooks = rowLooks;
-
     // a newer pick wins over a file read still on its way for an older one
     let lookTurn = 0;
-    const applyLook = (id: string | null): void => {
+    const applyLook = (id: string | null): Promise<void> | undefined => {
         const turn = ++lookTurn;
         const root = document.documentElement;
         const clear = (): void => {
@@ -169,7 +182,7 @@
             clear();
             return;
         }
-        void rowLooks.load().then((looks) => {
+        return rowLooks.load().then((looks) => {
             if (turn !== lookTurn) return;
             const look = looks?.find((l) => l.id === id);
             if (look === undefined) {
@@ -180,14 +193,48 @@
             root.setAttribute('data-kasp-tab-look', look.kind);
         });
     };
-    applyLook(window.kaspSwitches?.getChoice(LOOK_KEY) ?? null);
-    window.kaspSwitches?.onChoice(LOOK_KEY, applyLook);
 
     const applyEffect = (value: string | null): void => {
         const effect = rules.effect(value);
         if (effect !== null) document.documentElement.setAttribute('data-kasp-tab-effect', effect);
         else document.documentElement.removeAttribute('data-kasp-tab-effect');
     };
-    applyEffect(window.kaspSwitches?.getChoice(EFFECT_KEY) ?? null);
-    window.kaspSwitches?.onChoice(EFFECT_KEY, applyEffect);
+
+    // The start work, in the feature box: each switch and choice read once and hooked, after every helper above is made.
+    startBox('battle-tab', (box) => {
+        // The user's switches, set in the extension's settings tab: read at start, and the switch service (src/modules/switches.ts)
+        // calls back with every change, so it applies at once. Without the service every switch counts as on.
+        for (const { key, plain } of SWITCHES) {
+            const apply = (on: boolean): void => {
+                document.documentElement.toggleAttribute(plain, !on);
+            };
+            apply(kaspSwitches.isOn(key));
+            kaspSwitches.onChange(key, box.guard(apply));
+        }
+        ownColours(kaspSwitches.isOn(TAB_SWITCH));
+        kaspSwitches.onChange(TAB_SWITCH, box.guard(ownColours));
+        for (const { key, variable, mark } of TAB_COLOURS) {
+            const apply = (value: string | null): void => {
+                const style = document.documentElement.style;
+                const colour = rules.colour(value);
+                if (colour !== null) style.setProperty(variable, colour);
+                else style.removeProperty(variable);
+                if (mark !== undefined) document.documentElement.toggleAttribute(mark, colour !== null);
+            };
+            apply(kaspSwitches.getChoice(key));
+            kaspSwitches.onChoice(key, box.guard(apply));
+        }
+        applyDirection(kaspSwitches.getChoice(TAB_DIRECTION));
+        kaspSwitches.onChoice(TAB_DIRECTION, box.guard(applyDirection));
+        applySolid(kaspSwitches.getChoice(TAB_SOLID));
+        kaspSwitches.onChoice(TAB_SOLID, box.guard(applySolid));
+        applyFrost(kaspSwitches.getChoice(TAB_FROST));
+        kaspSwitches.onChoice(TAB_FROST, box.guard(applyFrost));
+        const look = box.guard(applyLook);
+        look(kaspSwitches.getChoice(LOOK_KEY));
+        kaspSwitches.onChoice(LOOK_KEY, look);
+        applyEffect(kaspSwitches.getChoice(EFFECT_KEY));
+        kaspSwitches.onChoice(EFFECT_KEY, box.guard(applyEffect));
+    });
+    return { kaspTabRules: rules, kaspRowLooks: rowLooks };
 })();

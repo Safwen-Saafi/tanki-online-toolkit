@@ -1,0 +1,127 @@
+// The game's own class names our code finds its screens by (build-plan 34i), each written once, here, under a plain name. When the
+// game renames one, the game update check names it (part 4 of its report, with the files that use its key), and the fix is one
+// line here. A rule test (rules.test.mjs) stops a game class name being written in a code string anywhere else in src/. The
+// stylesheets in extension/styles/ keep their own copies, since a stylesheet cannot read this file; the update check reads both.
+// A value is the class name, or the part of it a selector matches on. dot(name) gives ".name", having(name) gives
+// [class*="name"]; a selector of another shape is written where it is used.
+// Plain data: the injector imports it by name, and each world's files where they use it, so each built script that needs it
+// carries its own copy.
+
+export const GAME_CLASS = {
+    // ---- the start screen, the lobby and its windows ----
+    mainMenu: 'MainScreenComponentStyle-blockMainMenu',
+    playButton: 'MainScreenComponentStyle-buttonPlay',
+    // the box round PLAY
+    playBox: 'MainScreenComponentStyle-playButtonContainer',
+    playDisabled: 'MainScreenComponentStyle-disabledButtonPlay',
+    // the battle search's box
+    searchBox: 'MatchmakingWaitComponentStyle-container',
+    searchModeLabel: 'MatchmakingWaitComponentStyle-battleModeLabel',
+    lobbyLoader: 'LobbyLoaderComponentStyle-container',
+    // the player's progress block on the main screen
+    progress: 'UserInfoContainerStyle-containerProgressMainScreen',
+    // a menu item, in the garage's category bar and in an item's tab menu alike
+    menuItem: 'MenuComponentStyle-mainMenuItem',
+    // the top bar: its row, its back button, the buttons on its right
+    header: 'BreadcrumbsComponentStyle-headerContainer',
+    backButton: 'BreadcrumbsComponentStyle-backButton',
+    headerRight: 'BreadcrumbsComponentStyle-rightButtonsContainer',
+    headerIcons: 'HeaderCommonStyle-icons',
+    coins: 'UserScoreComponentStyle-coinsContainer',
+    scorePanel: 'UserScoreComponentStyle-blockRightPanel',
+    // the bottom bar and its buttons
+    footer: 'FooterComponentStyle-footer',
+    footerMenu: 'FooterComponentStyle-containerMenu',
+    newsButton: 'FooterComponentStyle-newsButton',
+    chatButton: 'FooterComponentStyle-chatButton',
+    friendButton: 'FooterComponentStyle-friendButton',
+    clanButton: 'FooterComponentStyle-clanButton',
+    newsWindow: 'NewsComponentStyle-newsWindow',
+    newsList: 'NewsComponentStyle-newsContainer',
+    newsClose: 'NewsComponentStyle-closeArea',
+    chatWindow: 'ChatComponentStyle-chatWindow',
+    chatList: 'ChatComponentStyle-messagesContainer',
+    chatRow: 'ChatComponentStyle-messageRow',
+    chatName: 'ChatComponentStyle-chatUserLabel',
+    chatNameBox: 'ChatComponentStyle-chatUserLabelsContainer',
+    chatTime: 'ChatComponentStyle-timeContainer',
+    chatClose: 'ChatComponentStyle-closeArea',
+    friendOnline: 'FriendListComponentStyle-greenTextOnline',
+
+    // ---- the battle ----
+    battleCanvas: 'BattleComponentStyle-canvasContainer',
+    battleChat: 'BattleChatComponentStyle-container',
+    // the start of the battle chat box's names (its input and the box round it)
+    battleChatInput: 'BattleChatComponentStyle-input',
+    battleChatInputBox: 'BattleChatComponentStyle-inputContainer',
+    // a player's name and rank (the kill line's own player)
+    playerNameRank: 'UserInfoContainerStyle-userNameRank',
+
+    // ---- the garage ----
+    garage: 'GarageCommonStyle-garageContainer',
+    garageTabBar: 'GarageMenuComponentStyle-garageMenuContainer',
+    // an item's tab menu (Augments, Skins, Shot color)
+    tabMenu: 'MenuComponentStyle-blockButtonsQECommunity',
+    subMenu: 'GarageCommonStyle-subMenu',
+    blurredLeftBlock: 'GarageCommonStyle-animatedBlurredLeftBlock',
+    garageMain: 'MountedItemsStyle-containerBlockGarage',
+    turretsHullsBlock: 'MountedItemsStyle-commonBlockForTurretsHulls',
+    itemPreview: 'MountedItemsStyle-itemPreview',
+    itemList: 'ListItemsComponentStyle-itemsListContainer',
+    itemImage: 'GarageItemComponentStyle-mainImg',
+    itemCardDescription: 'GarageItemComponentStyle-descriptionDevice',
+    itemDescription: 'TanksPartComponentStyle-descriptionContainer',
+    itemUpgrades: 'TanksPartComponentStyle-tankPartUpgrades',
+    // the amount of an item (shown on the Grenades screen)
+    itemAmount: 'TanksPartComponentStyle-amountItems',
+    itemName: 'ItemDescriptionComponentStyle-nameItem',
+    itemDescriptionBlock: 'ItemDescriptionComponentStyle-descriptionBlockDevice',
+    mountButton: 'GarageTurretsAlterationsComponentStyle-mountStandardButton',
+    alterationButton: 'AlterationButtonStyle-commonButton',
+    // the row of cards of the Augments, Skins and Shot color tabs, and a card's parts
+    cardRow: 'SkinsAndAlterationsStyle-SkinsVerticalComponent',
+    cardName: 'SkinCellStyle-nameDevices',
+    cardIcon: 'SkinCellStyle-iconCell',
+    cardMountIcon: 'SkinCellStyle-mountIcon',
+    grenadeView: 'GarageGrenadePreviewComponentStyle-view',
+    protectionStats: 'GarageProtectionsComponentStyle-blockParametersProtection',
+    suppliesStats: 'GarageSuppliesComponentStyle-blockStats',
+    paints: 'PaintsCollectionComponentStyle-containerPaints',
+    paintHeadline: 'PaintsCollectionComponentStyle-headlinePaint',
+    paintFullDescription: 'PaintsCollectionComponentStyle-fullDescriptionPaint',
+    paintCollection: 'PaintsCollectionComponentStyle-descriptionBlockCollection',
+    paintCaption: 'PaintsCollectionComponentStyle-captionPaint',
+    paintInfoBlock: 'PaintsCollectionComponentStyle-commonBlockFOrInfoAndCaptionCategory',
+    paintFavourite: 'PaintsCollectionComponentStyle-favoriteIconContainer',
+
+    // ---- the shop and the Containers screen ----
+    shopGrid: 'ShopCategoryOfferSectionStyle-containerItem',
+    // the overlay on a showcase card that cannot be bought
+    shopCardTaken: 'ShowcaseItemComponentStyle-disabledBackground',
+    containersScreen: 'ContainerInfoComponentStyle-lootBoxContainer',
+    rewardTile: 'RewardCardComponentStyle-imageBlock',
+    rewardName: 'ContainerInfoComponentStyle-rewardNameContainer',
+
+    // ---- the settings screen ----
+    settingsWindow: 'SettingsComponentStyle-containerBlock',
+    settingsContent: 'SettingsComponentStyle-blockContentOptions',
+    settingsActiveTab: 'SettingsMenuComponentStyle-activeItemOptions',
+    settingsScrollMenu: 'SettingsComponentStyle-scrollingMenu',
+    settingsOptions: 'SettingsComponentStyle-settingsBlockOptions',
+    settingsHeadline: 'SettingsComponentStyle-textHeadlineOptions',
+    settingsForm: 'GameSettingsStyle-containerFormOptions',
+    settingsBorderLine: 'SettingsComponentStyle-borderLineOption',
+    settingsBlock: 'SettingsComponentStyle-commonBlock',
+    settingsCheckRow: 'CheckBoxComponentStyle-oneSetting',
+    checkbox: 'CheckBoxStyle-checkbox',
+    settingsButtons: 'SettingsButtonsComponentStyle-containerGroupButton',
+
+    // ---- the loading screens ----
+    appLoader: 'ApplicationLoaderComponentStyle-container',
+} as const;
+
+// ".name": an element with exactly this class.
+export const dot = (name: string): string => `.${name}`;
+
+// [class*="name"]: an element with a class holding this text (the game's class names can gain a part).
+export const having = (name: string): string => `[class*="${name}"]`;

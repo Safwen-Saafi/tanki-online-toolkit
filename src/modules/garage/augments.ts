@@ -5,7 +5,36 @@
 // Augments, Skins and Shot color tabs) and the left panel's spec, the Containers screen, the battle tab. It has three switches in
 // the extension's settings tab: the augment info (the left panel's spec and the Containers screen's matching), the hidden cards,
 // and the battle tab's augment info.
-(function () {
+// It runs in a feature box (core/box.ts; called feature here, since box names the info boxes): switched off, the battle box hides
+// and the garage's drawings (hidden cards, the side panel and its spec, the Containers tiles' answers) go, since nothing would
+// follow the game's screens any more.
+import { GAME_CLASS, dot } from '../../game_classes';
+import { kaspGarage } from '../core/battle';
+import { startBox } from '../core/box';
+import { kaspGarageTab } from '../core/garage_tab';
+import { kaspLanguage } from '../core/language';
+import { kaspOldPictures } from '../core/old_pictures';
+import { kaspSwitches } from '../core/switches';
+import type { KaspGarageTab } from '../core/garage_tab';
+
+// The augment file the Augments bot publishes (bot/src/contract.ts). The names are load-bearing.
+interface Augment {
+    readonly name: string;
+    readonly advantages: readonly string[];
+    readonly disadvantages: readonly string[];
+    // The wiki's rank word (rare, epic, legendary, exotic); null in a version 1 file or when the wiki gives none.
+    readonly rarity: string | null;
+}
+
+interface AugmentsFile {
+    readonly schemaVersion: 1 | 2;
+    readonly language: KaspLanguageCode;
+    readonly generatedAt: string;
+    // item slug (a turret, or "hulls") -> augment name -> augment
+    readonly items: Readonly<Record<string, Readonly<Record<string, Augment>>>>;
+}
+
+startBox('augments', (feature) => {
     'use strict';
 
     const LOG = '[KI-test][augments]';
@@ -91,9 +120,9 @@
     // The user's switches, set in the extension's settings tab, through the switch service (src/modules/switches.ts). The
     // garage's two are read once at start, so a change applies after a reload; the battle tab's is followed live (18e).
     // Without the service every switch counts as on.
-    const infoOn = window.kaspSwitches?.isOn(INFO_SWITCH_KEY) ?? true;
-    const hiddenOn = window.kaspSwitches?.isOn(HIDDEN_SWITCH_KEY) ?? true;
-    let battleInfoOn = window.kaspSwitches?.isOn(BATTLE_INFO_SWITCH_KEY) ?? true;
+    const infoOn = kaspSwitches.isOn(INFO_SWITCH_KEY);
+    const hiddenOn = kaspSwitches.isOn(HIDDEN_SWITCH_KEY);
+    let battleInfoOn = kaspSwitches.isOn(BATTLE_INFO_SWITCH_KEY);
 
     // Keeps only the entries that are still a valid file; anything else counts as no cache.
     function readCache(): AugmentsCache {
@@ -160,7 +189,7 @@
 
     // A language change reloads the page, so the language the game starts in is the only one this page needs.
     async function loadAugments(): Promise<void> {
-        const language = await (window.kaspLanguage?.whenKnown ?? Promise.resolve<KaspLanguageCode>('EN'));
+        const language = await kaspLanguage.whenKnown;
         const cache = readCache();
         const entry = await loadLanguage(language, cache[language]);
         augmentsFile = entry?.file ?? null;
@@ -177,7 +206,7 @@
 
     // The turret or hull screen prints the item's name in its title ("Tsunami Mk3-8" or "Цунами Mk3-8"); the
     // Augments tab replaces that block, so the name is remembered while the title is up.
-    const ITEM_TITLE_SELECTOR = '.TanksPartComponentStyle-descriptionContainer .ItemDescriptionComponentStyle-nameItem';
+    const ITEM_TITLE_SELECTOR = `${dot(GAME_CLASS.itemDescription)} ${dot(GAME_CLASS.itemName)}`;
 
     let itemNames: ReadonlyMap<string, string> | null = null;
     let currentItem: string | null = null;
@@ -318,8 +347,8 @@
 
     // An augment's advantages and disadvantages, drawn after the wiki's augment page: in the garage's left panel for the selected
     // augment (section 5b), and in the battle tab's box (section 7).
-    const CARD_ROW_SELECTOR = '.SkinsAndAlterationsStyle-SkinsVerticalComponent';
-    const CARD_TITLE_SELECTOR = '.SkinCellStyle-nameDevices';
+    const CARD_ROW_SELECTOR = dot(GAME_CLASS.cardRow);
+    const CARD_TITLE_SELECTOR = dot(GAME_CLASS.cardName);
     const BATTLE_BOX_GAP = 16;
     const HEADINGS = {
         EN: { advantages: 'Advantages', disadvantages: 'Disadvantages' },
@@ -475,7 +504,7 @@
         rewardRequestGap = REWARD_REQUEST_GAP_MS;
         const item = currentItem;
         const row = document.querySelector(CARD_ROW_SELECTOR);
-        const tab = window.kaspGarageTab?.read() ?? null;
+        const tab = kaspGarageTab.read();
         if (tab !== lastTab) {
             lastTab = tab;
             removeHiddenMarks();
@@ -516,7 +545,7 @@
     // The left panel again, at once when the game changes it, before the browser draws the frame: waiting for the next frame's pass
     // drew the old augment's list for a frame or two under the new name, which then slid up (the "flash" from a hidden augment to a
     // visible one, measured with blueprint/reference/garage-flash-probe.js, 2026-11-15). Only on the Augments tab the last pass saw.
-    const PANEL_SELECTOR = '.GarageCommonStyle-subMenu > :first-child';
+    const PANEL_SELECTOR = `${dot(GAME_CLASS.subMenu)} > :first-child`;
 
     function panelChanged(records: readonly MutationRecord[]): boolean {
         return records.some((record) => {
@@ -528,7 +557,7 @@
     function panelTick(): void {
         const item = currentItem;
         const row = document.querySelector(CARD_ROW_SELECTOR);
-        if (lastTab !== 'augments' || item === null || row === null || window.kaspGarageTab?.read() !== 'augments') return;
+        if (lastTab !== 'augments' || item === null || row === null || kaspGarageTab.read() !== 'augments') return;
         if (hiddenOn && !(infoOn && augmentsFile === null)) sideTick();
         panelSpecTick(item, row);
     }
@@ -571,7 +600,7 @@
     // The game's address of a picture as it is shown: the old picture bundled in the extension when there is one (old_pictures.ts).
     // The page's own hooks never see what this script writes, so every picture it draws asks here, like the game's own pictures get it.
     function shownPicture(address: string): string {
-        return window.kaspOldPictures?.swap(address) ?? address;
+        return kaspOldPictures.swap(address);
     }
 
     // The picture is shown on the game's own page, so only an https address on the game's server is taken.
@@ -662,13 +691,14 @@
         if (game.category === AUGMENT_CATEGORY) card.dataset[GREY_KEY] = '';
         hasHiddenMarks = true;
         picture.setAttribute('src', shown);
-        picture.addEventListener(
+        feature.onElement(
+            picture,
             'error',
             () => {
                 if (card.dataset[PICTURE_KEY] !== shown || failedPictures.has(image)) return;
                 // The old picture did not load: the next pass draws the card with the game's own picture.
                 if (shown !== image) {
-                    window.kaspOldPictures?.markFailed(image);
+                    kaspOldPictures.markFailed(image);
                     undrawCard(card);
                     return;
                 }
@@ -685,7 +715,7 @@
             frame.dataset['rank'] = rank;
             nodes.push(frame, icon(`kasp-hidden-corner ${OWN_NODE_CLASS}`, `corners/corner_${rank}.svg`));
         }
-        nodes.push(element('p', `SkinCellStyle-nameDevices ${OWN_NODE_CLASS}`, augment.name));
+        nodes.push(element('p', `${GAME_CLASS.cardName} ${OWN_NODE_CLASS}`, augment.name));
         picture.before(...nodes);
     }
 
@@ -754,7 +784,8 @@
     // True from the first change to the sidebar until it is put back, like hasHiddenMarks.
     let hasSide = false;
 
-    document.addEventListener(
+    feature.listen<MouseEvent>(
+        document,
         'click',
         (event) => {
             const target = event.target;
@@ -787,19 +818,19 @@
 
     function slideOnHover(node: HTMLElement): void {
         let frame = 0;
-        node.addEventListener('mouseenter', () => {
+        feature.onElement(node, 'mouseenter', () => {
             const distance = node.scrollWidth - node.clientWidth;
             if (distance <= 0) return;
             const start = performance.now();
             const step = (now: number): void => {
                 if (!node.isConnected) return;
                 node.scrollLeft = distance * Math.sin((Math.PI * (now - start)) / SLIDE_PERIOD_MS) ** 2;
-                frame = requestAnimationFrame(step);
+                frame = feature.frame(step);
             };
-            frame = requestAnimationFrame(step);
+            frame = feature.frame(step);
         });
-        node.addEventListener('mouseleave', () => {
-            cancelAnimationFrame(frame);
+        feature.onElement(node, 'mouseleave', () => {
+            feature.clear(frame);
             node.scrollLeft = 0;
         });
     }
@@ -881,8 +912,8 @@
     // and a hidden augment's name (the one drawn in section 5) too. Not drawn for Standard settings, which has no entry and no card to
     // say "no information".
     const SIDE_SPEC_CLASS = 'kasp-side-node';
-    const DESCRIPTION_BLOCK_SELECTOR = '.ItemDescriptionComponentStyle-descriptionBlockDevice';
-    const PANEL_NAME_SELECTOR = '.ItemDescriptionComponentStyle-nameItem';
+    const DESCRIPTION_BLOCK_SELECTOR = dot(GAME_CLASS.itemDescriptionBlock);
+    const PANEL_NAME_SELECTOR = dot(GAME_CLASS.itemName);
     // Since the game update of 2026-12-04 (bundle main.01e07fd1.js) the Augments, Skins and Shot colour lists no longer use that
     // description block: the panel's column draws its own box after the picture, the name in a small wrapper, then the description.
     // The box's own style has a generated class name, so it is found by its place and the game's shared scroll class. The name is never
@@ -1038,8 +1069,8 @@
     // A tile the rule is not sure of says there is no information, because a wrong spec is worse than none. Reading every picture takes
     // about a second, so the answers of the last few lists are saved and taken again, after a reload too, only for the exact same list,
     // augment file, version and rule. See blueprint/context/containers-augments-research.md.
-    const REWARD_ROOT_SELECTOR = '.ContainerInfoComponentStyle-lootBoxContainer';
-    const REWARD_TILE_SELECTOR = '.RewardCardComponentStyle-imageBlock';
+    const REWARD_ROOT_SELECTOR = dot(GAME_CLASS.containersScreen);
+    const REWARD_TILE_SELECTOR = dot(GAME_CLASS.rewardTile);
     const REWARD_PICTURE_SELECTOR = '[class~="-backgroundImageContain"]';
     const REWARDS_ATTRIBUTE = 'data-kasp-rewards';
     const REWARDS_REQUEST = 'kasp:rewards-request';
@@ -1076,7 +1107,7 @@
     const tilePictures = new WeakMap<Element, { readonly className: string; readonly key: string | null }>();
 
     function pictureKey(address: string): string {
-        return window.kaspOldPictures?.keyOf(address) ?? address;
+        return kaspOldPictures.keyOf(address);
     }
 
     // The devs redrew most augment pictures but not all, and an old file can write a badge's numbers rounded another way
@@ -1323,10 +1354,11 @@
     // Like the garage's panel, it gets the augment's rank word and spec after a click on a tile. Many tiles share one name (an
     // Excelsior per turret), so the tile itself is remembered at the click, and its turret is the one worked out above. A click on the
     // card's probability label lands on the card around the tile, so the tile is found from there too.
-    const REWARD_NAME_SELECTOR = '.ContainerInfoComponentStyle-rewardNameContainer';
+    const REWARD_NAME_SELECTOR = dot(GAME_CLASS.rewardName);
     let clickedReward: Element | null = null;
 
-    document.addEventListener(
+    feature.listen<MouseEvent>(
+        document,
         'click',
         (event) => {
             const target = event.target;
@@ -1378,7 +1410,7 @@
         }
         const file = augmentsFile;
         if (file !== null && text !== null && text !== answeredList && !rewardWorking && !rewardDownloadFailed && rewardNames.size > 0) {
-            void learnRewards(text, rewardNames, file);
+            feature.guard(learnRewards)(text, rewardNames, file);
         }
         tiles.forEach((tile, index) => {
             const address = pictures[index];
@@ -1469,6 +1501,8 @@
     // The icon the box is showing for. The game removes the whole table when Tab is released, which fires no mouseout, so the
     // box also goes on Tab's keyup and as soon as the mouse moves while its icon is gone.
     let battleIcon: Element | null = null;
+    // the removers of the two mouse listeners, while the box shows
+    const followingMouse: Array<() => void> = [];
 
     // Added while the box shows and removed when it goes, so a mouse move costs nothing the rest of the time.
     function onBattleMouseMove(event: MouseEvent): void {
@@ -1486,8 +1520,7 @@
     function hideBattleBox(): void {
         if (battleIcon === null) return;
         battleIcon = null;
-        document.removeEventListener('mousemove', onBattleMouseMove, true);
-        document.removeEventListener('mouseout', onBattleMouseOut, true);
+        for (const remove of followingMouse.splice(0)) remove();
         const box = document.getElementById(BATTLE_BOX_ID);
         if (box !== null) box.style.display = 'none';
     }
@@ -1495,7 +1528,7 @@
     // One set of listeners for the whole page, no watcher: they only look at what the mouse is on, and the mouse moves are only
     // followed while the box shows.
     function followBattleIcons(): void {
-        document.addEventListener('mouseover', (event) => {
+        feature.listen<MouseEvent>(document, 'mouseover', (event) => {
             if (!battleInfoOn) return;
             const icon = event.target instanceof Element ? event.target.closest(`[${AUGMENT_NUMBER_ATTRIBUTE}]`) : null;
             if (icon === null || icon === battleIcon) return;
@@ -1504,16 +1537,18 @@
             const match = battleMatch(number);
             if (match === null) return;
             if (battleIcon === null) {
-                document.addEventListener('mousemove', onBattleMouseMove, true);
-                document.addEventListener('mouseout', onBattleMouseOut, true);
+                followingMouse.push(
+                    feature.listen(document, 'mousemove', onBattleMouseMove, true),
+                    feature.listen(document, 'mouseout', onBattleMouseOut, true),
+                );
             }
             battleIcon = icon;
             showBattleBox(match, event);
         }, true);
-        window.addEventListener('keyup', (event) => {
+        feature.listen<KeyboardEvent>(window, 'keyup', (event) => {
             if (event.code === 'Tab') hideBattleBox();
         }, true);
-        window.addEventListener('keydown', (event) => {
+        feature.listen<KeyboardEvent>(window, 'keydown', (event) => {
             if (event.code === 'Escape' || event.code === 'KeyZ') hideBattleBox();
         }, true);
     }
@@ -1524,8 +1559,8 @@
     function startBattleInfo(): void {
         if (battleStarted) return;
         battleStarted = true;
-        void loadAugmentsOnce();
-        void loadAugmentNumbers();
+        feature.guard(loadAugmentsOnce)();
+        feature.guard(loadAugmentNumbers)();
         followBattleIcons();
     }
 
@@ -1546,11 +1581,11 @@
     // in the next frame after the tiles appear. One pass per frame at most, since the page changes constantly. The timer
     // stays as a safety net for any state reached without a page change.
     let scheduled = false;
-    const observer = new MutationObserver((records) => {
+    const observer = feature.observer((records) => {
         if (panelChanged(records)) panelTick();
         if (scheduled) return;
         scheduled = true;
-        requestAnimationFrame(() => {
+        feature.frame(() => {
             scheduled = false;
             tick();
         });
@@ -1568,10 +1603,10 @@
         watching = on;
         if (on) {
             observer.observe(document.documentElement, { childList: true, subtree: true });
-            tickTimer = window.setInterval(tick, TICK_MS);
+            tickTimer = feature.interval(tick, TICK_MS);
         } else {
             observer.disconnect();
-            window.clearInterval(tickTimer);
+            if (tickTimer !== undefined) feature.clear(tickTimer);
             tickTimer = undefined;
         }
         // Coming back, it catches up at once; going, it takes away what is left of the garage's drawings.
@@ -1581,7 +1616,7 @@
     // After the load event, so the game's own start-up is not delayed.
     function start(): void {
         // First, so turning the battle switch on later works even when every switch was off at start.
-        window.kaspSwitches?.onChange(BATTLE_INFO_SWITCH_KEY, onBattleSwitch);
+        kaspSwitches.onChange(BATTLE_INFO_SWITCH_KEY, feature.guard(onBattleSwitch));
         if (!infoOn && !hiddenOn && !battleInfoOn) {
             console.log(`${LOG} disabled (switches ${INFO_SWITCH_KEY}, ${HIDDEN_SWITCH_KEY} and ${BATTLE_INFO_SWITCH_KEY} are off)`);
             return;
@@ -1589,16 +1624,23 @@
         if (!infoOn) console.log(`${LOG} augment info off (switch ${INFO_SWITCH_KEY})`);
         if (!hiddenOn) console.log(`${LOG} hidden cards off (switch ${HIDDEN_SWITCH_KEY})`);
         if (!battleInfoOn) console.log(`${LOG} battle tab augment info off (switch ${BATTLE_INFO_SWITCH_KEY})`);
-        if (infoOn) void loadAugmentsOnce();
+        if (infoOn) feature.guard(loadAugmentsOnce)();
         if (battleInfoOn) startBattleInfo();
         // The garage's part: the item names (bundled) are needed by the info and the hidden cards, to know the item on screen.
         if (!infoOn && !hiddenOn) return;
-        void loadItemNames();
+        feature.guard(loadItemNames)();
         // without the service (its file did not run), always watched
-        setWatching(window.kaspGarage?.isOn() ?? true);
-        window.kaspGarage?.onChange(setWatching);
+        setWatching(kaspGarage.isOn());
+        kaspGarage.onChange(feature.guard(setWatching));
     }
 
+    // Switched off by its box: the battle box hides, and the garage's drawings go, since nothing would follow the screens any more.
+    feature.onOff(() => {
+        hideBattleBox();
+        removeHiddenMarks();
+        removeSideSpec();
+        document.querySelectorAll(`[${REWARD_ANSWER_ATTRIBUTE}]`).forEach((tile) => tile.removeAttribute(REWARD_ANSWER_ATTRIBUTE));
+    });
     if (document.readyState === 'complete') start();
-    else window.addEventListener('load', start, { once: true });
-})();
+    else feature.listen(window, 'load', start, { once: true });
+});

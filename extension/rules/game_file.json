@@ -1,0 +1,15 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "condition": {
+      "regexFilter": "^https://([a-z0-9-]+\\.)*tankionline\\.com/([^?#]*/)?static/js/main\\.[a-z0-9_-]+\\.js$",
+      "requestDomains": ["tankionline.com"],
+      "resourceTypes": ["script", "xmlhttprequest"]
+    },
+    "action": {
+      "type": "redirect",
+      "redirect": { "extensionPath": "/js/game_file.js" }
+    }
+  }
+]

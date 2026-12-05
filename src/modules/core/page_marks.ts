@@ -12,29 +12,39 @@
 // (data-kasp-garage-tab) here instead of reading the tab bar itself.
 // Before any style is worked out in a frame it also marks the boxes round PLAY (data-kasp-play-box, F-80), so lobby_ui.css keeps
 // them still with a plain attribute rule instead of asking every div of the page whether it holds PLAY.
+
+import { GAME_CLASS } from '../../game_classes';
+import type { KaspLobbyCombos } from '../lobby/lobby_combos';
+
+// The lobby's Combos window (lobby_combos.ts), handed over once it is made: this file starts first and that one last, so it cannot import it.
+let lobbyCombos: KaspLobbyCombos | undefined;
+export function linkLobbyCombos(combos: KaspLobbyCombos): void {
+    lobbyCombos = combos;
+}
+
 (function () {
     'use strict';
 
     const root = document.documentElement;
     const live = (cls: string): HTMLCollectionOf<Element> => document.getElementsByClassName(cls);
-    const play = live('MainScreenComponentStyle-playButtonContainer');
-    const menu = live('MainScreenComponentStyle-blockMainMenu');
-    const search = live('MatchmakingWaitComponentStyle-container');
-    const battle = live('BattleComponentStyle-canvasContainer');
-    const containers = live('ContainerInfoComponentStyle-lootBoxContainer');
-    const loader = live('LobbyLoaderComponentStyle-container');
-    const news = live('NewsComponentStyle-newsWindow');
-    const chat = live('ChatComponentStyle-chatWindow');
-    const tabBars = live('GarageMenuComponentStyle-garageMenuContainer');
-    const headers = live('BreadcrumbsComponentStyle-headerContainer');
-    const garage = live('GarageCommonStyle-garageContainer');
-    const garageMain = live('MountedItemsStyle-containerBlockGarage');
-    const paints = live('PaintsCollectionComponentStyle-containerPaints');
-    const grenades = live('TanksPartComponentStyle-amountItems');
-    const protection = live('GarageProtectionsComponentStyle-blockParametersProtection');
-    const supplies = live('GarageSuppliesComponentStyle-blockStats');
-    const drones = live('TanksPartComponentStyle-descriptionContainer GarageCommonStyle-animatedBlurredLeftBlock');
-    const ITEM = 'MenuComponentStyle-mainMenuItem';
+    const play = live(GAME_CLASS.playBox);
+    const menu = live(GAME_CLASS.mainMenu);
+    const search = live(GAME_CLASS.searchBox);
+    const battle = live(GAME_CLASS.battleCanvas);
+    const containers = live(GAME_CLASS.containersScreen);
+    const loader = live(GAME_CLASS.lobbyLoader);
+    const news = live(GAME_CLASS.newsWindow);
+    const chat = live(GAME_CLASS.chatWindow);
+    const tabBars = live(GAME_CLASS.garageTabBar);
+    const headers = live(GAME_CLASS.header);
+    const garage = live(GAME_CLASS.garage);
+    const garageMain = live(GAME_CLASS.garageMain);
+    const paints = live(GAME_CLASS.paints);
+    const grenades = live(GAME_CLASS.itemAmount);
+    const protection = live(GAME_CLASS.protectionStats);
+    const supplies = live(GAME_CLASS.suppliesStats);
+    const drones = live(`${GAME_CLASS.itemDescription} ${GAME_CLASS.blurredLeftBlock}`);
+    const ITEM = GAME_CLASS.menuItem;
     // a lit tab, in the garage's own bar as in an item's tab menu (garage_tab.ts tests the same)
     const LIT = '-activeMenu';
     // the garage's own bar is the one with a 7th tab (showroom_tabs.css says the same); its tabs by place: 0 Turrets, 1 Hulls,
@@ -134,20 +144,20 @@
         if (name === 'data-kasp-garage-tab') window.__kaspCombosTab?.seen(value);
         // the lobby's Combos window (31c) closes when the lobby goes (a battle, the garage, any other screen): only its back arrow
         // closes it on the lobby itself
-        if (name === 'data-kasp-at-play' && value === null) window.__kaspLobbyCombos?.close();
+        if (name === 'data-kasp-at-play' && value === null) lobbyCombos?.close();
     }
     const mark = (name: string, on: boolean): void => note(name, on ? '' : null);
 
     // It runs in battles too (owner 2026-11-26): stopped there, the lobby came back from a battle without its marks (the game's plain
     // lobby for a moment); in a battle it costs a few live lists' answers a frame.
     // the lobby's bottom bar: lobby_combos.ts puts its button in it each time the game draws it anew (build-plan 31c)
-    const footers = document.getElementsByClassName('FooterComponentStyle-footer');
+    const footers = document.getElementsByClassName(GAME_CLASS.footer);
     let footerSeen: Element | undefined;
 
     function frame(): void {
         if (footers[0] !== footerSeen) {
             footerSeen = footers[0];
-            window.__kaspLobbyCombos?.footer(footerSeen ?? null);
+            lobbyCombos?.footer(footerSeen ?? null);
         }
         const atPlay = on(play);
         const atSearch = on(search);

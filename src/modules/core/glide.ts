@@ -2,7 +2,7 @@
 // written three times, in showroom_glide.ts, which ran in the extension's world, and twice in lobby_ui.ts). A wheel notch moves a
 // list a whole step at once, with no motion in between, which reads as a stutter (the page itself keeps its frame rate), so the
 // wheel is taken and the list glides there itself: each notch adds its step to a goal and every frame the list covers part of the
-// way (EASE at 60 fps, eased the same at any frame rate). Nothing runs while a list is still. It publishes window.__kaspGlide for
+// way (EASE at 60 fps, eased the same at any frame rate). Nothing runs while a list is still. It exports kaspGlide for
 // the scripts of this world that load after it:
 // - glider(yields): one glide, one list at a time. notch(box, down, event) adds a wheel notch (the larger of its two moves, in
 //   pixels), by(box, down, pixels) an arrow's step, stop() ends it. down: the box scrolls up and down (scrollTop), else sideways
@@ -14,8 +14,33 @@
 // - stopOnPress(selector, glider): a press on such a list (a drag, an arrow, a card, the scroll bar) stops its glide, so that move
 //   wins. One pointerdown listener for every kind of list.
 // Both listeners are put in only when a script first asks, and are passive, so they never hold up the browser.
-(function () {
+// It runs in a feature box (core/box.ts, build-plan 34f4), made at load and kept, since it starts nothing itself: its frames and
+// listeners go through the box. Switched off, every glide stops, the two window listeners go, and each hooked list's wheel listener
+// falls silent, so the lists and the card row have the game's and the browser's own wheel again.
+import { startBox } from './box';
+
+// Published by src/modules/core/glide.ts (MAIN world, audit 2026-11-30, F-78): the page's one smooth mouse wheel. A glider glides
+// one list at a time: notch(box, down, event) a wheel notch, by(box, down, pixels) an arrow's step (down: scrollTop, else
+// scrollLeft), stop(), moving(). glider(yields): yields, any other move of the list ends the glide. hookLists(selector, glider):
+// up-and-down lists the browser scrolls, hooked as the mouse comes over them; stopOnPress(selector, glider): a press on such a box
+// stops its glide.
+interface KaspGlider {
+    readonly notch: (box: Element, down: boolean, event: WheelEvent) => void;
+    readonly by: (box: Element, down: boolean, pixels: number) => void;
+    readonly stop: () => void;
+    readonly moving: () => boolean;
+}
+
+interface KaspGlide {
+    readonly glider: (yields: boolean) => KaspGlider;
+    readonly hookLists: (selector: string, glider: KaspGlider) => void;
+    readonly stopOnPress: (selector: string, glider: KaspGlider) => void;
+}
+
+export const kaspGlide: KaspGlide = (function () {
     'use strict';
+
+    const feature = startBox('glide', () => {});
 
     // part of the way to the goal covered each frame at 60 fps
     const EASE = 0.2;
@@ -37,7 +62,7 @@
         const scrolled = (el: Element): number => (down ? el.scrollTop : el.scrollLeft);
 
         function stop(): void {
-            if (frame) cancelAnimationFrame(frame);
+            if (frame) feature.clear(frame);
             frame = 0;
             lastTime = 0;
         }
@@ -55,7 +80,7 @@
             if (down) box.scrollTop = position;
             else box.scrollLeft = position;
             set = scrolled(box);
-            if (position !== goal) frame = requestAnimationFrame(step);
+            if (position !== goal) frame = feature.frame(step);
             else lastTime = 0;
         }
 
@@ -68,7 +93,7 @@
             }
             const end = vertical ? target.scrollHeight - target.clientHeight : target.scrollWidth - target.clientWidth;
             goal = Math.max(0, Math.min(end, goal + pixels));
-            if (!frame) frame = requestAnimationFrame(step);
+            if (!frame) frame = feature.frame(step);
         }
 
         function notch(target: Element, vertical: boolean, event: WheelEvent): void {
@@ -90,11 +115,11 @@
             const list = event.target.closest(selector);
             if (list === null || hooked.has(list)) continue;
             hooked.add(list);
-            list.addEventListener('wheel', ((wheel: WheelEvent) => {
+            feature.onElement<WheelEvent>(list, 'wheel', (wheel) => {
                 if (wheel.ctrlKey || list.scrollHeight <= list.clientHeight + 1) return;
                 wheel.preventDefault();
                 glide.notch(list, true, wheel);
-            }) as EventListener, { passive: false });
+            }, { passive: false });
         }
     }
 
@@ -106,15 +131,15 @@
     }
 
     function hookLists(selector: string, glide: KaspGlider): void {
-        if (lists.length === 0) window.addEventListener('pointerover', onOver, { capture: true, passive: true });
+        if (lists.length === 0) feature.listen<PointerEvent>(window, 'pointerover', onOver, { capture: true, passive: true });
         lists.push({ selector, glide });
         stopOnPress(selector, glide);
     }
 
     function stopOnPress(selector: string, glide: KaspGlider): void {
-        if (pressed.length === 0) window.addEventListener('pointerdown', onPress, { capture: true, passive: true });
+        if (pressed.length === 0) feature.listen<PointerEvent>(window, 'pointerdown', onPress, { capture: true, passive: true });
         pressed.push({ selector, glide });
     }
 
-    window.__kaspGlide = { glider, hookLists, stopOnPress };
+    return { glider, hookLists, stopOnPress };
 })();

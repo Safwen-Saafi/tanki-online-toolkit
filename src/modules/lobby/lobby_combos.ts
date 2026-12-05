@@ -13,10 +13,30 @@
 // The window is built once when it opens (its parts' opening animations play then only); a pick only moves the white edge, an equip
 // refreshes the parts that change. Its list scrolls as the friends list does (the game's own overflowScrollFriends style, the same
 // padding and fades). Only with the combo manager (the service) and the lobby screen restyle (the dock). Nothing runs between clicks.
-(function () {
+// It runs in a feature box (core/box.ts, build-plan 34f5): its timers, pauses, frames, listeners and async actions go through the box,
+// and so do the calls page_marks.ts and the dock make to open it and to put its button back. Switched off, the window closes and its
+// button leaves the bottom bar.
+import { GAME_CLASS, dot } from '../../game_classes';
+import { startBox } from '../core/box';
+import { kaspGlide } from '../core/glide';
+import { kaspComboService } from '../garage/combos';
+import { linkLobbyCombos as linkToMarks } from '../core/page_marks';
+import { kaspDock, linkLobbyCombos as linkToDock } from './lobby_ui';
+import type { KaspCombo, KaspComboCodeAdd, KaspComboImport } from '../garage/combos';
+
+export interface KaspLobbyCombos {
+    readonly open: () => void;
+    readonly close: () => void;
+    readonly isOpen: () => boolean;
+    readonly closer: HTMLButtonElement;
+    // page_marks.ts: the lobby's bottom bar drawn anew (null: none), so the window's button goes back into it
+    readonly footer: (bar: Element | null) => void;
+}
+
+startBox('lobby-combos', (feature) => {
     'use strict';
 
-    const service = window.__kaspComboService;
+    const service = kaspComboService;
     const page = window.__kaspPage;
     if (service === undefined || !(page?.isOn('kasp_lobbyui') ?? true)) return;
 
@@ -159,7 +179,7 @@
         img.alt = '';
         img.draggable = false;
         if (address !== null) img.src = address;
-        img.addEventListener('error', () => (img.style.visibility = 'hidden'));
+        feature.onElement(img, 'error', () => (img.style.visibility = 'hidden'));
         return img;
     };
 
@@ -184,8 +204,8 @@
         if (back === null) {
             back = el('button', 'kasp-lc-back');
             back.type = 'button';
-            back.addEventListener('click', () => {
-                const dock = window.__kaspDock;
+            feature.onElement(back, 'click', () => {
+                const dock = kaspDock;
                 if (dock !== undefined) dock.close('combos');
                 else close();
             });
@@ -201,7 +221,7 @@
         selecting = null;
         loadFailed = false;
         render();
-        void loadOnOpen();
+        startLoadOnOpen();
     }
 
     // the garage asked for once per opening while it is not loaded (the player's click on the Combos button), the window redrawn
@@ -240,12 +260,16 @@
         await frame();
         await frame();
         wait.classList.add('kasp-lc-out');
-        wait.addEventListener('animationend', () => wait.remove(), { once: true });
+        feature.onElement(wait, 'animationend', () => wait.remove(), { once: true });
         // the cover never left behind (taking clicks) if the fade does not run
-        window.setTimeout(() => wait.remove(), 600);
+        feature.timeout(() => wait.remove(), 600);
     }
-    const sleep = (ms: number): Promise<void> => new Promise((done) => window.setTimeout(done, ms));
-    const frame = (): Promise<void> => new Promise((done) => requestAnimationFrame(() => done()));
+    // the box's pause, and one frame of the box (at once when the box is off); a loop waiting on either also asks whether the box is on
+    const sleep = feature.sleep;
+    const frame = (): Promise<void> =>
+        new Promise((done) => {
+            if (feature.frame(() => done()) === 0) done();
+        });
 
     // the way back to the lobby (owner 2026-12-01): a round arrow on the right, seen only while the window is open (lobby_combos.css);
     // a press anywhere else leaves the window open (lobby_ui.ts)
@@ -260,7 +284,7 @@
     // what closes it at once (lobby_ui.ts presses it, after its closing animation when the player closed it)
     const closer = el('button');
     closer.type = 'button';
-    closer.addEventListener('click', close);
+    feature.onElement(closer, 'click', close);
 
     // ---- drawing ----
 
@@ -304,7 +328,7 @@
                 card.dataset['id'] = combo.id;
                 card.append(el('b'), picture(null), picture(null));
                 const id = combo.id;
-                card.addEventListener('click', () => pick(id));
+                feature.onElement(card, 'click', () => pick(id));
             }
             const [name, turret, hull] = card.children;
             if (name !== undefined && name.textContent !== combo.name) name.textContent = combo.name;
@@ -346,14 +370,14 @@
             const chosen = selecting;
             const cancel = el('button', 'kasp-lc-cancel', say('cancel'));
             cancel.type = 'button';
-            cancel.addEventListener('click', () => {
+            feature.onElement(cancel, 'click', () => {
                 selecting = null;
                 render();
             });
             const out = el('button', 'kasp-lc-equip', `${say('export')} ${chosen.size}`);
             out.type = 'button';
             out.disabled = chosen.size === 0;
-            out.addEventListener('click', () => {
+            feature.onElement(out, 'click', () => {
                 void service?.exportFile([...chosen]);
                 selecting = null;
                 render();
@@ -403,7 +427,7 @@
             b.type = 'button';
             b.title = tip;
             b.setAttribute('aria-label', tip);
-            b.addEventListener('click', click);
+            feature.onElement(b, 'click', click);
             return b;
         };
         const out = icon('kasp-lc-out', say('exportTip'), () => {
@@ -417,7 +441,7 @@
             render();
         });
         select.disabled = !any;
-        const into = icon('kasp-lc-in', say('importTip'), () => void onImport());
+        const into = icon('kasp-lc-in', say('importTip'), startImport);
         into.disabled = importing;
         return [out, select, into];
     }
@@ -429,7 +453,7 @@
         const every = combos.length > 0 && selecting?.size === combos.length;
         const all = el('button', 'kasp-lc-all', say(every ? 'none' : 'all'));
         all.type = 'button';
-        all.addEventListener('click', () => {
+        feature.onElement(all, 'click', () => {
             selecting = new Set(every ? [] : combos.map((c) => c.id));
             render();
         });
@@ -490,16 +514,16 @@
         share.type = 'button';
         share.title = say('shareTip');
         share.disabled = picked === null;
-        share.addEventListener('click', () => {
-            if (picked !== null) void onShare(picked);
+        feature.onElement(share, 'click', () => {
+            if (picked !== null) startShare(picked);
         });
         const copy = el('button', 'kasp-lc-side kasp-lc-copy');
         copy.type = 'button';
         copy.title = say('copyTip');
         copy.setAttribute('aria-label', copy.title);
         copy.disabled = picked === null;
-        copy.addEventListener('click', () => {
-            if (picked !== null) void onCopy(picked);
+        feature.onElement(copy, 'click', () => {
+            if (picked !== null) startCopy(picked);
         });
         return [share, copy];
     }
@@ -513,14 +537,14 @@
     async function onShare(id: string): Promise<void> {
         const line = (await service?.shareLine(id)) ?? null;
         if (line === null) return;
-        window.__kaspDock?.swapTo('chat');
+        kaspDock?.swapTo('chat');
         const until = performance.now() + SHARE_WAIT_MS;
         const find = (): HTMLInputElement | null => {
-            const all = document.querySelectorAll<HTMLInputElement>('.ChatComponentStyle-chatWindow input:not([type="hidden"], [type="checkbox"], [type="radio"])');
+            const all = document.querySelectorAll<HTMLInputElement>(`${dot(GAME_CLASS.chatWindow)} input:not([type="hidden"], [type="checkbox"], [type="radio"])`);
             return all[all.length - 1] ?? null;
         };
         let box = find();
-        while (box === null && performance.now() < until) {
+        while (feature.on() && box === null && performance.now() < until) {
             await frame();
             box = find();
         }
@@ -564,7 +588,7 @@
         b.type = 'button';
         b.title = say('pasteTip');
         b.setAttribute('aria-label', b.title);
-        b.addEventListener('click', openPaste);
+        feature.onElement(b, 'click', openPaste);
         return b;
     }
 
@@ -588,18 +612,18 @@
         const cancel = el('button', 'kasp-lc-pill', say('cancel'));
         cancel.type = 'button';
         for (const type of ['keydown', 'keyup', 'keypress'] as const) {
-            input.addEventListener(type, (event) => {
+            feature.onElement(input, type, (event) => {
                 event.stopPropagation();
-                if (type === 'keydown' && event.key === 'Enter') void onAdd(input.value, add);
+                if (type === 'keydown' && event.key === 'Enter') startAdd(input.value, add);
                 if (type === 'keydown' && event.key === 'Escape') closePaste();
             });
         }
-        add.addEventListener('click', () => void onAdd(input.value, add));
-        cancel.addEventListener('click', closePaste);
+        feature.onElement(add, 'click', () => startAdd(input.value, add));
+        feature.onElement(cancel, 'click', closePaste);
         line.append(input, add, cancel);
         head.after(line);
         paste = line;
-        window.setTimeout(() => input.focus(), 0);
+        feature.timeout(() => input.focus(), 0);
     }
 
     function closePaste(): void {
@@ -674,13 +698,13 @@
             b.classList.add('kasp-lc-cool');
             b.style.setProperty('--kasp-cb-from', String(seconds));
             b.style.animationDuration = `${seconds}s`;
-            b.addEventListener('animationend', (event) => {
+            feature.onElement(b, 'animationend', (event) => {
                 if (event.animationName === 'kasp-cb-countdown') renderFoot(service?.ready() ?? false);
             });
         }
-        b.addEventListener('click', () => {
+        feature.onElement(b, 'click', () => {
             if (b.disabled || b.classList.contains('kasp-lc-cool') || picked === null) return;
-            void onEquip(picked);
+            startEquip(picked);
         });
         return b;
     }
@@ -725,9 +749,10 @@
     }
 
     // the list glides under the wheel, the page's one glide (core/glide.ts)
-    const glide = window.__kaspGlide?.glider(true) ?? null;
+    const glide = kaspGlide.glider(true);
     function hookWheel(box: HTMLDivElement): void {
-        box.addEventListener(
+        feature.onElement(
+            box,
             'wheel',
             (event) => {
                 if (event.ctrlKey) return;
@@ -742,7 +767,7 @@
 
     // ---- the bottom bar's button: an item of the game's own list, before the clan button ----
 
-    const MENU = 'FooterComponentStyle-containerMenu';
+    const MENU = GAME_CLASS.footerMenu;
     let item: HTMLElement | null = null;
 
     // page_marks.ts calls this each time the game draws the bottom bar anew (null: no bar): our item goes back into its list
@@ -750,7 +775,7 @@
         const list = bar?.querySelector('ul') ?? null;
         if (list === null || (item !== null && item.parentElement === list)) return;
         // the game's items: each a child of the list, holding (or being) a menu cell; ours is built the same way
-        const clan = list.querySelector('.FooterComponentStyle-clanButton');
+        const clan = list.querySelector(dot(GAME_CLASS.clanButton));
         const sample = (clan?.closest('ul > *') ?? list.firstElementChild) as HTMLElement | null;
         if (sample === null) return;
         item = document.createElement(sample.tagName);
@@ -758,10 +783,10 @@
         cell.classList.add(MENU, 'kasp-lc-button');
         cell.append(el('div'));
         // open only: the window is left by its back arrow
-        item.addEventListener('click', () => {
+        feature.onElement(item, 'click', () => {
             // locked while the game searches for a battle (lobby_combos.css greys the button)
             if (isOpen() || document.documentElement.hasAttribute('data-kasp-at-search')) return;
-            const dock = window.__kaspDock;
+            const dock = kaspDock;
             if (dock !== undefined) dock.swapTo('combos');
             else open();
         });
@@ -769,6 +794,25 @@
         list.insertBefore(item, clanItem);
     }
 
-    window.__kaspLobbyCombos = { open, close, isOpen, closer, footer };
+    // the async actions as the clicks start them, through the box (a rejection counts as an error)
+    const startLoadOnOpen = feature.guard(loadOnOpen);
+    const startImport = feature.guard(onImport);
+    const startShare = feature.guard(onShare);
+    const startCopy = feature.guard(onCopy);
+    const startAdd = feature.guard(onAdd);
+    const startEquip = feature.guard(onEquip);
+
+    // Switched off: the window closes and its button leaves the bar (the box has taken its timers away).
+    feature.onOff(() => {
+        close();
+        item?.remove();
+        item = null;
+        document.documentElement.removeAttribute(ON_MARK);
+    });
+
+    // open and footer come from page_marks.ts and the dock: guarded; close and isOpen stay plain, so the dock can always close it
+    const combosWindow: KaspLobbyCombos = { open: feature.guard(open), close, isOpen, closer, footer: feature.guard(footer) };
+    linkToMarks(combosWindow);
+    linkToDock(combosWindow);
     document.documentElement.setAttribute(ON_MARK, '');
-})();
+});

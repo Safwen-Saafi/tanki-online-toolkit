@@ -1,9 +1,56 @@
 // The lobby drone's flight (26c) and its roast bubble (26d step 11), moved out of lobby.ts (audit 2026-11-26, F-85). MAIN world, runs
-// before lobby.js. This file only defines window.__kaspLobbyDroneMaker: lobby.ts calls it once with what the flight needs from it (its
+// before lobby.js. This file only exports kaspLobbyDroneMaker: lobby.ts calls it once with what the flight needs from it (its
 // helpers to read and write the game's objects, and its live names, scene and broken state) and gets back the calls it makes: one
 // flight step per lobby frame, the drone system's end-of-update call, putting the drone back, forgetting the flight when the scene
 // changes, where the drone is, and the numbers for the console checks. Without this file the drone keeps the game's own hover.
-window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
+import { startBox } from '../core/box';
+import { kaspDroneRoasts } from './drone_roasts';
+import { kaspSearch } from './lobby_search';
+
+// The lobby drone (lobby_drone.ts, F-85): what lobby.ts hands it, the part of lobby.ts's scene it reads, and what it gives back.
+export interface KaspLobbyDroneScene {
+    readonly system: Record<string, unknown>;
+    readonly record: KaspLobbyRecord;
+    readonly want: { readonly c: KaspLobbyVector; readonly t: KaspLobbyVector; readonly rightX: number; readonly rightY: number };
+    readonly droneHome: KaspLobbyVector | null;
+}
+
+interface KaspLobbyDroneEnv {
+    readonly DEG: number;
+    readonly isBag: (value: unknown) => value is Record<string, unknown>;
+    readonly bag: (owner: Record<string, unknown>, name: string) => Record<string, unknown>;
+    readonly num: (owner: Record<string, unknown>, name: string) => number;
+    readonly readVector: (vector: Record<string, unknown>, n: KaspLobbyNames) => KaspLobbyVector;
+    readonly writeVector: (vector: Record<string, unknown>, n: KaspLobbyNames, value: KaspLobbyVector) => void;
+    readonly wrapAngle: (a: number) => number;
+    // lobby.ts's live state, read at each call
+    readonly names: () => KaspLobbyNames | null;
+    readonly scene: () => KaspLobbyDroneScene | null;
+    readonly broken: () => boolean;
+    // the battle search's waiting room still fading in (lobby.ts): the drone waits where it stopped until the hangar is gone
+    readonly roomComing: () => boolean;
+}
+
+export interface KaspLobbyDroneApi {
+    // one flight step, each lobby frame
+    readonly fly: (s: KaspLobbyDroneScene, n: KaspLobbyNames, now: number, dt: number) => void;
+    // the game's drone system's end-of-update call
+    readonly drone: (system: unknown) => void;
+    // the drone back to the game's own hover
+    readonly restore: (s: KaspLobbyDroneScene, n: KaspLobbyNames) => void;
+    // a new scene: the flight starts again
+    readonly reset: () => void;
+    // where the drone flies now, null before the flight
+    readonly position: () => KaspLobbyVector | null;
+    // for the owner's console checks (window.__kaspLobby.state)
+    readonly debug: () => Readonly<Record<string, unknown>>;
+}
+
+// The roasts' timers run in a feature box (core/box.ts, build-plan 34f5), made at load and kept; the flight itself runs in lobby.ts's box,
+// through its drone call. Switched off, the roast bubble goes.
+const feature = startBox('lobby-drone', () => {});
+
+export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
     'use strict';
 
     type Bag = Record<string, unknown>;
@@ -331,12 +378,12 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
         perLetter: 0.055,
         minHold: 3.5,
     } as const;
-    // The lines live in drone_roasts.ts (window.__kaspDroneRoasts), each in English and Russian. A shuffled order, drawn from the
+    // The lines live in drone_roasts.ts (kaspDroneRoasts), each in English and Russian. A shuffled order, drawn from the
     // end: no line twice before all were said. null when that file did not run (the drone stays silent).
     let roastDeck: number[] = [];
     function nextRoast(): string | null {
-        const lines = window.__kaspDroneRoasts;
-        if (lines === undefined || lines.length === 0) return null;
+        const lines = kaspDroneRoasts;
+        if (lines.length === 0) return null;
         if (roastDeck.length === 0) {
             roastDeck = lines.map((_, i) => i);
             for (let i = roastDeck.length - 1; i > 0; i--) {
@@ -357,6 +404,13 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
     let roastBroken = false;
     let roastTimer = 0;
     let roastOutTimer = 0;
+    // off: no roast from then on (the lobby's frames may still run)
+    feature.onOff(() => {
+        roastBroken = true;
+        roastEl?.remove();
+        roastEl = null;
+        roastShowing = false;
+    });
 
     // Where the drone is on the screen (pixels) and its half size there, from the camera's numbers alone (the same view as
     // keepInView); null behind the camera.
@@ -384,7 +438,7 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
             roastEl.className = 'kasp-roast';
             document.body.appendChild(roastEl);
         }
-        clearTimeout(roastOutTimer);
+        feature.clear(roastOutTimer);
         const el = roastEl;
         el.textContent = text;
         el.dataset.spot = String(spot);
@@ -394,18 +448,18 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
         el.dataset.state = 'in';
         roastShowing = true;
         // if the lobby frames stop during the hello (another screen, a battle), the bubble still goes
-        clearTimeout(roastTimer);
-        roastTimer = window.setTimeout(hideRoast, hold * 1000 + 1500);
+        feature.clear(roastTimer);
+        roastTimer = feature.timeout(hideRoast, hold * 1000 + 1500);
     }
 
     // Shrinks the bubble back into its tail, then takes it off.
     function hideRoast(): void {
-        clearTimeout(roastTimer);
+        feature.clear(roastTimer);
         roastShowing = false;
         const el = roastEl;
         if (el === null || el.dataset.state !== 'in') return;
         el.dataset.state = 'out';
-        roastOutTimer = window.setTimeout(() => {
+        roastOutTimer = feature.timeout(() => {
             if (el.dataset.state === 'out') el.dataset.state = '';
         }, 260);
     }
@@ -752,8 +806,8 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
     const COMBOS_MARK = 'data-kasp-lobby-combos';
 
     function escortStep(s: Scene, n: KaspLobbyNames, f: Flight): void {
-        const S = window.__kaspSearch;
-        const on = S !== undefined && S.on && S.drone;
+        const S = kaspSearch;
+        const on = S.on && S.drone;
         // free as soon as the window starts to close (lobby_ui.ts's closing mark), with the camera's glide back
         const root = document.documentElement;
         const combos = root.hasAttribute(COMBOS_MARK) && !root.hasAttribute('data-kasp-dock-closing');
@@ -829,4 +883,4 @@ window.__kaspLobbyDroneMaker = function (env: KaspLobbyDroneEnv): KaspLobbyDrone
             roast: roastBroken ? 'broken' : roastShowing ? 'showing' : flight !== null && flight.roast !== null ? 'next hello' : 'quiet',
         }),
     };
-};
+}

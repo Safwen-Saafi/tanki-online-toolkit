@@ -10,7 +10,29 @@
 // typed text into the language chosen for that button, in the chat box itself; the game sends whatever is in the box when the
 // player presses Enter, as always. The same button again gives the typed text back. Only the text of a pressed button goes to
 // Google. A translation longer than the game's limit, or a failed one, leaves the text as typed and the button flashes red.
-(function () {
+// It runs in a feature box (core/box.ts): switched off, it tells the injector translation is off, so every line gets its original
+// back and none keeps its dots, and the buttons go.
+import { GAME_CLASS, dot, having } from '../../game_classes';
+import { kaspBattle } from '../core/battle';
+import { startBox } from '../core/box';
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+
+interface KaspChatAnswerMessage {
+    readonly type: "kasp:chat-answer";
+    readonly id: number;
+    readonly text: string | null;
+    readonly from: string;
+}
+
+interface KaspChatSettingsMessage {
+    readonly type: "kasp:chat-settings";
+    readonly translate: boolean;
+    readonly language: string;
+    readonly original: boolean;
+}
+
+startBox('chat-translation', (box) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_chattranslate';
@@ -28,10 +50,10 @@
     const CACHE_MAX = 200;
     // The key that switches the lines, by its place on the keyboard (under Esc), so it is the same key on every layout.
     const VIEW_KEY = 'Backquote';
-    const CHAT_INPUT = '[class*="BattleChatComponentStyle-input"]';
+    const CHAT_INPUT = having(GAME_CLASS.battleChatInput);
     // The game's chat row (the chat box and the button after it), and the bordered box around the text field.
-    const CHAT_ROW = '.BattleChatComponentStyle-container';
-    const CHAT_FIELD_BOX = '[class*="BattleChatComponentStyle-inputContainer"]';
+    const CHAT_ROW = dot(GAME_CLASS.battleChat);
+    const CHAT_FIELD_BOX = having(GAME_CLASS.battleChatInputBox);
     const BUTTONS_KEY = 'kasp_chatbuttons';
     // The settings tab's dropdown for each button, and the language it has when nothing is saved.
     const BUTTON_KEYS = ['kasp_chatbutton1', 'kasp_chatbutton2', 'kasp_chatbutton3'] as const;
@@ -112,9 +134,9 @@
     }
 
     // The settings tab's switch and dropdown, read through the switch service; both apply at once.
-    let enabled = window.kaspSwitches?.isOn(SWITCH_KEY) ?? true;
-    let language = readCode(window.kaspSwitches?.getChoice(LANGUAGE_KEY) ?? null, DEFAULT_TARGET);
-    let original = window.kaspSwitches?.getChoice(ORIGINAL_KEY) === '1';
+    let enabled = kaspSwitches.isOn(SWITCH_KEY);
+    let language = readCode(kaspSwitches.getChoice(LANGUAGE_KEY), DEFAULT_TARGET);
+    let original = kaspSwitches.getChoice(ORIGINAL_KEY) === '1';
 
     function sendSettings(): void {
         const message: KaspChatSettingsMessage = { type: 'kasp:chat-settings', translate: enabled, language, original };
@@ -130,8 +152,8 @@
     function onMessage(message: ChatMessage): void {
         if (!enabled) return;
         translate(message.text, language)
-            .then((result) => answer(message.id, result))
-            .catch(() => answer(message.id, null));
+            .then(box.guard((result: Translation | null) => answer(message.id, result)))
+            .catch(box.guard(() => answer(message.id, null)));
     }
 
     // The ` key in a battle, while nothing is being typed (the chat box then types the character as always). The key is not
@@ -141,13 +163,14 @@
         return focused instanceof HTMLInputElement || focused instanceof HTMLTextAreaElement || (focused instanceof HTMLElement && focused.isContentEditable);
     }
 
-    window.addEventListener(
+    box.listen(
+        window,
         'keydown',
         (event: KeyboardEvent) => {
             if (event.code !== VIEW_KEY || event.repeat || event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-            if (!enabled || window.kaspBattle?.isOn() !== true || isTyping()) return;
+            if (!enabled || !kaspBattle.isOn() || isTyping()) return;
             // saved through the switch service, whose onChoice below sends the new view
-            window.kaspSwitches?.setChoice(ORIGINAL_KEY, original ? null : '1');
+            kaspSwitches.setChoice(ORIGINAL_KEY, original ? null : '1');
         },
         true,
     );
@@ -159,8 +182,8 @@
         readonly button: number;
     }
 
-    let buttonsOn = window.kaspSwitches?.isOn(BUTTONS_KEY) ?? true;
-    const buttonLanguages: string[] = BUTTON_KEYS.map((key, index) => readCode(window.kaspSwitches?.getChoice(key) ?? null, BUTTON_DEFAULTS[index]));
+    let buttonsOn = kaspSwitches.isOn(BUTTONS_KEY);
+    const buttonLanguages: string[] = BUTTON_KEYS.map((key, index) => readCode(kaspSwitches.getChoice(key), BUTTON_DEFAULTS[index]));
     let bar: HTMLDivElement | null = null;
     let field: HTMLInputElement | null = null;
     // The last translation a button put in the chat box; it counts while the box still shows it.
@@ -199,8 +222,8 @@
         const button = bar?.children[index];
         if (button === undefined) return;
         button.classList.add('kasp-failed');
-        window.clearTimeout(failTimers[index]);
-        failTimers[index] = window.setTimeout(() => button.classList.remove('kasp-failed'), FAIL_MS);
+        box.clear(failTimers[index]);
+        failTimers[index] = box.timeout(() => button.classList.remove('kasp-failed'), FAIL_MS);
     }
 
     function press(index: number): void {
@@ -223,7 +246,7 @@
         waiting = index;
         paint();
         translate(typed, to)
-            .then((result) => {
+            .then(box.guard((result: Translation | null) => {
                 if (asked !== question) return;
                 waiting = null;
                 // The chat closed, or its text changed, while Google was answering: the answer is dropped.
@@ -242,14 +265,14 @@
                 put(input, text);
                 done = { original: typed, translated: text, button: index };
                 paint();
-            })
-            .catch(() => {
+            }))
+            .catch(box.guard(() => {
                 // Google failed or took too long: the typed text stays.
                 if (asked !== question) return;
                 waiting = null;
                 paint();
                 fail(index);
-            });
+            }));
     }
 
     function makeButton(index: number): HTMLDivElement {
@@ -261,7 +284,7 @@
         top.className = 'kasp-chat-button-top';
         const flag = document.createElement('img');
         flag.alt = '';
-        flag.addEventListener('error', () => flag.remove());
+        box.onElement(flag, 'error', () => flag.remove());
         flag.src = chrome.runtime.getURL(`flags/${code}.webp`);
         const name = document.createElement('span');
         name.className = 'kasp-chat-button-code';
@@ -273,12 +296,12 @@
         button.append(top, key);
         // The button never takes the focus, so the chat stays open, and the game never sees the press.
         for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup'] as const) {
-            button.addEventListener(type, (event) => {
+            box.onElement(button, type, (event) => {
                 event.preventDefault();
                 event.stopPropagation();
             });
         }
-        button.addEventListener('click', (event) => {
+        box.onElement(button, 'click', (event) => {
             event.stopPropagation();
             press(index);
         });
@@ -326,14 +349,16 @@
         return target instanceof HTMLInputElement && target.closest(CHAT_INPUT) !== null;
     }
 
-    document.addEventListener(
+    box.listen(
+        document,
         'focusin',
         (event: FocusEvent) => {
             if (isChatInput(event.target)) showButtons(event.target);
         },
         true,
     );
-    document.addEventListener(
+    box.listen(
+        document,
         'focusout',
         (event: FocusEvent) => {
             if (isChatInput(event.target)) hideButtons();
@@ -341,7 +366,8 @@
         true,
     );
     // The player typing: a question still waiting is dropped, and a button's translation stops counting once the text changes.
-    document.addEventListener(
+    box.listen(
+        document,
         'input',
         (event: Event) => {
             if (putting || event.target !== field) return;
@@ -355,7 +381,8 @@
     );
     // Alt+1, Alt+2, Alt+3 press the buttons while the chat box is open (the game does nothing with them there, proven
     // 2026-11-08). With the buttons off, the keys go to the game as always.
-    window.addEventListener(
+    box.listen(
+        window,
         'keydown',
         (event: KeyboardEvent) => {
             if (bar === null || field === null || document.activeElement !== field || !event.altKey) return;
@@ -367,40 +394,47 @@
         },
         true,
     );
-    window.addEventListener('resize', place);
+    box.listen(window, 'resize', place);
 
-    window.kaspMessages?.on('kasp:chat', (data) => {
+    kaspMessages.on('kasp:chat', box.guard((data) => {
         const message = readMessage(data);
         if (message !== null) onMessage(message);
-    });
+    }));
     // The injector asks when it starts after this script.
-    window.kaspMessages?.on('kasp:chat-settings-request', sendSettings);
+    kaspMessages.on('kasp:chat-settings-request', box.guard(sendSettings));
 
     // Each change goes to the injector at once, which writes the lines again and redraws the game's chat.
-    window.kaspSwitches?.onChange(SWITCH_KEY, (on) => {
+    kaspSwitches.onChange(SWITCH_KEY, box.guard((on: boolean) => {
         enabled = on;
         sendSettings();
-    });
-    window.kaspSwitches?.onChoice(LANGUAGE_KEY, (value) => {
+    }));
+    kaspSwitches.onChoice(LANGUAGE_KEY, box.guard((value: string | null) => {
         language = readCode(value, DEFAULT_TARGET);
         sendSettings();
-    });
-    window.kaspSwitches?.onChoice(ORIGINAL_KEY, (value) => {
+    }));
+    kaspSwitches.onChoice(ORIGINAL_KEY, box.guard((value: string | null) => {
         original = value === '1';
         sendSettings();
-    });
+    }));
     // Settings and the chat box are never open together, so a change shows the next time the chat opens.
-    window.kaspSwitches?.onChange(BUTTONS_KEY, (on) => {
+    kaspSwitches.onChange(BUTTONS_KEY, box.guard((on: boolean) => {
         buttonsOn = on;
         if (!on) {
             bar?.remove();
             bar = null;
         }
-    });
+    }));
     BUTTON_KEYS.forEach((key, index) => {
-        window.kaspSwitches?.onChoice(key, (value) => {
+        kaspSwitches.onChoice(key, box.guard((value: string | null) => {
             buttonLanguages[index] = readCode(value, BUTTON_DEFAULTS[index]);
-        });
+        }));
+    });
+    // Switched off: the injector hears that translation is off, so every line gets its original back, and the buttons go.
+    box.onOff(() => {
+        enabled = false;
+        sendSettings();
+        bar?.remove();
+        bar = null;
     });
     sendSettings();
-})();
+});

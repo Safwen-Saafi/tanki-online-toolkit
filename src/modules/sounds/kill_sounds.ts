@@ -4,14 +4,21 @@
 // its own that beats all the others. The player's id is learned once and kept; the counters live in sessionStorage,
 // so a page reload in the middle of a battle does not lose them, and are cleared when the battle ends. Three switches in
 // the extension's settings tab (the kill sounds, the death taunts, the grenade kill sound) each silence their own sounds at once.
-(function () {
+// It runs in a feature box (core/box.ts): switched off, it plays no more sounds; one already playing finishes (it is short).
+import { GAME_CLASS, dot } from '../../game_classes';
+import { kaspBattle } from '../core/battle';
+import { startBox } from '../core/box';
+import { kaspMessages } from '../core/messages';
+import { kaspSwitches } from '../core/switches';
+
+startBox('kill-sounds', (box) => {
     'use strict';
 
     const LOG = '[KI-test][kill_sounds]';
     const STATE_KEY = 'kasp_kill_state';
     const OWN_KEY = 'kasp_own_player';
     // The player's own name in the HUD, written as "[CLAN] nickname" or just "nickname".
-    const OWN_NAME_SELECTOR = '.UserInfoContainerStyle-userNameRank';
+    const OWN_NAME_SELECTOR = dot(GAME_CLASS.playerNameRank);
     const NAME_CHECK_MS = 500;
     // A multi-kill is the number of the player's kills inside one window that opens at the first of them: kills that
     // arrive within this time after it belong to it, and the next kill after the window opens a new one.
@@ -377,7 +384,7 @@
     }
 
     function resetMultiWindow(): void {
-        if (multiTimer !== undefined) clearTimeout(multiTimer);
+        if (multiTimer !== undefined) box.clear(multiTimer);
         multiTimer = undefined;
         multiCount = 0;
         multiHasFirstKill = false;
@@ -398,7 +405,7 @@
                 multiHasGrenadeKill = true;
                 playSound({ kind: 'grenade', count: 1 });
             }
-            if (multiTimer === undefined) multiTimer = setTimeout(closeMultiWindow, MULTI_KILL_WINDOW_MS);
+            if (multiTimer === undefined) multiTimer = box.timeout(closeMultiWindow, MULTI_KILL_WINDOW_MS);
         } else if (result.sound !== null) {
             playSound(result.sound);
         }
@@ -409,19 +416,19 @@
     // The sounds are always loaded for that. Without the service every switch counts as on.
     const switchedOn = new Map<string, boolean>();
     for (const key of new Set(Object.values(SWITCH_OF_KIND))) {
-        switchedOn.set(key, window.kaspSwitches?.isOn(key) ?? true);
-        window.kaspSwitches?.onChange(key, (on) => {
+        switchedOn.set(key, kaspSwitches.isOn(key));
+        kaspSwitches.onChange(key, box.guard((on: boolean) => {
             switchedOn.set(key, on);
-        });
+        }));
     }
 
-    void loadSounds();
+    box.guard(loadSounds)();
 
-    window.kaspMessages?.on('kasp:kill', (data) => {
+    kaspMessages.on('kasp:kill', box.guard((data) => {
         if (!isKillMessage(data)) return;
         const mine = ownEventOf(data.detail);
         if (mine !== null) handleOwnEvent(mine, data.detail.damageType);
-    });
+    }));
 
     // The first time the HUD name can be read, it must agree with the saved id's nickname; if it does not, the account
     // (or its name) changed and the id is learned again from the next event.
@@ -437,16 +444,16 @@
     }
 
     // Looked for until it has been read once, then never again.
-    const nameTimer = window.setInterval(() => {
+    const nameTimer = box.interval(() => {
         checkOwnName();
-        if (nameChecked) window.clearInterval(nameTimer);
+        if (nameChecked) box.clear(nameTimer);
     }, NAME_CHECK_MS);
 
     // Leaving the battle (the battle service, src/modules/battle.ts, sees its canvas go away) ends the battle's counters.
-    window.kaspBattle?.onChange((on) => {
+    kaspBattle.onChange(box.guard((on: boolean) => {
         if (on) return;
         state = FRESH_STATE;
         resetMultiWindow();
         clearState();
-    });
-})();
+    }));
+});

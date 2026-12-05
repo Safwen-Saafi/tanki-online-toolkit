@@ -11,12 +11,26 @@
 // one passive mouse listener for the gentle mouse follow. With the drone flight's edit too (26c, kasp_lobbydrone), the drone flies
 // round the tank like an FPV drone and comes to say hello (see the flight section below), at two of its three hello spots with a
 // roast line in a comic bubble (26d step 11, kasp_droneroast). Nothing is printed: a game build that breaks a step just stops the look.
-(function () {
+// It runs in a feature box (core/box.ts, build-plan 34f5): the game's calls go through it (equipShow as a hook whose fallback is the
+// game's own answer, the equip with no show), and so do its timers, observer and listeners. Switched off, a show waiting for its
+// moment sends its equip at once and ends, the lobby's sounds stop and the frames go silent: the looks drawn over the game's picture
+// go, and the hangar keeps what the game holds. removesPart and removedTag stay plain answers: they are read once per hangar load and
+// must agree with each other, and hangar_files.ts already falls back to the game's own model, unsaved, if either throws.
+import { startBox } from '../core/box';
+import { kaspHangarPictures } from './hangar_files';
+import { kaspLobbyDroneMaker } from './lobby_drone';
+import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
+import { kaspLobbyPass } from './lobby_pass';
+import { kaspLobbyPresets, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers } from './lobby_presets';
+import { kaspSearch } from './lobby_search';
+import type { KaspLobbyDroneApi } from './lobby_drone';
+import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, KaspLobbyNightExtras, KaspLobbyPassFrame, KaspLobbyPumpkins, KaspLobbyRoom, KaspLobbySeason, KaspLobbySiren, KaspLobbyStandard, KaspLobbyTrees } from './lobby_pass';
+
+startBox('lobby', (feature) => {
     'use strict';
 
-    // The eleven looks' presets (lobby_presets.ts, which runs before this file); without them the lobby keeps the game's own look.
-    const presets = window.__kaspLobbyPresets;
-    if (presets === undefined) return;
+    // The eleven looks' presets (lobby_presets.ts, which runs before this file).
+    const presets = kaspLobbyPresets;
 
     const DEG = Math.PI / 180;
     // The owner's camera "final1" (2026-11-16): near and up / aim in the game's units, orbit and turn in degrees, left and lens in %.
@@ -30,7 +44,7 @@
         readonly lens: number;
     }
     const POSE: Pose = { near: 130, orbit: 26, left: 24, up: 20, aim: -40, turn: 32, lens: 66 };
-    // The battle search moment (26d step 9, lobby_search.ts sets window.__kaspSearch): while the game searches, the camera glides to
+    // The battle search moment (26d step 9, lobby_search.ts exports kaspSearch): while the game searches, the camera glides to
     // this closer, lower "ready" shot and holds still there (owner 2026-11-24: no sway, no mouse follow, no breathing; the tank turned
     // to face the player, faceTime seconds to turn); the hangar on alert: the key light dimmer, the fill dimmer, the ring lamps turning
     // faster; the hangar sounds silent. glideIn / glideOut = seconds to go there and back.
@@ -354,8 +368,8 @@
     const searchFx = { camGo: 0, cam: 0, alertGo: 0, alert: 0, roomGo: 0, room: 0, lift: 0, rise: 0, stillGo: 0, still: 0 };
     const smooth01 = (x: number): number => x * x * (3 - 2 * x);
     function searchStep(dt: number, snap: boolean): void {
-        const S = window.__kaspSearch;
-        const on = S !== undefined && S.on;
+        const S = kaspSearch;
+        const on = S.on;
         const go = (from: number, want: boolean): number => {
             if (snap) return want ? 1 : 0;
             const step = dt / (want ? SEARCH_FX.glideIn : SEARCH_FX.glideOut);
@@ -408,8 +422,8 @@
     let faceWrote: number | null = null;
     let faceSaved: number | null = null;
     function faceTank(s: Scene, n: KaspLobbyNames, dt: number): void {
-        const S = window.__kaspSearch;
-        const on = S !== undefined && S.on;
+        const S = kaspSearch;
+        const on = S.on;
         if (!on && faceSaved === null) return;
         const rot = bag(bag(s.system, n.platform), n.rotation);
         const now = num(rot, n.z);
@@ -616,8 +630,7 @@
 
     // The hangar sounds' share: none while the game searches (owner 2026-11-24: silent), all of it after.
     function duckLevel(): number {
-        const S = window.__kaspSearch;
-        return S !== undefined && S.on ? 0 : 1;
+        return kaspSearch.on ? 0 : 1;
     }
 
     // The lightning shadow (26g4c, the probe's flashLight): while a flash lasts (its pulses held longer), the game's key light swings
@@ -750,9 +763,7 @@
     const LOOKS: Readonly<Record<KaspLobbyLookName, LobbyLook>> = presets;
     const lookName: KaspLobbyLookName = (() => {
         const saved = window.__kaspPage?.choice('kasp_lobby_look') ?? null;
-        const list = window.__kaspLobbyLooks;
-        // without the list (its file did not run) the day, the game's own first look
-        return (list?.find((l) => l.value === saved) ?? list?.[0])?.value ?? 'day-normal';
+        return (kaspLobbyLooks.find((l) => l.value === saved) ?? kaspLobbyLooks[0]).value;
     })();
     const look: LobbyLook = LOOKS[lookName];
     // How dark it is at the look's hour (0 by day, 1 at night): the hangar's painted sunbeams left, turned round.
@@ -967,7 +978,7 @@
     // Once per scene: the parts, the street box, the hangar's place, the hidden parts, the wrap.
     function startPass(s: Scene, n: KaspLobbyNames): void {
         const p = n.pass;
-        if (p === undefined || passBroken || window.__kaspLobbyPass === undefined) return;
+        if (p === undefined || passBroken) return;
         try {
             showHidden();
             const parts = readParts(s, n, p);
@@ -1042,7 +1053,7 @@
     // Empty without the pass or before the model's names are read (then the lift keeps the shapes all the way).
     function hangarParts(): Part[] {
         const ps = passScene;
-        const model = window.__kaspHangarPictures?.modelParts;
+        const model = kaspHangarPictures?.modelParts;
         if (names?.pass === undefined || ps === null || passBroken || model === undefined || model.size === 0) return [];
         return ps.parts.filter((q) => model.has(q.name) && q.name !== 'tnk_base' && !ps.hidden.includes(q));
     }
@@ -1110,12 +1121,12 @@
     let nightMs = 0;
     function nightAssetOf(std: KaspLobbyStandard): KaspLobbyAsset | null {
         if (nightAsset !== null) return nightAsset;
-        const api = window.__kaspLobbyPass;
+        const api = kaspLobbyPass;
         const wanted = look.cleanWall > 0 || (look.night !== null && nightAmount() > 0.01 && look.night.sunOff > 0);
-        if (!wanted || api === undefined || nightState !== 'none') return null;
+        if (!wanted || nightState !== 'none') return null;
         nightState = 'making';
         const started = performance.now();
-        api.nightPictures(std.std).then(
+        api.nightPictures(std.std, feature.sleep).then(
             (made) => {
                 nightPics = made;
                 nightMs = Math.round(performance.now() - started);
@@ -1135,8 +1146,8 @@
     function lensAssetOf(std: KaspLobbyStandard): KaspLobbyAsset | null {
         if (lensAsset !== null) return lensAsset;
         const O = look.overcast;
-        const api = window.__kaspLobbyPass;
-        if (O === null || O.lamps >= 1 || api === undefined || lensState !== 'none') return null;
+        const api = kaspLobbyPass;
+        if (O === null || O.lamps >= 1 || lensState !== 'none') return null;
         lensState = 'making';
         api.lensPictures(std.std).then(
             (made) => {
@@ -1155,11 +1166,11 @@
         const O = look.overcast;
         if (O === null || O.sky <= 0 || skyAsset !== null || skyState !== 'none') return;
         const folder = document.documentElement.getAttribute('data-kasp-hangar-folder');
-        const api = window.__kaspLobbyPass;
-        if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder) || api === undefined) return;
+        const api = kaspLobbyPass;
+        if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder)) return;
         skyState = 'making';
         const started = performance.now();
-        api.loadSky(folder, { amount: O.sky, contrast: O.contrast, tint: fromHex(O.tint) }).then(
+        api.loadSky(folder, { amount: O.sky, contrast: O.contrast, tint: fromHex(O.tint) }, feature.sleep).then(
             (got) => {
                 skyAsset = got;
                 skyMs = Math.round(performance.now() - started);
@@ -1177,8 +1188,8 @@
     function ensureFixtures(std: KaspLobbyStandard): void {
         if (fixtures !== null || fixturesState !== 'none' || look.night === null || look.night.fixtures <= 0) return;
         const base = document.documentElement.getAttribute('data-kasp-hangar-base');
-        const api = window.__kaspLobbyPass;
-        if (base === null || api === undefined) return;
+        const api = kaspLobbyPass;
+        if (base === null) return;
         fixturesState = 'loading';
         api.loadFixtures(base, std.lamps).then(
             (got) => {
@@ -1194,8 +1205,8 @@
     function ensureStandard(): void {
         if (standard !== null || standardState !== 'none') return;
         const folder = document.documentElement.getAttribute('data-kasp-hangar-folder');
-        const api = window.__kaspLobbyPass;
-        if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder) || api === undefined) return;
+        const api = kaspLobbyPass;
+        if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder)) return;
         standardState = 'loading';
         api.loadStandard(folder).then(
             (got) => {
@@ -1230,8 +1241,8 @@
     let fireState: 'none' | 'loading' | 'failed' = 'none';
     function ensureSeasonal(): void {
         const base = document.documentElement.getAttribute('data-kasp-hangar-base');
-        const api = window.__kaspLobbyPass;
-        if (base === null || api === undefined) return;
+        const api = kaspLobbyPass;
+        if (base === null) return;
         const O = look.outside;
         if (O !== null && season === null && seasonState === 'none') {
             seasonState = 'loading';
@@ -1289,12 +1300,11 @@
     }
     if (document.documentElement.hasAttribute('data-kasp-hangar-folder')) loadEarly();
     else {
-        const seen = new MutationObserver(() => {
+        const seen = feature.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kasp-hangar-folder'] }, () => {
             if (!document.documentElement.hasAttribute('data-kasp-hangar-folder')) return;
             seen.disconnect();
             loadEarly();
         });
-        seen.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kasp-hangar-folder'] });
     }
 
     // The game's key and fill light from the hour table (the sun or the moon); true when written. Without the pass's names the light
@@ -1910,7 +1920,7 @@
         const idx = STORM.seq;
         const delay = Math.max(0.2, K.delay * THUNDERS[idx].delayK * (0.8 + 0.4 * Math.random()));
         thunderPending = true;
-        window.setTimeout(() => {
+        feature.timeout(() => {
             thunderPending = false;
             playThunder(idx);
             maybeFlicker(THUNDERS[idx].level);
@@ -2426,15 +2436,15 @@
     }
     let unlocked = false;
     if (wantedLoops().length > 0 || (look.rain !== null && look.rain.volume > 0)) {
+        let unlockOff: Array<() => void> = [];
         const unlock = (): void => {
             unlocked = true;
-            window.removeEventListener('pointerdown', unlock, true);
-            window.removeEventListener('keydown', unlock, true);
+            for (const off of unlockOff) off();
+            unlockOff = [];
             applySounds();
         };
-        window.addEventListener('pointerdown', unlock, true);
-        window.addEventListener('keydown', unlock, true);
-        window.setInterval(applySounds, 500);
+        unlockOff = [feature.listen(window, 'pointerdown', unlock, true), feature.listen(window, 'keydown', unlock, true)];
+        feature.interval(applySounds, 500);
     }
 
     // One frame of the pass (the probe's buildFrame, the groups of the day normal look).
@@ -3555,8 +3565,8 @@
             };
             show = S;
             // the lobby's frames may stop (another screen): the equip goes out anyway, and the show (its sound) ends by its latest end
-            window.setTimeout(() => S.send(), SEND_AT + 400);
-            window.setTimeout(() => {
+            feature.timeout(() => S.send(), SEND_AT + 400);
+            feature.timeout(() => {
                 if (performance.now() - S.stepAt > SHOW_LOST_MS) dropShow(S);
             }, SHOW.most + SHOW.release + SHOW.hold + SHOW.down + 500);
         });
@@ -3732,8 +3742,8 @@
         const n = names;
         const s = scene;
         const ps = passScene;
-        const api = window.__kaspLobbyPass;
-        if (n === null || n.pass === undefined || s === null || ps === null || api === undefined || passBroken || broken) return;
+        const api = kaspLobbyPass;
+        if (n === null || n.pass === undefined || s === null || ps === null || passBroken || broken) return;
         if (performance.now() - lobbyTickAt > LOBBY_TICK_MS) return;
         const p = n.pass;
         try {
@@ -3766,7 +3776,7 @@
     const droneApi: KaspLobbyDroneApi | null = (() => {
         try {
             return (
-                window.__kaspLobbyDroneMaker?.({
+                kaspLobbyDroneMaker({
                     DEG,
                     isBag,
                     bag,
@@ -3778,7 +3788,7 @@
                     scene: () => scene,
                     broken: () => broken,
                     // the waiting room still fading in (the hangar still on the screen): the drone waits where it stopped
-                    roomComing: () => window.__kaspSearch?.room === true && searchFx.roomGo < 1,
+                    roomComing: () => kaspSearch.room && searchFx.roomGo < 1,
                 }) ?? null
             );
         } catch {
@@ -3797,7 +3807,8 @@
     function start(found: KaspLobbyNames): void {
         if (names !== null) return;
         names = Object.freeze({ ...found, shadowFields: Object.freeze([...found.shadowFields]) });
-        window.addEventListener(
+        feature.listen<MouseEvent>(
+            window,
             'mousemove',
             (event) => {
                 mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
@@ -3807,15 +3818,27 @@
         );
     }
 
+    // Switched off: a show still waiting sends its equip now (its timers are gone, so it would wait for ever) and ends with its sound;
+    // the lobby's sounds stop. The box has taken its listeners, timers and observer away.
+    feature.onOff(() => {
+        const S = show;
+        if (S !== null) {
+            S.send();
+            dropShow(S);
+        }
+        sound.ctx?.suspend().catch(() => {});
+    });
+
     window.__kaspLobby = {
-        start,
-        prepare,
+        start: feature.guard(start),
+        prepare: feature.guard(prepare),
         removesPart,
         removedTag,
-        frame,
-        drone: (system: unknown): void => droneApi?.drone(system),
-        equipShow: startShow,
-        equipPrepare,
+        frame: feature.guard(frame),
+        drone: feature.guard((system: unknown): void => droneApi?.drone(system)),
+        // off or broken: the equip goes out at once, with no show (the game's own answer)
+        equipShow: feature.hook(startShow, (equip: () => Promise<KaspComboReport>) => equip()),
+        equipPrepare: feature.guard(equipPrepare),
         get frames() {
             return frames;
         },
@@ -3846,11 +3869,11 @@
                 thunder: thunder.state,
                 thunders: thunder.played,
                 barks: sound.barks,
-                search: window.__kaspSearch === undefined ? 'no search script' : { ...window.__kaspSearch },
+                search: { ...kaspSearch },
                 searchFx: { ...searchFx },
                 siren: sirenWhy,
                 sirenPass: gpu === null ? 'no pass' : gpu.siren(),
             });
         },
     };
-})();
+});

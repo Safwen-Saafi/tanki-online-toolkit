@@ -15,7 +15,24 @@
 //   there, their stand and their cables are removed from the model too, and their shadows painted on the wall picture are cleaned
 //   off (see wallWithoutShadows).
 // Whatever fails, the game gets its own file. Nothing is printed.
-(function () {
+import { kaspLobbyLooks } from './lobby_looks';
+
+// MAIN world, defined by src/modules/hangar_files.ts (26e): its two floor steps, used by lobby_pass.ts for the night floor (26f2).
+interface KaspHangarPictures {
+    readonly removeSun: (px: Uint8ClampedArray, W: number, H: number) => void;
+    readonly flattenPicture: (px: Uint8ClampedArray, W: number, H: number) => void;
+    // The saved store of made files: the saved one for name, or make it and save it (null = could not be made).
+    readonly saved: (name: string, make: () => Promise<Blob | null>) => Promise<Blob | null>;
+    // Whether the floor picture the game gets is the cleaned one (the look's choice).
+    readonly floorCleaned: boolean;
+    // What was changed on the wall picture the game gets ('' = nothing, '-xmas' = the Christmas screens' shadows cleaned off,
+    // '-banners' = the Birthday banners), for the saved names of pictures made from it.
+    readonly wallTag: string;
+    // The hangar model's object names, filled once the game has its model (empty until then).
+    readonly modelParts: ReadonlySet<string>;
+}
+
+export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     'use strict';
 
     // The lobby look (kasp_lobby_look, from the shared list in lobby_looks.ts; no key or an unknown one is the list's first look):
@@ -55,9 +72,8 @@
     if (!(page?.isOn('kasp_lobby') ?? true) || requests === undefined) return;
     const banners = page?.isOn('kasp_lobbybanners') ?? false;
     const savedLook = page?.choice('kasp_lobby_look') ?? null;
-    const lookEntry = window.__kaspLobbyLooks?.find((l) => l.value === savedLook) ?? window.__kaspLobbyLooks?.[0];
-    // without the list (its file did not run) the game's own floor, as the day
-    const cleanFloor = lookEntry !== undefined && !lookEntry.sunlit;
+    const lookEntry = kaspLobbyLooks.find((l) => l.value === savedLook) ?? kaspLobbyLooks[0];
+    const cleanFloor = !lookEntry.sunlit;
     const christmas = lookEntry?.value === 'christmas';
 
     // The hangar's folder on the game's server, once its meta.info was seen.
@@ -1023,7 +1039,7 @@
     // The two floor steps and the saved store, shared with lobby_pass.ts, which makes the night pictures with them (26f2).
     // the wall picture's own changes, in the saved names of anything made from it
     const wallTag = `${christmas ? '-xmas' : ''}${banners ? '-banners' : ''}`;
-    window.__kaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag, modelParts };
+    const pictures: KaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag, modelParts };
 
     // The injector's fetch wrapper asks this for each request (after the old pictures' part): the answer made here, or null to let
     // the request go out.
@@ -1055,4 +1071,5 @@
         }
         return null;
     };
+    return pictures;
 })();

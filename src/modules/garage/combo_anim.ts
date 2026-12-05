@@ -34,8 +34,26 @@
 // its peak exactly as the beam strikes on; the hum looping while the beam is on; the abduction rising as the tank is lifted and
 // peaking as it leaves the screen; a heavy impact as the new tank touches down; the fly-by again, quieter, as the ship leaves. Each
 // brought to the same peak, then set by its own loudness, all at the Lobby sounds slider's (off at 0%).
-(function () {
+// It runs in a feature box (core/box.ts, build-plan 34f4), made at load and kept: its timers and pauses go through the box and its
+// sound loads are guarded. Switched off, a show already running finishes without its sounds' fades (its frames come from showroom.ts).
+import { startBox } from '../core/box';
+
+// The combo equip animation (build-plan 31, combo_anim.ts): run(equip) plays the show around the combo service's equip and answers
+// with its report once the parts are back. showroom.ts asks it each garage frame for the drone's extra move (in the floor's axes,
+// from the drone's home place in screen terms), lets it shake the camera (camera) and move the hull and turret (frame, with the
+// camera and the tank's floor height).
+interface KaspComboAnim {
+    readonly run: (equip: () => Promise<KaspComboReport>) => Promise<KaspComboReport>;
+    readonly drone: (angle: number) => { readonly x: number; readonly y: number; readonly z: number } | null;
+    readonly frame: (model: unknown, names: KaspShowroomModel, camera: KaspShowroomCamera, ground: number) => void;
+    // the show's rumble and jolt: changes showroom.ts's camera answer for this frame in place
+    readonly camera: (answer: KaspShowroomCamera) => void;
+}
+
+export const kaspComboAnim: KaspComboAnim = (function () {
     'use strict';
+
+    const feature = startBox('combo-anim', () => {});
 
     const SCREEN_MARK = 'data-kasp-combos';
     const SCREEN_ID = 'kasp-combos';
@@ -365,7 +383,7 @@
         foot = null;
         if (was === null) return;
         for (const e of Object.values(was)) e.animate([{ opacity: e.style.opacity || '0' }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
-        window.setTimeout(() => {
+        feature.timeout(() => {
             for (const e of Object.values(was)) e.remove();
         }, 600);
     }
@@ -495,15 +513,15 @@
                 })
                 .then((data) => ctx.decodeAudioData(data))
                 .then(
-                    (buf) => {
+                    feature.guard((buf: AudioBuffer) => {
                         let peak = 0;
                         for (let ch = 0; ch < buf.numberOfChannels; ch++) {
                             const d = buf.getChannelData(ch);
                             for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
                         }
                         buffers.set(key, { buf, norm: PEAK / (peak || 1) });
-                    },
-                    () => buffers.set(key, 'failed'),
+                    }),
+                    feature.guard(() => buffers.set(key, 'failed')),
                 );
         }
     }
@@ -580,7 +598,7 @@
         was.gain.cancelScheduledValues(now);
         was.gain.setValueAtTime(was.gain.value, now);
         was.gain.linearRampToValueAtTime(0, now + fade);
-        window.setTimeout(() => was.disconnect(), fade * 1000 + 100);
+        feature.timeout(() => was.disconnect(), fade * 1000 + 100);
     }
 
     // ---- the camera: a faint rumble while the beam is on, a small jolt when the tank touches down ----
@@ -694,7 +712,8 @@
         fired.clear();
     }
 
-    const sleep = (ms: number): Promise<void> => new Promise((done) => window.setTimeout(done, ms));
+    // the box's pause: it ends at once when the box is off, so the loops waiting on it also ask whether the box is on
+    const sleep = feature.sleep;
 
     // The show around an equip: take, the equip and the wait for the new parts, give; it answers with the equip's report once the
     // tank is back. Without a garage frame lately (the 3D does not draw), or while a show runs, only the equip.
@@ -725,15 +744,15 @@
         const equipped = performance.now();
         const waiting = (): boolean =>
             time() < HOLD_MS || !expected.every((p) => swapped.has(p)) || performance.now() - Math.max(lastSwapAt, equipped) < SETTLE_MS;
-        while (current() === 'load' && performance.now() < until && waiting()) await sleep(CHECK_MS);
+        while (feature.on() && current() === 'load' && performance.now() < until && waiting()) await sleep(CHECK_MS);
         if (current() === 'load') {
             setPhase('give');
             giveSound();
         }
         const back = performance.now() + GIVE_MS + 1000;
-        while (current() === 'give' && performance.now() < back) await sleep(CHECK_MS);
+        while (feature.on() && current() === 'give' && performance.now() < back) await sleep(CHECK_MS);
         return report;
     }
 
-    window.__kaspComboAnim = { run, drone: droneFlight, frame, camera };
+    return { run, drone: droneFlight, frame, camera };
 })();
