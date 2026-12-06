@@ -43,7 +43,7 @@ startBox('settings-tab', (feature) => {
     const DIVIDER_CLASS = GAME_CLASS.settingsBorderLine;
     const DIVIDER_BLOCK_CLASS = GAME_CLASS.settingsBlock;
 
-    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'colour' | 'tabColours' | 'loading';
+    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'performance' | 'colour' | 'tabColours' | 'loading';
 
     interface Track {
         readonly file: string;
@@ -82,6 +82,7 @@ startBox('settings-tab', (feature) => {
         { id: 'search', heading: { EN: 'Battle search', RU: 'Поиск боя' } },
         { id: 'shop', heading: { EN: 'Shop', RU: 'Магазин' } },
         { id: 'interface', heading: { EN: 'Interface', RU: 'Интерфейс' } },
+        { id: 'performance', heading: { EN: 'Performance', RU: 'Производительность' } },
         // No switch: its row of colour circles (THEME_COLOURS).
         { id: 'colour', heading: { EN: 'Game colour', RU: 'Цвет игры' } },
         // Its switch, then the row that opens the colours editor (makeTabColours).
@@ -479,6 +480,50 @@ startBox('settings-tab', (feature) => {
             hint: {
                 EN: 'Skips the "Press any button" screen, so the game opens straight into the lobby. Takes effect the next time the game starts.',
                 RU: 'Пропускает экран «Нажмите любую кнопку», и игра сразу открывает лобби. Работает со следующего запуска игры.',
+            },
+        },
+        // The battle speed-ups (build-plan 36, record in blueprint/context/battle-performance.md). The first three are the injector's
+        // edits of the game's code (patchTrails, patchScene, patchDecals), always in, picked at once through fast_engine.ts's message.
+        {
+            key: 'kasp_trailspeed',
+            group: 'performance',
+            live: true,
+            label: { EN: 'Faster effect tails', RU: 'Быстрые шлейфы эффектов' },
+            hint: {
+                EN: 'Shots and explosions leave tails behind them. This makes the tails easier for the game, so big fights have fewer FPS drops. They look the same. Works at once.',
+                RU: 'Выстрелы и взрывы оставляют за собой шлейфы. Эта настройка делает их легче для игры, поэтому в больших замесах меньше просадок FPS. Выглядят так же. Работает сразу.',
+            },
+        },
+        {
+            key: 'kasp_scenespeed',
+            group: 'performance',
+            live: true,
+            label: { EN: 'Faster scene update', RU: 'Быстрое обновление сцены' },
+            hint: {
+                EN: 'The game stops working out again things that did not move. Fewer FPS drops, and nothing looks different. Works at once.',
+                RU: 'Игра больше не пересчитывает заново то, что не двигалось. Меньше просадок FPS, а картинка та же. Работает сразу.',
+            },
+        },
+        {
+            key: 'kasp_decalspeed',
+            group: 'performance',
+            live: true,
+            label: { EN: 'Faster shot marks', RU: 'Быстрые следы от выстрелов' },
+            hint: {
+                EN: 'The marks shots leave on the ground and walls are drawn in groups, not one by one. Big fights full of marks have fewer FPS drops. The first time, the game may freeze for a moment. Works at once.',
+                RU: 'Следы от выстрелов на земле и стенах рисуются пачками, а не по одному. В больших замесах меньше просадок FPS. В первый раз игра может на секунду подвиснуть. Работает сразу.',
+            },
+        },
+        // Shaders built ahead from a journal of the ones each screen built (shader_warm.ts); read when a screen makes its drawing
+        // context, so a change applies from the next battle, with no reload.
+        {
+            key: 'kasp_shaderwarm',
+            group: 'performance',
+            live: true,
+            label: { EN: 'Build shaders ahead', RU: 'Сборка шейдеров заранее' },
+            hint: {
+                EN: 'Stops the freezes at the start of a battle. The extension remembers what the game gets ready for a battle and does it early next time. Works from the next battle.',
+                RU: 'Убирает фризы в начале боя. Расширение запоминает, что игра готовит для боя, и в следующий раз делает это заранее. Работает со следующего боя.',
             },
         },
         // On: the battle tab takes the colours set in the editor below, whatever the game colour (battle_tab.ts, styles/battle_tab.css).

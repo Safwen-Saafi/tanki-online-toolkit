@@ -23,3 +23,4 @@ import './modules/sounds/weapon_sounds';
 import './modules/screens/battle_tab_editor';
 import './modules/screens/settings_tab';
 import './modules/battle/chat_translation';
+import './modules/battle/fast_engine';

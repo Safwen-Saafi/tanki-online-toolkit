@@ -88,7 +88,7 @@ import { GAME_CLASS, dot } from './game_classes';
     window.__kaspPage = { isOn, choice, volume, language };
 
     // What this script did to the game's code (build-plan 34e), for the owner's __kaspStatus() (core/status.ts); loadBundle fills it.
-    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false, caughtBy: null };
+    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false, caughtBy: null, gameFile: null };
     window.__kaspInjector = injectorRecord;
 
     // The parts that look at the page's own requests (wrapRequests, below, the one wrapper of each): set by their parts when they
@@ -157,6 +157,20 @@ import { GAME_CLASS, dot } from './game_classes';
         walk(root, 0);
         return found;
     }
+
+    // The battle speed-ups (build-plan 36): faster effect tails (patchTrails), faster scene update (patchScene) and shot marks in one
+    // go (patchDecals); each switch at start, then each change the settings tab makes (fast_engine.ts, kasp:fast-engine), at once.
+    window.__kaspTrailFast = isOn('kasp_trailspeed');
+    window.__kaspSceneFast = isOn('kasp_scenespeed');
+    window.__kaspDecalsFast = isOn('kasp_decalspeed');
+    window.__kaspDecalNote = (text) => log(`${LOG} shot marks: ${text}`);
+    onMessage('kasp:fast-engine', (data) => {
+        const on = data['on'];
+        if (typeof on !== 'boolean') return;
+        if (data['key'] === 'kasp_trailspeed') window.__kaspTrailFast = on;
+        else if (data['key'] === 'kasp_scenespeed') window.__kaspSceneFast = on;
+        else if (data['key'] === 'kasp_decalspeed') window.__kaspDecalsFast = on;
+    });
 
     // Called from inside the game's code, so it must never throw into it.
     window.__kaspSendAction = function (className: string, obj: unknown): void {
@@ -2529,6 +2543,461 @@ import { GAME_CLASS, dot } from './game_classes';
         return [{ at: found.index, length: whole.length, text }];
     }
 
+    // A pattern made from a piece of the game's code as we read it, with «role» in place of each name the game's builds change:
+    // the first «role» stands for any name, each later one for that same name again, and a role in `known` for that exact name.
+    // Every other character must be there as written, so a match proves the code is still the one we read, word for word.
+    function shapePattern(shape: string, known: Readonly<Record<string, string>> = {}): RegExp {
+        const seen = new Set<string>();
+        let source = '';
+        for (const part of shape.split(/(«\w+»)/)) {
+            const role = /^«(\w+)»$/.exec(part)?.[1];
+            const name = role === undefined ? undefined : known[role];
+            if (role === undefined) source += part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+            else if (name !== undefined) source += asPattern(name);
+            else if (seen.has(role)) source += `\\k<${role}>`;
+            else {
+                seen.add(role);
+                source += `(?<${role}>[\\w$]+)`;
+            }
+        }
+        return new RegExp(source, 'g');
+    }
+
+    // The one place in the code with this shape, with the name each role stands for there; null when none or more than one.
+    function findShape(code: string, shape: string, known?: Readonly<Record<string, string>>): { readonly at: number; readonly text: string; readonly names: Readonly<Record<string, string>> } | null {
+        const found = exactlyOne(code, shapePattern(shape, known));
+        return found === null || found.groups === undefined ? null : { at: found.index, text: found[0], names: found.groups };
+    }
+
+    // Faster effect tails (build-plan 36, record in blueprint/context/battle-performance.md). In heavy fights the game's trail builder is the
+    // biggest part of its effects work: for every trail, every frame, twice (once to age it, once to shape a ribbon trail), it copies
+    // each of its points (4 corners of 12 numbers) into a spare object, calls a small function on it and copies all 12 back. Two
+    // methods added to the game's trail class do the same two jobs straight on the trail's numbers: the same order, the same sums,
+    // the same calls into the game's colour gradients, only the copies and calls with nothing to do left out. With a plain colour
+    // gradient along the trail (it gives the same colour for the same place each time), a colour already worked out for that same
+    // place, or that same age, is reused; any other gradient (one colour it hands out itself, a random pick) is asked for each corner,
+    // as the game asks it. The age's gradient must then be a plain gradient or one colour too: a random pick can hand back the trail's
+    // own gradient, whose spare colour the game's multiply then changes under it (found by the same-numbers test,
+    // test/battle-speed.test.mjs, 2026-12-06). window.__kaspTrailFast picks the path for each trail at each frame (the switch kasp_trailspeed, live), so
+    // with it off the game runs its own code.
+    // Every piece is checked word for word before anything changes (the shapes below, from the game's code with roles for its
+    // names): the trail class's walk over its points and its point reader (the corner layout), the ageing pass and its function,
+    // the ribbon pass, the colour's multiply, copy and set, and the colour gradient's kinds.
+    const TRAIL_WALK =
+        '«Ms»(«Ob»).«walk»=function(«t»){for(var «n»=this.«head»,«i»=«Nb»().«scratch»,«r»=this.«count»===this.«cap»,«e»=0;«n»!==this.«tail»||«r»;)' +
+        '{«e»=«e»+1|0;var «u»=0;if(«u»<4)do{var «s»=«u»;«u»=«u»+1|0;var «o»=«imul»(«n»,48)+«imul»(«s»,12)|0;«Rb»(this,«i»,«o»),«t»(«i»)&&(' +
+        'this.«data»[«o»+0|0]=«i».«pos».«px»,this.«data»[«o»+1|0]=«i».«pos».«py»,this.«data»[«o»+2|0]=«i».«pos».«pz»,' +
+        'this.«data»[«o»+3|0]=«i».«uv».«ux»,this.«data»[«o»+4|0]=«i».«uv».«uy»,this.«data»[«o»+5|0]=«i».«width»,this.«data»[«o»+6|0]=«i».«life»,' +
+        'this.«data»[«o»+7|0]=«i».«col».«cr»,this.«data»[«o»+8|0]=«i».«col».«cg»,this.«data»[«o»+9|0]=«i».«col».«cb»,' +
+        'this.«data»[«o»+10|0]=«i».«col».«ca»,this.«data»[«o»+11|0]=«i».«alpha»)}while(«u»<4);' +
+        '«n»===this.«tail»&&(«r»=!1),(«n»=«n»+1|0)>=this.«cap»&&(«n»=0)}}';
+    const TRAIL_READ =
+        'function «Rb»(«a»,«b»,«c»){«b».«pos».«px»=«a».«data»[«c»+0|0],«b».«pos».«py»=«a».«data»[«c»+1|0],«b».«pos».«pz»=«a».«data»[«c»+2|0],' +
+        '«b».«uv».«ux»=«a».«data»[«c»+3|0],«b».«uv».«uy»=«a».«data»[«c»+4|0],«b».«width»=«a».«data»[«c»+5|0],«b».«life»=«a».«data»[«c»+6|0],' +
+        '«b».«col».«cr»=«a».«data»[«c»+7|0],«b».«col».«cg»=«a».«data»[«c»+8|0],«b».«col».«cb»=«a».«data»[«c»+9|0],' +
+        '«b».«col».«ca»=«a».«data»[«c»+10|0],«b».«alpha»=«a».«data»[«c»+11|0]}';
+    const TRAIL_AGE_ALL =
+        '«Ms»(«Ck»).«ageAll»=function(«t»){var «n»=0,«i»=this.«list»().length-1|0;if(«n»<=«i»)do{var «r»=«n»;«n»=«n»+1|0,' +
+        'this.«list»()[«r»].«walk»(«Sk»(«t»))}while(«n»<=«i»)}';
+    const TRAIL_AGE = 'function «Sk»(«t»){return function(«n»){return «n».«life»=«n».«life»-«t»,!0}}';
+    const TRAIL_RIBBON =
+        '«trail».«walk»((«bQ»=«qv»,«bA»={_v:0},«bH»={_v:0},«bC»={_v:0},«bF»=«fv»,«bL»={_v:0},«bV»=this,«bW»=«wv»,«bD»=«dv»,«bP»=«pv»,' +
+        '«bM»=«mv»,«bG»=«gv»,«bB»=«bv»,function(«T»){switch(«T».«life»<=0&&(«bQ»._v=!0),«bA»._v){case 0:«T».«uv».«uy»=0;break;' +
+        'case 1:«T».«uv».«uy»=1;break;case 2:var «n1»=«bH»._v;«bH»._v=«n1»+1|0,«bC»._v=«bH»._v/«bF»,«T».«uv».«uy»=0;break;' +
+        'case 3:«bL»._v=«T».«life»,«T».«uv».«uy»=1}«T».«uv».«ux»=«bC»._v;' +
+        'var «i1»=«bV».«trailGrad».«eval»(«bC»._v),«r1»=«bV».«lifeGrad».«eval»(«T».«life»,«bW»);«i1».«mul»(«r1»),«T».«col».«copy»(«i1»);' +
+        'var «e1»=«T»,«u1»=«T».«width»;if(«e1».«width»=«sign»(«u1»)*«bD»*«bP»,«bC»._v>.95){var «s1»=(.95-«bC»._v)/(1-.95);«T».«alpha»=1+«s1»}' +
+        'else «T».«alpha»=«bC»._v/.95;if(«bM»&&(«T».«alpha»=«T».«alpha»*(«bL»._v/«bG»)),«T».«alpha»=«T».«alpha»*«bB».«part».«palpha»,' +
+        '«bC»._v>.95){var «o1»=(.95-«bC»._v)/(1-.95),«z1»=«pow»(1+«o1»,.5);«T».«width»=«T».«width»*«z1»}' +
+        'var «k1»=«bA»._v;return «bA»._v=«k1»+1|0,«k1»>2&&(«bA»._v=0),!0}))';
+    const TRAIL_MUL = '.«mul»=function(«t»){this.«cr»=this.«cr»*«t».«cr»,this.«cg»=this.«cg»*«t».«cg»,this.«cb»=this.«cb»*«t».«cb»,this.«ca»=this.«ca»*«t».«ca»}';
+    const TRAIL_COPY = '.«copy»=function(«t»){this.«set»(«t».«cr»,«t».«cg»,«t».«cb»,«t».«ca»)}';
+    const TRAIL_SET = '.«set»=function(«t»,«n»,«i»,«r»){this.«cr»=«t»,this.«cg»=«n»,this.«cb»=«i»,this.«ca»=«r»}';
+    const TRAIL_EVAL =
+        '«Ms»(«Gb»).«eval»=function(«t»,«n»,«i»,«r»){return «n»=«n»===«Os»?null:«n»,«i»=«i»!==«Os»&&«i»,' +
+        '«r»===«Os»?this.«pick»(«t»,«n»,«i»):«r».«pick».call(this,«t»,«n»,«i»)}';
+    // the gradient's kinds, in the game's order: one colour, a plain gradient (keys), two colours or two gradients with a random pick
+    const TRAIL_PICK =
+        '«Ms»(«Gb»).«pick»=function(«t»,«n»,«i»){var «r»;if(this instanceof «Lb»)«r»=this.«h»();else if(this instanceof «Bb»)«r»=this.«q»(«t»);' +
+        'else if(this instanceof «Ub»)';
+    // the plain gradient: its colour keys, then its alpha keys, both into its own spare colour, which it gives back
+    const TRAIL_KEYED = '«Ms»(«Bb»).«q»=function(«t»){return this.«rgb»(this.«k»,«t»,this.«m»),this.«a»(this.«l»,«t»,this.«m»),this.«m»}';
+
+    function patchTrails(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the game's trail ${what} in this bundle, faster trails skipped`);
+            return null;
+        };
+        const walk = findShape(code, TRAIL_WALK);
+        if (walk === null) return skip('walk');
+        const w = walk.names;
+        // the methods go into the list of the trail class's methods, just before the walk
+        if (code[walk.at - 1] !== ',') return skip('method list');
+        const corner = {
+            Rb: w['Rb'] ?? '', data: w['data'] ?? '', pos: w['pos'] ?? '', px: w['px'] ?? '', py: w['py'] ?? '', pz: w['pz'] ?? '',
+            uv: w['uv'] ?? '', ux: w['ux'] ?? '', uy: w['uy'] ?? '', width: w['width'] ?? '', life: w['life'] ?? '',
+            col: w['col'] ?? '', cr: w['cr'] ?? '', cg: w['cg'] ?? '', cb: w['cb'] ?? '', ca: w['ca'] ?? '', alpha: w['alpha'] ?? '',
+        };
+        if (findShape(code, TRAIL_READ, corner) === null) return skip('point reader');
+        const ms = w['Ms'] ?? '';
+        const own = { Ms: ms, walk: w['walk'] ?? '' };
+        const ageAll = findShape(code, TRAIL_AGE_ALL, own);
+        if (ageAll === null) return skip('ageing pass');
+        const a = ageAll.names;
+        if (findShape(code, TRAIL_AGE, { Sk: a['Sk'] ?? '', life: corner.life }) === null) return skip('ageing function');
+        const ribbon = findShape(code, TRAIL_RIBBON, { ...corner, ...own });
+        if (ribbon === null) return skip('ribbon pass');
+        const r = ribbon.names;
+        const colour = { cr: corner.cr, cg: corner.cg, cb: corner.cb, ca: corner.ca };
+        if (findShape(code, TRAIL_MUL, { ...colour, mul: r['mul'] ?? '' }) === null) return skip('colour multiply');
+        const copy = findShape(code, TRAIL_COPY, { ...colour, copy: r['copy'] ?? '' });
+        if (copy === null || findShape(code, TRAIL_SET, { ...colour, set: copy.names['set'] ?? '' }) === null) return skip('colour copy');
+        const evaluate = findShape(code, TRAIL_EVAL, { Ms: ms, eval: r['eval'] ?? '' });
+        if (evaluate === null) return skip('gradient');
+        const pick = findShape(code, TRAIL_PICK, { Ms: ms, Gb: evaluate.names['Gb'] ?? '', pick: evaluate.names['pick'] ?? '' });
+        if (pick === null) return skip('gradient kinds');
+        const keyed = pick.names['Bb'] ?? '';
+        const oneColour = pick.names['Lb'] ?? '';
+        if (findShape(code, TRAIL_KEYED, { Ms: ms, Bb: keyed, q: pick.names['q'] ?? '' }) === null) return skip('plain gradient');
+
+        const ob = `${ms}(${w['Ob']})`;
+        const [data, head, tail, count, cap] = [corner.data, w['head'], w['tail'], w['count'], w['cap']];
+        const [ev, cr, cg, cb, ca] = [r['eval'], corner.cr, corner.cg, corner.cb, corner.ca];
+        // The ageing pass: each corner's age (its 7th number) less the frame's time, as the game's function does it.
+        const age =
+            `${ob}.__kaspAge=function(kaspT){for(var kaspX=this.${data},kaspN=this.${head},kaspFull=this.${count}===this.${cap},kaspO;` +
+            `kaspN!==this.${tail}||kaspFull;)kaspO=48*kaspN|0,kaspX[kaspO+6]=kaspX[kaspO+6]-kaspT,kaspX[kaspO+18]=kaspX[kaspO+18]-kaspT,` +
+            `kaspX[kaspO+30]=kaspX[kaspO+30]-kaspT,kaspX[kaspO+42]=kaspX[kaspO+42]-kaspT,` +
+            `kaspN===this.${tail}&&(kaspFull=!1),(kaspN=kaspN+1|0)>=this.${cap}&&(kaspN=0)}`;
+        // The ribbon pass, with the ribbon function's values as arguments (its flag object, the point count, the effect, the
+        // particle, the half width, the width share, the age fade's switch and its full age, the emitter): each corner's place along
+        // the trail and side, colour, width and alpha, as the game's function sets them.
+        const shape =
+            `${ob}.__kaspRibbon=function(kaspQ,kaspF,kaspV,kaspW,kaspD,kaspP,kaspM,kaspG,kaspB){` +
+            `var kaspX=this.${data},kaspTG=kaspV.${r['trailGrad']},kaspLG=kaspV.${r['lifeGrad']},kaspPure=kaspTG instanceof ${keyed}&&kaspTG!==kaspLG&&(kaspLG instanceof ${keyed}||kaspLG instanceof ${oneColour}),` +
+            `kaspN=this.${head},kaspFull=this.${count}===this.${cap},kaspH=0,kaspC=0,kaspL=0,kaspAtC=NaN,kaspAtL=NaN,` +
+            `kaspR1=0,kaspG1=0,kaspB1=0,kaspA1=0,kaspR2=0,kaspG2=0,kaspB2=0,kaspA2=0,kaspS,kaspO,kaspLife,kaspY,kaspE,kaspU,kaspWd,kaspAl;` +
+            `for(;kaspN!==this.${tail}||kaspFull;){for(kaspS=0;kaspS<4;kaspS=kaspS+1|0){` +
+            `kaspO=(48*kaspN|0)+(12*kaspS|0)|0,kaspLife=kaspX[kaspO+6],kaspLife<=0&&(kaspQ._v=!0),` +
+            `2===kaspS?(kaspH=kaspH+1|0,kaspC=kaspH/kaspF,kaspY=0):3===kaspS?(kaspL=kaspLife,kaspY=1):kaspY=kaspS,` +
+            `kaspX[kaspO+3]=kaspC,kaspX[kaspO+4]=kaspY;` +
+            `if(kaspPure){` +
+            `kaspC!==kaspAtC&&(kaspE=kaspTG.${ev}(kaspC),kaspR1=kaspE.${cr},kaspG1=kaspE.${cg},kaspB1=kaspE.${cb},kaspA1=kaspE.${ca},kaspAtC=kaspC),` +
+            `kaspLife!==kaspAtL&&(kaspE=kaspLG.${ev}(kaspLife,kaspW),kaspR2=kaspE.${cr},kaspG2=kaspE.${cg},kaspB2=kaspE.${cb},kaspA2=kaspE.${ca},kaspAtL=kaspLife),` +
+            `kaspX[kaspO+7]=kaspR1*kaspR2,kaspX[kaspO+8]=kaspG1*kaspG2,kaspX[kaspO+9]=kaspB1*kaspB2,kaspX[kaspO+10]=kaspA1*kaspA2` +
+            `}else kaspE=kaspTG.${ev}(kaspC),kaspU=kaspLG.${ev}(kaspLife,kaspW),kaspE.${r['mul']}(kaspU),` +
+            `kaspX[kaspO+7]=kaspE.${cr},kaspX[kaspO+8]=kaspE.${cg},kaspX[kaspO+9]=kaspE.${cb},kaspX[kaspO+10]=kaspE.${ca};` +
+            `kaspWd=${r['sign']}(kaspX[kaspO+5])*kaspD*kaspP,kaspAl=kaspC>.95?1+(.95-kaspC)/(1-.95):kaspC/.95,` +
+            `kaspM&&(kaspAl=kaspAl*(kaspL/kaspG)),kaspAl=kaspAl*kaspB.${r['part']}.${r['palpha']},` +
+            `kaspC>.95&&(kaspWd=kaspWd*${r['pow']}(1+(.95-kaspC)/(1-.95),.5)),kaspX[kaspO+5]=kaspWd,kaspX[kaspO+11]=kaspAl}` +
+            `kaspN===this.${tail}&&(kaspFull=!1),(kaspN=kaspN+1|0)>=this.${cap}&&(kaspN=0)}}`;
+
+        const ageCall = `this.${a['list']}()[${a['r']}].${own.walk}(${a['Sk']}(${a['t']}))`;
+        const ageAt = ageAll.text.indexOf(ageCall);
+        if (ageAt < 0) return skip('ageing call');
+        const fastAge = `this.${a['list']}()[${a['r']}].__kaspAge(${a['t']})`;
+        const fastRibbon = `${r['trail']}.__kaspRibbon(${r['qv']},${r['fv']},this,${r['wv']},${r['dv']},${r['pv']},${r['mv']},${r['gv']},${r['bv']})`;
+        return [
+            { at: walk.at, length: 0, text: `${age},${shape},` },
+            { at: ageAll.at + ageAt, length: ageCall.length, text: `(window.__kaspTrailFast?${fastAge}:${ageCall})` },
+            { at: ribbon.at, length: ribbon.text.length, text: `(window.__kaspTrailFast?${fastRibbon}:${ribbon.text})` },
+        ];
+    }
+
+    // Faster scene update (build-plan 36, record in blueprint/context/battle-performance.md). Each frame the game walks its whole scene tree and works
+    // out every visible object's place in the world: its own matrix from its turn, size and place (six sines and cosines, into one
+    // spare matrix), then that times its parent's world matrix, even for the many objects that did not move. A walk added beside
+    // the game's does the same, except that each object under a parent keeps its own matrix in a spare of its own, with the nine
+    // numbers it was made from: while those nine are the same, the game's function would write the very same matrix again, so
+    // only the product with the parent is done, by the game's own function, every frame. The world matrix is therefore always
+    // written as the game writes it, whatever else wrote it before, so no other part of the game needs to be known. An object
+    // with no parent is worked out as the game does it. window.__kaspSceneFast picks the walk at each frame (the switch
+    // kasp_scenespeed, live). Every piece is checked word for word before anything changes: the walk, the object's own matrix
+    // (it reads nothing but the nine numbers and writes the same twelve places each time), the matrix product (it reads its two
+    // matrices only and writes its third), the one spare matrix used only by the walk (so the four places the object's matrix
+    // never writes stay as they were made, and a copy of it has them too), the object class's fields.
+    // (The first version kept the whole world matrix when nothing changed, and had to compare all its 16 numbers each frame to be
+    // sure nothing else had written it: that check cost as much as it saved, trace 4 of 2026-12-06.)
+    const SCENE_WALK =
+        'function «F»(«t»){if(!«t».«seen»())return «Us»;var «n»=«t».«parent»;null==«n»?«t».«local»(«t».«world»):' +
+        '(«t».«local»(«kf»().«spare»),«wf»(«n».«world»,«kf»().«spare»,«t».«world»));var «i»=«t».«kids»,«r»=0,«e»=«i».«size»();' +
+        'if(«r»<«e»)do{var «u»=«r»;«r»=«r»+1|0,«F»(«i».«get»(«u»))}while(«r»<«e»)}';
+    const SCENE_LOCAL =
+        '«Ms»(«xf»).«local»=function(«T»){var «l0»=this.«rot».«cx»,«l1»=Math.cos(«l0»),«l2»=this.«rot».«cx»,«l3»=Math.sin(«l2»),' +
+        '«l4»=this.«rot».«cy»,«l5»=Math.cos(«l4»),«l6»=this.«rot».«cy»,«l7»=Math.sin(«l6»),«l8»=this.«rot».«cz»,«l9»=Math.cos(«l8»),' +
+        '«l10»=this.«rot».«cz»,«l11»=Math.sin(«l10»),«l12»=«l9»*«l7»,«l13»=«l11»*«l7»,«l14»=this.«scale».«cx»,«l15»=this.«scale».«cy»,' +
+        '«l16»=this.«scale».«cz»,«l17»=«l5»*«l14»,«l18»=«l3»*«l15»,«l19»=«l1»*«l15»,«l20»=«l1»*«l16»,«l21»=«l3»*«l16»;' +
+        '«T»[0]=«l9»*«l17»,«T»[4]=«l12»*«l18»-«l11»*«l19»,«T»[8]=«l12»*«l20»+«l11»*«l21»,«T»[12]=this.«pos».«cx»,' +
+        '«T»[1]=«l11»*«l17»,«T»[5]=«l13»*«l18»+«l9»*«l19»,«T»[9]=«l13»*«l20»-«l9»*«l21»,«T»[13]=this.«pos».«cy»,' +
+        '«T»[2]=-«l7»*«l14»,«T»[6]=«l5»*«l18»,«T»[10]=«l5»*«l20»,«T»[14]=this.«pos».«cz»}';
+    const SCENE_WALK_NAME = 'kaspSceneWalk';
+
+    function patchScene(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the game's scene ${what} in this bundle, faster scene update skipped`);
+            return null;
+        };
+        const walk = findShape(code, SCENE_WALK);
+        if (walk === null) return skip('walk');
+        const w = walk.names;
+        const local = w['local'] ?? '';
+        // one object matrix for every object: no other class has its own
+        if ((code.match(new RegExp(`\\.${asPattern(local)}=`, 'g')) ?? []).length !== 1) return skip('object matrix (more than one)');
+        const own = findShape(code, SCENE_LOCAL, { local });
+        if (own === null) return skip('object matrix');
+        const o = own.names;
+        // the spare matrix: made once, used only by the walk (so its last row never changes)
+        if ((code.match(new RegExp(`\\.${asPattern(w['spare'] ?? '')}(?![\\w$])`, 'g')) ?? []).length !== 3) return skip('spare matrix');
+        // the product reads its first two matrices into its own names and writes only its third, from those names
+        const product = exactlyOne(code, new RegExp(`function ${asPattern(w['wf'] ?? '')}\\(([\\w$]+),([\\w$]+),([\\w$]+)\\)\\{var ([^;{}]+);([^;{}]+)\\}`, 'g'));
+        if (product === null) return skip('matrix product');
+        const [, pa, pb, pc, reads, writes] = product;
+        const names = new Set<string>();
+        for (const read of (reads ?? '').split(',')) {
+            const r = /^([\w$]+)=([\w$]+)\[\d{1,2}\]$/.exec(read);
+            if (r === null || (r[2] !== pa && r[2] !== pb) || r[1] === undefined) return skip('matrix product reads');
+            names.add(r[1]);
+        }
+        for (const write of (writes ?? '').split(',')) {
+            const r = /^([\w$]+)\[\d{1,2}\]=([\w$*+-]+)$/.exec(write);
+            if (r === null || r[1] !== pc || !(r[2] ?? '').split(/[*+-]/).every((name) => names.has(name))) return skip('matrix product writes');
+        }
+        // the object class's own fields end with its world matrix, its parent and its children: our two fields go after
+        const fields = exactlyOne(
+            code,
+            new RegExp(`function ${asPattern(o['xf'] ?? '')}\\(\\)\\{[^{}]*?this\\.${asPattern(w['world'] ?? '')}=[\\w$]+\\(\\),this\\.${asPattern(w['parent'] ?? '')}=null,this\\.${asPattern(w['kids'] ?? '')}=new [\\w$]+\\}`, 'g'),
+        );
+        if (fields === null) return skip('object fields');
+        if (code.includes(SCENE_WALK_NAME)) return skip('walk name (taken)');
+
+        const [t, parent, world, kids, rot, scale, pos, cx, cy, cz] = [
+            w['t'], w['parent'], w['world'], w['kids'], o['rot'], o['scale'], o['pos'], o['cx'], o['cy'], o['cz'],
+        ];
+        if (!walk.text.startsWith(`function ${w['F']}(${t}){`)) return skip('walk start');
+        const inputs = ['kaspR', 'kaspS', 'kaspP'].flatMap((v) => [`${v}.${cx}`, `${v}.${cy}`, `${v}.${cz}`]);
+        // Each object under a parent gets, the first time, kaspIn (the nine numbers, in their order in the game's function) and
+        // kaspLocal (a copy of the game's spare matrix, the same kind of array with the same four untouched places). Every name of
+        // its own starts with kasp, so none hides a name of the game's.
+        const fast =
+            `function ${SCENE_WALK_NAME}(kaspT){if(!kaspT.${w['seen']}())return;` +
+            `var kaspN=kaspT.${parent},kaspR,kaspS,kaspP,kaspD,kaspL,kaspC,kaspI,kaspE;` +
+            `if(null==kaspN)kaspT.${local}(kaspT.${world});` +
+            `else{kaspR=kaspT.${rot},kaspS=kaspT.${scale},kaspP=kaspT.${pos},kaspD=kaspT.kaspIn,kaspL=kaspT.kaspLocal;` +
+            `null!=kaspD&&` + inputs.map((input, i) => `Object.is(kaspD[${i}],${input})`).join('&&') +
+            `||(null==kaspD&&(kaspD=kaspT.kaspIn=new Float64Array(9),kaspL=kaspT.kaspLocal=${w['kf']}().${w['spare']}.slice()),` +
+            `kaspT.${local}(kaspL),` + inputs.map((input, i) => `kaspD[${i}]=${input}`).join(',') + `);` +
+            `${w['wf']}(kaspN.${world},kaspL,kaspT.${world})}` +
+            `for(kaspC=kaspT.${kids},kaspI=0,kaspE=kaspC.${w['size']}();kaspI<kaspE;kaspI=kaspI+1|0)` +
+            `${SCENE_WALK_NAME}(kaspC.${w['get']}(kaspI))}`;
+        const head = `function ${w['F']}(${t}){`;
+        return [
+            { at: walk.at + head.length, length: 0, text: `if(window.__kaspSceneFast)return ${SCENE_WALK_NAME}(${t});` },
+            { at: walk.at + walk.text.length, length: 0, text: fast },
+            { at: fields.index + fields[0].length - 1, length: 0, text: ',this.kaspIn=null,this.kaspLocal=null' },
+        ];
+    }
+
+    // Shot marks in one go (build-plan 36, record in blueprint/context/battle-performance.md). The marks shots leave on the ground
+    // and walls (decals) are drawn one by one: for each one the game sets up its decal program (where the mark's box is on screen,
+    // the matrix that takes a point of the scene into the mark's box, its fade, then the camera's numbers, its texture, the depth
+    // picture, fog, shadow and light, the same for every mark) and draws the mark's box. A big fight leaves hundreds on screen. With
+    // window.__kaspDecalsFast on (the switch kasp_decalspeed, live), marks of the same kind next to each other in the game's list
+    // (same program, texture, sampler, face culling, box and draw mode) are drawn in one call, in the same order, so where two
+    // overlap they blend as before. They are drawn with a copy of the game's own decal program, made by the game's own program
+    // class from the game's own shader text with one change: the three numbers of each mark come with each copy of the box instead
+    // of being set before each draw (the vertex shader hands them on to the fragment shader unchanged). Each mark's numbers are
+    // worked out by the game's own functions, from the same inputs, as the game does before drawing it; the shared ones are set
+    // once, by the same calls. A lone mark, and anything else in the list, is drawn by the game's own code. Every piece is checked
+    // word for word: the decal pass's loop, the mesh surface item and its draw, the decal material and its setup, the decal program
+    // and its uniforms, the program build (its uniform list), the renderer's draw and its vertex array binding, the raw context.
+    // The shader texts are checked when the copy is made: if they are not the ones read here, nothing is drawn by the copy.
+    const DRAW_SURFACE_ITEM =
+        'function «zp»(«t»,«n»,«i»,«r»){«r»=«r»===«Os»?4:«r»,«ul».call(this),this.«mesh»=«t»,this.«surface»=«n»,this.«material»=«i»,this.«mode»=«r»}';
+    const DECAL_LOOP =
+        'this.«n3s»(),«ll»(this,770,771);var «G»=this.«lists»[«Df»().«ordinal»],«H»=0,«V»=«G».«size»();' +
+        'if(«H»<«V»)do{var «W»=«H»;«H»=«H»+1|0,«G».«get»(«W»).«draw»(this,«n»)}while(«H»<«V»);this.«m3s»(),this.«o3s»(),this.«j3p»()}';
+    const DECAL_ITEM_DRAW =
+        '«Ms»(«zp»).«draw»=function(«t»,«n»){this.«material».«v42»(«t»,«n»,this.«mesh»),this.«material».«twoSided»&&«t».«gl».«cullOff»(2884),' +
+        '«t».«drawGeom»(this.«surface»,this.«mode»),this.«material».«twoSided»&&«t».«gl».«cullOn»(2884)}';
+    const DECAL_MATERIAL = 'function «Vv»(«t»,«n»,«i»){«dp».call(this),this.«texture»=«t»,this.«sampler»=«n»,this.«holder»=«i»}';
+    const DECAL_V42 = '«Ms»(«Vv»).«v42»=function(«t»,«n»,«i»){return this.«setup»(«t»,«n»,«i» instanceof «xf»?«i»:«bo»())}';
+    const DECAL_SETUP =
+        '«Ms»(«Vv»).«setup»=function(«t»,«n»,«i»){var «r»=this.«holder».«prog»();«t».«use»(«r»);var «e»=«t».«gl»,«u»=«t».«tmp»;' +
+        '«wf»(«n».«viewProj»,«i».«world»,«u»),«Yc»(«r».«mvp»,«e»,«u»);var «s»=2*«n».«half»,«o»=«n».«aspect»()*«s»;«Jc»(«r».«fov»,«e»,«o»,«s»),' +
+        '«wf»(«n».«view»,«i».«world»,«t».«tmp»),«bf»(«t».«tmp»,«t».«tmp»),«Yc»(«r».«vtm»,«e»,«t».«tmp»),«Qc»(«r».«alpha»,«e»,«i».«fade»()),' +
+        '«t».«texAt»(«Al»(),«r».«main»,this.«texture»,this.«sampler»),«t».«texRt»(«r».«depth»,«Cl»()),' +
+        '«r».«cfg».«fog»&&«cu».«setFog»(«t»,«r».«fogColor»,«r».«fogParams»),«r».«cfg».«shadow»&&«r».«shadowM».«setM»(«e»,«t».«i3s»().«u38»()),' +
+        '«r».«cfg».«light»&&«t».«texRt»(«r».«dyn»,«El»())}';
+    const DECAL_PROGRAM =
+        'function «iw»(«t»){«Kc».call(this,"Decal"),this.«cfg»=«t»,this.«mvp»=this.«m4»("mvp"),this.«vtm»=this.«m4»("viewToModelMatrix"),' +
+        'this.«depth»=this.«s2d»("depthAndNormalTexture"),this.«main»=this.«s2d»("mainTexture"),this.«fov»=this.«v2»("fovScale"),' +
+        'this.«alpha»=this.«f1»("alpha"),this.«dyn»=this.«s2o»("dynamicLightTexture",this.«cfg».«light»),' +
+        'this.«fogColor»=this.«v4»("fogColor",this.«cfg».«fog»),this.«fogParams»=this.«v3»("fogParams",this.«cfg».«fog»),' +
+        'this.«shadowM»=new «wx»("worldToShadowClipSpaceMatrix")}';
+    const DECAL_PROGRAM_MAKE = '«Ms»(«Qv»).«make»=function(){return new «iw»(this)}';
+    const DECAL_PROGRAM_BASE =
+        'function «Kc»(«t»){«px».call(this,«t»),this.«glProg»=«XC»().«q3e»,this.«list»=«Bs»()}';
+    const DECAL_PROGRAM_BUILD =
+        '«Ms»(«Kc»).«build»=function(«t»){this.«glProg»=«t».«p3e»();var «n»=this.«vsrc»(),«i»=this.«fsrc»(),';
+    const DECAL_PROGRAM_UNIFORMS =
+        'for(var «o»=this.«list».«iter»();«o».«has»();){var «_»=«o».«next»();«_».«setLoc»(«t».«d3f»(this.«glProg»,«_».«n3g»)),';
+    const DECAL_DRAW =
+        '«Ms»(«ql»).«a3x»=function(«t»,«n»,«i»,«r»){this.«draws»=this.«draws»+1|0,4===«n»&&(this.«tris»=this.«tris»+(«i»/3|0)|0),' +
+        '«vl»(this,«t»),this.«gl».«drawEl»(«n»,«i»,5123,«Es»(«r»,2)),this.«gl».«bindVao»(«cE»().«noVao»)},' +
+        '«Ms»(«ql»).«drawGeom»=function(«t»,«n»,«i»,«r»,«e»){var «u»;return «n»=«n»===«Os»?4:«n»,«i»=«i»===«Os»?«t».«count»():«i»,«r»=«r»===«Os»?0:«r»,';
+    const DECAL_VAO_BIND =
+        'function «vl»(«t»,«n»){for(var «i»=«n».«bufs»,«r»=0,«e»=«i».length;«r»<«e»;){var «u»=«i»[«r»];«r»=«r»+1|0,«cl»(«t»,«u»)}' +
+        'if(«cl»(«t»,«n»),«Vs»(«n».«vao»,«cE»().«noVao»))throw «fo»(«co»("Cannot use default vertex array object"));«t».«gl».«bindVao»(«n».«vao»)}';
+    const DECAL_RAW = '«Ms»(«HC»).«drawEl»=function(«t»,«n»,«i»,«r»){return this.«raw».drawElements(«t»,«n»,«i»,«r»)}';
+
+    function patchDecals(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the game's ${what} in this bundle, shot marks in one go skipped`);
+            return null;
+        };
+        const loop = findShape(code, DECAL_LOOP);
+        if (loop === null) return skip('decal pass');
+        const l = loop.names;
+        // the pass that loop draws is the game's "Decals" pass
+        const pass = /([\w$]+)=new [\w$]+\("Decals",7\)/.exec(code);
+        const passGetter = new RegExp(`function ${asPattern(l['Df'] ?? '')}\\(\\)\\{return [\\w$]+\\(\\),${asPattern(pass?.[1] ?? '')}\\}`);
+        if (pass === null || code.split('("Decals",7)').length !== 2 || !passGetter.test(code)) return skip('decal pass name');
+        const item = findShape(code, DRAW_SURFACE_ITEM);
+        if (item === null) return skip('mesh surface item');
+        const i = item.names;
+        for (const field of [i['mesh'], i['surface'], i['material'], i['mode']]) {
+            if (code.split(`this.${field ?? ''}=`).length !== 2) return skip('mesh surface item fields (set elsewhere too)');
+        }
+        const itemDraw = findShape(code, DECAL_ITEM_DRAW, { zp: i['zp'] ?? '', mesh: i['mesh'] ?? '', surface: i['surface'] ?? '', material: i['material'] ?? '', mode: i['mode'] ?? '', draw: l['draw'] ?? '' });
+        if (itemDraw === null) return skip('mesh surface item draw');
+        const d = itemDraw.names;
+        // the setup first: its shape is the decal material's alone (its constructor's shape is shared by many classes)
+        const setup = findShape(code, DECAL_SETUP, { gl: d['gl'] ?? '' });
+        if (setup === null) return skip('decal setup');
+        const s = setup.names;
+        const material = findShape(code, DECAL_MATERIAL, { Vv: s['Vv'] ?? '', holder: s['holder'] ?? '', texture: s['texture'] ?? '', sampler: s['sampler'] ?? '' });
+        if (material === null) return skip('decal material');
+        // (its names are the setup's: a known name is not given back)
+        const m = s;
+        for (const field of [m['texture'], m['sampler'], m['holder']]) {
+            if (code.split(`this.${field ?? ''}=`).length !== 2) return skip('decal material fields (set elsewhere too)');
+        }
+        const v42 = findShape(code, DECAL_V42, { Vv: m['Vv'] ?? '', v42: d['v42'] ?? '', setup: s['setup'] ?? '' });
+        if (v42 === null) return skip('decal material draw');
+        const program = findShape(code, DECAL_PROGRAM, {
+            mvp: s['mvp'] ?? '', vtm: s['vtm'] ?? '', depth: s['depth'] ?? '', main: s['main'] ?? '', fov: s['fov'] ?? '', alpha: s['alpha'] ?? '',
+            dyn: s['dyn'] ?? '', fogColor: s['fogColor'] ?? '', fogParams: s['fogParams'] ?? '', shadowM: s['shadowM'] ?? '', cfg: s['cfg'] ?? '',
+            light: s['light'] ?? '', fog: s['fog'] ?? '',
+        });
+        if (program === null) return skip('decal program');
+        const p = program.names;
+        const make = findShape(code, DECAL_PROGRAM_MAKE, { iw: p['iw'] ?? '' });
+        if (make === null) return skip('decal program maker');
+        const base = findShape(code, DECAL_PROGRAM_BASE, { Kc: p['Kc'] ?? '' });
+        if (base === null) return skip('program class');
+        const b = base.names;
+        const build = findShape(code, DECAL_PROGRAM_BUILD, { Kc: p['Kc'] ?? '', glProg: b['glProg'] ?? '' });
+        if (build === null) return skip('program build');
+        const uniforms = findShape(code, DECAL_PROGRAM_UNIFORMS, { list: b['list'] ?? '', glProg: b['glProg'] ?? '' });
+        if (uniforms === null) return skip('program uniform list');
+        const u = uniforms.names;
+        const draw = findShape(code, DECAL_DRAW, { drawGeom: d['drawGeom'] ?? '', gl: d['gl'] ?? '' });
+        if (draw === null) return skip('renderer draw');
+        const w = draw.names;
+        const bind = findShape(code, DECAL_VAO_BIND, { vl: w['vl'] ?? '', cE: w['cE'] ?? '', noVao: w['noVao'] ?? '', bindVao: w['bindVao'] ?? '', gl: d['gl'] ?? '' });
+        if (bind === null) return skip('vertex array binding');
+        const raw = findShape(code, DECAL_RAW, { drawEl: w['drawEl'] ?? '' });
+        if (raw === null) return skip('raw context');
+        if (code.includes('kaspDecals')) return skip('names (taken)');
+
+        const n = (role: string, from: Readonly<Record<string, string>>): string => from[role] ?? '';
+        const [gl, rawGl, use, tmp, holder, prog, texture, sampler] = [n('gl', d), n('raw', raw.names), n('use', s), n('tmp', s), n('holder', m), n('prog', s), n('texture', m), n('sampler', m)];
+        const [mesh, surface, mat, mode, twoSided] = [n('mesh', i), n('surface', i), n('material', i), n('mode', i), n('twoSided', d)];
+        const VS_MVP = 'uniform mat4 mvp;';
+        const VS_POSITION = 'gl_Position = mvp * vec4(position, 1.0);';
+        const FS_VTM = 'uniform mat4 viewToModelMatrix;';
+        const FS_ALPHA = 'uniform float alpha;';
+        const VS_MVP_NEW =
+            'layout(location=1) in mat4 mvp;\\n\\t\\tlayout(location=5) in mat4 kaspViewToModel;\\n\\t\\tlayout(location=9) in float kaspAlpha;' +
+            '\\n\\t\\tflat out mat4 viewToModelMatrix;\\n\\t\\tflat out float alpha;';
+        const VS_POSITION_NEW = `viewToModelMatrix = kaspViewToModel;\\n\\t\\t\\talpha = kaspAlpha;\\n\\t\\t\\t${VS_POSITION}`;
+        // Our functions, beside the game's vertex array binding (all of them see the same names it sees).
+        const helpers =
+            // the instanced copy of each decal program (null when its texts are not the ones read here); each copy's box per
+            // geometry; the numbers of the marks of one draw (33 a mark: the box's place on screen, the scene-to-box matrix, the fade)
+            `var kaspDecalTwins=new WeakMap,kaspDecalVaos=new WeakMap,kaspDecalData=new Float32Array(33*64),kaspDecalOff=!1;` +
+            `function kaspDecalTwin(kaspP){var kaspT=kaspDecalTwins.get(kaspP);if(void 0!==kaspT)return kaspT;kaspT=null;` +
+            `var kaspV=kaspP.${n('vsrc', build.names)}(),kaspF=kaspP.${n('fsrc', build.names)}();` +
+            `if(2===kaspV.split(${JSON.stringify(VS_MVP)}).length&&2===kaspV.split(${JSON.stringify(VS_POSITION)}).length&&` +
+            `2===kaspF.split(${JSON.stringify(FS_VTM)}).length&&2===kaspF.split(${JSON.stringify(FS_ALPHA)}).length){` +
+            `var kaspV2=kaspV.replace(${JSON.stringify(VS_MVP)},"${VS_MVP_NEW}").replace(${JSON.stringify(VS_POSITION)},"${VS_POSITION_NEW}"),` +
+            `kaspF2=kaspF.replace(${JSON.stringify(FS_VTM)},"flat in mat4 viewToModelMatrix;").replace(${JSON.stringify(FS_ALPHA)},"flat in float alpha;");` +
+            `kaspT=kaspP.${n('cfg', s)}.${n('make', make.names)}();` +
+            `kaspT.${n('vsrc', build.names)}=function(){return kaspV2};kaspT.${n('fsrc', build.names)}=function(){return kaspF2};` +
+            // the copy's uniform list without the three numbers that now come with each box (so the build finds every one it lists)
+            `for(var kaspK=[],kaspI=kaspT.${b['list']}.${u['iter']}();kaspI.${u['has']}();){var kaspH=kaspI.${u['next']}();` +
+            `kaspH!==kaspT.${s['mvp']}&&kaspH!==kaspT.${s['vtm']}&&kaspH!==kaspT.${s['alpha']}&&kaspK.push(kaspH)}` +
+            `kaspT.${b['list']}={${u['iter']}:function(){var kaspN=0;return{${u['has']}:function(){return kaspN<kaspK.length},${u['next']}:function(){return kaspK[kaspN++]}}}}}` +
+            `kaspDecalTwins.set(kaspP,kaspT);window.__kaspDecalNote&&window.__kaspDecalNote(null==kaspT?"the game's decal shader is not the one read here: drawn one by one":"decal program copied");return kaspT}` +
+            // the copy's vertex array for a box: the box's own position and index buffers, as the game's vertex array has them, and
+            // a buffer of the marks' numbers, one set per copy of the box. Made once per game vertex array (a new one after a lost
+            // context): reading a vertex attribute's settings makes the page wait for the graphics process, so it is never done each
+            // frame (each frame only asks which array is bound, which the page answers itself). A game array the copy cannot use
+            // (no position, or one read as whole numbers or per copy) is remembered as such.
+            `function kaspDecalVao(kaspR,kaspS,kaspG){${w['vl']}(kaspR,kaspS);var kaspY=kaspG.getParameter(34229),kaspO=kaspDecalVaos.get(kaspS);` +
+            `if(void 0!==kaspO&&kaspO.g===kaspG&&kaspO.y===kaspY)return null==kaspO.v?null:kaspO;` +
+            `void 0!==kaspO&&kaspO.g===kaspG&&null!=kaspO.v&&!kaspG.isContextLost()&&(kaspG.deleteVertexArray(kaspO.v),kaspG.deleteBuffer(kaspO.d));` +
+            `var kaspB=kaspG.getVertexAttrib(0,34975),kaspX=kaspG.getParameter(34965);` +
+            `if(null==kaspY||null==kaspB||null==kaspX||!kaspG.getVertexAttrib(0,34338)||kaspG.getVertexAttrib(0,35069)||0!==kaspG.getVertexAttrib(0,35070))` +
+            `return kaspDecalVaos.set(kaspS,{g:kaspG,y:kaspY,v:null}),null;` +
+            // (the position's settings are read while the game's array is still bound)
+            `var kaspA=kaspG.getParameter(34964),kaspZ=kaspG.getVertexAttrib(0,34339),kaspT=kaspG.getVertexAttrib(0,34341),kaspN=kaspG.getVertexAttrib(0,34922),` +
+            `kaspW=kaspG.getVertexAttrib(0,34340),kaspF=kaspG.getVertexAttribOffset(0,34373),kaspC=kaspG.createVertexArray(),kaspD=kaspG.createBuffer(),kaspL=0;` +
+            `kaspG.bindVertexArray(kaspC),kaspG.bindBuffer(34962,kaspB),kaspG.enableVertexAttribArray(0),kaspG.vertexAttribPointer(0,kaspZ,kaspT,kaspN,kaspW,kaspF),` +
+            `kaspG.bindBuffer(34963,kaspX),kaspG.bindBuffer(34962,kaspD);` +
+            `for(;kaspL<9;kaspL=kaspL+1|0)kaspG.enableVertexAttribArray(1+kaspL),kaspG.vertexAttribPointer(1+kaspL,8===kaspL?1:4,5126,!1,132,16*kaspL),kaspG.vertexAttribDivisor(1+kaspL,1);` +
+            `kaspG.bindBuffer(34962,kaspA);kaspDecalVaos.set(kaspS,kaspO={g:kaspG,y:kaspY,v:kaspC,d:kaspD});return kaspO}` +
+            // one draw for the marks kaspI to kaspJ-1 of the list (same kind); false when the copy cannot draw them
+            `function kaspDecalRun(kaspR,kaspL,kaspN,kaspI,kaspJ,kaspT){var kaspX=kaspL.${l['get']}(kaspI),kaspM=kaspX.${mat},kaspS=kaspX.${surface},` +
+            `kaspE=kaspR.${gl},kaspG=kaspE.${rawGl},kaspU=kaspR.${tmp},kaspK=kaspJ-kaspI|0,kaspA=0,kaspB=kaspI,kaspO,kaspC,kaspV=kaspDecalVao(kaspR,kaspS,kaspG);` +
+            `if(null==kaspV)return!1;` +
+            // the copy, and the numbers every mark shares, set by the same calls as the game's setup
+            `kaspR.${use}(kaspT);var kaspQ=2*kaspN.${s['half']},kaspZ=kaspN.${s['aspect']}()*kaspQ;${s['Jc']}(kaspT.${s['fov']},kaspE,kaspZ,kaspQ),` +
+            `kaspR.${s['texAt']}(${s['Al']}(),kaspT.${s['main']},kaspM.${texture},kaspM.${sampler}),kaspR.${s['texRt']}(kaspT.${s['depth']},${s['Cl']}()),` +
+            `kaspT.${s['cfg']}.${s['fog']}&&${s['cu']}.${s['setFog']}(kaspR,kaspT.${s['fogColor']},kaspT.${s['fogParams']}),` +
+            `kaspT.${s['cfg']}.${s['shadow']}&&kaspT.${s['shadowM']}.${s['setM']}(kaspE,kaspR.${s['i3s']}().${s['u38']}()),` +
+            `kaspT.${s['cfg']}.${s['light']}&&kaspR.${s['texRt']}(kaspT.${s['dyn']},${s['El']}());` +
+            // each mark's own numbers, by the game's own functions from the same inputs, in the list's order
+            `33*kaspK>kaspDecalData.length&&(kaspDecalData=new Float32Array(66*kaspK));` +
+            `for(;kaspB<kaspJ;kaspB=kaspB+1|0,kaspA=kaspA+33|0)kaspO=kaspL.${l['get']}(kaspB).${mesh},` +
+            `${s['wf']}(kaspN.${s['viewProj']},kaspO.${s['world']},kaspU),kaspDecalData.set(kaspU,kaspA),` +
+            `${s['wf']}(kaspN.${s['view']},kaspO.${s['world']},kaspU),${s['bf']}(kaspU,kaspU),kaspDecalData.set(kaspU,kaspA+16|0),` +
+            `kaspDecalData[kaspA+32|0]=kaspO.${s['fade']}();` +
+            `kaspC=kaspG.getParameter(34964),kaspG.bindVertexArray(kaspV.v),kaspG.bindBuffer(34962,kaspV.d),` +
+            `kaspG.bufferData(34962,kaspDecalData.subarray(0,33*kaspK),35040),kaspG.bindBuffer(34962,kaspC);` +
+            `var kaspW=kaspX.${mode},kaspY=kaspS.${w['count']}();kaspR.${w['draws']}=kaspR.${w['draws']}+1|0,4===kaspW&&(kaspR.${w['tris']}=kaspR.${w['tris']}+${w['Es']}(kaspY/3|0,kaspK)|0),` +
+            `kaspM.${twoSided}&&kaspE.${d['cullOff']}(2884),kaspG.drawElementsInstanced(kaspW,kaspY,5123,0,kaspK),kaspE.${w['bindVao']}(${w['cE']}().${w['noVao']}),` +
+            `kaspM.${twoSided}&&kaspE.${d['cullOn']}(2884);return!0}` +
+            // the decal pass's list, drawn as the game draws it, runs of two or more marks of the same kind in one go; true when done
+            // a mark the game draws by the mesh surface item's own draw and the decal material's own setup (no other class), with a
+            // mesh that setup takes as it is
+            `function kaspDecalOne(kaspX){var kaspM=kaspX.${mat};return kaspX.${l['draw']}===${i['zp']}.prototype.${l['draw']}&&null!=kaspM&&` +
+            `Object.getPrototypeOf(kaspM)===${m['Vv']}.prototype&&kaspX.${mesh} instanceof ${v42.names['xf']}}` +
+            `function kaspDecals(kaspR,kaspL,kaspN){if(kaspDecalOff)return!1;` +
+            `for(var kaspI=0,kaspE=kaspL.${l['size']}(),kaspJ,kaspX,kaspM,kaspP,kaspT,kaspY,kaspQ;kaspI<kaspE;){kaspX=kaspL.${l['get']}(kaspI),kaspJ=kaspI+1|0;` +
+            `if(kaspDecalOne(kaspX)){kaspM=kaspX.${mat},kaspP=kaspM.${holder}.${prog}();` +
+            `for(;kaspJ<kaspE&&kaspDecalOne(kaspY=kaspL.${l['get']}(kaspJ))&&(kaspQ=kaspY.${mat}).${holder}.${prog}()===kaspP&&` +
+            `kaspQ.${texture}===kaspM.${texture}&&kaspQ.${sampler}===kaspM.${sampler}&&kaspQ.${twoSided}===kaspM.${twoSided}&&kaspY.${surface}===kaspX.${surface}&&kaspY.${mode}===kaspX.${mode};)kaspJ=kaspJ+1|0}` +
+            `try{if(kaspJ-kaspI>1&&null!=(kaspT=kaspDecalTwin(kaspP))&&kaspDecalRun(kaspR,kaspL,kaspN,kaspI,kaspJ,kaspT)){kaspI=kaspJ;continue}}` +
+            `catch(kaspF){kaspDecalOff=!0,window.__kaspDecalNote&&window.__kaspDecalNote("stopped: "+(kaspF&&kaspF.message))}` +
+            `for(;kaspI<kaspJ;kaspI=kaspI+1|0)kaspL.${l['get']}(kaspI).${l['draw']}(kaspR,kaspN)}return!0}`;
+        const loopStart = loop.text.indexOf(`if(${l['H']}<${l['V']})do{`);
+        return [
+            { at: bind.at + bind.text.length, length: 0, text: helpers },
+            { at: loop.at + loopStart, length: 0, text: `if(window.__kaspDecalsFast&&kaspDecals(this,${l['G']},${l['n']}));else ` },
+        ];
+    }
+
     // The bundle with every hook that could be added, and the labels of those hooks.
     function patchBundle(code: string): { readonly code: string; readonly hooked: string[] } {
         // Each patch reads the game's original code and reports its edits as one group; they all go in together at the end.
@@ -2556,6 +3025,10 @@ import { GAME_CLASS, dot } from './game_classes';
         addGroup('augment-icons', patchAugmentIcons(code));
         addGroup('grenade-sounds', patchGrenadeThrow(code));
         addGroup('chat-translation', patchChat(code));
+        // always in: its switch works live, so the game's own trail code stays beside it
+        addGroup('trail-speed', patchTrails(code));
+        addGroup('scene-speed', patchScene(code));
+        addGroup('decal-speed', patchDecals(code));
         if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));
         if (isOn('kasp_showroom')) {
             const showroom = patchShowroom(code);
@@ -3630,6 +4103,7 @@ import { GAME_CLASS, dot } from './game_classes';
     window.__kaspGameFile = (src: string): void => {
         if (injectorRecord.caughtBy !== null) return;
         injectorRecord.caughtBy = 'network rule';
+        injectorRecord.gameFile = String(src);
         void loadBundle(String(src));
     };
 })();
