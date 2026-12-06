@@ -11,6 +11,8 @@
 // it again: the same texts and attribute numbers, linked fresh and never used, so it answers every question and draws exactly as
 // the game's own would. The game's program object is kept (its shaders stay attached to it); every call that reads or uses a program
 // is passed on to the one built ahead. A program the journal does not hold is built by the game as before and learned for next time.
+// Each program is saved with the game's build it was learned on (the game file's address), and only the current build's are built
+// ahead (audit F-75); entries saved before that have no build and are dropped when the journal is read.
 // The switch kasp_shaderwarm is read when a context is made, so a change applies from the next screen.
 // The hand-over layer on a context (the calls passed on) is not in the feature's box: once a program has been handed over, every
 // call about it must keep going to the one built ahead, or that object would stop drawing. The rest (building ahead, the journal,
@@ -44,8 +46,9 @@ const COMPLETION_STATUS_KHR = 0x91b1;
 // programs built ahead at once: half the processor's cores, 2 to 6
 const IN_FLIGHT = Math.max(2, Math.min(6, Math.floor((navigator.hardwareConcurrency || 4) / 2)));
 
-// One program of the journal: h is its screen and key, the key a hash of the rest; n the most copies one context built; at when
-// it was first needed after the context was made, the last time (ms); seen when it was last built (Date.now()).
+// One program of the journal: h is its screen and key, the key a hash of the rest; game the game file's address it was last
+// built on; n the most copies one context built; at when it was first needed after the context was made, the last time (ms);
+// seen when it was last built (Date.now()).
 interface Entry {
     readonly h: string;
     readonly tag: string;
@@ -53,6 +56,7 @@ interface Entry {
     readonly vs: string;
     readonly fs: string;
     readonly binds: string;
+    game: string;
     n: number;
     at: number;
     seen: number;
@@ -139,7 +143,7 @@ type Loose = (this: WebGL2RenderingContext, ...args: unknown[]) => unknown;
         const v = value as Record<string, unknown>;
         return (
             typeof v['h'] === 'string' && typeof v['tag'] === 'string' && typeof v['key'] === 'string' && typeof v['vs'] === 'string' &&
-            typeof v['fs'] === 'string' && typeof v['binds'] === 'string' && typeof v['n'] === 'number' && typeof v['at'] === 'number' &&
+            typeof v['fs'] === 'string' && typeof v['binds'] === 'string' && typeof v['game'] === 'string' && typeof v['n'] === 'number' && typeof v['at'] === 'number' &&
             typeof v['seen'] === 'number'
         );
     }
@@ -218,7 +222,13 @@ type Loose = (this: WebGL2RenderingContext, ...args: unknown[]) => unknown;
         return entries;
     }
 
-    // A program the game built on a screen: added to the journal, or its copies, first use and last use brought up to date.
+    // the game's build: its main file's address, as the injector got it ('' when it came another way)
+    function gameBuild(): string {
+        return window.__kaspInjector?.gameFile ?? '';
+    }
+
+    // A program the game built on a screen: added to the journal, or its copies, first use and last use brought up to date (and
+    // its build, when it was learned on an older one: the new build still uses it).
     function note(screen: Screen, program: Program, count: number): void {
         if (journal === null) return;
         const entries = screenJournal(screen.tag);
@@ -226,7 +236,7 @@ type Loose = (this: WebGL2RenderingContext, ...args: unknown[]) => unknown;
         let entry = entries.get(program.key);
         if (entry !== undefined && (entry.vs !== program.vs || entry.fs !== program.fs || entry.binds !== program.binds)) return;
         if (entry === undefined) {
-            entry = { h: `${screen.tag}\n${program.key}`, tag: screen.tag, key: program.key, vs: program.vs, fs: program.fs, binds: program.binds, n: count, at, seen: Date.now() };
+            entry = { h: `${screen.tag}\n${program.key}`, tag: screen.tag, key: program.key, vs: program.vs, fs: program.fs, binds: program.binds, game: gameBuild(), n: count, at, seen: Date.now() };
             entries.set(program.key, entry);
             screen.learned++;
             if (entries.size > MAX_PER_SCREEN) {
@@ -239,6 +249,12 @@ type Loose = (this: WebGL2RenderingContext, ...args: unknown[]) => unknown;
                 }
             }
         } else {
+            const game = gameBuild();
+            if (entry.game !== game) {
+                // the first time on a new build: its copies are counted again
+                entry.game = game;
+                entry.n = count;
+            }
             entry.n = Math.max(entry.n, count);
             if (count === 1) entry.at = at;
             entry.seen = Date.now();
@@ -309,10 +325,14 @@ type Loose = (this: WebGL2RenderingContext, ...args: unknown[]) => unknown;
         }
     }
 
-    // The screen's journal programs it has not built yet, the ones needed first last time first, then the first few started.
+    // The screen's journal programs of the game's current build it has not built yet, the ones needed first last time first, then
+    // the first few started. A program learned on an older build is not built ahead: after a game update it may never be asked
+    // for again, and building it would only make the needed ones wait (audit F-75). It is moved over when the game builds it, and
+    // otherwise leaves the journal after 14 days, or sooner when the screen's 400 are full (the oldest go first).
     function fillQueue(screen: Screen): void {
         if (journal === null) return;
-        const entries = [...(journal.get(screen.tag)?.values() ?? [])].sort((a, b) => a.at - b.at);
+        const game = gameBuild();
+        const entries = [...(journal.get(screen.tag)?.values() ?? [])].filter((e) => e.game === game).sort((a, b) => a.at - b.at);
         screen.queue = [];
         let copies = 0;
         for (const entry of entries) {

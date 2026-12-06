@@ -88,7 +88,7 @@ import { GAME_CLASS, dot } from './game_classes';
     window.__kaspPage = { isOn, choice, volume, language };
 
     // What this script did to the game's code (build-plan 34e), for the owner's __kaspStatus() (core/status.ts); loadBundle fills it.
-    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false, caughtBy: null };
+    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false, caughtBy: null, gameFile: null };
     window.__kaspInjector = injectorRecord;
 
     // The parts that look at the page's own requests (wrapRequests, below, the one wrapper of each): set by their parts when they
@@ -4103,6 +4103,7 @@ import { GAME_CLASS, dot } from './game_classes';
     window.__kaspGameFile = (src: string): void => {
         if (injectorRecord.caughtBy !== null) return;
         injectorRecord.caughtBy = 'network rule';
+        injectorRecord.gameFile = String(src);
         void loadBundle(String(src));
     };
 })();

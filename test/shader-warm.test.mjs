@@ -97,7 +97,7 @@ function standInIndexedDB(disk) {
 
 // One page load: fresh stand-ins for the canvas and the drawing context, then a fresh copy of the script. Every call that reaches
 // the stand-in context (the "graphics side") is written to `calls` as [name, ...arguments].
-async function loadPage(disk, { shaderSwitch = true } = {}) {
+async function loadPage(disk, { shaderSwitch = true, gameFile = 'https://example.test/main.aaaa.js' } = {}) {
     const calls = [];
     let made = 0;
     class WebGL2RenderingContext {
@@ -131,9 +131,18 @@ async function loadPage(disk, { shaderSwitch = true } = {}) {
             this.classList = classes;
             this.parentElement = parent;
             this.isConnected = true;
+            this.listeners = new Map();
         }
-        addEventListener() {}
-        removeEventListener() {}
+        addEventListener(type, listener) {
+            this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+        }
+        removeEventListener(type, listener) {
+            this.listeners.set(type, (this.listeners.get(type) ?? []).filter((l) => l !== listener));
+        }
+        // what the browser does when the graphics side loses or gives back the context
+        fire(type) {
+            for (const listener of this.listeners.get(type) ?? []) listener({ type });
+        }
     }
     HTMLCanvasElement.prototype.getContext = function (type) {
         return type === 'webgl2' ? new WebGL2RenderingContext(this) : null;
@@ -143,6 +152,8 @@ async function loadPage(disk, { shaderSwitch = true } = {}) {
     globalThis.indexedDB = standInIndexedDB(disk);
     globalThis.window = globalThis;
     globalThis.__kaspPage = { isOn: (key) => !(key === 'kasp_shaderwarm' && !shaderSwitch) };
+    // the game build, as the injector records the game file's address
+    globalThis.__kaspInjector = { hooks: [], patchMs: null, original: false, caughtBy: 'network rule', gameFile };
     // a new address for each load, so Node runs the script again
     await import(`data:text/javascript;base64,${Buffer.from(`${code}\n// load ${++loads}`).toString('base64')}`);
     await settle();
@@ -230,6 +241,7 @@ test('the journal is saved and read again on the next page load', async () => {
     assert.equal(saved.tag, 'GameScreen|solid');
     assert.equal(saved.vs, 'vertex A');
     assert.equal(saved.binds, '0:position');
+    assert.equal(saved.game, 'https://example.test/main.aaaa.js', 'saved with the game build it was learned on');
 
     const next = await loadPage(disk);
     const gl = next.canvas([], ['GameScreen']).getContext('webgl2');
@@ -271,4 +283,65 @@ test('a canvas that is not on the page is left alone', async () => {
     const probe = page.canvas([], ['GameScreen']);
     probe.isConnected = false;
     assert.deepEqual(Object.getOwnPropertyNames(probe.getContext('webgl2')), ['canvas']);
+});
+
+test('a program learned on another game build is not built ahead, and moves to the new build when the game builds it', async () => {
+    const disk = freshDisk();
+    const before = await loadPage(disk, { gameFile: 'https://example.test/main.old.js' });
+    gameBuild(before.canvas([], ['GameScreen']).getContext('webgl2'), 'vertex A', 'fragment A');
+    mock.timers.tick(3000);
+    await settle();
+
+    // the game updated: the old build's program is not built ahead
+    const updated = await loadPage(disk, { gameFile: 'https://example.test/main.new.js' });
+    const gl = updated.canvas([], ['GameScreen']).getContext('webgl2');
+    assert.deepEqual(linked(updated.calls), [], "nothing built ahead from the old build's journal");
+    const own = gameBuild(gl, 'vertex A', 'fragment A');
+    assert.deepEqual(linked(updated.calls), [own], 'the game builds it itself');
+    mock.timers.tick(3000);
+    await settle();
+    assert.equal([...disk.records.values()][0].game, 'https://example.test/main.new.js', 'the new build still uses it, so it moves over');
+
+    const next = await loadPage(disk, { gameFile: 'https://example.test/main.new.js' });
+    next.canvas([], ['GameScreen']).getContext('webgl2');
+    assert.equal(linked(next.calls).length, 1, 'built ahead again on the new build');
+});
+
+test('a screen keeps its 400 newest programs in the journal', async () => {
+    const disk = freshDisk();
+    const page = await loadPage(disk);
+    const gl = page.canvas([], ['GameScreen']).getContext('webgl2');
+    for (let i = 0; i <= 400; i++) {
+        gameBuild(gl, `vertex ${i}`, 'fragment A');
+        mock.timers.tick(1);
+    }
+    mock.timers.tick(3000);
+    await settle();
+    const saved = [...disk.records.values()].map((r) => r.vs);
+    assert.equal(saved.length, 400);
+    assert.ok(!saved.includes('vertex 0'), 'the one used longest ago went');
+    assert.ok(saved.includes('vertex 1') && saved.includes('vertex 400'), 'the others and the newest stay');
+});
+
+test('after a lost context the saved programs are built ahead again', async () => {
+    const disk = freshDisk();
+    const first = await loadPage(disk);
+    gameBuild(first.canvas([], ['GameScreen']).getContext('webgl2'), 'vertex A', 'fragment A');
+    mock.timers.tick(3000);
+    await settle();
+
+    const page = await loadPage(disk);
+    const canvas = page.canvas([], ['GameScreen']);
+    const gl = canvas.getContext('webgl2');
+    assert.equal(linked(page.calls).length, 1, 'built ahead when the context is made');
+    canvas.fire('webglcontextlost');
+    page.calls.length = 0;
+    canvas.fire('webglcontextrestored');
+    const [again] = linked(page.calls);
+    assert.ok(again !== undefined, 'built ahead again once the context is back');
+    page.calls.length = 0;
+    const game = gameBuild(gl, 'vertex A', 'fragment A');
+    assert.deepEqual(linked(page.calls), [], "the game's own build is skipped");
+    gl.useProgram(game);
+    assert.equal(page.calls.find((c) => c[0] === 'useProgram')[1], again, 'drawing uses the one built after the context came back');
 });
