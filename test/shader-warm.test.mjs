@@ -311,7 +311,12 @@ test('a screen keeps its 400 newest programs in the journal', async () => {
     const disk = freshDisk();
     const page = await loadPage(disk);
     const gl = page.canvas([], ['GameScreen']).getContext('webgl2');
-    for (let i = 0; i <= 400; i++) {
+    // the first one is saved on its own, so the limit has to delete it from the saved journal, not only from memory
+    gameBuild(gl, 'vertex 0', 'fragment A');
+    mock.timers.tick(3000);
+    await settle();
+    assert.ok([...disk.records.values()].some((r) => r.vs === 'vertex 0'), 'the first one is saved');
+    for (let i = 1; i <= 400; i++) {
         gameBuild(gl, `vertex ${i}`, 'fragment A');
         mock.timers.tick(1);
     }
