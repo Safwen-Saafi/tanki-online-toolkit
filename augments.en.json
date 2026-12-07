@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "language": "EN",
-  "generatedAt": "2026-11-27T15:25:38Z",
+  "generatedAt": "2026-12-07T17:26:19Z",
   "items": {
     "firebird": {
       "Adrenaline": {
@@ -1563,6 +1563,21 @@
           "Recoil: +100%",
           "Rotation speed: -50%",
           "Rotation acceleration: -50%"
+        ],
+        "rarity": "legendary"
+      },
+      "Hyperspeed Shells": {
+        "name": "Hyperspeed Shells",
+        "advantages": [
+          "Projectile speed: +100%",
+          "Weak damage: 400%",
+          "Range of max. damage: -50%",
+          "Range of min. damage: -25%",
+          "Highlighting distance: +100%"
+        ],
+        "disadvantages": [
+          "Damage: -50%",
+          "Critical Hits disabled"
         ],
         "rarity": "legendary"
       },
