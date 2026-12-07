@@ -90,6 +90,16 @@ startBox('showroom', (feature) => {
     const PROTECTION_PLACE = 4;
     const SUPPLIES_PLACE = 5;
     const PAINTS_PLACE = 6;
+    // the lit tab's value with the bar on the page and no tab lit
+    const NO_TAB = '-1';
+    // the screens page_marks.ts marks on <html> from the screen itself, and the place of each one's tab
+    const SCREEN_MARKS: ReadonlyArray<readonly [string, number]> = [
+        ['data-kasp-at-paints', PAINTS_PLACE],
+        ['data-kasp-at-grenades', GRENADES_PLACE],
+        ['data-kasp-at-drones', DRONES_PLACE],
+        ['data-kasp-at-protection', PROTECTION_PLACE],
+        ['data-kasp-at-supplies', SUPPLIES_PLACE],
+    ];
     const TAB_READ_MS = 100;
 
     // The owner's numbers from the live probe (2026-11-14). On Turrets and Hulls: the camera turned to the tank's other side, pushed
@@ -1058,8 +1068,17 @@ startBox('showroom', (feature) => {
             setPaints(false);
             return;
         }
-        if (tab === null) return;
-        const lit = Number(tab);
+        // The lit tab decides while one is lit: it lights in the click, a frame before the screen, which the poses' timing relies on
+        // (the grenade hand-off below). With no tab lit, the screen's own mark (page_marks.ts) decides, so a screen reached without
+        // its tab lit still gets its pose (audit F-75: the Paints screen with the main camera and no 360).
+        let lit: number;
+        if (tab !== null && tab !== NO_TAB) lit = Number(tab);
+        else {
+            const screen = SCREEN_MARKS.find(([mark]) => document.documentElement.hasAttribute(mark));
+            if (screen !== undefined) lit = screen[1];
+            else if (tab === null) return;
+            else lit = Number(tab);
+        }
         setPaints(lit === PAINTS_PLACE);
         if (lit === GRENADES_PLACE) return;
         goal.turret = lit === TURRETS_PLACE || lit === HULLS_PLACE ? 1 : 0;
