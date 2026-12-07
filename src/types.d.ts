@@ -438,6 +438,8 @@ interface Window {
     __kaspGameRan?: number;
     __kaspSendBattleTime?: (className: string, obj: unknown) => void;
     __kaspSendGrenadeThrow?: (reload?: unknown) => void;
+    // MAIN world only (src/injector.ts): the game's getter of each far shot sound hands its sound resource here (patchFarSounds).
+    __kaspFarSound?: (weapon: string, resource: unknown) => void;
     __kaspSendTankInfo?: (className: string, obj: unknown) => void;
     __kaspSendUserId?: (obj: unknown, idProp: string) => void;
     __kaspSendGarageItem?: (obj: unknown, idProp: string, nameProp: string, categoryProp: string, mountedProp: string) => void;
