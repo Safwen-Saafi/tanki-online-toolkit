@@ -238,7 +238,7 @@ html[data-kasp-showroom-floor][data-kasp-at-item] .GarageCommonStyle-garageConta
         border-radius: 1.1em !important;
         backdrop-filter: none !important;
         -webkit-backdrop-filter: none !important;
-        transition: background 0.3s ease !important;
+        transition: none !important;
     }
 
     & .garage-item:hover {

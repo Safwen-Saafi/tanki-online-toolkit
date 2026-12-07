@@ -72,6 +72,8 @@ export const GAME_CLASS = {
     itemCardDescription: 'GarageItemComponentStyle-descriptionDevice',
     itemDescription: 'TanksPartComponentStyle-descriptionContainer',
     itemUpgrades: 'TanksPartComponentStyle-tankPartUpgrades',
+    // the column of an item's screen (level, stats, buttons), on Turrets and Hulls as on the other tabs
+    itemColumn: 'TanksPartBaseComponentStyle-blockInsideContainerItem',
     // the amount of an item (shown on the Grenades screen)
     itemAmount: 'TanksPartComponentStyle-amountItems',
     itemName: 'ItemDescriptionComponentStyle-nameItem',
