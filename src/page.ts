@@ -21,4 +21,5 @@ import './modules/garage/combo_code';
 import './modules/garage/combos';
 import './modules/lobby/lobby_ui';
 import './modules/garage/combos_screen';
+import './modules/garage/garage_buttons';
 import './modules/lobby/lobby_combos';

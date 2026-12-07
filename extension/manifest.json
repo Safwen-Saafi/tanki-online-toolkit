@@ -52,6 +52,7 @@
         "styles/shop_quick_buy.css",
         "styles/showroom.css",
         "styles/showroom_panels.css",
+        "styles/garage_buttons.css",
         "styles/showroom_items.css",
         "styles/showroom_tabs.css",
         "styles/showroom_lists.css",

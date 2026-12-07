@@ -422,11 +422,15 @@ interface Window {
     // page_marks.ts, which tells it each change of the lit garage tab.
     __kaspCombosTab?: {
         readonly label: () => string;
-        readonly index: (game: number, category: unknown) => number;
+        // categories: how many game categories the bar's list holds (our tab comes right after them)
+        readonly index: (game: number, category: unknown, categories: number) => number;
         readonly title: (category: unknown) => string;
         readonly shows: (category: unknown) => boolean;
         readonly seen: (tab: string | null) => void;
     };
+    // The garage main screen's Paints and Combos buttons (38, garage_buttons.ts): opens 'PAINT' or 'INVISIBLE' (our Combos tab) the
+    // way a main screen card opens its screen (patchGarageOpen); false for any other name.
+    __kaspGarageOpen?: (name: string) => boolean;
     __kaspShowroom?: KaspShowroom;
     // The garage tank's field names (src/injector.ts, also written by the garage's camera function): the node fields the lobby equip
     // show's spring uses too (31c2).

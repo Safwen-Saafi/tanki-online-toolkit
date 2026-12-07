@@ -1,0 +1,73 @@
+/* The garage main screen's Paints and Combos buttons (build-plan 38, garage_buttons.ts): one above the other, just left of the GS
+   block and as tall as it (the owner's place, 2026-12-07). The GS (showroom_panels.css) stands at right 6em, 23em wide, bottom
+   calc(50vh + 14.22em), 10.97em tall; the stack keeps the column's 0.55em gap from it and between the two buttons, in the
+   panels' glass, and slides in from the right with it. Icons only (the owner, 2026-12-07). Our script puts them in only on the
+   main screen, so nothing here reads which screen is on.
+   z-index 4: the game's GarageMainScreenStyle-blockParameters (the right column and the 3D tank's mouse area,
+   GarageComponentStyle-tankPreview, which fills it) is positioned at z-index 3 and covers the top of the screen, so at 2 every
+   click went to the 3D tank (the photo button, at 2, had the same trouble up there in probe v3.1). The game's dialogs (60) and
+   chat (102) stay above. */
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer #kasp-garage-buttons {
+    position: fixed;
+    right: 29.55em;
+    bottom: calc(50vh + 14.22em);
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    gap: 0.55em;
+    width: 4.8em;
+    height: 10.97em;
+    animation: kasp-showroom-from-right 200ms ease-out both;
+}
+
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .kasp-gb {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    box-sizing: border-box;
+    background: linear-gradient(180deg, var(--kasp-gl-fill-top), var(--kasp-gl-fill) 45%), var(--kasp-gl-shade);
+    background-clip: padding-box;
+    border: 2px solid var(--kasp-gl-edge);
+    border-radius: 1.1em;
+    box-shadow: inset 0 1px 0 var(--kasp-gl-inner-light);
+    color: #bfd5ff;
+    cursor: pointer;
+    user-select: none;
+    transition: border-color 0.3s ease, background 0.3s ease, color 0.3s ease;
+}
+
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .kasp-gb:hover {
+    border-color: var(--kasp-gl-edge-hover);
+    background: linear-gradient(180deg, var(--kasp-gl-fill-hover), var(--kasp-gl-fill) 60%), var(--kasp-gl-shade);
+    background-clip: padding-box;
+    color: #fff;
+}
+
+/* the icon, a mask in the text's colour like the photo button's camera */
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .kasp-gb::before {
+    content: "";
+    flex: none;
+    width: 2.2em;
+    height: 2.2em;
+    background: currentColor;
+    -webkit-mask: var(--kasp-gb-icon) center / contain no-repeat;
+    mask: var(--kasp-gb-icon) center / contain no-repeat;
+}
+
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .kasp-gb-paints {
+    --kasp-gb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='15' height='6' rx='1.5'/%3E%3Cpath d='M18 6h2.5v5.5H11V15'/%3E%3Crect x='9.5' y='15' width='3' height='6' rx='1'/%3E%3C/svg%3E");
+}
+
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .kasp-gb-combos {
+    --kasp-gb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 8l10 5 10-5-10-5Z'/%3E%3Cpath d='m2 12.5 10 5 10-5'/%3E%3Cpath d='m2 17 10 5 10-5'/%3E%3C/svg%3E");
+}
+
+/* locked while the game searches for a battle, like the Combos tab (combos_screen.css): equipping during a search is too heavy */
+html[data-kasp-showroom-floor][data-kasp-at-search] .GarageCommonStyle-garageContainer .kasp-gb-combos {
+    opacity: 0.35;
+    filter: grayscale(1);
+    pointer-events: none;
+}

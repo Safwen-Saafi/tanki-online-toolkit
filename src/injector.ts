@@ -2619,8 +2619,8 @@ import { GAME_CLASS, dot } from './game_classes';
     // the category name of the screen title: switch(...,t.<ordinal>){case 0:return ...;...;default:return""}
     const CATEGORY_TITLE = /(function [\w$]+\(t\)\{switch\([\w$]+\(\),t\.[\w$]+\)\{(?:case \d+:return [\w$]+\(\)\.[\w$]+\([\w$]+\(\)\.[\w$]+\(\)\);)+)default:return""\}\}/g;
 
-    // INVISIBLE as the tab bar's module reaches it: <categories module>.$_$.<key>(), and its number
-    function invisibleCategory(code: string, listAt: number, field: string): { readonly value: string; readonly ordinal: string } | null {
+    // A garage category (INVISIBLE, PAINT) as the tab bar's module reaches it: <categories module>.$_$.<key>(), and its number
+    function gameCategory(code: string, listAt: number, field: string, name: string): { readonly value: string; readonly ordinal: string } | null {
         const N = '[\\w$]+';
         const own = code.lastIndexOf(MODULE_START, listAt);
         const list = new RegExp(String.raw`this\.${asPattern(field)}=${N}\(\[(${N})\(\),(?:${N}\(\),){5,}${N}\(\)\]\)`).exec(code.slice(own, listAt));
@@ -2629,18 +2629,23 @@ import { GAME_CLASS, dot } from './game_classes';
         const head = new RegExp(String.raw`[,;\s]${asPattern(list[1])}=(${N})\.\$_\$\.(${N})[,;]`).exec(code.slice(own, own + 400000));
         if (head === null) return null;
         const [, module, weaponKey] = head;
-        // the module that exports that key and declares the category list with INVISIBLE
+        // The module that exports that key. It holds more than one enum with WEAPON and PAINT (vo and Sa in one build: Sa is the
+        // garage's, with INVISIBLE), and the tab bar finds its lit tab by the very object, so the value must be made by the same class
+        // as the bar's own first category: a PAINT of the other enum opened the Paints screen (same number) with no tab lit.
         const found: Array<{ readonly key: string; readonly ordinal: string }> = [];
         for (const exported of code.matchAll(new RegExp(String.raw`t\.\$_\$\.${asPattern(weaponKey)}=(${N})[,}]`, 'g'))) {
             const at = exported.index ?? 0;
             const start = code.lastIndexOf(MODULE_START, at);
             const end = code.indexOf('}(t.exports', at);
             const body = code.slice(start, end < 0 ? at : end);
-            const invisible = new RegExp(String.raw`(${N})=new (${N})\("INVISIBLE",(\d+)\)`).exec(body);
-            if (invisible === null || !body.includes(`new ${invisible[2]}("WEAPON",0)`)) continue;
-            const getter = new RegExp(String.raw`function (${N})\(\)\{return ${N}\(\),${asPattern(invisible[1])}\}`).exec(body);
+            const weaponGetter = new RegExp(String.raw`function ${asPattern(exported[1])}\(\)\{return ${N}\(\),(${N})\}`).exec(body);
+            const weapon = weaponGetter === null ? null : new RegExp(String.raw`[,;\s]${asPattern(weaponGetter[1])}=new (${N})\("WEAPON",0\)`).exec(body);
+            if (weapon === null) continue;
+            const value = new RegExp(String.raw`(${N})=new ${asPattern(weapon[1])}\("${name}",(\d+)\)`).exec(body);
+            if (value === null) continue;
+            const getter = new RegExp(String.raw`function (${N})\(\)\{return ${N}\(\),${asPattern(value[1])}\}`).exec(body);
             const key = getter === null ? null : new RegExp(String.raw`t\.\$_\$\.(${N})=${asPattern(getter[1])}[,}]`).exec(body);
-            if (key !== null) found.push({ key: key[1], ordinal: invisible[3] });
+            if (key !== null) found.push({ key: key[1], ordinal: value[2] });
         }
         return found.length === 1 ? { value: `${module}.$_$.${found[0].key}()`, ordinal: found[0].ordinal } : null;
     }
@@ -2653,12 +2658,19 @@ import { GAME_CLASS, dot } from './game_classes';
         const found = exactlyOne(code, COMBO_TAB);
         if (found === null || found.index === undefined) return skip('tab list');
         const [whole, , field, click, item, keep, add, index, category] = found;
-        const invisible = invisibleCategory(code, found.index, field);
+        const invisible = gameCategory(code, found.index, field, 'INVISIBLE');
         if (invisible === null) return skip('empty category');
+        // Our tab is the list's last, after one tab per game category, so its place is the number of categories: counted here with
+        // the list's own iterator, since the tab bar is not on the page yet when the Combos screen is opened from the main screen
+        // (build-plan 38), and a place read from the page lit the first tab.
+        const walk = /r=n\.([\w$]+)\(\);r\.([\w$]+)\(\);\)\{var e=r\.([\w$]+)\(\)/.exec(whole);
+        if (walk === null) return skip('tab list');
+        const [, iterate, hasNext, next] = walk;
+        const count = `function(l){for(var k=0,w=l.${iterate}();w.${hasNext}();w.${next}())k=k+1|0;return k}(${found[1]}().${field})`;
         const tab = 'window.__kaspCombosTab';
         const text = whole
             .replace(`i.${add}(_)}return i}`, `i.${add}(_)}return ${tab}&&i.${add}(new ${item}(${tab}.label(),${keep},${click}(t,${invisible.value}),!1)),i}`)
-            .replace(`n.defaultSelectIndex=${index}`, `n.defaultSelectIndex=${tab}?${tab}.index(${index},${category}):${index}`);
+            .replace(`n.defaultSelectIndex=${index}`, `n.defaultSelectIndex=${tab}?${tab}.index(${index},${category},${count}):${index}`);
         const edits: Edit[] = [{ at: found.index, length: whole.length, text }];
         const title = exactlyOne(code, CATEGORY_TITLE);
         if (title !== null && title.index !== undefined) {
@@ -2667,6 +2679,43 @@ import { GAME_CLASS, dot } from './game_classes';
             warn(`${LOG} could not find the garage's screen title in this bundle, the Combos screen has no title`);
         }
         return edits;
+    }
+
+    // The garage main screen's Paints and Combos buttons (build-plan 38, garage_buttons.ts). A main screen card's click is the game's
+    // nHn(t,category): t.was().cas(new HH(category)), then Uy().hs7(t.was(),new rH(category)), the second with history, so the back
+    // arrow returns to the main screen. window.__kaspGarageOpen(name) sends the same two for PAINT or INVISIBLE (our Combos tab),
+    // with the game's one store getter (S2t(), whose was() is the store) in place of the card's t. Every name is read from the code:
+    // was, cas, HH and rH from the tab bar's click function (lDn, the one patchComboTab finds), then the one function that sends them
+    // as a card does, then the one getter that reaches that store. The line goes right after that function: the same module as the
+    // tab bar, so the category getters reach it.
+    function patchGarageOpen(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the garage's ${what} in this bundle, the garage main screen has no Paints and Combos buttons`);
+            return null;
+        };
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const tab = exactlyOne(code, COMBO_TAB);
+        if (tab === null || tab.index === undefined) return skip('tab list');
+        const [, , field, click] = tab;
+        const tabClick = new RegExp(R`function ${asPattern(click)}\(t,n\)\{return function\(\)\{return t\.(${N})\(\)\.(${N})\(new (${N})\(n\)\),t\.\1\(\)\.\2\(new ${N}\(new (${N})\(n\),!1\)\),${N}\}\}`, 'g');
+        const sends = exactlyOne(code, tabClick);
+        if (sends === null) return skip('tab click');
+        const [, store, send, pick, screen] = sends.map(asPattern);
+        const open = exactlyOne(code, new RegExp(R`function (${N})\(t,n\)\{t\.${store}\(\)\.${send}\(new ${pick}\(n\)\),${N}\(\)\.${N}\(t\.${store}\(\),new ${screen}\(n\)\)\}`, 'g'));
+        if (open === null || open.index === undefined || code.lastIndexOf(MODULE_START, open.index) !== code.lastIndexOf(MODULE_START, tab.index)) {
+            return skip('main screen click');
+        }
+        const getters = new Set(Array.from(code.matchAll(new RegExp(R`[^\w$.](${N})\(\)\.${store}\(\)\.${send}\(new ${pick}\(`, 'g')), (m) => m[1]));
+        if (getters.size !== 1) return skip('store');
+        const [getter] = getters;
+        const paint = gameCategory(code, tab.index, field, 'PAINT');
+        const invisible = gameCategory(code, tab.index, field, 'INVISIBLE');
+        if (paint === null || invisible === null) return skip('categories');
+        const text =
+            `window.__kaspGarageOpen=function(c){var v=c==="PAINT"?${paint.value}:c==="INVISIBLE"?${invisible.value}:null;` +
+            `return null!==v&&(${open[1]}(${getter}(),v),!0)};`;
+        return [{ at: open.index + open[0].length, length: 0, text }];
     }
 
     function lobbyOn(names: KaspLobbyNames): void {
@@ -3297,6 +3346,7 @@ import { GAME_CLASS, dot } from './game_classes';
             // the garage's Combos tab, in the showroom's tab column only
             if (isOn('kasp_showroom')) addGroup('combo-tab', patchComboTab(code), ['combos']);
         }
+        if (isOn('kasp_showroom')) addGroup('garage-open', patchGarageOpen(code));
         if (theme !== null) {
             const coloured = patchColours(code, theme);
             if (coloured.count > 0) addGroup(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`, coloured.edits);

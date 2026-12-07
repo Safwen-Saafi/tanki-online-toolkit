@@ -22,6 +22,13 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
     lobbyCombos = combos;
 }
 
+// The garage main screen's Paints and Combos buttons (garage_buttons.ts, build-plan 38), handed over the same way: they get the
+// garage's box while the main screen shows, null when it does not.
+let garageButtons: ((mainBox: Element | null) => void) | undefined;
+export function linkGarageButtons(show: (mainBox: Element | null) => void): void {
+    garageButtons = show;
+}
+
 (function () {
     'use strict';
 
@@ -188,6 +195,12 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
         mark('data-kasp-at-drones', atDrones);
         const tab = garageTab(box);
         note('data-kasp-garage-tab', tab);
+        // a new main screen box, or none: the buttons follow it (a box drawn anew while the tab stays "main" changes no mark)
+        const mainBox = tab === 'main' ? box : undefined;
+        if (mainBox !== buttonsBox) {
+            buttonsBox = mainBox;
+            garageButtons?.(mainBox ?? null);
+        }
         mark('data-kasp-at-item', atItem(tab, atPaints || atGrenades || atProtection || atSupplies || atDrones));
         requestAnimationFrame(frame);
     }
@@ -198,6 +211,8 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
     // after another tab of the bar lights, the mark stays while the Turrets or Hulls screen's own column is still the one on the
     // page, and goes as soon as it is gone, another screen's mark is on (in case the game kept the column for the next screen), or
     // the main screen, an item's own tab menu or the Combos screen shows.
+    let buttonsBox: Element | undefined;
+
     let itemColumn: Element | undefined;
     function atItem(tab: string | null, otherScreen: boolean): boolean {
         if (tab === '0' || tab === '1') {

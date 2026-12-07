@@ -30,7 +30,6 @@ startBox('combos-screen', (feature) => {
     const SCREEN_ID = 'kasp-combos';
     const MARK = 'data-kasp-combos';
     const BOX = GAME_CLASS.garage;
-    const ITEM = GAME_CLASS.menuItem;
     const MAX_NAME = 32;
 
     type Words = Readonly<Record<string, string>>;
@@ -273,14 +272,9 @@ startBox('combos-screen', (feature) => {
         }
     };
 
-    // our tab's place: the last of the garage bar's tabs (its tabs are siblings, under the garage box's first tab's parent)
-    function ourPlace(): number {
-        const parent = document.getElementsByClassName(BOX)[0]?.getElementsByClassName(ITEM)[0]?.parentElement;
-        if (parent === null || parent === undefined) return -1;
-        let count = 0;
-        for (const child of parent.children) if (child.classList.contains(ITEM)) count++;
-        return count - 1;
-    }
+    // our tab's place: right after the game's categories, as the injector counted them on the bar's last draw (index below); -1
+    // until the bar was drawn. One answer for the tab the game lights and the screen we open (audit F-77).
+    let ourPlace = -1;
 
     function open(): void {
         const owner = document.getElementsByClassName(BOX)[0];
@@ -327,9 +321,14 @@ startBox('combos-screen', (feature) => {
     // Each answer falls back to the game's own for its empty category: no name, the game's index, no title, no tank.
     window.__kaspCombosTab = {
         label: feature.hook(() => say('tab'), () => ''),
-        // the tab the game lights: its own answer, or ours when the current category is ours (not in its list: -1)
+        // the tab the game lights: its own answer, or ours when the current category is ours (not in its list: -1). Ours is last,
+        // after one tab per game category, so its place is the injector's count of them: the page has no tab bar yet when the
+        // screen is opened from the main screen's Combos button (build-plan 38)
         index: feature.hook(
-            (game: number, category: unknown) => (game < 0 && isOurs(category) ? Math.max(0, ourPlace()) : game),
+            (game: number, category: unknown, categories: number) => {
+                ourPlace = categories;
+                return game < 0 && isOurs(category) ? categories : game;
+            },
             (game: number) => game,
         ),
         // the screen title: the category's name, which the game leaves empty for ours
@@ -338,8 +337,7 @@ startBox('combos-screen', (feature) => {
         shows: feature.hook((category: unknown) => isOurs(category), () => false),
         // page_marks.ts: the garage's lit tab now (its place, 'main', or null with no garage)
         seen: feature.guard((tab: string | null) => {
-            const place = ourPlace();
-            if (tab !== null && place >= 0 && tab === String(place)) open();
+            if (tab !== null && ourPlace >= 0 && tab === String(ourPlace)) open();
             else close();
         }),
     };

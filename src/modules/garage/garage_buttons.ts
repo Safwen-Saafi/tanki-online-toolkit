@@ -1,0 +1,48 @@
+// MAIN-world content script: the garage main screen's Paints and Combos buttons (build-plan 38, the owner's place of 2026-12-07):
+// two glass icon buttons one above the other, left of the GS block, placed by garage_buttons.css. A click sends the game the same
+// two messages a main screen card sends (window.__kaspGarageOpen, the injector's garage-open hook), so the back arrow returns to
+// the main screen. page_marks.ts hands over the garage's box while the main screen shows and null when it does not, from the frame
+// check it already runs, so nothing here watches the page; a box the game draws anew is a new handover. Combos only while our
+// Combos tab works.
+import { startBox } from '../core/box';
+import { linkGarageButtons } from '../core/page_marks';
+
+startBox('garage-buttons', (feature) => {
+    'use strict';
+
+    const EN = { paints: 'Paints', combos: 'Combos' };
+    const RU = { paints: 'Краски', combos: 'Комбо' };
+    let row: HTMLElement | null = null;
+
+    function button(kind: 'paints' | 'combos', category: string, label: string): HTMLElement {
+        const b = document.createElement('div');
+        b.className = `kasp-gb kasp-gb-${kind}`;
+        // icons only (the owner, 2026-12-07): the word stays as its name for screen readers; a plain div like the game's own buttons,
+        // with no button role it could not keep (no focus, no keys: audit F-79)
+        b.setAttribute('aria-label', label);
+        feature.onElement(b, 'click', () => window.__kaspGarageOpen?.(category));
+        return b;
+    }
+
+    function hide(): void {
+        row?.remove();
+        row = null;
+    }
+
+    function show(box: Element | null): void {
+        hide();
+        // read here, not at start: the injector fills its hooks once the game's file is patched, after this file starts
+        const hooks = window.__kaspInjector?.hooks ?? [];
+        if (box === null || window.__kaspGarageOpen === undefined || !hooks.includes('garage-open')) return;
+        const words = window.__kaspPage?.language() === 'RU' ? RU : EN;
+        row = document.createElement('div');
+        row.id = 'kasp-garage-buttons';
+        row.append(button('paints', 'PAINT', words.paints));
+        // Combos while our tab works: its label is '' when it is not in the game or its box has switched off (audit F-78)
+        if (hooks.includes('combo-tab') && (window.__kaspCombosTab?.label() ?? '') !== '') row.append(button('combos', 'INVISIBLE', words.combos));
+        box.append(row);
+    }
+
+    linkGarageButtons(feature.guard(show));
+    feature.onOff(hide);
+});
