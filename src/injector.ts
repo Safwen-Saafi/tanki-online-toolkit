@@ -11,7 +11,8 @@
 // A last, separate part follows the page's own XMLHttpRequest (through the one request wrapper, wrapRequests), Response and
 // decodeAudioData so that the game decodes the owner's file instead of some of its weapon sound files (kasp:sound-swap from
 // weapon_sounds.ts), and rewrites the game's decoded lock sounds while the player's turret has its own (kasp:late-sounds and
-// kasp:turret). Each hook is found and skipped on its own. When anything goes wrong the game's own bundle is run without the hook that failed (or
+// kasp:turret) and the far shot files the game names through its getters (window.__kaspFarSound) with the owner's far sounds
+// (kasp:far-sounds). Each hook is found and skipped on its own. When anything goes wrong the game's own bundle is run without the hook that failed (or
 // unpatched), so the extension can lose a hook but never the game. One more part patches nothing: it reads each garage card's
 // name, rank and picture address from the game's React data for the hidden augment cards (kasp:cards-request from augments.ts).
 // Another part swaps the game's augment pictures for the old ones bundled in the extension, as the game assigns their addresses (kasp:old-pictures from old_pictures.ts).
@@ -453,8 +454,10 @@ import { GAME_CLASS, dot } from './game_classes';
     // the game's own buffers, by the numbers of the sound file they were decoded from
     const decodedByNumbers = new Map<string, WeakRef<AudioBuffer>>();
     const ownSamples = new WeakMap<AudioBuffer, Array<Float32Array<ArrayBuffer>>>();
-    const appliedGroup = new WeakMap<AudioBuffer, LateGroup>();
-    const lateDecoded = new Map<string, Promise<AudioBuffer>>();
+    // the owner's file now written into a game buffer (a lock sound or a far shot file)
+    const appliedData = new WeakMap<AudioBuffer, ArrayBuffer>();
+    // the owner's files decoded, by file and sample rate
+    const decodedFiles = new WeakMap<ArrayBuffer, Map<number, Promise<AudioBuffer>>>();
     let applying: Promise<void> = Promise.resolve();
 
     function readLateMessage(data: unknown): LateGroup[] | null {
@@ -477,27 +480,37 @@ import { GAME_CLASS, dot } from './game_classes';
         applying = applying.then(applyLateSounds).catch((e: unknown) => {
             if (!warnedLate) {
                 warnedLate = true;
-                warn(`${LOG} the lock sounds could not be changed, the game's own stay:`, e instanceof Error ? e.message : e);
+                warn(`${LOG} the lock or far shot sounds could not be changed, the game's own stay:`, e instanceof Error ? e.message : e);
             }
         });
     }
 
-    // Called for every sound the game decodes; only the ones some turret has its own sound for are of interest.
+    // The owner's file a decoded game sound should hold now: a far shot file always has its weapon's far sound, a lock sound has
+    // the mounted turret's own. null when the game's own samples belong in it, undefined when no file of ours is for it.
+    function wantedData(numbers: string): ArrayBuffer | null | undefined {
+        for (const group of farGroups) if (farNumbers.get(group.weapon)?.has(numbers) === true) return group.data;
+        const groups = lateGroups.filter((group) => group.numbers.includes(numbers));
+        if (groups.length === 0) return undefined;
+        return groups.find((group) => group.turret === activeTurret)?.data ?? null;
+    }
+
+    // Called for every sound the game decodes; only the ones a file of ours is for are of interest.
     function rememberDecoded(address: string, buffer: AudioBuffer): void {
         const match = NUMBERS_OF_ADDRESS.exec(address);
         if (match === null) return;
         decodedByNumbers.set(match[1], new WeakRef(buffer));
-        if (lateGroups.some((group) => group.numbers.includes(match[1]))) scheduleApply();
+        if (wantedData(match[1]) !== undefined) scheduleApply();
     }
 
     // The owner's file decoded at the buffer's sample rate, so the samples can be copied as they are.
-    function replacementFor(group: LateGroup, rate: number, channels: number): Promise<AudioBuffer> {
-        const key = `${lateGroups.indexOf(group)}@${rate}`;
-        let loading = lateDecoded.get(key);
+    function replacementFor(data: ArrayBuffer, rate: number, channels: number): Promise<AudioBuffer> {
+        let byRate = decodedFiles.get(data);
+        if (byRate === undefined) decodedFiles.set(data, (byRate = new Map()));
+        let loading = byRate.get(rate);
         if (loading === undefined) {
             if (decodeWithoutSwap === null) return Promise.reject(new Error('the page has no audio decoder to use'));
-            loading = decodeWithoutSwap.call(new OfflineAudioContext(channels, 1, rate), group.data.slice(0));
-            lateDecoded.set(key, loading);
+            loading = decodeWithoutSwap.call(new OfflineAudioContext(channels, 1, rate), data.slice(0));
+            byRate.set(rate, loading);
         }
         return loading;
     }
@@ -509,15 +522,13 @@ import { GAME_CLASS, dot } from './game_classes';
                 decodedByNumbers.delete(numbers);
                 continue;
             }
-            const groups = lateGroups.filter((group) => group.numbers.includes(numbers));
-            if (groups.length === 0) continue;
-            const wanted = groups.find((group) => group.turret === activeTurret);
-            if (wanted === appliedGroup.get(buffer)) continue;
+            const wanted = wantedData(numbers);
+            if (wanted === undefined || wanted === (appliedData.get(buffer) ?? null)) continue;
             const channels = buffer.numberOfChannels;
-            if (wanted === undefined) {
+            if (wanted === null) {
                 const own = ownSamples.get(buffer);
                 if (own !== undefined) for (let channel = 0; channel < channels; channel++) buffer.copyToChannel(own[channel], channel);
-                appliedGroup.delete(buffer);
+                appliedData.delete(buffer);
                 continue;
             }
             if (!ownSamples.has(buffer)) {
@@ -530,9 +541,87 @@ import { GAME_CLASS, dot } from './game_classes';
                 samples.set(source.subarray(0, buffer.length));
                 buffer.copyToChannel(samples, channel);
             }
-            appliedGroup.set(buffer, wanted);
+            appliedData.set(buffer, wanted);
         }
     }
+
+    // The far shot files. Another tank's shot from farther than 8000 game units (about 80 m) is not its normal shot file turned
+    // down: the game plays a separate far file at full volume, with no fade by distance (its farShotParams: refDistance 1,
+    // rolloff 0), so the far file itself must sound far. The Gauss has three (powerShotFarSound1 to 3, taken in turn by each
+    // tank's shot counter), the Magnum one (farShotSound, for a shot charged over half). Their numbers are not in the list:
+    // patchFarSounds makes the game's getter of each hand its sound resource to window.__kaspFarSound, whose info prints as
+    // ResourceInfo(type=..., subType=..., id=<64-bit id>, version=..., isLazy=...). The address numbers are that id in base 8,
+    // the way the game builds the address: id>>32 / (low>>>16 & 65535) / (low>>>8 & 255) / (low & 255).
+    // weapon_sounds.ts sends a far sound of the owner's for each weapon switched on (kasp:far-sounds), and it is written into every
+    // far file of that weapon the game has named, the same way as the lock sounds (applyLateSounds), whichever comes first.
+    const RESOURCE_INFO = /^ResourceInfo\(.*?\bid=(\d{1,20}),/;
+    const MAX_FAR_GROUPS = 4;
+    interface FarGroup {
+        readonly weapon: string;
+        readonly data: ArrayBuffer;
+    }
+    let farGroups: readonly FarGroup[] = [];
+    const farNumbers = new Map<string, Set<string>>();     // weapon -> the numbers of its far files the game has named
+    const seenFarResources = new WeakSet<object>();
+    let warnedFar = false;
+    let warnedFarMessage = false;
+
+    // The far sounds in a message, or null when it is not a valid one (a bad group makes the whole message invalid).
+    function readFarMessage(data: unknown): FarGroup[] | null {
+        if (!data || typeof data !== 'object' || (data as { type?: unknown }).type !== 'kasp:far-sounds') return null;
+        const { groups } = data as { groups?: unknown };
+        if (!Array.isArray(groups) || groups.length === 0 || groups.length > MAX_FAR_GROUPS) return null;
+        const read: FarGroup[] = [];
+        for (const value of groups) {
+            if (!value || typeof value !== 'object') return null;
+            const { weapon, data: bytes } = value as Partial<Record<'weapon' | 'data', unknown>>;
+            if (typeof weapon !== 'string' || !TURRET_NAME.test(weapon)) return null;
+            if (!(bytes instanceof ArrayBuffer) || bytes.byteLength === 0 || bytes.byteLength > MAX_SWAP_BYTES) return null;
+            read.push({ weapon, data: bytes });
+        }
+        return read;
+    }
+
+    function numbersOfId(id: string): string | null {
+        const value = BigInt(id);
+        if (value >= 1n << 64n) return null;
+        const low = value & 0xffffffffn;
+        return [value >> 32n, (low >> 16n) & 0xffffn, (low >> 8n) & 0xffn, low & 0xffn].map((part) => part.toString(8)).join('/');
+    }
+
+    // The address numbers of a game sound resource, read from the text of its info object, or null.
+    function resourceNumbers(resource: object): string | null {
+        for (const value of Object.values(resource)) {
+            if (!value || typeof value !== 'object') continue;
+            const match = RESOURCE_INFO.exec(String(value));
+            if (match !== null) return numbersOfId(match[1]);
+        }
+        return null;
+    }
+
+    // Called from inside the game's code (each far sound getter), so it must never throw into it.
+    window.__kaspFarSound = function (weapon: string, resource: unknown): void {
+        try {
+            if (!resource || typeof resource !== 'object' || seenFarResources.has(resource)) return;
+            seenFarResources.add(resource);
+            const numbers = resourceNumbers(resource);
+            if (numbers === null) {
+                if (!warnedFar) {
+                    warnedFar = true;
+                    warn(`${LOG} a far shot sound of the ${weapon} has no id to read, far shots keep the game's own sound`);
+                }
+                return;
+            }
+            let known = farNumbers.get(weapon);
+            if (known === undefined) farNumbers.set(weapon, (known = new Set()));
+            if (known.has(numbers)) return;
+            known.add(numbers);
+            log(`${LOG} far shot file of the ${weapon}: ${numbers}`);
+            if (farGroups.some((group) => group.weapon === weapon)) scheduleApply();
+        } catch {
+            // a missed far file only keeps the game's own far sound for it
+        }
+    };
 
     function installSoundSwap(): void {
         const addressOfData = new WeakMap<object, string>();
@@ -551,11 +640,20 @@ import { GAME_CLASS, dot } from './game_classes';
             const groups = readLateMessage(data);
             if (groups !== null) {
                 lateGroups = groups;
-                lateDecoded.clear();
                 scheduleApply();
             } else if (!warnedLate) {
                 warnedLate = true;
                 warn(`${LOG} a turret sound message was not understood, the game's own lock sounds stay`);
+            }
+        });
+        onMessage('kasp:far-sounds', (data) => {
+            const groups = readFarMessage(data);
+            if (groups !== null) {
+                farGroups = groups;
+                scheduleApply();
+            } else if (!warnedFarMessage) {
+                warnedFarMessage = true;
+                warn(`${LOG} a far shot sound message was not understood, far shots keep the game's own sound`);
             }
         });
         onMessage('kasp:turret', (data) => {
@@ -732,6 +830,33 @@ import { GAME_CLASS, dot } from './game_classes';
         }
         // right before the constructor's closing brace
         return [{ at: only.index + only[0].length - 1, length: 0, text: `,window.__kaspSendUserId(this,"${property}")` }];
+    }
+
+    // The far shot sounds (see window.__kaspFarSound). Each is read through a getter of one shape, the field's name in its error:
+    //   if(null!=t)return t;Fn("powerShotFarSound1")}   ->   if(null!=t)return window.__kaspFarSound("gauss",t),t;Fn(...)}
+    // All four must be found exactly once, or none goes in.
+    const FAR_SOUND_GETTERS: ReadonlyArray<{ readonly field: string; readonly weapon: string }> = [
+        { field: 'powerShotFarSound1', weapon: 'gauss' },
+        { field: 'powerShotFarSound2', weapon: 'gauss' },
+        { field: 'powerShotFarSound3', weapon: 'gauss' },
+        { field: 'farShotSound', weapon: 'magnum' },
+    ];
+
+    function patchFarSounds(code: string): readonly Edit[] | null {
+        const edits: Edit[] = [];
+        for (const { field, weapon } of FAR_SOUND_GETTERS) {
+            const getter = new RegExp(`if\\(null!=([\\w$]+)\\)return \\1;[\\w$]+\\("${field}"\\)\\}`, 'g');
+            const found = [...code.matchAll(getter)];
+            const only = found[0];
+            if (only === undefined || found.length !== 1) {
+                warn(`${LOG} could not find the game's ${field} in this bundle, far-sounds hook skipped (far shots keep the game's own sound)`);
+                return null;
+            }
+            const variable = only[1];
+            const at = only.index + `if(null!=${variable})return `.length;
+            edits.push({ at, length: variable.length, text: `window.__kaspFarSound("${weapon}",${variable}),${variable}` });
+        }
+        return edits;
     }
 
     // The battle's files (about 680: its screen icons, pictures, fonts and small models) are opened by the game only when a search
@@ -3024,6 +3149,7 @@ import { GAME_CLASS, dot } from './game_classes';
         addGroup('turret-colours', patchTurretColours(code));
         addGroup('augment-icons', patchAugmentIcons(code));
         addGroup('grenade-sounds', patchGrenadeThrow(code));
+        addGroup('far-sounds', patchFarSounds(code));
         addGroup('chat-translation', patchChat(code));
         // always in: its switch works live, so the game's own trail code stays beside it
         addGroup('trail-speed', patchTrails(code));

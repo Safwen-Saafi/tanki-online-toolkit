@@ -11,6 +11,9 @@
 // A file that cannot be loaded leaves its numbers as the game's own sound; when nothing can be loaded, nothing is sent. Each
 // group names its weapon ("weapon": "magnum"), and each weapon has its own switch in the extension's settings tab, read once at
 // start: a weapon switched off keeps the game's own sounds, and with every weapon off nothing is set up at all.
+// The far shot files (another tank's shot from over about 80 m, which the game plays at full volume at any distance) are not
+// listed by number: the "far" list names a far sound per weapon (kasp:far-sounds), and the injector writes it into every far
+// file of that weapon the game names in the battle.
 // It runs in a feature box (core/box.ts): switched off, it follows the mounted turret no more; the sounds already swapped stay
 // swapped (only the injector can undo that). A file that cannot be loaded is not an error of the box: start() warns and stops.
 import { startBox } from '../core/box';
@@ -35,6 +38,13 @@ interface KaspLateSoundsMessage {
 interface KaspTurretMessage {
     readonly type: "kasp:turret";
     readonly turret: string;
+}
+
+// Posted once by src/modules/sounds/weapon_sounds.ts: the owner's far sound of each weapon. src/injector.ts writes it into every far shot
+// file of that weapon the game names (the game plays those at full volume at any distance, so the file itself must sound far).
+interface KaspFarSoundsMessage {
+    readonly type: "kasp:far-sounds";
+    readonly groups: Array<{ readonly weapon: string; readonly data: ArrayBuffer }>;
 }
 
 // Posted by src/modules/sounds/weapon_sounds.ts once it is listening: src/injector.ts then says again the last kasp:mounted.
@@ -67,8 +77,15 @@ interface WeaponSoundGroup {
     readonly turret?: string;
 }
 
+// A far sound: the file for every far shot file of the weapon. Its numbers are not listed: the game names them in the battle.
+interface FarSoundGroup {
+    readonly file: string;
+    readonly weapon: string;
+}
+
 interface WeaponSoundConfig {
     readonly replace: readonly WeaponSoundGroup[];
+    readonly far: readonly FarSoundGroup[];
     // for each turret (a plain item name) the ids the game gives it in a battle (the ones the garage's item carries)
     readonly turrets?: Readonly<Record<string, readonly string[]>>;
 }
@@ -91,6 +108,8 @@ startBox('weapon-sounds', (box) => {
     const MAX_BYTES = 2 * 1024 * 1024;
     // The most groups read from the list. src/injector.ts has its own MAX_SWAP_FILES, so change both together.
     const MAX_FILES = 10;
+    // The most far sounds read from the list. src/injector.ts has its own MAX_FAR_GROUPS, so change both together.
+    const MAX_FAR = 4;
     const MAX_ITEM_NAME = 60;
     const MAX_TURRETS = 40;
     const MAX_IDS = 10;
@@ -151,6 +170,29 @@ startBox('weapon-sounds', (box) => {
         return { file: group.file, numbers, weapon: group.weapon, turret: group.turret };
     }
 
+    // The far sounds: a safe file name and a plain weapon name each; a bad one is left out with its reason.
+    function parseFar(value: unknown): FarSoundGroup[] {
+        if (value === undefined) return [];
+        if (!Array.isArray(value)) {
+            problems.push('"far" is not a list, left out');
+            return [];
+        }
+        if (value.length > MAX_FAR) problems.push(`${value.length} far sounds, only the first ${MAX_FAR} load`);
+        const far: FarSoundGroup[] = [];
+        value.slice(0, MAX_FAR).forEach((item: unknown, index) => {
+            const where = `far ${index + 1}`;
+            const group = (item && typeof item === 'object' ? item : {}) as Partial<Record<keyof FarSoundGroup, unknown>>;
+            if (typeof group.file !== 'string' || !SAFE_FILE_NAME.test(group.file)) {
+                problems.push(`${where}: ${JSON.stringify(group.file)} is not a plain sound file name, left out`);
+            } else if (typeof group.weapon !== 'string' || !TURRET_NAME.test(group.weapon)) {
+                problems.push(`${where} (${group.file}): weapon ${JSON.stringify(group.weapon)} is not a plain name, left out`);
+            } else {
+                far.push({ file: group.file, weapon: group.weapon });
+            }
+        });
+        return far;
+    }
+
     // The ids the game gives each turret in a battle, by the turret's plain name.
     function parseTurrets(value: unknown): Record<string, string[]> {
         const turrets: Record<string, string[]> = {};
@@ -185,9 +227,10 @@ startBox('weapon-sounds', (box) => {
             problems.push(`${config.replace.length} groups, only the first ${MAX_FILES} load; ignored: ${ignored.join(', ')}`);
         }
         const replace = config.replace.slice(0, MAX_FILES).map(parseGroup).filter((group): group is WeaponSoundGroup => group !== null);
+        const far = parseFar(config.far);
         const turrets = parseTurrets(config.turrets);
         if (problems.length > 0) console.warn(LOG, `${CONFIG_PATH}: ${problems.join('; ')}`);
-        return replace.length === 0 ? null : { replace, turrets };
+        return replace.length === 0 && far.length === 0 ? null : { replace, far, turrets };
     }
 
     async function loadFile(file: string): Promise<ArrayBuffer> {
@@ -201,9 +244,9 @@ startBox('weapon-sounds', (box) => {
     }
 
     // Every group loaded, with its file; the ones that could not be loaded are reported once and left to the game's own sound.
-    async function loadGroups(groups: readonly WeaponSoundGroup[]): Promise<Array<{ group: WeaponSoundGroup; data: ArrayBuffer }>> {
+    async function loadGroups<G extends { readonly file: string }>(groups: readonly G[]): Promise<Array<{ group: G; data: ArrayBuffer }>> {
         const results = await Promise.allSettled(groups.map((group) => loadFile(group.file)));
-        const loaded: Array<{ group: WeaponSoundGroup; data: ArrayBuffer }> = [];
+        const loaded: Array<{ group: G; data: ArrayBuffer }> = [];
         const failures: string[] = [];
         results.forEach((result, index) => {
             if (result.status === 'fulfilled') loaded.push({ group: groups[index], data: result.value });
@@ -244,10 +287,12 @@ startBox('weapon-sounds', (box) => {
         const parsed = parseConfig(await listResponse.json());
         if (parsed === null) throw new Error(`${CONFIG_PATH} holds no usable file with numbers to replace`);
         // Only the weapons switched on are set up; with none, nothing is, not even the listener below.
-        const off = [...new Set(parsed.replace.map((group) => group.weapon))].filter((weapon) => !isWeaponOn(weapon));
+        const weapons = [...parsed.replace, ...parsed.far].map((group) => group.weapon);
+        const off = [...new Set(weapons)].filter((weapon) => !isWeaponOn(weapon));
         const groups = parsed.replace.filter((group) => !off.includes(group.weapon));
+        const farGroups = parsed.far.filter((group) => !off.includes(group.weapon));
         if (off.length > 0) console.log(LOG, `switched off: ${off.join(', ')}`);
-        if (groups.length === 0) {
+        if (groups.length === 0 && farGroups.length === 0) {
             console.log(LOG, 'disabled');
             return;
         }
@@ -307,9 +352,10 @@ startBox('weapon-sounds', (box) => {
             for (const [turret, ids] of Object.entries(parsed.turrets ?? {})) for (const id of ids) idsOfTurret.set(id, turret);
         }
 
-        const [plain, late] = await Promise.all([
+        const [plain, late, far] = await Promise.all([
             loadGroups(groups.filter((group) => group.turret === undefined)),
             loadGroups(forTurrets),
+            loadGroups(farGroups),
         ]);
         if (plain.length > 0) {
             const swap: KaspSoundSwapMessage = {
@@ -327,6 +373,14 @@ startBox('weapon-sounds', (box) => {
             };
             window.postMessage(lateMessage, window.location.origin);
             console.log(LOG, `ready: ${late.length} sound files for a turret (${[...new Set(late.map(({ group }) => group.turret))].join(', ')})`);
+        }
+        if (far.length > 0) {
+            const farMessage: KaspFarSoundsMessage = {
+                type: 'kasp:far-sounds',
+                groups: far.map(({ group, data }) => ({ weapon: group.weapon, data })),
+            };
+            window.postMessage(farMessage, window.location.origin);
+            console.log(LOG, `ready: far shot sounds for ${far.map(({ group }) => group.weapon).join(', ')}`);
         }
         config = parsed;
         refresh();
