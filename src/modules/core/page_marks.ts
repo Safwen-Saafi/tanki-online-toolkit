@@ -44,6 +44,7 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
     const protection = live(GAME_CLASS.protectionStats);
     const supplies = live(GAME_CLASS.suppliesStats);
     const drones = live(`${GAME_CLASS.itemDescription} ${GAME_CLASS.blurredLeftBlock}`);
+    const itemColumns = live(GAME_CLASS.itemColumn);
     const ITEM = GAME_CLASS.menuItem;
     // a lit tab, in the garage's own bar as in an item's tab menu (garage_tab.ts tests the same)
     const LIT = '-activeMenu';
@@ -175,16 +176,38 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
         const atGarage = box !== undefined;
         // showroom.css keeps the studio room shown in a battle while the garage is open over it (owner 2026-11-27)
         mark('data-kasp-at-garage', atGarage);
-        mark('data-kasp-at-paints', atGarage && on(paints));
-        mark('data-kasp-at-grenades', atGarage && on(grenades));
-        mark('data-kasp-at-protection', atGarage && on(protection));
-        mark('data-kasp-at-supplies', atGarage && on(supplies));
-        mark('data-kasp-at-drones', atGarage && on(drones));
+        const atPaints = atGarage && on(paints);
+        const atGrenades = atGarage && on(grenades);
+        const atProtection = atGarage && on(protection);
+        const atSupplies = atGarage && on(supplies);
+        const atDrones = atGarage && on(drones);
+        mark('data-kasp-at-paints', atPaints);
+        mark('data-kasp-at-grenades', atGrenades);
+        mark('data-kasp-at-protection', atProtection);
+        mark('data-kasp-at-supplies', atSupplies);
+        mark('data-kasp-at-drones', atDrones);
         const tab = garageTab(box);
         note('data-kasp-garage-tab', tab);
-        // Turrets or Hulls
-        mark('data-kasp-at-item', tab === '0' || tab === '1');
+        mark('data-kasp-at-item', atItem(tab, atPaints || atGrenades || atProtection || atSupplies || atDrones));
         requestAnimationFrame(frame);
+    }
+
+    // Turrets or Hulls (showroom_items.css). The game lights the new tab in the click and draws the new screen a frame later, so the
+    // lit tab alone took the mark away one painted frame early: the Turrets or Hulls screen showed in the game's own look for that
+    // frame (its hidden name and description among it), a flash before the next screen came in (owner's trace, 2026-12-06). So
+    // after another tab of the bar lights, the mark stays while the Turrets or Hulls screen's own column is still the one on the
+    // page, and goes as soon as it is gone, another screen's mark is on (in case the game kept the column for the next screen), or
+    // the main screen, an item's own tab menu or the Combos screen shows.
+    let itemColumn: Element | undefined;
+    function atItem(tab: string | null, otherScreen: boolean): boolean {
+        if (tab === '0' || tab === '1') {
+            itemColumn = itemColumns[0];
+            return true;
+        }
+        const held =
+            itemColumn !== undefined && itemColumns[0] === itemColumn && tab !== null && tab !== 'main' && !otherScreen && !root.hasAttribute('data-kasp-combos');
+        if (!held) itemColumn = undefined;
+        return held;
     }
     requestAnimationFrame(frame);
 })();

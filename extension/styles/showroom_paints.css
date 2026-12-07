@@ -324,7 +324,10 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     display: contents !important;
 }
 
-/* each card at the game's own layout, made smaller as a whole (its picture, star and marks keep their places), in glass */
+/* each card at the game's own layout, made smaller as a whole (its picture, star and marks keep their places), in glass. No
+   transition: the game draws the cards in its own look first and this one takes over a moment later, so a background transition
+   animated all 80+ cards at once and made the tab stutter on opening (two owner recordings, 2026-12-06); the hover's gradients
+   cannot fade anyway. The same on the other screens' cards. */
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer .garage-item {
     zoom: 0.62 !important;
     margin: 0 !important;
@@ -333,7 +336,7 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     border-radius: 1.1em !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    transition: background 0.3s ease !important;
+    transition: none !important;
 }
 
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer .garage-item:hover {
