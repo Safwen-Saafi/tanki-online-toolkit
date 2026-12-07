@@ -128,8 +128,9 @@ const injectorImports = () =>
 
 test('every source file is imported by exactly one entry (core/box.ts by both)', () => {
     const imported = [...Object.keys(ENTRIES).flatMap(importsOf), ...injectorImports()];
-    // game_classes.ts is plain data, imported by name wherever it is used, so no entry starts it (build-plan 34i)
-    const own = new Set(['injector.ts', 'game_file.ts', 'game_classes.ts', ...Object.keys(ENTRIES)]);
+    // game_classes.ts (build-plan 34i) and aim_marks.ts (39) are plain data, imported by name wherever they are used, so no entry
+    // starts them
+    const own = new Set(['injector.ts', 'game_file.ts', 'game_classes.ts', 'aim_marks.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;

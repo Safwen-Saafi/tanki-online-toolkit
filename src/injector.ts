@@ -21,10 +21,13 @@
 // The game colour part paints the game's blue look in the colour saved under kasp_theme, by rewriting the colours in the game's
 // code once before it runs; a new colour applies at the next start.
 // The showroom part edits the garage's 3D code at start so it calls window.__kaspShowroom (src/modules/garage/showroom.ts) every frame.
+// The aim mark part puts the picked mark (src/aim_marks.ts) in place of the game's aim helper dot at start, and its hit flash
+// pictures load with the game's HUD pictures (window.__kaspAimTextures), for the flash the game will draw in the dot (in steps).
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
 import { GAME_CLASS, dot } from './game_classes';
+import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_marks';
 
 (function () {
     'use strict';
@@ -3276,6 +3279,209 @@ import { GAME_CLASS, dot } from './game_classes';
         ];
     }
 
+    // The custom aim mark (build-plan 39): the game's aim helper dot becomes the picked mark, read from the saved keys at start. The
+    // dot is the first of the game's HUD pictures, an enum entry made as
+    //   new Vj("hudAimHelperDot",0)
+    // whose picture the HUD picture switch gives, one case per entry, in the same module:
+    //   switch(t.k3_1){case 5:n=i;break;case 0:n=r;break; ... case 423:n=Bs;break;default:Tq()}   ->   case 0:n="data:...";break;
+    // and the dot element is drawn at its params' size, the readable AimHelperDotHudParams(width=, height=, dotImage=):
+    //   new tLt(6,6,new qC(wJn()))   ->   new tLt(32,32,new qC(wJn()))
+    // The game's own size setting still multiplies it (x1 to x4). The game loads its HUD pictures with no error handler, so only a
+    // picture src/aim_marks.ts made from a known id and colour goes in (every one is drawn by test/aim-marks.test.mjs).
+    const AIM_MARK_SIZE = 32;
+    const escapeName = (name: string): string => name.replace(/[$]/g, '\\$');
+
+    // The aim dot's enum entry: its ordinal and how many HUD pictures there are (the enum's entries are made in one list with no
+    // brace inside it).
+    function aimDotEntry(code: string): { readonly ordinal: string; readonly count: number } | null {
+        const entry = /new ([\w$]+)\("hudAimHelperDot",(\d+)/.exec(code);
+        if (entry === null) return null;
+        const list = code.slice(entry.index, code.indexOf('}', entry.index));
+        const count = [...list.matchAll(new RegExp(`new ${escapeName(entry[1])}\\("\\w+",(\\d+)`, 'g'))].length;
+        return { ordinal: entry[2], count };
+    }
+
+    function patchAimMark(code: string): readonly Edit[] | null {
+        const entry = aimDotEntry(code);
+        if (entry === null) {
+            warn(`${LOG} could not find the aim dot's picture in this bundle, aim-mark hook skipped`);
+            return null;
+        }
+        const { ordinal } = entry;
+        // the switch has a case for the last entry
+        const last = entry.count - 1;
+        const switches = [...code.matchAll(/switch\([\w$]+\.[\w$]+\)\{case \d+:([\w$]+)=[\w$]+;break;/g)].flatMap((found) => {
+            const cases = code.slice(found.index, code.indexOf('default:', found.index));
+            const own = new RegExp(`case ${ordinal}:${escapeName(found[1])}=[\\w$]+;break;`).exec(cases);
+            return own !== null && cases.includes(`case ${last}:`) && !cases.includes(`case ${last + 1}:`) ? [{ at: found.index + own.index, dot: own[0] }] : [];
+        });
+        const params = /\(([\w$]+)\)\.toString=function\(\)\{return"AimHelperDotHudParams\(width="/.exec(code);
+        const made = params === null ? [] : [...code.matchAll(new RegExp(`new ${escapeName(params[1])}\\(\\d+,\\d+,`, 'g'))];
+        const picker = switches[0];
+        const size = made[0];
+        if (picker === undefined || switches.length !== 1 || size === undefined || made.length !== 1 || params === null) {
+            warn(`${LOG} could not find the aim dot's picture switch or its size in this bundle, aim-mark hook skipped`);
+            return null;
+        }
+        const picture = aimMarkPicture(aimMarkId(choice('kasp_aimmark_shape')), aimColour(choice('kasp_aimmark_colour')));
+        const variable = picker.dot.slice(`case ${ordinal}:`.length, picker.dot.indexOf('='));
+        return [
+            { at: picker.at, length: picker.dot.length, text: `case ${ordinal}:${variable}=${JSON.stringify(picture)};break;` },
+            { at: size.index, length: size[0].length, text: `new ${params[1]}(${AIM_MARK_SIZE},${AIM_MARK_SIZE},` },
+        ];
+    }
+
+    // The hit flash (build-plan 39), with the aim mark only, built one step at a time, each step checked in one battle (the first
+    // build, all at once, made every battle disconnect: its load edit read the loop's names one place off, so its requests went to the
+    // wrong functions). Step 1 loads the three flash pictures (hit, crit, kill) with the game's HUD pictures and keeps them; step 2
+    // puts them in the dot element, hidden. The HUD picture load, a coroutine:
+    //   case 0: for(var n=Gj(),i=Sq(yq(n,10)),r=n.t();r.u();){var e=r.v();i.y(new Ij(Mz.yps(e),sq,e.ops_1))}var u=i; ...load u...
+    //   case 1: var s=t;return this.xps_1.lps_1=Uq(Bq(Gj(),s)),Qk;
+    // The three flash requests go at the end of its list, made like the dot's own (its size option and its atlas flag); in case 1
+    // the loaded pictures past the game's own are kept on window.__kaspAimTextures. The game pairs its entries with its loaded
+    // pictures one by one (Bq, a zip), so the three extra are left out of its own map.
+    // Every spot is found by its shape, never by a minified name; a missing one skips the whole group, and the mark stays.
+    const AIM_FLASH_MS = 300;
+
+    function patchAimFlash(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the aim dot's ${what} in this bundle, aim-flash hook skipped`);
+            return null;
+        };
+        const entry = aimDotEntry(code);
+        if (entry === null) return skip('picture');
+        // the HUD picture load: the one loop that asks the picture switch's method for each entry's address
+        const loops = [
+            ...code.matchAll(
+                /for\(var ([\w$]+)=[\w$]+\(\),([\w$]+)=[\w$]+\([\w$]+\(\1,10\)\),([\w$]+)=\1\.([\w$]+)\(\);\3\.([\w$]+)\(\);\)\{var ([\w$]+)=\3\.([\w$]+)\(\);\2\.([\w$]+)\(new ([\w$]+)\([\w$]+\.([\w$]+)\(\6\),([\w$]+),\6\.([\w$]+)\)\)\}var [\w$]+=\2;/g,
+            ),
+        ].filter((found) => new RegExp(`\\.${escapeName(found[10] ?? '')}=function\\(([\\w$]+)\\)\\{var [\\w$]+;switch\\(\\1\\.`).test(code));
+        const loop = loops[0];
+        if (loop === undefined || loops.length !== 1) return skip('picture load');
+        // for(var n=Gj(),i=...,r=n.t();r.u();){var e=r.v();i.y(new Ij(Mz.yps(e),sq,e.ops_1))}: the entries n, the list i, the
+        // iterator method t, its has-more u and next v, the list's add y, the request Ij, the size option sq and the atlas flag ops_1
+        const [, entries, list, , iterator, more, , next, add, request, , blank, option] = loop;
+        const back = /case 1:var ([\w$]+)=[\w$]+;return /.exec(code.slice(loop.index, loop.index + 400));
+        if (back === null) return skip('picture load');
+        const loaded = back[1];
+        const shape = aimMarkId(choice('kasp_aimmark_shape'));
+        const urls = JSON.stringify(([0, 1, 2] as const).map((kind) => aimFlashPicture(shape, kind)));
+        // right after the load loop's closing brace (the dot is the list's first entry), and right before case 1's return
+        const loopEnd = loop.index + loop[0].lastIndexOf('}var ') + 1;
+        const backAt = loop.index + back.index + back[0].length - 'return '.length;
+
+        // Step 2: the dot element gets the three flash pictures inside, made, pinned, added and sized like its own, always hidden.
+        //   function vJn(t,n){TI.call(this),this.c17u_1=n,this.d17u_1=this.c17u_1.j17u_1,this.e17u_1=this.c17u_1.k17u_1;
+        //     var i=new qR(this.c17u_1.l17u_1);oR(i,t),this.f17u_1=i,this.g17u_1=0,oR(this,t),this.k3l(this.f17u_1),
+        //     sR(this.f17u_1,this.c17u_1.j17u_1,this.c17u_1.k17u_1)}
+        // made as new vJn(<anchor>,(dJn(),new tLt(6,6,new qC(wJn())))), where qC holds the picture; its size method
+        //   (vJn).r11i=function(t){sR(this.f17u_1,this.c17u_1.j17u_1*t,this.c17u_1.k17u_1*t),sR(this,...)}
+        // sizes them too. Hidden by the shown-or-hidden method the game calls on the element (and on its other HUD pictures).
+        const fields = /return"AimHelperDotHudParams\(width="\+this\.([\w$]+)\+", height="\+this\.([\w$]+)\+", dotImage="\+[\w$]+\(this\.([\w$]+)\)/.exec(code);
+        const params = /\(([\w$]+)\)\.toString=function\(\)\{return"AimHelperDotHudParams\(width="/.exec(code);
+        if (fields === null || params === null) return skip('params');
+        // the params' fields: j17u_1, k17u_1, l17u_1
+        const [, width, height, image] = fields;
+        const made = [...code.matchAll(new RegExp(String.raw`new ${escapeName(params[1] ?? '')}\(\d+,\d+,new ([\w$]+)\(`, 'g'))];
+        const madeAt = made[0]?.index;
+        // the picture holder qC, and the element vJn from new vJn(dj(wj(gTn)).w131(tz,.5,0),(dJn(),
+        const holder = made.length === 1 ? made[0]?.[1] : undefined;
+        const element = madeAt === undefined || made.length !== 1 ? null : /new ([\w$]+)\([^()]*\([^()]*\([^()]*\)\)\.[\w$]+\([\w$]+,\.5,0\),\([\w$]+\(\),$/.exec(code.slice(madeAt - 200, madeAt));
+        if (holder === undefined || madeAt === undefined || element === null) return skip('element');
+        const name = escapeName(element[1] ?? '');
+        const constructors = [
+            ...code.matchAll(
+                new RegExp(
+                    String.raw`function ${name}\(([\w$]+),([\w$]+)\)\{[\w$]+\.call\(this\),this\.([\w$]+)=\2,this\.[\w$]+=this\.\3\.${width},this\.[\w$]+=this\.\3\.${height};` +
+                        String.raw`var ([\w$]+)=new ([\w$]+)\(this\.\3\.${image}\);([\w$]+)\(\4,\1\),this\.([\w$]+)=\4,[^{}]*?this\.([\w$]+)\(this\.\7\),` +
+                        String.raw`([\w$]+)\(this\.\7,this\.\3\.${width},this\.\3\.${height}\)\}`,
+                    'g',
+                ),
+            ),
+        ];
+        const build = constructors[0];
+        if (build === undefined || constructors.length !== 1) return skip('constructor');
+        // the anchor t, the params field c17u_1, the picture class qR, the pin oR, the picture field f17u_1, the add k3l, the size sR
+        const [, anchor, , own, , sprite, pin, picture, addChild, setSize] = build;
+        const sizes = [
+            ...code.matchAll(new RegExp(String.raw`\(${name}\)\.[\w$]+=function\(([\w$]+)\)\{${escapeName(setSize ?? '')}\(this\.${picture},this\.${own}\.${width}\*\1,this\.${own}\.${height}\*\1\)[^{}]*\}`, 'g')),
+        ];
+        const sized = sizes[0];
+        if (sized === undefined || sizes.length !== 1) return skip('size method');
+        // the element's opacity method, (vJn).i17u=function(t){this.f17u_1.d3l(t)}, left out of the shown-or-hidden search below
+        // and the picture's own opacity method d3l, which the fade uses
+        const fades = [...code.matchAll(new RegExp(String.raw`\(${name}\)\.([\w$]+)=function\(([\w$]+)\)\{this\.${picture}\.([\w$]+)\(\2\)\}`, 'g'))];
+        const opacityMethod = fades.length === 1 ? fades[0]?.[1] : undefined;
+        const fade = fades.length === 1 ? fades[0]?.[3] : undefined;
+        if (opacityMethod === undefined || fade === undefined) return skip('opacity method');
+        // the game's handlers by the element's creation: return ZDt(t).e3l(n.d15p_1),vj}}(this) and the opacity one
+        const shows = [...code.slice(madeAt, madeAt + 3000).matchAll(/return [\w$]+\([\w$]+\)\.([\w$]+)\([\w$]+\.[\w$]+\),[\w$]+\}\}\(this\)/g)]
+            .map((found) => found[1])
+            .filter((method) => method !== opacityMethod);
+        const show = shows[0];
+        if (show === undefined || shows.length !== 1) return skip('show method');
+
+        // Step 3: a hit shows its flash. The place method, which the game calls every frame in battle (the aim system's tick sends
+        // the dot its smoothed tilt each frame, and the dot's handler places it), moves the dot's picture and sets its height:
+        //   (vJn).m4q=function(t,n){gP(this,t),gP(this.f17u_1,this);var i=t.g29()/2.2,r=...;this.f17u_1.p4q(r)}
+        // While a flash is on it places the flash the same way and fades it; between hits it adds one check. The hit handler
+        // (callableName="hitMarkEnemy") plays the kill, crit or hit sound by the event's two flags,
+        //   function(n){return i=t,(r=n).q120_1?Uut(i,...fragMarkEnemySound...):r.p120_1?Uut(i,...critMarkEnemySound...):...
+        // and first calls window.__kaspAimHit with the kind (2 kill, 1 crit, 0 hit), which the dot element defines when it is made.
+        const places = [
+            ...code.matchAll(new RegExp(String.raw`\(${name}\)\.[\w$]+=function\(([\w$]+),[\w$]+\)\{([\w$]+)\(this,\1\),\2\(this\.${picture},this\);var [^{}]*?this\.${picture}\.([\w$]+)\(([\w$]+)\)\}`, 'g')),
+        ];
+        const placed = places[0];
+        if (placed === undefined || places.length !== 1) return skip('place method');
+        // the move gP, the height setter p4q and the height r
+        const [, , move, setY, y] = placed;
+        const hitAt = code.indexOf('callableName="hitMarkEnemy"');
+        const hitFrom = Math.max(0, hitAt - 1500);
+        const hits =
+            hitAt < 0
+                ? []
+                : [
+                      ...code
+                          .slice(hitFrom, hitAt)
+                          .matchAll(
+                              /function\(([\w$]+)\)\{return ([\w$]+)=[\w$]+,\(([\w$]+)=\1\)\.([\w$]+)\?[\w$]+\(\2,function\(t\)\{[^{}]*"fragMarkEnemySound"\)\}\(\2\)\):\3\.([\w$]+)\?[\w$]+\(\2,function\(t\)\{[^{}]*"critMarkEnemySound"\)\}\(\2\)\):/g,
+                          ),
+                  ];
+        const hit = hits[0];
+        if (hit === undefined || hits.length !== 1) return skip('hit handler');
+        // the event n, its kill flag q120_1 and its crit flag p120_1
+        const [, event, , , kill, crit] = hit;
+        const hitStart = hitFrom + hit.index + `function(${event}){return `.length;
+
+        // The flash's opacity goes by its share of AIM_FLASH_MS gone: full for the first fifth, then down to nothing, then hidden.
+        const helpers =
+            `function kaspAimFlashMake(kaspE,kaspA){var kaspT=window.__kaspAimTextures;if(null==kaspT||3!==kaspT.length)return;` +
+            `for(var kaspF={s:[],k:0,at:0},kaspI=0,kaspS;kaspI<3;kaspI=kaspI+1|0)kaspS=new ${sprite}(new ${holder}(kaspT[kaspI])),` +
+            `${pin}(kaspS,kaspA),kaspE.${addChild}(kaspS),${setSize}(kaspS,kaspE.${own}.${width},kaspE.${own}.${height}),kaspS.${show}(!1),kaspF.s.push(kaspS);` +
+            `kaspE.kaspF=kaspF,window.__kaspAimHit=function(kaspK){kaspF.k=kaspK,kaspF.at=performance.now()||1}}` +
+            `function kaspAimFlashSize(kaspE,kaspZ){for(var kaspI=0;kaspI<3;kaspI=kaspI+1|0)${setSize}(kaspE.kaspF.s[kaspI],kaspE.${own}.${width}*kaspZ,kaspE.${own}.${height}*kaspZ)}` +
+            `function kaspAimFlashFrame(kaspE,kaspY){var kaspF=kaspE.kaspF,kaspD=(performance.now()-kaspF.at)/${AIM_FLASH_MS};` +
+            `for(var kaspI=0,kaspS;kaspI<3;kaspI=kaspI+1|0)kaspS=kaspF.s[kaspI],kaspI===kaspF.k&&kaspD<1?` +
+            `(${move}(kaspS,kaspE),kaspS.${setY}(kaspY),kaspS.${fade}(kaspD<.2?1:(1-kaspD)/.8),kaspS.${show}(!0)):kaspS.${show}(!1);kaspD<1||(kaspF.at=0)}`;
+        return [
+            {
+                at: loopEnd,
+                length: 0,
+                text: `for(var kaspU=${urls},kaspD=${entries}.${iterator}().${next}(),kaspI=0;kaspI<3;kaspI=kaspI+1|0)${list}.${add}(new ${request}(kaspU[kaspI],${blank},kaspD.${option}));`,
+            },
+            {
+                at: backAt,
+                length: 0,
+                text: `for(var kaspL=${loaded}.${iterator}(),kaspK=0,kaspT=[];kaspL.${more}();kaspK=kaspK+1|0){var kaspV=kaspL.${next}();kaspK>=${entry.count}&&kaspT.push(kaspV)}window.__kaspAimTextures=kaspT;`,
+            },
+            { at: build.index, length: 0, text: helpers },
+            { at: build.index + build[0].length - 1, length: 0, text: `,kaspAimFlashMake(this,${anchor})` },
+            { at: sized.index + sized[0].length - 1, length: 0, text: `,null!=this.kaspF&&kaspAimFlashSize(this,${sized[1]})` },
+            { at: placed.index + placed[0].length - 1, length: 0, text: `;null!=this.kaspF&&this.kaspF.at>0&&kaspAimFlashFrame(this,${y})` },
+            { at: hitStart, length: 0, text: `window.__kaspAimHit&&window.__kaspAimHit(${event}.${kill}?2:${event}.${crit}?1:0),` },
+        ];
+    }
+
     // The bundle with every hook that could be added, and the labels of those hooks.
     function patchBundle(code: string): { readonly code: string; readonly hooked: string[] } {
         // Each patch reads the game's original code and reports its edits as one group; they all go in together at the end.
@@ -3347,6 +3553,9 @@ import { GAME_CLASS, dot } from './game_classes';
             if (isOn('kasp_showroom')) addGroup('combo-tab', patchComboTab(code), ['combos']);
         }
         if (isOn('kasp_showroom')) addGroup('garage-open', patchGarageOpen(code));
+        if (isOn('kasp_aimmark') && addGroup('aim-mark', patchAimMark(code))) {
+            if (isOn('kasp_aimflash')) addGroup('aim-flash', patchAimFlash(code), ['aim-mark']);
+        }
         if (theme !== null) {
             const coloured = patchColours(code, theme);
             if (coloured.count > 0) addGroup(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`, coloured.edits);

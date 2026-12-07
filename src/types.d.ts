@@ -417,6 +417,11 @@ interface Window {
     // one go (patchDecals); __kaspDecalNote writes what that code reports (its copy of the decal program made, or why it stopped)
     __kaspDecalsFast?: boolean;
     __kaspDecalNote?: (text: string) => void;
+    // The hit flash (39, patchAimFlash), written and read by the game's edited code only: the three flash pictures (hit, crit,
+    // kill) the game loaded with its HUD pictures, and the call its hit handler makes with the kind of hit (0 hit, 1 crit, 2 kill),
+    // defined by the aim dot element when it is made.
+    __kaspAimTextures?: unknown[];
+    __kaspAimHit?: (kind: 0 | 1 | 2) => void;
     // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
     // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows; and
     // page_marks.ts, which tells it each change of the lit garage tab.
