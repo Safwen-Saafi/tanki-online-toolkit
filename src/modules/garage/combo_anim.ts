@@ -4,15 +4,17 @@
 // reflection). The injector hands the model and these parts' names to showroom.ts every garage frame (window.__kaspShowroom.parts),
 // which passes them here with its camera; the drone's extra move goes through showroom.ts's drone answer and the camera's rumble
 // through its camera answer.
-// The show, run around the combo service's equip (run):
-//   1. take (2.85 s): the drone rises out of the top of the screen, to the ship above it; the room's light drops (a camera
+// The show, run around the combo service's equip (run), as a 1.5x fast-forward (players asked for speed, 2026-12-07): every time
+// below and in the code is the show's own clock, which runs SPEED times real time, so the look is the same, only quicker:
+//   1. take (2.85 s, 1.9 s real): the drone rises out of the top of the screen, to the ship above it; the room's light drops (a camera
 //      exposing for the beam); at 1 s the beam strikes on from above, flickering like a big lamp, onto a pool of light on the floor;
 //      dust lifts from the floor and is drawn up into it; an energy pulse runs down the beam and grabs the tank (its suspension
 //      gives, it shivers); the tank struggles (it rises a little and hangs, wobbling off balance: tipping both ways, bobbing, on
 //      uneven rhythms), then it is yanked up out of the screen. The camera does not move (owner, 2026-12-01: camera moves were tried, then dropped), only the rumble and the jolt;
 //   2. load: the beam holds (its haze drifting up) while the equip runs and the game brings the new 3D parts (it waits for every
-//      part the equip changed, a new turret or hull or a skin on one, or a new drone, then 0.15 s more; 1 s at least, 6 s at most);
-//   3. give (2.85 s): an energy pulse runs down the beam; the new tank is lowered from above, slowing down, turning into place;
+//      part the equip changed, a new turret or hull or a skin on one, or a new drone, then 0.15 s more, real; 1 s of show at least, 6 s
+//      real at most);
+//   3. give (2.85 s, 1.9 s real): an energy pulse runs down the beam; the new tank is lowered from above, slowing down, turning into place;
 //      it stops and hangs a little over the floor, wobbling off balance as it did going up, then it is set down; it touches down on its
 //      suspension (it gives a little and settles), the camera jolts, the dust blows out along the floor; the beam flickers off, the
 //      light comes back, the drone comes down to its place.
@@ -57,6 +59,10 @@ export const kaspComboAnim: KaspComboAnim = (function () {
 
     const SCREEN_MARK = 'data-kasp-combos';
     const SCREEN_ID = 'kasp-combos';
+    // How many times faster than real time the show's clock runs (owner, 2026-12-07: 3x was too fast, 1.5x). The poses, flickers, wobbles and moments
+    // below keep the owner's numbers on the show's clock; what waits in real time (the sleeps, the sounds' schedule, the animations'
+    // durations) is divided by it. The camera's jolt and rumble, the sounds' fades and the waits for the game stay in real time.
+    const SPEED = 1.5;
     // the take's moments (ms): the beam strikes on (the strike sound's peak lands here), the pulse starts down it, it grabs the tank,
     // the tank starts to rise, hangs, is yanked; the take ends as it leaves the screen
     const STRIKE_MS = 1000;
@@ -72,10 +78,11 @@ export const kaspComboAnim: KaspComboAnim = (function () {
     const TOUCH_MS = 1800;
     const GIVE_MS = 2850;
     const SETTLE_MS = 150;
-    // the beam holds at least this long with the tank away, even when the new parts are there at once (owner, 2026-12-01)
+    // the beam holds at least this long with the tank away, even when the new parts are there at once (owner, 2026-12-01; show clock)
     const HOLD_MS = 1000;
+    // the waits for the game, real time: the most the beam waits for the new parts, how often it looks
     const WAIT_MS = 6000;
-    const CHECK_MS = 100;
+    const CHECK_MS = 50;
     // a show starts only while the garage draws (its last frame with the Combos screen this recent)
     const LIVE_MS = 400;
     // how high the tank is lifted (out of the screen) and where the drone waits (game units over the floor)
@@ -131,7 +138,10 @@ export const kaspComboAnim: KaspComboAnim = (function () {
     let ending = false;
     const fired = new Set<string>();
 
-    const time = (): number => performance.now() - phaseAt;
+    // the show's clock: ms since the phase started, SPEED times real time
+    const time = (): number => (performance.now() - phaseAt) * SPEED;
+    // a moment on the show's clock in real seconds (for the sound's schedule)
+    const sec = (ms: number): number => ms / SPEED / 1000;
     const current = (): Phase => phase;
 
     // ---- the poses, by phase and time ----
@@ -382,10 +392,10 @@ export const kaspComboAnim: KaspComboAnim = (function () {
         light = null;
         foot = null;
         if (was === null) return;
-        for (const e of Object.values(was)) e.animate([{ opacity: e.style.opacity || '0' }, { opacity: 0 }], { duration: 400, fill: 'forwards' });
+        for (const e of Object.values(was)) e.animate([{ opacity: e.style.opacity || '0' }, { opacity: 0 }], { duration: 400 / SPEED, fill: 'forwards' });
         feature.timeout(() => {
             for (const e of Object.values(was)) e.remove();
-        }, 600);
+        }, 600 / SPEED);
     }
 
     // The frame's light: the beam from its source high over the tank to the middle of its foot on the floor; the foot's half width and
@@ -444,7 +454,7 @@ export const kaspComboAnim: KaspComboAnim = (function () {
                 { opacity: 0.9, offset: 0.75 },
                 { transform: 'translateY(620%)', opacity: 0 },
             ],
-            { duration: 600, easing: 'cubic-bezier(.35,0,.65,1)' },
+            { duration: 600 / SPEED, easing: 'cubic-bezier(.35,0,.65,1)' },
         );
     }
 
@@ -471,7 +481,7 @@ export const kaspComboAnim: KaspComboAnim = (function () {
                     { opacity: way === 'up' ? 0.55 : 0.75, offset: 0.25 },
                     { transform: `translate(${x1}px, ${y1}px) rotate(${spin}deg) scale(${(way === 'up' ? 1.5 : 2) * k})`, opacity: 0 },
                 ],
-                { duration: (way === 'up' ? 1600 : 1100) + Math.random() * 400, delay: Math.random() * (way === 'up' ? 500 : 120), easing: way === 'up' ? 'cubic-bezier(.4,0,.6,1)' : 'cubic-bezier(.1,.6,.3,1)', fill: 'both' },
+                { duration: ((way === 'up' ? 1600 : 1100) + Math.random() * 400) / SPEED, delay: (Math.random() * (way === 'up' ? 500 : 120)) / SPEED, easing: way === 'up' ? 'cubic-bezier(.4,0,.6,1)' : 'cubic-bezier(.1,.6,.3,1)', fill: 'both' },
             ).onfinish = () => cloud.remove();
         }
     }
@@ -565,16 +575,16 @@ export const kaspComboAnim: KaspComboAnim = (function () {
     // the take's sounds, from its start (all scheduled at once on the sound's own clock)
     function takeSound(): void {
         play('flyby', 0);
-        play('strike', STRIKE_MS / 1000 - STRIKE_PEAK);
-        hum = play('hum', STRIKE_MS / 1000, 1, 0, true);
-        play('abduction', TAKE_MS / 1000 - ABDUCTION_PEAK);
+        play('strike', sec(STRIKE_MS) - STRIKE_PEAK);
+        hum = play('hum', sec(STRIKE_MS), 1, 0, true);
+        play('abduction', sec(TAKE_MS) - ABDUCTION_PEAK);
     }
 
     // the give's sounds: the touchdown's hit on the moment, the hum fading as the beam flickers off, the ship leaving
     function giveSound(): void {
-        play('touchdown', TOUCH_MS / 1000 - TOUCH_HIT);
-        humOff(TOUCH_MS / 1000 + 0.2, 0.35);
-        play('flyby', TOUCH_MS / 1000 + 0.25, 0.55, 1.2);
+        play('touchdown', sec(TOUCH_MS) - TOUCH_HIT);
+        humOff(sec(TOUCH_MS + 200), 0.35);
+        play('flyby', sec(TOUCH_MS + 250), 0.55, 1.2);
     }
 
     function humOff(at: number, fade: number): void {
@@ -722,7 +732,7 @@ export const kaspComboAnim: KaspComboAnim = (function () {
         setPhase('take');
         takeSound();
         lastFrameAt = performance.now();
-        await sleep(TAKE_MS);
+        await sleep(TAKE_MS / SPEED);
         if (current() !== 'take' || performance.now() - lastFrameAt > LIVE_MS) {
             // the parts go back at the garage's next frame (none may come now); the sound stops now, so the beam's hum never keeps
             // looping on another screen
@@ -749,7 +759,7 @@ export const kaspComboAnim: KaspComboAnim = (function () {
             setPhase('give');
             giveSound();
         }
-        const back = performance.now() + GIVE_MS + 1000;
+        const back = performance.now() + GIVE_MS / SPEED + 1000;
         while (feature.on() && current() === 'give' && performance.now() < back) await sleep(CHECK_MS);
         return report;
     }

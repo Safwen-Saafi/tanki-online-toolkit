@@ -3385,7 +3385,23 @@ startBox('lobby', (feature) => {
     // (about 1.1 s after the answer), so what is inside them is watched (SWAP_WAIT ms at most after the answer, SETTLE ms after the
     // change); an answer with nothing changed booms the same tank. The tank's place cannot be moved (the game puts it back in every
     // update, live 2026-12-01), only its size: it only stretches a little as the beam rises (owner 2026-12-02).
-    const SHOW = { charge: 250, rise: 400, build: 400, wait: 150, release: 420, hold: 100, down: 600, settle: 150, swapWait: 2000, other: 300, most: 8000 } as const;
+    // Played SPEED times faster (players asked for speed, owner 2026-12-07: 3x was too fast, 1.5x): the show's beats (charge, rise, build, wait, release,
+    // hold, down, other) and the beat numbers written in equipFrame, tankScale and equipStep are the owner's numbers divided by it;
+    // the waits for the game (settle, swapWait), the longest show (most) and the camera's jolt stay in real time.
+    const SPEED = 1.5;
+    const SHOW = {
+        charge: 250 / SPEED,
+        rise: 400 / SPEED,
+        build: 400 / SPEED,
+        wait: 150 / SPEED,
+        release: 420 / SPEED,
+        hold: 100 / SPEED,
+        down: 600 / SPEED,
+        other: 300 / SPEED,
+        settle: 150,
+        swapWait: 2000,
+        most: 8000,
+    } as const;
     const COVER_AT = SHOW.charge + SHOW.rise;
     const SEND_AT = COVER_AT + SHOW.build;
     interface Show {
@@ -3610,7 +3626,7 @@ startBox('lobby', (feature) => {
             beamSoundBoom((SHOW.release + SHOW.hold + SHOW.down) / 1000);
             S.downAt = now + SHOW.release + SHOW.hold;
         }
-        if (S.downAt !== null && now - S.downAt > SHOW.down + 250) {
+        if (S.downAt !== null && now - S.downAt > SHOW.down + 250 / SPEED) {
             show = null;
             beamSoundOff(0.2);
             busNow();
@@ -3673,23 +3689,23 @@ startBox('lobby', (feature) => {
         const down = clamp01(d / SHOW.down);
         const top = d < 0 ? lerp(bottom, high, 1 - Math.pow(1 - up, 3)) : lerp(high, bottom, 1 - Math.pow(1 - down, 2.2));
         const rising = t >= SHOW.charge && t < COVER_AT;
-        const beam = t < SHOW.charge ? 0 : landed < 0 ? 1 : Math.max(0, 1 - landed / 300);
+        const beam = t < SHOW.charge ? 0 : landed < 0 ? 1 : Math.max(0, 1 - landed / (300 / SPEED));
         const edge = rising || (d >= 0 && landed < 0) ? 1 : landed >= 0 ? 0 : 0.3;
         // the tank as light until the boom, then its own colours back at once
         const energy = t < SHOW.charge ? 0 : landed < 0 ? 1 : 0;
         // the phase skin: on once the beam covers the tank, its front climbing it; whole while the parts are swapped; broken apart
         // cell by cell at the boom
-        const skin = g < 0 ? along(t, [[COVER_AT, 0], [COVER_AT + 150, 1]]) : along(g, [[0, 1], [SHOW.release, 1], [SHOW.release + 60, 0]]);
+        const skin = g < 0 ? along(t, [[COVER_AT, 0], [COVER_AT + 150 / SPEED, 1]]) : along(g, [[0, 1], [SHOW.release, 1], [SHOW.release + 60 / SPEED, 0]]);
         const front = lerp(bottom - 10, bottom + 360, clamp01((t - COVER_AT) / SHOW.build));
-        const broken = g < 0 ? 0 : along(g, [[0, 0], [80, 0], [SHOW.release, 1]]);
-        const flash = g >= 0 ? Math.exp(-g / 120) : 0;
+        const broken = g < 0 ? 0 : along(g, [[0, 0], [80 / SPEED, 0], [SHOW.release, 1]]);
+        const flash = g >= 0 ? Math.exp(-g / (120 / SPEED)) : 0;
         const share = clamp01((top - bottom) / Math.max(1, high - bottom));
         const light = 0.45 * share * beam + 0.25 * skin + flash * 0.5;
         // the lap round the plate's edge during the charge, starting on the side facing the camera; both edges lit while the beam
         // stands, out as it comes down (no flash at the landing)
         const from = Math.atan2(pos.y - (R.centre[1] + off[1]), pos.x - (R.centre[0] + off[0]));
         const trav = smooth01(clamp01(t / SHOW.charge)) * Math.PI * 2;
-        const lapA = t < SHOW.charge ? Math.max(0, Math.min(1, t / 40, (SHOW.charge - t) / 30)) : 0;
+        const lapA = t < SHOW.charge ? Math.max(0, Math.min(1, t / (40 / SPEED), (SHOW.charge - t) / (30 / SPEED))) : 0;
         const rims = d < 0 ? along(t, [[0, 0], [SHOW.charge, 0.45]]) : 0.45 * (1 - smooth01(down));
         const size = tankScale(now);
         const drone = scene === null ? [0, 0, 0, 0] : droneKeep(scene);
@@ -3713,7 +3729,7 @@ startBox('lobby', (feature) => {
         if (S === null) return null;
         const t = now - S.start - SHOW.charge;
         if (t < 0 || t > SHOW.rise) return null;
-        const z = along(t, [[0, 1], [140, 1.03], [SHOW.rise, 1]]);
+        const z = along(t, [[0, 1], [140 / SPEED, 1.03], [SHOW.rise, 1]]);
         return { xy: 1 / Math.sqrt(z), z };
     }
     const sizeParts = new Map<Bag, KaspLobbyVector>();

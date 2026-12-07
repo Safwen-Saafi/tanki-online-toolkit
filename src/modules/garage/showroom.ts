@@ -61,16 +61,18 @@ startBox('showroom', (feature) => {
     // The drone's flight in and out (Drones tab, Combos screen, owner's design, build-plan 33): once the camera has stopped in the
     // new screen's pose it comes straight down from above the screen, slowing into its place; leaving, it waits the same way for the
     // new screen's camera, then goes straight up, speeding up. Between Drones and Combos it glides to its other place during the
-    // camera's turn. How long a flight takes, and how high above its place it starts.
-    const DRONE_FLY_MS = 500;
+    // camera's turn. How long a flight takes (500 ms, then 250 ms: players asked for speed, owner 2026-12-07), and how high above its
+    // place it starts.
+    const DRONE_FLY_MS = 250;
     const DRONE_FLY_UP = 900;
     // The landing (owner, 2026-12-04: the stop felt hard and dry): the drone still moves at this share of a straight flight's speed
     // when it reaches its place, dips under it and bobs back, a wobble that fades. How fast it wobbles (radians per ms), how fast the
-    // wobble fades, and after how long it is over.
+    // wobble fades, and after how long it is over. With the flight twice as fast (2026-12-07) the wobble is twice as fast too, so its
+    // dip stays the same size (the dip is the arriving speed over the rate).
     const DRONE_LAND_SPEED = 0.22;
-    const DRONE_BOB_RATE = 9 / 1000;
-    const DRONE_BOB_FADE_MS = 250;
-    const DRONE_BOB_MS = 1200;
+    const DRONE_BOB_RATE = 18 / 1000;
+    const DRONE_BOB_FADE_MS = 125;
+    const DRONE_BOB_MS = 600;
     // How high above its place the drone is, as a share of DRONE_FLY_UP, for how far its flight has gone (0 away, 1 in place):
     // coming, it slows down but still moves when it arrives (the landing's wobble carries that speed on); going, it starts still
     // and speeds up.
