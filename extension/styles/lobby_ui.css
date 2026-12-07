@@ -947,8 +947,26 @@ html[data-kasp-lobby-ui] .FooterComponentStyle-containerMenu > div {
     clip-path: inset(50%);
 }
 
-/* no greyed tiles (owner 2026-11-26, after the independent review: "remove the greying completely"): the tiles keep their look while
-   the game searches; a click then does nothing (lobby_ui.ts returns while PLAY is greyed) */
+/* greyed only while a battle search runs (owner 2026-12-07; on 2026-11-26 the tiles were never greyed): the row and its arrows grey
+   and dim at once, like PLAY, nothing lights under the mouse, the arrows take no press (it goes to the tile under them), and the
+   wheel moves nothing (lobby_ui.ts); a tile's click already does nothing then. Other reasons PLAY is greyed (a group) leave it as is.
+   The mark is page_marks.ts's. */
+html[data-kasp-lobby-ui][data-kasp-at-search] :is(.kasp-modes, .kasp-modes-arrow) {
+    filter: grayscale(1);
+    opacity: 0.45;
+    cursor: default;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-modes-arrow {
+    pointer-events: none;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-mode,
+html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-mode:hover {
+    background: var(--kasp-lu-glass) !important;
+    border-color: var(--kasp-lu-edge) !important;
+    cursor: default;
+}
 
 /* the icon: the game's own picture as a mask, in the text colour (in the tile's own font size) */
 /* white like the menu tiles' icons, and a size below theirs (about 4 em against their 5.6): the modes come under the menu */
