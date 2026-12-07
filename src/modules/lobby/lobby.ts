@@ -3385,10 +3385,10 @@ startBox('lobby', (feature) => {
     // (about 1.1 s after the answer), so what is inside them is watched (SWAP_WAIT ms at most after the answer, SETTLE ms after the
     // change); an answer with nothing changed booms the same tank. The tank's place cannot be moved (the game puts it back in every
     // update, live 2026-12-01), only its size: it only stretches a little as the beam rises (owner 2026-12-02).
-    // Played SPEED times faster (players asked for speed, owner 2026-12-07: 3x): the show's beats (charge, rise, build, wait, release,
+    // Played SPEED times faster (players asked for speed, owner 2026-12-07: 3x was too fast, 1.5x): the show's beats (charge, rise, build, wait, release,
     // hold, down, other) and the beat numbers written in equipFrame, tankScale and equipStep are the owner's numbers divided by it;
     // the waits for the game (settle, swapWait), the longest show (most) and the camera's jolt stay in real time.
-    const SPEED = 3;
+    const SPEED = 1.5;
     const SHOW = {
         charge: 250 / SPEED,
         rise: 400 / SPEED,

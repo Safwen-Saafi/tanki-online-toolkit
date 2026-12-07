@@ -4,9 +4,9 @@
 // reflection). The injector hands the model and these parts' names to showroom.ts every garage frame (window.__kaspShowroom.parts),
 // which passes them here with its camera; the drone's extra move goes through showroom.ts's drone answer and the camera's rumble
 // through its camera answer.
-// The show, run around the combo service's equip (run), as a 3x fast-forward (players asked for speed, 2026-12-07): every time
+// The show, run around the combo service's equip (run), as a 1.5x fast-forward (players asked for speed, 2026-12-07): every time
 // below and in the code is the show's own clock, which runs SPEED times real time, so the look is the same, only quicker:
-//   1. take (2.85 s, 0.95 s real): the drone rises out of the top of the screen, to the ship above it; the room's light drops (a camera
+//   1. take (2.85 s, 1.9 s real): the drone rises out of the top of the screen, to the ship above it; the room's light drops (a camera
 //      exposing for the beam); at 1 s the beam strikes on from above, flickering like a big lamp, onto a pool of light on the floor;
 //      dust lifts from the floor and is drawn up into it; an energy pulse runs down the beam and grabs the tank (its suspension
 //      gives, it shivers); the tank struggles (it rises a little and hangs, wobbling off balance: tipping both ways, bobbing, on
@@ -14,7 +14,7 @@
 //   2. load: the beam holds (its haze drifting up) while the equip runs and the game brings the new 3D parts (it waits for every
 //      part the equip changed, a new turret or hull or a skin on one, or a new drone, then 0.15 s more, real; 1 s of show at least, 6 s
 //      real at most);
-//   3. give (2.85 s, 0.95 s real): an energy pulse runs down the beam; the new tank is lowered from above, slowing down, turning into place;
+//   3. give (2.85 s, 1.9 s real): an energy pulse runs down the beam; the new tank is lowered from above, slowing down, turning into place;
 //      it stops and hangs a little over the floor, wobbling off balance as it did going up, then it is set down; it touches down on its
 //      suspension (it gives a little and settles), the camera jolts, the dust blows out along the floor; the beam flickers off, the
 //      light comes back, the drone comes down to its place.
@@ -59,10 +59,10 @@ export const kaspComboAnim: KaspComboAnim = (function () {
 
     const SCREEN_MARK = 'data-kasp-combos';
     const SCREEN_ID = 'kasp-combos';
-    // How many times faster than real time the show's clock runs (owner, 2026-12-07: 3x). The poses, flickers, wobbles and moments
+    // How many times faster than real time the show's clock runs (owner, 2026-12-07: 3x was too fast, 1.5x). The poses, flickers, wobbles and moments
     // below keep the owner's numbers on the show's clock; what waits in real time (the sleeps, the sounds' schedule, the animations'
     // durations) is divided by it. The camera's jolt and rumble, the sounds' fades and the waits for the game stay in real time.
-    const SPEED = 3;
+    const SPEED = 1.5;
     // the take's moments (ms): the beam strikes on (the strike sound's peak lands here), the pulse starts down it, it grabs the tank,
     // the tank starts to rise, hangs, is yanked; the take ends as it leaves the screen
     const STRIKE_MS = 1000;
