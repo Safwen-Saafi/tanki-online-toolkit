@@ -628,9 +628,15 @@ startBox('lobby', (feature) => {
         key[n.keyStrength] = num(key, n.keyStrength) * (1 + SIREN.keyFlash * f);
     }
 
-    // The hangar sounds' share: none while the game searches (owner 2026-11-24: silent), all of it after.
+    // The hangar sounds' share: none while the game searches (owner 2026-11-24: silent); in the Combos window a little lower, and lower
+    // still while an equip show plays, so its sound is the loudest one (owner 2026-12-07: it was barely heard); all of it otherwise.
+    const COMBOS_DUCK = 0.6;
+    const SHOW_DUCK = 0.3;
     function duckLevel(): number {
-        return kaspSearch.on ? 0 : 1;
+        if (kaspSearch.on) return 0;
+        if (show !== null) return SHOW_DUCK;
+        const root = document.documentElement;
+        return root.hasAttribute(COMBOS_MARK) && !root.hasAttribute(DOCK_CLOSING_MARK) ? COMBOS_DUCK : 1;
     }
 
     // The lightning shadow (26g4c, the probe's flashLight): while a flash lasts (its pulses held longer), the game's key light swings
@@ -2384,6 +2390,11 @@ startBox('lobby', (feature) => {
         }
         return bus.gain;
     }
+    // the bus to its level now (each half-second tick, and at an equip show's start and end so the dip follows the show at once)
+    function busNow(): void {
+        const ctx = sound.ctx;
+        if (ctx !== null) busOf(ctx).gain.setTargetAtTime(duckLevel() * volume, ctx.currentTime, 0.3);
+    }
     // Off the lobby, how long the loops get to fade out (0.8 s to a third, so 4 s is silence) before the sound is paused.
     const QUIET_PAUSE_MS = 4000;
     let quietSince = 0;
@@ -2413,7 +2424,7 @@ startBox('lobby', (feature) => {
             // mixed through every battle); it starts again the moment the lobby is drawn
             ctx.suspend().catch(() => {});
         }
-        busOf(ctx).gain.setTargetAtTime(duckLevel() * volume, ctx.currentTime, 0.3);
+        busNow();
         for (const [key, lp] of sound.loops) {
             if (key !== 'roof') lp.gain.gain.setTargetAtTime(want ? SOUND_LOOPS[key].level() * lp.norm : 0, ctx.currentTime, 0.8);
         }
@@ -3397,6 +3408,7 @@ startBox('lobby', (feature) => {
         if (show !== S) return;
         show = null;
         beamSoundOff(0.3);
+        busNow();
     }
     // what is inside the tank's hull and turret nodes (their children, three levels down), in order: a new model there is new objects
     function insideOf(s: Scene, n: KaspLobbyNames, p: KaspLobbyPassNames): Bag[] {
@@ -3449,7 +3461,7 @@ startBox('lobby', (feature) => {
     // read the first time the Combos window opens (equipPrepare). At the Lobby sounds slider's loudness (none at 0%), its peak
     // brought to the same level as the others, then set by BEAM_LEVEL.
     const BEAM_FILE = 'equip-beam.mp3';
-    const BEAM_LEVEL = 0.55;
+    const BEAM_LEVEL = 0.75;
     let beamAudio: AudioContext | null = null;
     let beamBuffer: { readonly buf: AudioBuffer; readonly norm: number } | 'loading' | 'failed' | null = null;
     let beamVoice: { readonly source: AudioBufferSourceNode; readonly gain: GainNode; readonly tone: BiquadFilterNode } | null = null;
@@ -3564,6 +3576,7 @@ startBox('lobby', (feature) => {
                 stepAt: performance.now(),
             };
             show = S;
+            busNow();
             // the lobby's frames may stop (another screen): the equip goes out anyway, and the show (its sound) ends by its latest end
             feature.timeout(() => S.send(), SEND_AT + 400);
             feature.timeout(() => {
@@ -3600,6 +3613,7 @@ startBox('lobby', (feature) => {
         if (S.downAt !== null && now - S.downAt > SHOW.down + 250) {
             show = null;
             beamSoundOff(0.2);
+            busNow();
         }
     }
     // whether the beam lets go now (the new parts are in, or nothing changed)
