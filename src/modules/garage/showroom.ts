@@ -221,7 +221,7 @@ startBox('showroom', (feature) => {
     interface RoomDrawer {
         // Throws when the browser refuses the picture.
         picture: (image: HTMLImageElement) => void;
-        // seconds: the sweeping light's clock; strength: how much of the lights shows, 0 to 1 (0 is the Website look).
+        // seconds: the sweeping light's clock; strength: how much of the lights and the tank's shadow shows, 0 to 1 (the tank's fade).
         draw: (view: RoomView, hue: number | null, calm: boolean, width: number, height: number, aspect: number, lights: RoomLights, seconds: number, strength: number) => void;
     }
 
@@ -230,7 +230,9 @@ startBox('showroom', (feature) => {
     const ROOM = (() => {
         // The website's floor (floor-3.glb) in its own units: a floor at height 0 from z 13.35 (front) to z -6.50, then a wall curving
         // up to 13.6 at z -13.35, 26.7 wide, nothing at the sides or in front. The picture's u follows x (u = U0 + KU x), v follows z
-        // on the floor and the height on the wall. The tank stands at (TANK_X, TANK_Z), its middle TANK_Y up.
+        // on the floor and the height on the wall. The tank stands at (TANK_X, TANK_Z). The website puts its tank group TANK_Y above
+        // that floor (about 73 game units), but the game mirrors the tank round the tank's base, so the room's floor is the game's
+        // ground: the floor camera stands TANK_Y lower than the website's (fromGame), and the reflection starts on the floor.
         // The room keeps that floor and that back wall exactly (the same picture places), and adds the same curved wall on the left,
         // the right and in front, with rounded corners: a closed studio the camera can go all the way round. The picture on every
         // wall carries on from the floor's own place at the wall's foot, so there is no seam anywhere; from the back corners on, the
@@ -247,6 +249,14 @@ startBox('showroom', (feature) => {
         const Z_BACK = -6.49611;
         const V_FRONT = 0.98879;
         const V_BACK = 0.47193;
+        // The tank's shadow on the floor (owner 2026-12-07): a soft rounded box along the hull, about a usual hull's size (the hull's
+        // real shape is not reachable, research 25e), half its length and width and its corner in the room's units. The hull's front
+        // in the room (x, z) is (cos, sin) of the main camera turn: the game's tank front is +y, and the main camera's direction
+        // (cos turn, sin turn) is the room's +z, its sideways push the room's +x.
+        const SHADOW_HALF_LENGTH = 2;
+        const SHADOW_HALF_WIDTH = 1.3;
+        const SHADOW_CORNER = 0.7;
+        const HULL_TURN = (53.4 * Math.PI) / 180;
         const floorV = (z: number): number => V_BACK + ((z - Z_BACK) * (V_FRONT - V_BACK)) / (Z_FRONT - Z_BACK);
         // The wall's cross-section from the back of floor-3: [distance past the foot, height, v].
         const WALL: readonly (readonly [number, number, number])[] = [[0, 0, 0.47193], [0.93396, 0.09128, 0.44735], [1.86302, 0.27709, 0.42253],
@@ -354,7 +364,7 @@ startBox('showroom', (feature) => {
         const BLUE_HUE = 208;
         const FRAGMENT = [
             'precision mediump float; varying vec2 va; varying vec2 vw; varying vec3 vp; varying float vq; uniform sampler2D t;',
-            'uniform float hue; uniform float swap; uniform float calm; uniform float bare; uniform vec4 fx; uniform vec4 fx2; uniform vec2 res;',
+            'uniform float hue; uniform float swap; uniform float calm; uniform float bare; uniform float shade; uniform vec4 fx; uniform vec4 fx2; uniform vec2 res;',
             'vec3 rgb2hsl(vec3 c){ float mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b)); float l=(mx+mn)*.5; if(mx==mn) return vec3(0.,0.,l);',
             '  float d=mx-mn; float s=l>.5?d/(2.-mx-mn):d/(mx+mn); float h=mx==c.r?(c.g-c.b)/d+(c.g<c.b?6.:0.):mx==c.g?(c.b-c.r)/d+2.:(c.r-c.g)/d+4.; return vec3(h/6.,s,l); }',
             'float h2r(float p,float q,float t){ t=fract(t); if(t<1./6.) return p+(q-p)*6.*t; if(t<.5) return q; if(t<2./3.) return p+(q-p)*(2./3.-t)*6.; return p; }',
@@ -380,6 +390,11 @@ startBox('showroom', (feature) => {
             '  float up = clamp(vq / 1.5, 0., 1.); c.rgb += L * fx2.z * .22 * up * exp(-vp.y / 3.5);',
             '  float ang = atan(rel.x, -rel.y) - fx2.w * .3; ang = mod(ang + 3.14159, 6.28318) - 3.14159;',
             '  c.rgb += L * fx2.y * .4 * exp(-ang * ang / .015) * up * smoothstep(12., 1., vp.y);',
+            // The shadow: dark under the hull, soft at its edge, and a faint wider darkening round it (shade: 0 off, 1 on).
+            `  vec2 hf = vec2(${Math.cos(HULL_TURN).toFixed(5)}, ${Math.sin(HULL_TURN).toFixed(5)}); vec2 hq = abs(vec2(dot(rel, hf), dot(rel, vec2(-hf.y, hf.x))))`,
+            `    - vec2(${(SHADOW_HALF_LENGTH - SHADOW_CORNER).toFixed(3)}, ${(SHADOW_HALF_WIDTH - SHADOW_CORNER).toFixed(3)});`,
+            `  float hd = length(max(hq, 0.)) + min(max(hq.x, hq.y), 0.) - ${SHADOW_CORNER.toFixed(3)}; float ho = max(hd, 0.);`,
+            '  c.rgb *= 1. - shade * (.45 * (1. - smoothstep(-.5, .7, hd)) + .2 * exp(-ho * ho / 2.5)) * floorPart;',
             '  vec2 sc = gl_FragCoord.xy / res - .5; c.rgb *= 1. - fx2.x * .9 * dot(sc, sc);',
             '  if (swap > .5 || calm > .5) { vec3 h = rgb2hsl(c.rgb); h.x = hue;',
             '    if (calm > .5) { float k = smoothstep(.12, .45, h.z); h.y = min(1., h.y + k * (.5 - h.y * .5)); if (h.z > .15) h.z = .15 + (h.z - .15) / (1. + (h.z - .15) * 6.); }',
@@ -451,6 +466,7 @@ startBox('showroom', (feature) => {
             const swapAt = gl.getUniformLocation(program, 'swap');
             const calmAt = gl.getUniformLocation(program, 'calm');
             const bareAt = gl.getUniformLocation(program, 'bare');
+            const shadeAt = gl.getUniformLocation(program, 'shade');
             const fxAt = gl.getUniformLocation(program, 'fx');
             const fx2At = gl.getUniformLocation(program, 'fx2');
             const resAt = gl.getUniformLocation(program, 'res');
@@ -476,6 +492,8 @@ startBox('showroom', (feature) => {
                     gl.uniform1f(calmAt, calm ? 1 : 0);
                     const k = strength;
                     gl.uniform1f(bareAt, (lights.bare ?? 0) * k);
+                    // the tank's shadow in every look, fading in with the tank; none in the calm copy (no tank there)
+                    gl.uniform1f(shadeAt, calm ? 0 : k);
                     gl.uniform4f(fxAt, (lights.pool ?? 0) * k, (lights.rings ?? 0) * k, (lights.strip ?? 0) * k, (lights.tiles ?? 0) * k);
                     gl.uniform4f(fx2At, (lights.edges ?? 0) * k, (lights.sweep ?? 0) * k, (lights.glow ?? 0) * k, seconds);
                     gl.uniform2f(resAt, width, height);
@@ -500,7 +518,7 @@ startBox('showroom', (feature) => {
             const k = answer.side / main.side;
             const lookX = (WEB_LOOK[0] - TANK_X) * k;
             const lookZ = (WEB_LOOK[2] - TANK_Z) * k;
-            const lookY = TANK_Y + (WEB_LOOK[1] - TANK_Y) * (answer.look / main.look);
+            const lookY = (WEB_LOOK[1] - TANK_Y) * (answer.look / main.look);
             const f = answer.distance / main.distance;
             const eyeX = (WEB_EYE[0] - WEB_LOOK[0]) * f;
             const eyeZ = (WEB_EYE[2] - WEB_LOOK[2]) * f;

@@ -1703,7 +1703,8 @@ import { GAME_CLASS, dot } from './game_classes';
     // that frame only: the settings are never written, since the main lobby's own 3D tank uses this same code (showroom.ts answers
     // only while the garage is open, so that tank keeps the game's camera). The update edit moves the
     // drone and its mirror copy after the game placed them (the copy's height is turned over) and shows them only on the Drones tab;
-    // the light edit makes the defaults full ambient light and a light at 0.45, which the scene applies once at strength 1.
+    // the light edit makes the defaults a studio light (owner 2026-12-07: a real-looking tank, in place of the flat light first
+    // built): a cool ambient light at about 0.45 and a warm main light at about 0.72, which the scene applies once at strength 1.
     // The Grenades screen (25f1) adds an optional part, all of it or none of it (the four edits above never wait for it):
     //   picture:  Sq(bNn,"GarageGrenadePreviewComponentStyle",...)  and  xq(yNn).jap=function(t){...(null==ud&&new bNn,ud).d1oy()...
     //   screen:   if(t.k1iw_1.v1ov_1.equals(fy())){var s=Nq(yNn);...   (the garage screen draws the still picture for grenades only)
@@ -1719,6 +1720,9 @@ import { GAME_CLASS, dot } from './game_classes';
     // The switch sends the supplies category down the "show" branch too, and the field names say so (supplies: true), so
     // showroom.ts marks the page for styles/showroom_supplies.css.
     const SHOWROOM_CAMERA_RANGE = 1500;
+    // The garage's studio light (owner 2026-12-07): the ambient light a little cool, the main light a little warm.
+    const SHOWROOM_AMBIENT = '(110,116,128)';
+    const SHOWROOM_LIGHT = '(188,182,170)';
     const SHOWROOM_SWITCH_RANGE = 5000;
     interface ShowroomGrenade {
         readonly edits: Edit[];
@@ -1856,10 +1860,110 @@ import { GAME_CLASS, dot } from './game_classes';
                 length: 0,
                 text: `;var $kaspDrone=window.__kaspShowroom&&window.__kaspShowroom.drone();$kaspDrone&&(${move(droneVar, '+')},${move(mirrorVar, '-')})${partsCall}`,
             },
-            { at: light.index + light[0].indexOf('(100,100,100)'), length: '(100,100,100)'.length, text: '(255,255,255)' },
-            { at: light.index + light[0].indexOf('(200,200,200)'), length: '(200,200,200)'.length, text: '(115,115,115)' },
+            { at: light.index + light[0].indexOf('(100,100,100)'), length: '(100,100,100)'.length, text: SHOWROOM_AMBIENT },
+            { at: light.index + light[0].indexOf('(200,200,200)'), length: '(200,200,200)'.length, text: SHOWROOM_LIGHT },
         ];
         return { edits, grenades: grenade !== null, supplies: grenade !== null && grenade.parts.supplies };
+    }
+
+    // The garage's studio light (owner 2026-12-07: a real-looking tank), an optional part of the showroom (the showroom never waits
+    // for it). Read from this bundle by its shape, as in this build:
+    //   key:      ...n=n===Hr?xu(200,200,200):n,i===Hr){var s=new Ce(0,-.1,-1);s.c25(),...   (TankPreviewLightSettings: the main
+    //             light's default direction, straight down and a little back; normalized by the game, so any length works)
+    //   settings: f=t.pag_1.z3r(new Ge(!1,!1,h.ha5(),!1,!1,c,!0)),...,d=new He(f,r,v,_,w,u,Hr,s,l);d.y42_1=!0;   (the garage tank's
+    //             material: shader settings Config(useSpecular, useShadow, animated, useColorTransform, dead, useSkinning,
+    //             useAdditionalMainLights), then the material with no specular texture, Hr; the wheels' material the same way)
+    //   module:   ...,Ge=e.$_$.ef,He=e.$_$.df,...   (the garage tank's module takes the shader settings from the engine's module)
+    //   texture:  t.$_$.s7=function(t,n,i){var r,e=new WC(xE(t,n,(r=i,function(t,n){return r.w1()})));return pu.g6g(e)}   (the
+    //             engine's own one-colour texture: every pixel's red, green, blue and alpha bytes from the colour's w1() number,
+    //             in the engine's texture format)  and  t.e39_1.c6h(e,Ij,"tank part specular")   (the battle's texture maker)
+    //   sharp:    this.g73_1=this.n3i("specularPower",...)  and  Qc(r.g73_1,e,this.n72_1)   (the material's shine sharpness, 128)
+    //   rim:      "#define USE_ADDITIONAL_MAIN_LIGHTS "+(this.x72_1.a74_1?1:0)   (the tank shader; only the garage tank's settings
+    //             turn those lights on, the battle's never do)  and  directionalLight += specularLight;   (the shine line)
+    // The key light comes from above, in front of the main camera pose and left of it (the game's tank front is +y, the camera at
+    // 53.4 degrees), so the side the camera sees is lit and the far side shaded. The shine is the game's own specular light,
+    // switched on for the garage tank with an even grey specular texture made by the engine's own helper (the first try passed the
+    // game's specular picture's address to the texture maker, which takes texture data, and the garage drew no tank; owner
+    // 2026-12-07), a little softer than the game's 128 so the highlights spread over the metal parts; the game keeps it off the
+    // painted parts. The engine's helpers reach the page as window.__kaspShowroomTextures, set where the garage tank's module
+    // takes its shader settings; without them the shine stays off and the rest of the garage is untouched. The rim is a cool
+    // light on the tank's upper edges, the parts seen almost side-on, as a back light in a photo studio gives; it sits inside the
+    // shader's shine part, so it shows only where the shine is on. Every number here (and the two colours in patchShowroom) is the
+    // owner's pick from a live light panel built for the tuning and then taken out (2026-12-07).
+    const SHOWROOM_KEY_LIGHT = '(-.76,-.184,-1)';
+    // The shine texture's grey, the same in every byte (0x99: 0.6 of full shine), and the shine's sharpness.
+    const SHOWROOM_SHINE_GREY = 0x99999999;
+    const SHOWROOM_SHINE_POWER = 48;
+    const SHOWROOM_RIM = ' vec3 kaspView = normalize(cameraPosition - v_fragmentWorldPosition); vec3 kaspNormal = normalize(v_normal);'
+        + ' float kaspRim = pow(1.0 - max(dot(kaspNormal, kaspView), 0.0), 3.0) * smoothstep(-0.2, 0.8, kaspNormal.z);'
+        + ' directionalLight += vec3(0.62, 0.74, 1.0) * 0.5 * kaspRim;';
+    // How far after the shader settings the garage tank's materials are made, and how far before the shine line the shader's
+    // specular switch may be.
+    const SHOWROOM_SHINE_RANGE = 700;
+    const SHOWROOM_SHADER_RANGE = 20000;
+
+    function patchShowroomLight(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the garage ${what} in this bundle, the garage tank keeps a plain light`);
+            return null;
+        };
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const key = exactlyOne(code, new RegExp(R`\(200,200,200\):${N},${N}===${N}\)\{var ${N}=new ${N}(\(0,-\.1,-1\));`, 'g'));
+        if (key === null) return skip('main light direction');
+        const keyEdit: Edit = { at: key.index + key[0].lastIndexOf(key[1]), length: key[1].length, text: SHOWROOM_KEY_LIGHT };
+        // Past here a miss keeps the key light and skips the shine and the rim.
+        const plain = (what: string): readonly Edit[] => {
+            warn(`${LOG} could not find the garage ${what} in this bundle, the garage tank gets no shine`);
+            return [keyEdit];
+        };
+        const config = exactlyOne(code, new RegExp(R`,(${N})=(${N})\.(${N})\.${N}\(new (${N})\(!1,!1,${N}\.${N}\(\),!1,!1,${N},!0\)\)`, 'g'));
+        if (config === null) return plain('tank shader settings');
+        const [, settings, owner, renderer, settingsClass] = config;
+        const after = code.slice(config.index, config.index + SHOWROOM_SHINE_RANGE);
+        const materials = [...after.matchAll(new RegExp(R`((${N})=new ${N}\(${asPattern(settings)}(?:,${N}){5},)(${N})(?:,${N}){2}\);\2\.${N}=!0`, 'g'))];
+        const none = materials[0]?.[3];
+        if (materials.length !== 2 || materials.some((m) => m[3] !== none) || none === undefined) return plain('tank materials');
+        // the engine's module, as the garage tank's module names it (the last import of the settings class before the settings)
+        const imports = [...code.matchAll(new RegExp(R`[,{ ]${asPattern(settingsClass)}=(${N})\.\$_\$\.(${N})(?=[,;])`, 'g'))].filter((m) => (m.index ?? 0) < config.index);
+        const engineImport = imports[imports.length - 1];
+        if (engineImport === undefined || MODULE_BORDER.test(code.slice(engineImport.index ?? 0, config.index))) return plain('engine module');
+        const [, engine, settingsKey] = engineImport;
+        const configText = exactlyOne(code, /\(([\w$]+)\)\.toString=function\(\)\{return"Config\(useSpecular="/g);
+        const helper = exactlyOne(code, new RegExp(R`t\.\$_\$\.(${N})=function\(t,n,i\)\{var r,e=new ${N}\(${N}\(t,n,\(r=i,function\(t,n\)\{return r\.(${N})\(\)\}\)\)\);return ${N}\.${N}\(e\)\}`, 'g'));
+        const exported = configText === null ? null : exactlyOne(code, new RegExp(R`t\.\$_\$\.${asPattern(settingsKey)}=${asPattern(configText[1])}(?=[,;])`, 'g'));
+        if (helper === null || exported === null || MODULE_BORDER.test(code.slice(Math.min(helper.index, exported.index), Math.max(helper.index, exported.index)))) return plain('texture helper');
+        const [, helperKey, colourMethod] = helper;
+        const loader = exactlyOne(code, new RegExp(R`${N}\.(${N})\.(${N})\(${N},${N},"tank part specular"\)`, 'g'));
+        if (loader === null) return plain('texture maker');
+        const uniform = exactlyOne(code, new RegExp(R`this\.(${N})=this\.${N}\("specularPower",`, 'g'));
+        const power = uniform === null ? null : exactlyOne(code, new RegExp(R`\(${N}\.${asPattern(uniform[1])},${N},this\.(${N})\)`, 'g'));
+        if (power === null || exactlyOne(code, new RegExp(R`this\.${asPattern(power[1])}=128[,;]`, 'g')) === null) return plain('shine sharpness');
+        const extra = exactlyOne(code, new RegExp(R`#define USE_ADDITIONAL_MAIN_LIGHTS "\+\(this\.(${N})\.(${N})\?1:0\)`, 'g'));
+        const shineLine = exactlyOne(code, /directionalLight \+= specularLight;/g);
+        if (extra === null || shineLine === null) return plain('tank shader');
+        const [, shaderSettings, extraLights] = extra;
+        if (!code.slice(shineLine.index - SHOWROOM_SHADER_RANGE, shineLine.index).includes(`#define USE_SPECULAR "+(this.${shaderSettings}.`)) return plain('tank shader');
+
+        const helpers = 'window.__kaspShowroomTextures';
+        const own = `${owner}.${renderer}`;
+        const texture = `(${helpers}?${own}.$kaspShine||(${own}.$kaspShine=${own}.${loader[1]}.${loader[2]}(${helpers}.${helperKey}(4,4,{${colourMethod}:function(){return ${SHOWROOM_SHINE_GREY}}}),!0,"tank part specular")):${none})`;
+        const importAt = (engineImport.index ?? 0) + engineImport[0].indexOf('=') + 1;
+        const edits: Edit[] = [
+            keyEdit,
+            // the engine's helpers, kept where the garage tank's module takes its shader settings
+            { at: importAt, length: 0, text: `(${helpers}=${engine}.$_$,` },
+            { at: importAt + `${engine}.$_$.${settingsKey}`.length, length: 0, text: ')' },
+            // useSpecular, the first of the settings: on when the helpers are there
+            { at: config.index + config[0].indexOf('(!1,!1,') + 1, length: 2, text: `!!${helpers}` },
+        ];
+        for (const m of materials) {
+            const at = config.index + (m.index ?? 0);
+            edits.push({ at: at + m[1].length, length: none.length, text: texture });
+            edits.push({ at: at + m[0].length, length: 0, text: `,${m[2]}.${power[1]}=${SHOWROOM_SHINE_POWER}` });
+        }
+        edits.push({ at: shineLine.index + shineLine[0].length, length: 0, text: `"+(this.${shaderSettings}.${extraLights}?${JSON.stringify(SHOWROOM_RIM)}:"")+"` });
+        return edits;
     }
 
     // The lobby (build-plan 26a, see blueprint/context/lobby-restyle-research.md). The game's hangar system has one per-frame update
@@ -3160,6 +3264,7 @@ import { GAME_CLASS, dot } from './game_classes';
             const showroom = patchShowroom(code);
             // its two parts are among its own edits: they go in with it
             if (showroom !== null && addGroup('showroom', showroom.edits)) {
+                addGroup('showroom-light', patchShowroomLight(code), ['showroom']);
                 if (showroom.grenades) addGroup('showroom-grenades', [], ['showroom']);
                 if (showroom.supplies) addGroup('showroom-supplies', [], ['showroom']);
             }
