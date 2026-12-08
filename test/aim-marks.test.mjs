@@ -707,7 +707,7 @@ test('assist: a teammate kill within my turret time after my last hit turns my l
     assert.ok(Math.abs(first.made[fields.fadeFrom] - (first.made[fields.age] > 0.33 ? first.made[fields.age] : 0.33) - 1.3) < 1e-9, 'stays 1.3 s');
     wait(300);
     assert.equal(shown(first.made), '400  ASSIST');
-    assert.deepEqual(logs, ['[KI-test][assist] ASSIST: my last hit 400 ms before the death (my vulcan: 500 ms), killed by SMOKY']);
+    assert.deepEqual(logs, [], 'nothing in the console');
 });
 
 test('assist: a total that already faded comes back as a new number the game makes, counting my damage in that life', { skip }, async () => {
@@ -764,7 +764,7 @@ test('assist: none for my own kill, a hit older than my turret time, a deathmatc
         assert.notDeepEqual(rgb(n), PURPLE);
     }
     assert.equal(handled.length, 0);
-    assert.deepEqual(logs, ["[KI-test][assist] no assist marks: my turret is not known (the game's turret list was not read)"], 'said once');
+    assert.deepEqual(logs, [], 'nothing in the console');
 });
 
 test('assist: the scoreboard updates say whether the battle is a team one', { skip }, async () => {

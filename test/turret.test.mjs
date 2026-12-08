@@ -35,8 +35,6 @@ const GAME_TURRETS = {
 test('the game file gives its turret list, nothing is edited for it, and it is listed with the hooks', { skip }, async () => {
     const { run, result } = await patched();
     assert.ok(result.hooked.includes('turret-list'), `turret-list did not go in: ${result.warnings.join('; ')}`);
-    const said = run.lines.log.find((line) => line.startsWith("[KI-test][turret] the game's turret list:"));
-    assert.ok(said?.includes('19 turrets'), said);
     for (const [id, plain] of Object.entries(GAME_TURRETS)) {
         run.page.__kaspSendUserId({ u: ME }, 'u');
         run.page.__kaspSendTankInfo('SetTankInfo', tankInfo(ME, id));
@@ -44,18 +42,16 @@ test('the game file gives its turret list, nothing is edited for it, and it is l
     }
 });
 
-test('a battle says my turret once, another player tank changes nothing, an id not in the list is said and stays unknown', { skip }, async () => {
+test('a battle gives my turret, another player tank changes nothing, an id not in the list stays unknown', { skip }, async () => {
     const { run } = await patched();
     run.page.__kaspSendUserId({ u: ME }, 'u');
     run.page.__kaspSendTankInfo('SetTankInfo', tankInfo('7', '920009631144'));
     assert.equal(Object.getOwnPropertyDescriptor(run.page, '__kaspTurret'), undefined, 'another player tank');
     run.page.__kaspSendTankInfo('SetTankInfo', tankInfo(ME, '920009631144'));
-    run.page.__kaspSendTankInfo('SetTankInfo', tankInfo(ME, '920009631144'));
-    const mine = run.lines.log.filter((line) => line.startsWith('[KI-test][turret] my turret'));
-    assert.deepEqual(mine, ["[KI-test][turret] my turret: vulcan (id 920009631144, from the game's own turret list)"]);
+    assert.deepEqual({ ...run.page.__kaspTurret }, { id: '920009631144', plain: 'vulcan' });
     run.page.__kaspSendTankInfo('SetTankInfo', tankInfo(ME, '123456789'));
     assert.deepEqual({ ...run.page.__kaspTurret }, { id: '123456789', plain: '' });
-    assert.ok(run.lines.warn.some((line) => line.startsWith("[KI-test][turret] my turret's id 123456789 is not in the game's turret list (19 turrets read)")));
+    assert.ok(!run.lines.log.concat(run.lines.warn).some((line) => line.includes('[turret]')), 'nothing about the turret in the console');
     // the lock sounds still get the battle's ids
     assert.equal(run.posted.filter((message) => message.type === 'kasp:mounted').at(-1)?.baseId, '123456789');
 });

@@ -356,18 +356,12 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // The game's own turret list (readTurretList, read when the game's code is patched): each turret's id before its upgrades
     // (weaponBaseId) -> its plain name ("vulcan"). Empty when the list could not be read.
     let turretKinds: Readonly<Record<string, string>> = {};
-    // The last turret said in the console, so each battle with the same turret does not say it again.
-    let saidTurret = '';
 
     // The player's turret, for every part that needs it (window.__kaspTurret): its id before its upgrades and its plain name,
     // '' when the game's list has no such id.
     function noteOwnTurret(baseId: string): void {
         const plain = Object.prototype.hasOwnProperty.call(turretKinds, baseId) ? (turretKinds[baseId] ?? '') : '';
         window.__kaspTurret = { id: baseId, plain };
-        if (saidTurret === baseId) return;
-        saidTurret = baseId;
-        if (plain !== '') log(`[KI-test][turret] my turret: ${plain} (id ${baseId}, from the game's own turret list)`);
-        else warn(`[KI-test][turret] my turret's id ${baseId} is not in the game's turret list (${Object.keys(turretKinds).length} turrets read)`);
     }
 
     // Called from inside the game's code, so it must never throw into it.
@@ -973,7 +967,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             if (turretId === undefined || !/^[a-z]{2,40}$/.test(turret)) return skip(`the turret picture of the table's ${key}`);
             kinds[turretId] = turret;
         }
-        log(`[KI-test][turret] the game's turret list: ${branches.length} turrets (${Object.values(kinds).join(', ')})`);
         return kinds;
     }
 
@@ -3996,9 +3989,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             `function kaspDmgDied(T,H,E){var W=performance.now(),N=T.kaspLifeN,S=T.kaspLife,G=W-T.kaspLifeAt,P=window.__kaspTurret,Q=P?P.plain:"",B=kaspDmgBy(E),` +
             `M=Object.prototype.hasOwnProperty.call(${JSON.stringify(ASSIST_TIMES)},Q)?${JSON.stringify(ASSIST_TIMES)}[Q]:0;T.kaspLifeN=0,T.kaspLife=0;` +
             `if(!(N>0)||!window.__kaspTeam||!(G<=${Math.max(...Object.values(ASSIST_TIMES))}))return;` +
-            `if(!M){window.__kaspTurretWarned||(window.__kaspTurretWarned=1,console.log("[KI-test][assist] no assist marks: "+(Q?"no assist time for my "+Q:"my turret is not known (the game's turret list was not read)")));return}` +
-            `if(""===B||!(G<=M))return;setTimeout(function(){W-T.kaspKillAt<=${ASSIST_WAIT_MS}||(kaspDmgAssist(T,S,H,performance.now()),` +
-            `console.log("[KI-test][assist] ASSIST: my last hit "+Math.round(G)+" ms before the death (my "+Q+": "+M+" ms), killed by "+B))},${ASSIST_WAIT_MS})}` +
+            `if(!M||""===B||!(G<=M))return;setTimeout(function(){W-T.kaspKillAt<=${ASSIST_WAIT_MS}||kaspDmgAssist(T,S,H,performance.now())},${ASSIST_WAIT_MS})}` +
             `function kaspDmgHit(T,N,I){if(N.kaspAssist)return I.${size}=20,null;var O=N.${kind}.${ordinal};if(0!==O${extras ? '&&1!==O' : ''})return null;var A=${amountOf};if(!(A>=0))return null;` +
             `var W=performance.now(),L=T.kaspL;` +
             `0===O&&(T.kaspKindObj=N.${kind},N.${kill}?T.kaspKillAt=W:(T.kaspLife=(T.kaspLife||0)+A,T.kaspLifeN=(T.kaspLifeN||0)+1,T.kaspLifeAt=W));0===O&&kaspDmgClose(T.${world}(),W);if(null!=L&&L.kaspT===T&&T.kaspKind===O&&W-T.kaspAt<=${DAMAGE_RESET_MS})return T.kaspSum+=A,T.kaspAt=W,` +
