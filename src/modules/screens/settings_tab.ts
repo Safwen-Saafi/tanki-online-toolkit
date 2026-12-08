@@ -7,9 +7,9 @@
 // It runs in a feature box (core/box.ts; called feature here, since box names the game's panel box): switched off, our panel, the
 // preview, the big clip and the colours editor go. The tab button (the injector's) stays; opened after that, it shows an empty
 // panel until a reload, and closing settings no longer reloads for a start-up switch.
-import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture } from '../../aim_marks';
+import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture, DAMAGE_HEAT_FALLBACK, DAMAGE_HEAT_IDS, damageHeatPicture } from '../../aim_marks';
 import { GAME_CLASS } from '../../game_classes';
-import type { AimColour, AimMarkId } from '../../aim_marks';
+import type { AimColour, AimMarkId, DamageHeatId } from '../../aim_marks';
 import { kaspRowLooks } from '../battle/battle_tab';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
@@ -571,8 +571,8 @@ startBox('settings-tab', (feature) => {
             live: false,
             label: { EN: 'Damage total', RU: 'Суммарный урон' },
             hint: {
-                EN: "Shows one number over each enemy that adds up all your damage to it, in place of the game's number for every hit. It follows the tank, counts up and pops with each hit, and warms from white to yellow to orange as it grows. After 1 second with no hit on that enemy it starts again; a kill turns it red. The game draws it itself, so FPS does not drop. The game's own damage numbers setting must be on.",
-                RU: 'Показывает над каждым врагом одно число, которое складывает весь ваш урон по нему, вместо отдельного числа на каждое попадание. Оно следует за танком, растёт и подпрыгивает с каждым попаданием и нагревается от белого к жёлтому и оранжевому. Если по врагу не попадать 1 секунду, счёт начинается заново; при уничтожении число становится красным. Его рисует сама игра, так что FPS не падает. В настройках игры должен быть включён показ урона.',
+                EN: "Shows one number over each enemy that adds up all your damage to it, in place of the game's number for every hit. It follows the tank, counts up and pops with each hit, and warms up in the heat colours you pick below as it grows. After 1 second with no hit on that enemy it starts again; a kill turns it red. Your heals on teammates add up the same way, in green. A total that beats your best of the battle turns gold and says BEST. The game draws it itself, so FPS does not drop. The game's own damage numbers setting must be on.",
+                RU: 'Показывает над каждым врагом одно число, которое складывает весь ваш урон по нему, вместо отдельного числа на каждое попадание. Оно следует за танком, растёт и подпрыгивает с каждым попаданием и нагревается в выбранных ниже цветах нагрева. Если по врагу не попадать 1 секунду, счёт начинается заново; при уничтожении число становится красным. Лечение союзников тоже складывается в одно число, зелёным. Если сумма побьёт ваш рекорд за бой, она станет золотой и покажет BEST. Его рисует сама игра, так что FPS не падает. В настройках игры должен быть включён показ урона.',
             },
         },
         // Read by loading_screens.ts when the page starts (build-plan 30); drawn above the three picture rows.
@@ -652,6 +652,14 @@ startBox('settings-tab', (feature) => {
         'micro-cross': { EN: 'Micro cross', RU: 'Малый крест' },
     };
 
+    // The heat colours' names (build-plan 39, part 3b); the colours themselves are src/aim_marks.ts's.
+    const DAMAGE_HEAT_NAMES: Record<DamageHeatId, Record<KaspLanguageCode, string>> = {
+        classic: { EN: 'Classic (yellow, orange)', RU: 'Классика (жёлтый, оранжевый)' },
+        ice: { EN: 'Ice (light blue, blue)', RU: 'Лёд (голубой, синий)' },
+        toxic: { EN: 'Toxic (lime, green)', RU: 'Кислота (лайм, зелёный)' },
+        royal: { EN: 'Royal (pink, purple)', RU: 'Королевский (розовый, фиолетовый)' },
+    };
+
     // The fallbacks are also written in chat_translation.ts (DEFAULT_TARGET and BUTTON_DEFAULTS), whose copy decides what happens
     // when nothing is saved. Change both together.
     const CHOICES: readonly ChoiceEntry[] = [
@@ -720,6 +728,20 @@ startBox('settings-tab', (feature) => {
             fallback: AIM_MARK_FALLBACK,
             atStart: true,
             options: AIM_MARK_IDS.map((id) => ({ value: id, label: AIM_MARK_NAMES[id], picture: aimMarkPicture(id, 'white') })),
+        },
+        // The damage total's heat colours (build-plan 39, part 3b), read by the injector when the game starts; its fallback is
+        // aim_marks.ts's, which the injector reads too.
+        {
+            key: 'kasp_dmgheat',
+            after: 'kasp_dmgtotal',
+            title: { EN: 'Heat colours', RU: 'Цвета нагрева' },
+            hint: {
+                EN: 'The colours the damage total warms through as it grows, from white to the last one. A kill is always red.',
+                RU: 'Цвета, через которые проходит суммарный урон по мере роста, от белого до последнего. При уничтожении число всегда красное.',
+            },
+            fallback: DAMAGE_HEAT_FALLBACK,
+            atStart: true,
+            options: DAMAGE_HEAT_IDS.map((id) => ({ value: id, label: DAMAGE_HEAT_NAMES[id], picture: damageHeatPicture(id) })),
         },
         // The lobby's look (build-plan 26f), read by lobby.ts and hangar_files.ts when the game starts: the one list of lobby_looks.ts,
         // read from the page when the panel is drawn (pageLobbyLooks); without it the row is left out.

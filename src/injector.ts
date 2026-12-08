@@ -28,7 +28,7 @@
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
 import { GAME_CLASS, dot } from './game_classes';
-import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_marks';
+import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, damageHeatId } from './aim_marks';
 
 (function () {
     'use strict';
@@ -3492,7 +3492,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_mar
     // f11y_1, colour g11y_1, size h11y_1). The number object's start method r11z copies the spot, sets its text (d69) and colour
     // (a68_1) on its text object (h11z_1, "damageText") and its times: fast rise until o11z_1 (.33), full until p11z_1 (1.7),
     // gone at q11z_1 (2), all times 1.6 for a kill; its per-frame method adds age l11z_1 times a random drift (m11z_1, n11z_1).
-    // Damage only (kind 0): a hit within 1 s of the last one on that tank adds to its live number and moves its fade to 1 s
+    // Damage and heals (kinds 0 and 1; other kinds stay the game's own): a hit within 1 s of the last one on that tank adds to its live number and moves its fade to 1 s
     // after this hit (1.3 s after a kill); otherwise a new number starts from the size 20 pool. Our numbers (kaspT, their
     // tank's handler) stop drifting after the fast rise, roll up to each new total, take a heat colour (red on a kill),
     // follow their tank's turret and pop on each hit; a kill's number stays where the tank died and floats up as it fades.
@@ -3504,6 +3504,26 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_mar
     const DAMAGE_POP_MS = 170;
     const DAMAGE_POP_KILL = 0.7;
     const DAMAGE_POP_KILL_MS = 380;
+    // part 3a: a crit flashes the game's crit orange and pops bigger; each 1000 passed pops bigger still with a white flash;
+    // the number grows with the total, up to 1.4 times from 2000 on
+    const DAMAGE_POP_CRIT = 0.5;
+    const DAMAGE_POP_CRIT_MS = 220;
+    const DAMAGE_CRIT_FLASH_MS = 150;
+    const DAMAGE_MILESTONE = 1000;
+    const DAMAGE_POP_MILESTONE = 0.6;
+    const DAMAGE_POP_MILESTONE_MS = 320;
+    const DAMAGE_MILESTONE_FLASH_MS = 120;
+    const DAMAGE_GROW = 0.4;
+    const DAMAGE_GROW_FULL = 2000;
+    // part 3c: heals add up the same way, in the game's heal green (0x05D118, TMn's d120_1) with no heat, growth or milestones;
+    // a heal crit flashes the game's heal crit blue (0x5BB5F6, a120_1)
+    const HEAL = [0.0196, 0.8196, 0.0941] as const;
+    const HEAL_CRIT = [0.3569, 0.7098, 0.9647] as const;
+    // part 3d: a damage total that beats the best total of this battle turns gold (#ffc83d), pops like a milestone and shows
+    // BEST after the number. The best is kept on the battle's World (the handler's own world getter), which the game makes new
+    // for each battle (the battle model's load method builds it), so it starts again with every battle and needs no timer.
+    const GOLD = [1, 0.7843, 0.2392] as const;
+    const DAMAGE_BEST_TEXT = '  BEST';
 
     function patchDamageTotal(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
@@ -3526,6 +3546,13 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_mar
         // kill flag d11y_1, ",r=", the number r, the size field h11y_1, "r.r11z(", the start method r11z and ",t.ezf().tzc(r)"
         const [, tank, event, look, , ordinal, lookClass, amount, kind, kill, declare, num, , size, start, startName, add] = handler;
         if (!tank || !event || !look || !ordinal || !lookClass || !amount || !kind || !kill || !declare || !num || !size || !start || !startName || !add) return skip('handler');
+        // the crit flag c11y_1, the event's field between the kind and the kill: (0,n.b11y_1,n.a11y_1,n.c11y_1,n.d11y_1,...)
+        const crits = new RegExp(String.raw`\}\(0,${escapeName(event)}\.${escapeName(amount)},${escapeName(event)}\.${escapeName(kind)},${escapeName(event)}\.([\w$]+),${escapeName(event)}\.${escapeName(kill)},`).exec(handler[0]);
+        const crit = crits?.[1];
+        if (!crit) return skip('crit flag');
+        // the handler's world getter: ",t.ezf().tzc(r)"
+        const world = /^,[\w$]+\.([\w$]+)\(\)\./.exec(add)?.[1];
+        if (!world) return skip('world');
         const at = from + handler.index;
         // the "," of ",r=function(t,n){return 20==="
         const declareAt = at + handler[0].indexOf(`)${declare}function(`, handler[0].indexOf(`(0,${event}.${amount},`)) + 1;
@@ -3588,6 +3615,11 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_mar
         if (textSet === undefined || sets.length !== 1 || scales === null) return skip('text scale');
         const cached = textSet[3];
         const scale = scales[1];
+        // the text's font and its glyph table, which the set method reads with no check (a letter the font lacks would throw):
+        //   var a=a_(n,_),h=t.w67_1.w64_1,c=h_(a),f=h.c65_1[c];fj(t,i+f.h65_1,...)
+        const glyphs = /var [\w$]+=[\w$]+\([\w$]+,[\w$]+\),([\w$]+)=[\w$]+\.([\w$]+)\.([\w$]+),[\w$]+=[\w$]+\([\w$]+\),[\w$]+=\1\.([\w$]+)\[/.exec(code.slice(textSet.index, textSet.index + 1500));
+        if (glyphs === null) return skip('glyphs');
+        const [, , fontField, metrics, table] = glyphs;
         // the text's colour as the game draws it: tf(..., c.l2r_1, c.m2r_1, c.n2r_1, c.o2r_1*alpha), red, green, blue from 0 to 1
         const channels = [
             ...code.matchAll(
@@ -3598,37 +3630,61 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_mar
         if (drawn === undefined || channels.length !== 1) return skip('colour');
         const [, red, green, blue] = drawn;
 
-        // kaspDmgHit: a damage hit within DAMAGE_RESET_MS of the last one on this tank adds to its live number and gives it back
+        // kaspDmgHit: a damage hit (or a heal) within DAMAGE_RESET_MS of the last one of the same kind on this tank adds to its live number and gives it back
         // (the game then makes none); otherwise it starts the total and asks for a size 20 number. kaspDmgNew marks a new number
         // as ours (or not), keeps it as the tank's live one, keeps its turret's position to follow and its text's own scale, and
         // starts its roll from 0. kaspDmgKeep moves the fade start to 1 s after now (1.3 s for a kill). kaspDmgSet starts a roll
         // to the new total over DAMAGE_ROLL_MS and a pop, and colours the number: the game's red for a kill (which also stops
-        // following, so the number floats up from where the tank died), otherwise heat (white at 0, yellow at half of
-        // DAMAGE_HEAT_FULL, orange from it on), on the number's own copy of the game's colour, so the game's shared colours never
-        // change. kaspDmgFrame, in the per-frame method while a roll or a pop is on, writes the text when its whole number or its
-        // scale changes: the pop grows the text by DAMAGE_POP (DAMAGE_POP_KILL for a kill) and eases back over DAMAGE_POP_MS
-        // (DAMAGE_POP_KILL_MS), and ends at exactly the text's own scale. A number of ours the game reuses for its own (one left
-        // in the middle of a pop, at a battle's end) gets its own scale back.
+        // following, so the number floats up from where the tank died), otherwise heat (the picked palette's first colour at
+        // 0, its second at half of DAMAGE_HEAT_FULL, its third from it on), on the number's own copy of the game's colour, so the game's shared colours never
+        // change. The pop is the biggest of this hit's: DAMAGE_POP, DAMAGE_POP_CRIT for a crit, DAMAGE_POP_MILESTONE when the
+        // total passes a multiple of DAMAGE_MILESTONE (once per multiple), DAMAGE_POP_KILL for a kill, each with its own time. A
+        // crit flashes the game's crit orange for DAMAGE_CRIT_FLASH_MS, a milestone white for DAMAGE_MILESTONE_FLASH_MS, on a
+        // second copy of the colour (kaspF); a flash always ends before its pop. The number grows with the total, by DAMAGE_GROW
+        // at DAMAGE_GROW_FULL and on. kaspDmgFrame, in the per-frame method while a roll or a pop is on, writes the text when its
+        // whole number or its scale changes (the grow times the pop, which eases back over the pop's time), and puts the heat
+        // or kill colour back when a flash ends. A number of ours the game reuses for its own (one left in the middle of a pop,
+        // at a battle's end) gets its own scale back.
         const amountOf = `+(""+N.${amount})`;
+        // The heat colours the player picked (kasp_dmgheat, read at start): each channel goes in a straight line from the first
+        // colour to the second over the first half of the heat, then to the third.
+        const [cold, warm, hot] = DAMAGE_HEATS[damageHeatId(choice('kasp_dmgheat'))];
+        const part = (hex: string, channel: number): number => parseInt(hex.slice(1 + 2 * channel, 3 + 2 * channel), 16) / 255;
+        const n = (x: number): number => Math.round(x * 10000) / 10000;
+        const ramp = (channel: number): string => {
+            const [c0, c1, c2] = [cold, warm, hot].map((hex) => part(hex, channel)) as [number, number, number];
+            return `H<.5?${n(c0)}+${n(2 * (c1 - c0))}*H:${n(2 * c1 - c2)}+${n(2 * (c2 - c1))}*H`;
+        };
         const heat =
             `var H=Math.min(1,S/${DAMAGE_HEAT_FULL}),C=L.kaspC||(L.kaspC=Object.assign(Object.create(Object.getPrototypeOf(I.${colour})),I.${colour}));` +
-            `C.${red}=1,C.${green}=H<.5?1-.236*H:1.293-.822*H,C.${blue}=H<.5?1-1.396*H:.604-.604*H,L.${label}.${colourField}=C`;
+            `E?(C.${red}=${HEAL[0]},C.${green}=${HEAL[1]},C.${blue}=${HEAL[2]}):L.kaspGold?(C.${red}=${GOLD[0]},C.${green}=${GOLD[1]},C.${blue}=${GOLD[2]}):(C.${red}=${ramp(0)},C.${green}=${ramp(1)},C.${blue}=${ramp(2)}),L.kaspBase=C`;
         const helpers =
             `function kaspDmgKeep(L,K){L.${fadeFrom}=Math.max(L.${age},L.${rise})+(K?1.3:1),L.${fadeTo}=L.${fadeFrom}+.3,L.kaspKill=!!K}` +
             `function kaspDmgValue(L){var D=(performance.now()-L.kaspRollAt)/${DAMAGE_ROLL_MS};return D>=1?L.kaspTo:L.kaspFrom+(L.kaspTo-L.kaspFrom)*D}` +
-            `function kaspDmgSet(L,S,I,N){L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,L.kaspX=I.${text}.slice((""+N.${amount}).length),` +
-            `L.kaspRollAt=L.kaspPopAt=performance.now(),L.kaspRoll=L.kaspPop=!0,L.kaspShown=null;` +
-            `if(N.${kill})L.${label}.${colourField}=I.${colour},L.kaspSrc=null;else{${heat}}}` +
-            `function kaspDmgFrame(L){var J=L.${label},V=L.kaspRoll?kaspDmgValue(L):L.kaspTo,S=Math.round(V),` +
-            `D=(performance.now()-L.kaspPopAt)/(L.kaspKill?${DAMAGE_POP_KILL_MS}:${DAMAGE_POP_MS}),K=L.kaspPop&&D<1?1+(L.kaspKill?${DAMAGE_POP_KILL}:${DAMAGE_POP})*Math.pow(1-D,3):1;` +
-            `V===L.kaspTo&&(L.kaspRoll=!1),1===K&&(L.kaspPop=!1),K!==L.kaspScale&&(L.kaspScale=K,J.${scale}=L.kaspJ*K,J.${cached}=null),` +
+            `function kaspDmgHas(J,X){var G=J.${fontField}.${metrics}.${table};for(var i=0;i<X.length;i++)if(!G[X.charCodeAt(i)])return!1;return!0}` +
+            `function kaspDmgClose(Z,W){var O=Z.kaspOpen;if(O)for(var i=O.length;i--;){var U=O[i];W-U.kaspAt>${DAMAGE_RESET_MS}&&(0===U.kaspKind&&(Z.kaspBest=Math.max(Z.kaspBest||0,U.kaspSum)),O.splice(i,1))}}` +
+            `function kaspDmgSet(L,S,I,N){var W=performance.now(),E=1===N.${kind}.${ordinal},Q=E?0:Math.floor(S/${DAMAGE_MILESTONE}),M=Q>L.kaspMile,` +
+            `Z=E?null:L.kaspT.${world}(),B=Z?Z.kaspBest||0:0,G=!E&&!L.kaspGold&&B>0&&S>B,` +
+            `F=L.kaspF||(L.kaspF=Object.assign(Object.create(Object.getPrototypeOf(I.${colour})),I.${colour}));` +
+            `L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,G&&(L.kaspGold=!0),L.kaspX=I.${text}.slice((""+N.${amount}).length),` +
+            `L.kaspGold&&kaspDmgHas(L.${label},L.kaspX+${JSON.stringify(DAMAGE_BEST_TEXT)})&&(L.kaspX+=${JSON.stringify(DAMAGE_BEST_TEXT)}),` +
+            `L.kaspRollAt=L.kaspPopAt=W,L.kaspRoll=L.kaspPop=!0,L.kaspShown=null,L.kaspGrow=E?1:1+${DAMAGE_GROW}*Math.min(1,S/${DAMAGE_GROW_FULL}),` +
+            `L.kaspAmp=N.${kill}?${DAMAGE_POP_KILL}:M||G?${DAMAGE_POP_MILESTONE}:N.${crit}?${DAMAGE_POP_CRIT}:${DAMAGE_POP},` +
+            `L.kaspMs=N.${kill}?${DAMAGE_POP_KILL_MS}:M||G?${DAMAGE_POP_MILESTONE_MS}:N.${crit}?${DAMAGE_POP_CRIT_MS}:${DAMAGE_POP_MS};` +
+            `M?(L.kaspMile=Q,L.kaspFlashTo=W+${DAMAGE_MILESTONE_FLASH_MS},F.${red}=F.${green}=F.${blue}=1):` +
+            `N.${crit}&&(L.kaspFlashTo=W+${DAMAGE_CRIT_FLASH_MS},E?(F.${red}=${HEAL_CRIT[0]},F.${green}=${HEAL_CRIT[1]},F.${blue}=${HEAL_CRIT[2]}):(F.${red}=1,F.${green}=.471,F.${blue}=0));` +
+            `if(N.${kill})L.kaspBase=I.${colour},L.kaspSrc=null;else{${heat}}L.${label}.${colourField}=W<L.kaspFlashTo?F:L.kaspBase;` +
+            `if(Z){var O=Z.kaspOpen||(Z.kaspOpen=[]),X=O.indexOf(L.kaspT);N.${kill}?(Z.kaspBest=Math.max(B,S),X>=0&&O.splice(X,1)):X<0&&O.push(L.kaspT)}}` +
+            `function kaspDmgFrame(L){var J=L.${label},W=performance.now(),V=L.kaspRoll?kaspDmgValue(L):L.kaspTo,S=Math.round(V),` +
+            `D=(W-L.kaspPopAt)/L.kaspMs,K=L.kaspGrow*(L.kaspPop&&D<1?1+L.kaspAmp*Math.pow(1-D,3):1);` +
+            `V===L.kaspTo&&(L.kaspRoll=!1),D>=1&&(L.kaspPop=!1),L.kaspFlashTo&&W>=L.kaspFlashTo&&(L.kaspFlashTo=0,J.${colourField}=L.kaspBase),K!==L.kaspScale&&(L.kaspScale=K,J.${scale}=L.kaspJ*K,J.${cached}=null),` +
             `(S!==L.kaspShown||null===J.${cached})&&(L.kaspShown=S,J.${setText}(""+S+L.kaspX))}` +
-            `function kaspDmgHit(T,N,I){if(0!==N.${kind}.${ordinal})return null;var A=${amountOf};if(!(A>=0))return null;` +
-            `var W=performance.now(),L=T.kaspL;if(null!=L&&L.kaspT===T&&W-T.kaspAt<=${DAMAGE_RESET_MS})return T.kaspSum+=A,T.kaspAt=W,` +
-            `kaspDmgKeep(L,N.${kill}),kaspDmgSet(L,T.kaspSum,I,N),N.${kill}&&(T.kaspL=null),L;return T.kaspSum=A,T.kaspAt=W,T.kaspL=null,I.${size}=20,null}` +
-            `function kaspDmgNew(T,N,R,I){R.kaspT=0===N.${kind}.${ordinal}&&${amountOf}>=0?T:null;if(null!=R.kaspT){var G=T.${skinField};` +
+            `function kaspDmgHit(T,N,I){var O=N.${kind}.${ordinal};if(0!==O&&1!==O)return null;var A=${amountOf};if(!(A>=0))return null;` +
+            `var W=performance.now(),L=T.kaspL;0===O&&kaspDmgClose(T.${world}(),W);if(null!=L&&L.kaspT===T&&T.kaspKind===O&&W-T.kaspAt<=${DAMAGE_RESET_MS})return T.kaspSum+=A,T.kaspAt=W,` +
+            `kaspDmgKeep(L,N.${kill}),kaspDmgSet(L,T.kaspSum,I,N),N.${kill}&&(T.kaspL=null),L;return T.kaspSum=A,T.kaspAt=W,T.kaspKind=O,T.kaspL=null,I.${size}=20,null}` +
+            `function kaspDmgNew(T,N,R,I){R.kaspT=(0===N.${kind}.${ordinal}||1===N.${kind}.${ordinal})&&${amountOf}>=0?T:null;if(null!=R.kaspT){var G=T.${skinField};` +
             `T.kaspL=N.${kill}?null:R,R.kaspSrc=null!=G?G.${root}().${position}:null,null==R.kaspJ&&(R.kaspJ=R.${label}.${scale}),R.kaspScale=1,` +
-            `R.kaspTo=0,R.kaspRoll=!1,kaspDmgKeep(R,N.${kill}),kaspDmgSet(R,T.kaspSum,I,N)}` +
+            `R.kaspTo=0,R.kaspRoll=!1,R.kaspMile=0,R.kaspFlashTo=0,R.kaspGold=!1,kaspDmgKeep(R,N.${kill}),kaspDmgSet(R,T.kaspSum,I,N)}` +
             `else if(null!=R.kaspJ&&1!==R.kaspScale){var J=R.${label};J.${scale}=R.kaspJ,J.${cached}=null,J.${setText}(I.${text}),R.kaspScale=1}}`;
         // our numbers stop drifting after the fast rise; a kill's number rises during its fade
         const lift = `(this.kaspKill&&this.${age}>this.${fadeFrom}?2*(this.${age}-this.${fadeFrom}):0)`;

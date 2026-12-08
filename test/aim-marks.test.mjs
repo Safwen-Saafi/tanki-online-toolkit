@@ -71,6 +71,13 @@ test('every flash decodes in its three colours, and the lock box flashes its own
     assert.ok(decodeURIComponent(marks.aimFlashPicture('gap-cross', 2)).includes('#ff3b3b'));
 });
 
+test('the four heat colour sets, a saved one we do not know reads as classic, and each dropdown picture decodes', () => {
+    assert.deepEqual(marks.DAMAGE_HEAT_IDS, ['classic', 'ice', 'toxic', 'royal']);
+    assert.equal(marks.damageHeatId('ice'), 'ice');
+    for (const saved of [null, '', 'fire', 'ICE', 'constructor', '__proto__']) assert.equal(marks.damageHeatId(saved), 'classic', String(saved));
+    for (const id of marks.DAMAGE_HEAT_IDS) assert.ok(draw(marks.damageHeatPicture(id)).covered > 100, id);
+});
+
 // The saved game file patched with these saved keys: the hooks that went in and the patched code.
 async function patched(storage) {
     const page = await openPage(storage);
@@ -277,14 +284,21 @@ function damageHelpers(code) {
     const start = code.indexOf('function kaspDmgKeep(');
     const text = code.slice(start, code.indexOf('}}', code.indexOf('function kaspDmgNew(')) + 2);
     const keep = /L\.([\w$]+)=Math\.max\(L\.([\w$]+),L\.([\w$]+)\)\+\(K\?1\.3:1\),L\.([\w$]+)=L\.\1\+\.3/.exec(text);
-    const hit = /N\.([\w$]+)\.([\w$]+)\)return null;var A=\+\(""\+N\.([\w$]+)\)[^]*?I\.([\w$]+)=20,null\}/.exec(text);
-    const set = /L\.kaspX=I\.([\w$]+)\.slice[^]*?if\(N\.([\w$]+)\)L\.([\w$]+)\.([\w$]+)=I\.([\w$]+),L\.kaspSrc=null;else\{[^]*?C\.([\w$]+)=1,C\.([\w$]+)=[^,]*,C\.([\w$]+)=/.exec(text);
+    const hit = /var O=N\.([\w$]+)\.([\w$]+);if\(0!==O&&1!==O\)return null;var A=\+\(""\+N\.([\w$]+)\)[^]*?I\.([\w$]+)=20,null\}/.exec(text);
+    const set = /L\.kaspX=I\.([\w$]+)\.slice[^]*?N\.([\w$]+)&&\(L\.kaspFlashTo=[^]*?if\(N\.([\w$]+)\)L\.kaspBase=I\.([\w$]+),L\.kaspSrc=null;else\{[^]*?C\.([\w$]+)=H<[^,]*,C\.([\w$]+)=[^,]*,C\.([\w$]+)=[^]*?\}L\.([\w$]+)\.([\w$]+)=W<L\.kaspFlashTo\?F:L\.kaspBase;/.exec(text);
+    const world = /kaspDmgClose\(T\.([\w$]+)\(\),W\)/.exec(text);
+    const glyphs = /var G=J\.([\w$]+)\.([\w$]+)\.([\w$]+);/.exec(text);
     const frame = /J\.([\w$]+)=L\.kaspJ\*K,J\.([\w$]+)=null[^]*?L\.kaspShown=S,J\.([\w$]+)\(""\+S\+L\.kaspX\)/.exec(text);
     const skin = /var G=T\.([\w$]+);[^]*?G\.([\w$]+)\(\)\.([\w$]+)/.exec(text);
-    assert.ok(start > 0 && keep && hit && set && frame && skin, 'the damage helpers are not in the patched code');
+    assert.ok(start > 0 && keep && hit && set && frame && skin && world && glyphs, 'the damage helpers are not in the patched code');
+    const [, worldGetter] = world;
+    const [, fontField, metrics, table] = glyphs;
+    // the font's glyphs: every printable letter, unless a test takes some away
+    const font = { [metrics]: { [table]: [] } };
+    for (let code = 32; code < 127; code++) font[metrics][table][code] = { width: 1 };
     const [, fadeFrom, age, rise, fadeTo] = keep;
     const [, kind, ordinal, amount, size] = hit;
-    const [, lookText, kill, label, colourField, colour, red, green, blue] = set;
+    const [, lookText, crit, kill, colour, red, green, blue, label, colourField] = set;
     const [, scale, cached, setText] = frame;
     const [, skinField, root, position] = skin;
     const clock = { now: 1000 };
@@ -299,6 +313,7 @@ function damageHelpers(code) {
         constructor() {
             this[scale] = 0.5;
             this[cached] = '';
+            this[fontField] = font;
             this.layouts = 0;
         }
         [setText](t) {
@@ -311,9 +326,11 @@ function damageHelpers(code) {
     }
     const game = { white: new Colour(1, 1, 1), orange: new Colour(1, 0.47, 0), red: new Colour(1, 0, 0) };
     const turret = { x: 0 };
-    const tank = { [skinField]: { [root]: () => ({ [position]: turret }) } };
+    // the battle's World, which the game makes new for each battle
+    const battle = { world: {} };
+    const tank = { [skinField]: { [root]: () => ({ [position]: turret }) }, [worldGetter]: () => battle.world };
     const number = () => ({ [age]: 0, [rise]: 0.33, [fadeFrom]: 1.7, [fadeTo]: 2, [label]: new Text() });
-    const event = (value, opts = {}) => ({ [kind]: { [ordinal]: opts.kind ?? 0 }, [amount]: value, [kill]: !!opts.kill });
+    const event = (value, opts = {}) => ({ [kind]: { [ordinal]: opts.kind ?? 0 }, [amount]: value, [crit]: !!opts.crit, [kill]: !!opts.kill });
     const look = (value, extra = '', paint = 'white') => ({ [lookText]: `${value}${extra}`, [colour]: game[paint], [size]: 14 });
     // a hit: the handler asks first, and when nothing comes back it makes a number (the game's start sets its text and colour)
     const shoot = (value, opts = {}, extra = '', paint = 'white', reuse = null) => {
@@ -329,7 +346,7 @@ function damageHelpers(code) {
     // the number after the game's per-frame method ran at this time (it calls ours only while a roll or a pop is on)
     const shown = (n) => ((n.kaspRoll || n.kaspPop) && helpers.frame(n), n[label].text);
     const rgb = (n) => [red, green, blue].map((ch) => Math.round(n[label][colourField][ch] * 1000) / 1000);
-    return { shoot, shown, rgb, clock, tank, game, turret, fields: { age, fadeFrom, fadeTo, label, colourField, size, scale } };
+    return { shoot, shown, rgb, clock, tank, game, turret, battle, font: font[metrics][table], fields: { age, fadeFrom, fadeTo, label, colourField, size, scale } };
 }
 
 test('damage total: hits within 1 s add up in one number; a pause of more starts a new one', { skip }, async () => {
@@ -372,20 +389,38 @@ test('damage total: the number counts up to each new total in 0.2 s, from 0 on a
 });
 
 test('damage total: heat colour goes white, yellow, orange with the total; a kill is the game red', { skip }, async () => {
-    const { shoot, rgb, clock, game, fields } = damageHelpers((await patched({})).patchedCode);
+    const { shoot, shown, rgb, clock, game, fields } = damageHelpers((await patched({})).patchedCode);
     const first = shoot(0.0001);
     assert.deepEqual(rgb(first.made), [1, 1, 1]);
     clock.now += 100;
     shoot(1000, {}, '', 'orange');
-    assert.deepEqual(rgb(first.made), [1, 0.882, 0.302], 'yellow at 1000');
+    clock.now += 120;
+    shown(first.made);
+    assert.deepEqual(rgb(first.made), [1, 0.882, 0.302], 'yellow at 1000, once the milestone flash is over');
     clock.now += 100;
     shoot(1500);
+    clock.now += 120;
+    shown(first.made);
     assert.deepEqual(rgb(first.made), [1, 0.471, 0], 'orange from 2000 on');
     assert.notEqual(first.made[fields.label][fields.colourField], game.white, 'the game colour itself must not change');
     assert.deepEqual([game.white, game.orange].map((c) => Object.values(c)), [[1, 1, 1, 1], [1, 0.47, 0, 1]]);
     clock.now += 100;
     shoot(10, { kill: true }, '', 'red');
     assert.equal(first.made[fields.label][fields.colourField], game.red);
+});
+
+test('damage total: the picked heat colours go first, middle and last colour with the total', { skip }, async () => {
+    const { shoot, shown, rgb, clock } = damageHelpers((await patched({ kasp_dmgheat: 'ice' })).patchedCode);
+    const first = shoot(0.0001);
+    assert.deepEqual(rgb(first.made), [1, 1, 1], 'white at 0');
+    clock.now += 100;
+    shoot(999.9998);
+    assert.deepEqual(rgb(first.made), [0.498, 0.89, 1], 'light blue at 1000');
+    clock.now += 100;
+    shoot(1500);
+    clock.now += 120;
+    shown(first.made);
+    assert.deepEqual(rgb(first.made), [0.184, 0.482, 1], 'blue from 2000 on');
 });
 
 test('damage total: the extra text stays after the total, and a kill ends the total', { skip }, async () => {
@@ -405,15 +440,36 @@ test('damage total: the extra text stays after the total, and a kill ends the to
     assert.ok(after.made, 'after a kill the next hit starts a new number');
 });
 
-test('damage total: heals and other kinds stay the game own numbers', { skip }, async () => {
+test('damage total: other kinds stay the game own numbers', { skip }, async () => {
     const { shoot, clock, tank } = damageHelpers((await patched({})).patchedCode);
     shoot(100);
     clock.now += 100;
-    const heal = shoot(80, { kind: 1 });
-    assert.ok(heal.made, 'a heal makes its own number');
-    assert.equal(heal.made.kaspT, null, 'a heal number is not ours');
-    assert.notEqual(tank.kaspL, heal.made);
-    assert.equal(heal.made.kaspRoll, undefined, 'a heal number does not roll');
+    const other = shoot(80, { kind: 2 });
+    assert.ok(other.made, 'another kind makes its own number');
+    assert.equal(other.made.kaspT, null, 'that number is not ours');
+    assert.notEqual(tank.kaspL, other.made);
+    assert.equal(other.made.kaspRoll, undefined, 'that number does not roll');
+});
+
+test('damage total: heals add up in the game heal green, a heal crit flashes its blue, no growth or milestone', { skip }, async () => {
+    const { shoot, shown, rgb, clock, fields } = damageHelpers((await patched({ kasp_dmgheat: 'ice' })).patchedCode);
+    const first = shoot(600, { kind: 1 }, '', 'white');
+    assert.ok(first.made, 'a heal makes our number');
+    assert.deepEqual(rgb(first.made), [0.02, 0.82, 0.094], 'heal green, whatever the heat colours');
+    clock.now += 300;
+    const second = shoot(600, { kind: 1, crit: true });
+    assert.equal(second.live, first.made, 'a heal within 1 s adds to the same number');
+    shown(first.made);
+    assert.deepEqual(rgb(first.made), [0.357, 0.71, 0.965], 'a heal crit flashes the game heal crit blue');
+    assert.ok(Math.abs(first.made[fields.label][fields.scale] - 0.5 * 1.5) < 1e-9, 'crit pop, no growth, no milestone at 1200');
+    clock.now += 220;
+    shown(first.made);
+    assert.deepEqual(rgb(first.made), [0.02, 0.82, 0.094]);
+    assert.equal(first.made[fields.label][fields.scale], 0.5, 'a heal total does not grow');
+    assert.equal(shown(first.made), '1200');
+    clock.now += 100;
+    const hit = shoot(50);
+    assert.ok(hit.made, 'damage on the same tank starts its own number');
 });
 
 test('damage total: the per-frame method follows, rolls and pops only our numbers', { skip }, async () => {
@@ -436,25 +492,118 @@ test('damage total: each hit pops the text 1.3 times and eases back in 170 ms, a
     const { shoot, shown, clock, fields } = damageHelpers((await patched({})).patchedCode);
     const first = shoot(100);
     const text = first.made[fields.label];
+    const grow = 1.02;
     shown(first.made);
-    assert.ok(Math.abs(text[fields.scale] - 0.65) < 1e-9, 'popped to 1.3 times its own scale');
-    assert.ok(Math.abs(text.box - 0.65) < 1e-9, 'the box is laid out at the popped scale');
+    assert.ok(Math.abs(text[fields.scale] - 0.65 * grow) < 1e-9, 'popped to 1.3 times its own scale, times the grow');
+    assert.ok(Math.abs(text.box - 0.65 * grow) < 1e-9, 'the box is laid out at the popped scale');
     clock.now += 85;
     shown(first.made);
-    assert.ok(Math.abs(text[fields.scale] - 0.5 * (1 + 0.3 * 0.125)) < 1e-9, 'half way eased');
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * grow * (1 + 0.3 * 0.125)) < 1e-9, 'half way eased');
     clock.now += 85;
     shown(first.made);
-    assert.equal(text[fields.scale], 0.5, 'back at exactly its own scale');
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * grow) < 1e-12, 'back at exactly its own scale times the grow');
     assert.equal(first.made.kaspPop, false);
     const before = text.layouts;
     shown(first.made);
     assert.equal(text.layouts, before, 'nothing is laid out once the roll and the pop are over');
     shoot(300, { kill: true }, '', 'red');
     shown(first.made);
-    assert.ok(Math.abs(text[fields.scale] - 0.85) < 1e-9, 'a kill pops 1.7 times');
+    assert.ok(Math.abs(text[fields.scale] - 0.85 * 1.08) < 1e-9, 'a kill pops 1.7 times');
     clock.now += 380;
     shown(first.made);
-    assert.equal(text[fields.scale], 0.5);
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * 1.08) < 1e-12);
+});
+
+test('damage total: a crit flashes the game crit orange for 0.15 s and pops 1.5 times in 220 ms', { skip }, async () => {
+    const { shoot, shown, rgb, clock, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(300, { crit: true }, '', 'orange');
+    const text = first.made[fields.label];
+    shown(first.made);
+    assert.deepEqual(rgb(first.made), [1, 0.471, 0], 'orange while the spark is on');
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * 1.5 * 1.06) < 1e-9, 'popped 1.5 times');
+    clock.now += 150;
+    shown(first.made);
+    assert.deepEqual(rgb(first.made), [1, 0.965, 0.791], 'the heat colour back after 0.15 s');
+    clock.now += 70;
+    shown(first.made);
+    assert.equal(first.made.kaspPop, false, 'the crit pop is over at 220 ms');
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * 1.06) < 1e-12);
+});
+
+test('damage total: passing each 1000 pops 1.6 times in 320 ms with a white flash, once per 1000', { skip }, async () => {
+    const { shoot, shown, rgb, clock, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(900);
+    clock.now += 200;
+    shown(first.made);
+    assert.equal(first.made.kaspPop, false);
+    shoot(200);
+    const text = first.made[fields.label];
+    shown(first.made);
+    assert.deepEqual(rgb(first.made), [1, 1, 1], 'white flash at 1100');
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * 1.6 * 1.22) < 1e-9, 'popped 1.6 times');
+    clock.now += 120;
+    shown(first.made);
+    assert.notDeepEqual(rgb(first.made), [1, 1, 1], 'the flash ends after 0.12 s');
+    clock.now += 200;
+    shown(first.made);
+    assert.equal(first.made.kaspPop, false, 'the milestone pop is over at 320 ms');
+    shoot(100);
+    shown(first.made);
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * 1.3 * 1.24) < 1e-9, 'no second milestone pop inside the same 1000');
+});
+
+test('damage total: the number grows with the total, up to 1.4 times from 2000 on', { skip }, async () => {
+    const { shoot, shown, clock, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(1000);
+    clock.now += 400;
+    shown(first.made);
+    assert.ok(Math.abs(first.made[fields.label][fields.scale] - 0.5 * 1.2) < 1e-12, '1.2 times at 1000');
+    shoot(4000);
+    clock.now += 400;
+    shown(first.made);
+    assert.ok(Math.abs(first.made[fields.label][fields.scale] - 0.5 * 1.4) < 1e-12, 'never more than 1.4 times');
+});
+
+test('damage total: a total that beats the battle best turns gold with BEST, and a new battle starts the best again', { skip }, async () => {
+    const { shoot, shown, rgb, clock, battle, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(500);
+    clock.now += 300;
+    shown(first.made);
+    assert.equal(first.made.kaspGold, false, 'the first total of a battle is never gold');
+    clock.now += 1100;
+    const second = shoot(300);
+    assert.ok(second.made, 'a new total after the pause');
+    clock.now += 300;
+    assert.equal(shown(second.made), '300');
+    shoot(300);
+    const text = second.made[fields.label];
+    shown(second.made);
+    assert.equal(second.made.kaspGold, true, '600 beats the closed 500');
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * 1.6 * 1.12) < 1e-9, 'a best pops like a milestone');
+    clock.now += 320;
+    assert.equal(shown(second.made), '600  BEST');
+    assert.deepEqual(rgb(second.made), [1, 0.784, 0.239], 'gold');
+    shoot(100, { kill: true }, '', 'red');
+    clock.now += 200;
+    assert.equal(shown(second.made), '700  BEST', 'BEST stays on the kill');
+    assert.equal(battle.world.kaspBest, 700, 'a kill closes the total at once');
+    battle.world = {};
+    clock.now += 100;
+    const next = shoot(800);
+    clock.now += 400;
+    shown(next.made);
+    assert.equal(next.made.kaspGold, false, 'a new battle has no best yet');
+});
+
+test('damage total: BEST shows only when the font has every letter of it', { skip }, async () => {
+    const { shoot, shown, clock, font } = damageHelpers((await patched({})).patchedCode);
+    delete font['S'.charCodeAt(0)];
+    shoot(500);
+    clock.now += 1100;
+    const second = shoot(600);
+    clock.now += 400;
+    assert.equal(second.made.kaspGold, true);
+    assert.equal(shown(second.made), '600', 'gold, but no BEST the game could not draw');
 });
 
 test('damage total: a number of ours reused by the game mid-pop gets its own scale back', { skip }, async () => {
@@ -462,7 +611,7 @@ test('damage total: a number of ours reused by the game mid-pop gets its own sca
     const first = shoot(100);
     shown(first.made);
     clock.now += 2000;
-    const heal = shoot(80, { kind: 1 }, '', 'white', first.made);
+    const heal = shoot(80, { kind: 2 }, '', 'white', first.made);
     assert.equal(heal.made, first.made);
     assert.equal(first.made[fields.label][fields.scale], 0.5);
     assert.equal(first.made[fields.label].text, '80');

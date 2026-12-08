@@ -110,3 +110,29 @@ export function aimMarkPicture(id: AimMarkId, colour: AimColour): string {
 export function aimFlashPicture(id: AimMarkId, kind: AimHitKind): string {
     return picture(MARKS[id].flash ?? X_FLASH, 3, AIM_FLASH_COLOURS[kind], 5.5, 0.5);
 }
+
+// The damage total's heat colours (build-plan 39, part 3b): the number starts in the first colour, is the second at half of the
+// heat and the third from it on. Saved by the player under kasp_dmgheat: never rename an id; a removed one reads as classic.
+export const DAMAGE_HEATS = {
+    classic: ['#ffffff', '#ffe14d', '#ff7800'],
+    ice: ['#ffffff', '#7fe3ff', '#2f7bff'],
+    toxic: ['#ffffff', '#c6ff4d', '#2bd94a'],
+    royal: ['#ffffff', '#ff8ad8', '#a04bff'],
+} as const;
+export type DamageHeatId = keyof typeof DAMAGE_HEATS;
+export const DAMAGE_HEAT_IDS = Object.keys(DAMAGE_HEATS) as DamageHeatId[];
+export const DAMAGE_HEAT_FALLBACK: DamageHeatId = 'classic';
+
+export function damageHeatId(saved: string | null): DamageHeatId {
+    return DAMAGE_HEAT_IDS.find((id) => id === saved) ?? DAMAGE_HEAT_FALLBACK;
+}
+
+// The dropdown's picture: a bar going through the three colours, on the dropdown's dark tile.
+export function damageHeatPicture(id: DamageHeatId): string {
+    const [from, middle, to] = DAMAGE_HEATS[id];
+    const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">' +
+        `<defs><linearGradient id="h"><stop offset="0" stop-color="${from}"/><stop offset=".5" stop-color="${middle}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs>` +
+        '<rect x="8" y="22" width="48" height="20" rx="6" fill="url(#h)" stroke="#000000" stroke-opacity=".55" stroke-width="2"/></svg>';
+    return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
