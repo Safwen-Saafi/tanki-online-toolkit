@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Damage total: extra ideas</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0d1117; color: #dfe6ee; font: 14px/1.4 system-ui, sans-serif; }
+  header { padding: 18px 24px 4px; }
+  h1 { margin: 0 0 4px; font-size: 20px; }
+  p.note { margin: 0 0 4px; color: #8b98a8; max-width: 1150px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; padding: 12px 24px; position: sticky; top: 0; background: #0d1117ee; z-index: 5; border-bottom: 1px solid #1b2430; }
+  .bar .grp { display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+  .bar .lbl { color: #8b98a8; margin-right: 4px; }
+  .bar button { background: #1b2430; color: #dfe6ee; border: 1px solid #2c3a4b; border-radius: 6px; padding: 5px 9px; cursor: pointer; font: inherit; }
+  .bar button.on { border-color: #4fc3f7; color: #4fc3f7; }
+  .bar .sw { display: inline-block; width: 34px; height: 10px; border-radius: 5px; margin-left: 6px; vertical-align: middle; }
+
+  .scenes { display: grid; grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 16px; padding: 16px 24px 30px; }
+  .card { background: #151c25; border: 2px solid #212b37; border-radius: 10px; overflow: hidden; }
+  .card.base { border-color: #2f4a63; }
+  .card.all { border-color: #6a4fc3; }
+  .card.focus { grid-column: 1 / -1; }
+  .card .title { padding: 8px 12px 2px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .card .title .letter { color: #4fc3f7; margin-right: 6px; }
+  .card .title .try { color: #ffd54a; font-weight: 400; font-size: 12px; white-space: nowrap; }
+  .card .what { padding: 0 12px 4px; color: #a9b4c2; font-size: 12.5px; }
+  .card .needs { padding: 0 12px 10px; color: #7f8c9b; font-size: 12px; }
+  .card .needs b { color: #9fb3c8; font-weight: 600; }
+
+  .scene { position: relative; height: 270px; overflow: hidden; cursor: pointer;
+    background: radial-gradient(ellipse at 70% 85%, #3a3020 0, transparent 60%), linear-gradient(#1d2733 0, #2b3644 44%, #3b3a2e 45%, #2a2a22 100%); }
+  .card.focus .scene { height: 470px; }
+  body.bright .scene { background: radial-gradient(circle at 80% 15%, #fffbe6 0, transparent 35%), linear-gradient(#bfd8ea 0, #e6eef2 44%, #c9b58a 45%, #a89468 100%); }
+  .tag { position: absolute; right: 10px; top: 8px; font: 600 11px system-ui; color: #fff; text-shadow: 0 1px 2px #000; opacity: .8; }
+
+  .tank { position: absolute; width: 74px; height: 24px; margin: -12px 0 0 -37px; background: #4a4f45; border-radius: 5px 5px 8px 8px; transition: opacity .3s, filter .3s; }
+  .tank::before { content: ''; position: absolute; left: 20px; top: -13px; width: 32px; height: 14px; background: #5a5f54; border-radius: 6px 6px 0 0; }
+  .tank::after { content: ''; position: absolute; left: 48px; top: -9px; width: 44px; height: 4px; background: #3f443b; }
+  .tank.small { transform: scale(.8); }
+  .tank.ally { background: #3f5a4a; }
+  .tank.ally::before { background: #4b6b57; }
+  .tank.dead { opacity: .35; filter: brightness(.4) sepia(1); }
+  .name { position: absolute; font: 600 10px system-ui; text-shadow: 0 1px 2px #000; transform: translate(-50%, -100%); white-space: nowrap; color: #ff8c8c; }
+  .name.ally { color: #8cffb0; }
+
+  .aim { position: absolute; left: 50%; top: 46%; width: 40px; height: 40px; margin: -20px 0 0 -20px; color: #fff; pointer-events: none; }
+  .aim svg, .flash svg { width: 100%; height: 100%; display: block; }
+  .flash { position: absolute; left: 50%; top: 46%; width: 54px; height: 54px; margin: -27px 0 0 -27px; opacity: 0; pointer-events: none; }
+
+  /* The number: only what the game's own text can do (its text, colour, outline colour, size and place). */
+  .num { position: absolute; font: 800 20px/1 'Segoe UI', system-ui, sans-serif; white-space: nowrap; pointer-events: none;
+    font-variant-numeric: tabular-nums; --ol: #000; transform-origin: 50% 100%;
+    text-shadow: 0 0 2px var(--ol), 0 1px 3px var(--ol), 0 0 1px var(--ol), 1px 0 0 var(--ol), -1px 0 0 var(--ol); }
+  .num .sfx { font-size: .62em; letter-spacing: .06em; margin-left: .35em; }
+  .own { position: absolute; font: 800 13px/1 'Segoe UI', system-ui; color: #05d118; white-space: nowrap; pointer-events: none; transform: translate(-50%, -100%);
+    text-shadow: 0 0 2px #000, 0 1px 3px #000; }
+
+  section.notes { padding: 0 24px 40px; color: #a9b4c2; max-width: 1150px; }
+  section.notes h2 { color: #dfe6ee; font-size: 16px; margin: 18px 0 6px; }
+  section.notes li { margin: 3px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Damage total: the extra ideas</h1>
+  <p class="note">The first scene is the damage total as built (one number per enemy, following it, counting up, popping, heat colour, red kill that floats up). Every other scene is the same with one idea added, and the last one has them all. All scenes watch the same fight. Click a scene to make it big. Each card says which weapon shows its idea best.</p>
+  <p class="note">Every effect here only uses what we can change on the game's own number: its text, its colour, its outline colour, its size and its place. Nothing here needs a page element over the game.</p>
+</header>
+
+<div class="bar">
+  <div class="grp"><span class="lbl">Weapon</span><span id="weapons"></span></div>
+  <div class="grp"><span class="lbl">Heat colours (idea 4)</span><span id="palettes"></span></div>
+  <div class="grp"><button id="pause">Pause</button><button id="bright">Bright map</button></div>
+</div>
+
+<div class="scenes" id="scenes"></div>
+
+<section class="notes">
+  <h2>Dropped</h2>
+  <ul>
+    <li>9 Overkill and 10 Finisher pulse: both need the enemy's health, which the game hides (only a teammate's Hornet overdrive shows it).</li>
+  </ul>
+  <h2>Shared by every idea</h2>
+  <ul>
+    <li>Nothing runs between hits, and no page element is added: each idea is a few more lines in the code that already writes the number.</li>
+    <li>Each idea could be its own switch in the Aim mark heading, or they could come as one "extras" switch. Your pick.</li>
+  </ul>
+</section>
+
+<script>
+// ---------- settings ----------
+const S = { weapon: 'smoky', palette: 'classic', paused: false };
+const HP = 2000;
+const RESET_MS = 1000, END_MS = 1300, FADE_MS = 300, ROLL_MS = 200, ASSIST_MS = 3000;
+const GAME = { kill: '#ff0004', heal: '#05d118', healCrit: '#5bb5f6', crit: '#ff7800' };
+const EXTRA = { gold: '#ffc83d', goldLine: '#5a3a00', assist: '#b77bff', assistLine: '#2a0f4d' };
+const PALETTES = {
+  classic: { name: 'Classic', stops: ['#ffffff', '#ffe14d', '#ff7800'] },
+  ice:     { name: 'Ice',     stops: ['#ffffff', '#7fe3ff', '#2f7bff'] },
+  toxic:   { name: 'Toxic',   stops: ['#ffffff', '#c6ff4d', '#2bd94a'] },
+  royal:   { name: 'Royal',   stops: ['#ffffff', '#ff8ad8', '#a04bff'] },
+};
+const WEAPONS = {
+  railgun:  { name: 'Railgun',  every: 2600, min: 700, max: 900, crit: .3,  critX: 1.5 },
+  smoky:    { name: 'Smoky',    every: 1400, min: 250, max: 320, crit: .3,  critX: 2 },
+  twins:    { name: 'Twins',    every: 380,  min: 105, max: 135, crit: .15, critX: 1.6 },
+  firebird: { name: 'Firebird', every: 250,  min: 40,  max: 55,  crit: 0 },
+  vulcan:   { name: 'Vulcan',   every: 110,  min: 22,  max: 30,  crit: .05, critX: 2 },
+  hammer:   { name: 'Hammer',   every: 1300, min: 85,  max: 120, crit: .1,  critX: 1.8, pellets: 3 },
+  magnum:   { name: 'Magnum',   every: 2800, min: 600, max: 760, crit: .2,  critX: 1.5, splash: [260, 360] },
+  isida:    { name: 'Isida',    every: 250,  min: 40,  max: 55,  crit: .1,  critX: 1.6, heal: [45, 60] },
+};
+
+// ---------- helpers ----------
+const rand = (a, b) => a + Math.random() * (b - a);
+const lerp = (a, b, t) => a + (b - a) * t;
+const mk = (cls, parent, html) => { const d = document.createElement('div'); d.className = cls; if (html) d.innerHTML = html; parent.appendChild(d); return d; };
+const fmt = (n) => Math.round(n).toLocaleString('en-US').replace(/,/g, ' ');
+function mix(c1, c2, t) {
+  const p = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const a = p(c1), b = p(c2);
+  return '#' + a.map((v, i) => Math.round(lerp(v, b[i], t)).toString(16).padStart(2, '0')).join('');
+}
+function heat(total, palette) {
+  const [a, b, c] = PALETTES[palette].stops, t = Math.min(1, total / HP);
+  return t < .5 ? mix(a, b, t * 2) : mix(b, c, (t - .5) * 2);
+}
+
+// ---------- the fight (shared by every scene) ----------
+const tanks = [
+  { name: 'Enemy 1', ally: false, hp: HP, deadUntil: 0, pos: (t) => [0.52 + 0.05 * Math.sin(t / 1300), 0.66] },
+  { name: 'Enemy 2', ally: false, hp: HP, deadUntil: 0, small: true, pos: (t) => [0.82 + 0.03 * Math.sin(t / 1700 + 1), 0.72] },
+  { name: 'Teammate', ally: true, hp: 700, deadUntil: 0, small: true, pos: (t) => [0.18 + 0.02 * Math.sin(t / 1500 + 2), 0.74] },
+];
+let nextShot = 0, burstEnd = 0, restUntil = 0, phase = 'damage', phaseUntil = 0, assistAt = 0;
+let scenes = [];
+const emit = (ev) => scenes.forEach((sc) => sc.event(ev));
+
+function kill(i, now) { tanks[i].hp = 0; tanks[i].deadUntil = now + 2200; }
+
+function shoot(now) {
+  const w = WEAPONS[S.weapon];
+  if (w.heal && phase === 'heal') {
+    const ally = tanks[2], crit = Math.random() < w.crit;
+    const amount = Math.round(rand(w.heal[0], w.heal[1]) * (crit ? w.critX : 1));
+    ally.hp = Math.min(HP, ally.hp + amount);
+    if (ally.hp >= HP) ally.hp = 700;   // the teammate keeps taking damage elsewhere
+    emit({ type: 'heal', target: 2, amount, crit, now });
+    return;
+  }
+  const main = tanks[0];
+  if (main.hp <= 0) return;
+  const hits = [];
+  const pellets = w.pellets || 1;
+  for (let p = 0; p < pellets; p++) {
+    const crit = Math.random() < w.crit;
+    hits.push({ target: 0, raw: rand(w.min, w.max) * (crit ? w.critX : 1), crit, dx: (p - (pellets - 1) / 2) * 14 });
+  }
+  const second = tanks[1];
+  if (w.splash && second.hp > 0) {
+    let raw = rand(w.splash[0], w.splash[1]);
+    // the shot that kills the main target finishes a weak neighbour too, so the splash multi-kill shows
+    const mainLeft = main.hp - hits.reduce((a, h) => a + h.raw, 0);
+    if (mainLeft <= 0 && second.hp <= 1200) raw = second.hp;
+    hits.push({ target: 1, raw, crit: false, dx: 0 });
+  }
+  const events = [];
+  for (const h of hits) {
+    const t = tanks[h.target];
+    if (t.hp <= 0) continue;
+    const dealt = Math.min(t.hp, Math.round(h.raw));
+    t.hp -= dealt;
+    const dead = t.hp <= 0;
+    if (dead) kill(h.target, now);
+    events.push({ type: 'hit', target: h.target, amount: dealt, crit: h.crit, kill: dead, dx: h.dx, now });
+  }
+  const kills = events.filter((e) => e.kill).length;
+  events.forEach((e) => { e.multi = kills; emit(e); });
+}
+
+function fight(now) {
+  tanks.forEach((t, i) => { if (t.hp <= 0 && now > t.deadUntil) t.hp = t.ally ? 700 : HP; });
+  if (S.paused) return;
+  // a teammate finishes the enemy you hurt (idea 7)
+  if (assistAt && now >= assistAt) {
+    assistAt = 0;
+    if (tanks[0].hp > 0 && tanks[0].hp < HP) { kill(0, now); emit({ type: 'assist', target: 0, now }); }
+  }
+  if (now < restUntil) return;
+  const w = WEAPONS[S.weapon];
+  if (w.heal && now > phaseUntil) { phase = phase === 'damage' ? 'heal' : 'damage'; phaseUntil = now + 3000; }
+  if (!burstEnd) { burstEnd = now + rand(1600, 3600) + w.every; nextShot = now; }
+  if (now >= nextShot) {
+    const before = tanks[0].hp;
+    shoot(now);
+    nextShot = now + w.every;
+    if (before > 0 && tanks[0].hp <= 0) { burstEnd = 0; restUntil = now + 2600; return; }
+  }
+  if (now > burstEnd) {
+    burstEnd = 0; restUntil = now + rand(2300, 3000);
+    if (Math.random() < .55 && !(w.heal && phase === 'heal')) assistAt = now + rand(450, 900);
+  }
+}
+
+// ---------- one running number (one per target per scene) ----------
+class Num {
+  constructor(sc, target) { this.sc = sc; this.target = target; this.el = mk('num', sc.layer); this.el.style.opacity = 0; this.open = false; }
+  start(now, heal) {
+    Object.assign(this, { open: true, mode: 'live', heal, total: 0, from: 0, to: 0, rollAt: now, last: now, frozen: null,
+      suffix: '', suffixColour: null, gold: false, milestone: 0, flash: null, flashUntil: 0, popAt: now, popAmp: .3, popMs: 170 });
+    if (this.sc.cfg.palettes) this.palette = this.sc.nextPalette();
+  }
+  value(now) { const d = (now - this.rollAt) / ROLL_MS; return d >= 1 ? this.to : lerp(this.from, this.to, d); }
+  pop(now, amp, ms) { if (now === this.popAt && amp < this.popAmp) return; this.popAt = now; this.popAmp = amp; this.popMs = ms; }
+  add(ev) {
+    const cfg = this.sc.cfg, now = ev.now, heal = ev.type === 'heal';
+    if (!this.open || this.mode !== 'live' || now - this.last > RESET_MS) this.start(now, heal);
+    this.from = this.value(now); this.total += ev.amount; this.to = this.total; this.rollAt = now; this.last = now;
+    this.pop(now, .3, 170);
+    if (ev.crit && cfg.crit) { this.flash = heal ? GAME.healCrit : GAME.crit; this.flashUntil = now + 150; this.pop(now, .5, 220); }
+    if (cfg.milestone && !heal) {
+      const m = Math.floor(this.total / 1000);
+      if (m > this.milestone) { this.milestone = m; this.flash = '#ffffff'; this.flashUntil = now + 120; this.pop(now, .6, 320); }
+    }
+    if (cfg.best && !heal && !this.gold && this.sc.best > 0 && this.total > this.sc.best) {
+      this.gold = true; this.suffix = 'BEST'; this.suffixColour = EXTRA.gold; this.pop(now, .6, 320);
+    }
+    if (ev.kill) {
+      this.mode = 'kill'; this.frozen = this.sc.head(this.target); this.pop(now, .7, 380);
+      if (cfg.multi && ev.multi > 1) { this.suffix = '×' + ev.multi + (this.gold ? '  BEST' : ''); this.suffixColour = GAME.kill; }
+    }
+  }
+  assist(now) {
+    if (!this.sc.cfg.assist || !this.open && now - this.last > ASSIST_MS || this.total <= 0 || this.mode === 'kill') return;
+    this.open = true; this.mode = 'assist'; this.last = now; this.frozen = this.sc.head(this.target);
+    this.suffix = 'ASSIST'; this.suffixColour = EXTRA.assist; this.pop(now, .5, 300);
+  }
+  colour(now) {
+    if (now < this.flashUntil) return this.flash;
+    if (this.mode === 'assist') return EXTRA.assist;
+    if (this.mode === 'kill') return GAME.kill;
+    if (this.gold) return EXTRA.gold;
+    if (this.heal) return GAME.heal;
+    return heat(this.total, this.palette || S.palette);
+  }
+  frame(now) {
+    if (!this.open) { this.el.style.opacity = 0; return; }
+    const hold = this.mode === 'live' ? RESET_MS : END_MS, age = now - this.last;
+    if (age > hold + FADE_MS) { this.open = false; this.el.style.opacity = 0; if (!this.heal) this.sc.best = Math.max(this.sc.best, this.total); return; }
+    const fading = age > hold ? (age - hold) / FADE_MS : 0;
+    const lift = this.mode !== 'live' ? fading * 26 : 0;
+    const [x, y] = this.frozen || this.sc.head(this.target);
+    const d = (now - this.popAt) / this.popMs;
+    const pop = d < 1 ? 1 + this.popAmp * Math.pow(1 - d, 3) : 1;
+    const grow = this.sc.cfg.grow && !this.heal ? 1 + .4 * Math.min(1, this.total / HP) : 1;
+    const el = this.el;
+    el.innerHTML = fmt(this.value(now)) + (this.suffix ? `<span class="sfx" style="color:${this.suffixColour}">${this.suffix}</span>` : '');
+    el.style.color = this.colour(now);
+    el.style.setProperty('--ol', this.mode === 'assist' ? EXTRA.assistLine : this.gold && this.mode === 'live' ? EXTRA.goldLine : '#000');
+    el.style.left = x + 'px'; el.style.top = y - lift + 'px';
+    el.style.transform = `translate(-50%,-100%) scale(${pop * grow})`;
+    el.style.opacity = 1 - fading;
+  }
+}
+
+// ---------- the ideas ----------
+const IDEAS = [
+  { letter: '✓', name: 'As built', try: 'any weapon', cls: 'base', cfg: {},
+    what: 'What is in the game now: one number per enemy, following it, counting up, popping a little on each hit, heat colour, red on a kill and floating up. Heals stay the game\'s own small green numbers.',
+    needs: 'Built.' },
+  { letter: '1', name: 'Crit spark', try: 'Smoky or Railgun', cfg: { crit: true },
+    what: 'A crit flashes the number orange for 0.15 s and pops it bigger (1.5 times instead of 1.3). Since heat, crits do not show at all; this brings them back inside the total.',
+    needs: '<b>Needs:</b> nothing new, the crit is in the same event. Small.' },
+  { letter: '2', name: 'Grows with the total', try: 'Firebird or Vulcan', cfg: { grow: true },
+    what: 'The number gets bigger as the total grows, up to 1.4 times from 2000 on. A big burst looks big, not only warmer.',
+    needs: '<b>Needs:</b> nothing new, the same scale the pop uses. Small.' },
+  { letter: '3', name: 'Milestone pops', try: 'Firebird or Vulcan', cfg: { milestone: true },
+    what: 'Each time the total passes 1000, 2000, 3000..., a big pop with a quick white flash. A long stream feels like it levels up.',
+    needs: '<b>Needs:</b> nothing new. Small.' },
+  { letter: '4', name: 'Your own heat colours', try: 'any weapon', cfg: { palettes: true },
+    what: 'A choice in settings: Classic (today), Ice, Toxic or Royal. This scene shows a different one on each new total (the name in the corner); the bar above sets it for every scene.',
+    needs: '<b>Needs:</b> a dropdown in settings, read at start. Small.' },
+  { letter: '5', name: 'Heal total', try: 'Isida', cfg: { heal: true },
+    what: 'Isida\'s heals on a teammate add up in one green number too, counting up and popping, like the damage. Pick Isida: it switches between hurting the enemy and healing the teammate on the left every 3 s.',
+    needs: '<b>Needs:</b> the heal kind, already in the same event. Small.' },
+  { letter: '6', name: 'Personal best', try: 'any weapon', cfg: { best: true },
+    what: 'When a total beats your best of this battle, it turns gold with a gold outline, pops, and says BEST. The best counts from the first total, so the first gold comes on the second one that beats it.',
+    needs: '<b>Needs:</b> one number kept for the battle; a later step could keep a best per turret. Small.' },
+  { letter: '7', name: 'Assist mark', try: 'any weapon', cfg: { assist: true },
+    what: 'If a teammate finishes an enemy you damaged in the last 3 s, your number comes back purple with ASSIST and floats up. Here a teammate sometimes kills Enemy 1 just after your burst.',
+    needs: '<b>Needs:</b> research: link the game\'s kill event (read already for the kill sounds) to that tank\'s number. Medium.' },
+  { letter: '8', name: 'Splash multi-kill', try: 'Magnum', cfg: { multi: true },
+    what: 'When one shot kills two or more tanks (Magnum, Thunder, Striker splash), each final number gets ×2 (or ×3).',
+    needs: '<b>Needs:</b> kills counted per shot; a check that the game\'s font has the × sign (else a plain x2). Small to medium.' },
+  { letter: '★', name: 'All together', try: 'try every weapon', cls: 'all', cfg: { crit: true, grow: true, milestone: true, heal: true, best: true, assist: true, multi: true },
+    what: 'Ideas 1, 2, 3, 5, 6, 7 and 8 at once, with the heat colours from the bar (idea 4).',
+    needs: 'To judge if it is too much at once.' },
+];
+
+// ---------- scenes ----------
+const line = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+const gapCross = line(32, 14, 32, 26) + line(32, 38, 32, 50) + line(14, 32, 26, 32) + line(38, 32, 50, 32);
+const aimSvg = `<svg viewBox="0 0 64 64"><g stroke="#000" stroke-opacity=".55" stroke-width="5" stroke-linecap="round">${gapCross}</g><g stroke="#fff" stroke-width="2.5" stroke-linecap="round">${gapCross}</g></svg>`;
+const polar = (deg, r1, r2) => { const a = deg * Math.PI / 180; return line(32 + Math.cos(a) * r1, 32 + Math.sin(a) * r1, 32 + Math.cos(a) * r2, 32 + Math.sin(a) * r2); };
+const xFlash = polar(45, 12, 22) + polar(135, 12, 22) + polar(225, 12, 22) + polar(315, 12, 22);
+const flashSvg = (c) => `<svg viewBox="0 0 64 64"><g stroke="#000" stroke-opacity=".5" stroke-width="5.5" stroke-linecap="round">${xFlash}</g><g stroke="${c}" stroke-width="3" stroke-linecap="round">${xFlash}</g></svg>`;
+
+const host = document.getElementById('scenes');
+scenes = IDEAS.map((idea) => {
+  const card = mk('card' + (idea.cls ? ' ' + idea.cls : ''), host,
+    `<div class="title"><span><span class="letter">${idea.letter}</span>${idea.name}</span><span class="try">best with: ${idea.try}</span></div><div class="what">${idea.what}</div><div class="needs">${idea.needs}</div>`);
+  const scene = mk('scene', card);
+  const sc = { cfg: idea.cfg, card, scene, w: 0, h: 0, now: 0, best: 0, floats: [], paletteIndex: -1 };
+  sc.tankEls = tanks.map((t) => mk('tank' + (t.small ? ' small' : '') + (t.ally ? ' ally' : ''), scene));
+  sc.names = tanks.map((t) => mk('name' + (t.ally ? ' ally' : ''), scene, t.name));
+  mk('aim', scene, aimSvg);
+  sc.flash = mk('flash', scene);
+  sc.layer = mk('layer', scene);
+  sc.tag = idea.cfg.palettes ? mk('tag', scene) : null;
+  sc.pos = (i) => { const [fx, fy] = tanks[i].pos(sc.now); return [fx * sc.w, fy * sc.h]; };
+  sc.head = (i) => { const [x, y] = sc.pos(i); return [x, y - (tanks[i].small ? 30 : 34)]; };
+  sc.nextPalette = () => { const keys = Object.keys(PALETTES); sc.paletteIndex = (sc.paletteIndex + 1) % keys.length; const k = keys[sc.paletteIndex]; sc.tag.textContent = PALETTES[k].name; return k; };
+  sc.nums = tanks.map((t, i) => new Num(sc, i));
+  sc.event = (ev) => {
+    if (ev.type === 'assist') { sc.nums[ev.target].assist(ev.now); return; }
+    if (ev.type === 'heal' && !sc.cfg.heal) {
+      // the game's own heal number: one small green number per tick, rising
+      const el = mk('own', sc.layer, fmt(ev.amount));
+      if (ev.crit) el.style.color = GAME.healCrit;
+      sc.floats.push({ el, t: ev.target, born: ev.now, dx: rand(-8, 8) });
+      return;
+    }
+    if (ev.type === 'hit') {
+      sc.flash.innerHTML = flashSvg(ev.kill ? '#ff3b3b' : ev.crit ? '#ffb02e' : '#ffffff');
+      sc.flash.getAnimations().forEach((a) => a.cancel());
+      sc.flash.animate([{ opacity: 1, transform: 'scale(.8)' }, { opacity: 1, transform: 'scale(1.05)', offset: .3 }, { opacity: 0, transform: 'scale(1.15)' }], { duration: 350, easing: 'ease-out' });
+    }
+    sc.nums[ev.target].add(ev);
+  };
+  scene.onclick = () => { card.classList.toggle('focus'); if (card.classList.contains('focus')) card.scrollIntoView({ behavior: 'smooth', block: 'center' }); };
+  return sc;
+});
+
+function frame(now) {
+  fight(now);
+  scenes.forEach((sc) => {
+    sc.now = now; sc.w = sc.scene.offsetWidth; sc.h = sc.scene.offsetHeight;
+    tanks.forEach((t, i) => {
+      const [x, y] = sc.pos(i);
+      const el = sc.tankEls[i]; el.style.left = x + 'px'; el.style.top = y + 'px'; el.classList.toggle('dead', t.hp <= 0);
+      const n = sc.names[i]; n.style.left = x + 'px'; n.style.top = y - (t.small ? 46 : 52) + 'px';
+      n.style.opacity = sc.nums[i].open ? 0 : .9;
+    });
+    sc.floats = sc.floats.filter((f) => {
+      const age = (now - f.born) / 1000;
+      if (age > 1) { f.el.remove(); return false; }
+      const [x, y] = sc.head(f.t);
+      f.el.style.left = x + f.dx + 'px'; f.el.style.top = y - age * 40 + 'px'; f.el.style.opacity = age < .7 ? 1 : (1 - age) / .3;
+      return true;
+    });
+    sc.nums.forEach((n) => n.frame(now));
+  });
+  requestAnimationFrame(frame);
+}
+
+// ---------- the bar ----------
+function buttons(id, list, key, after) {
+  const box = document.getElementById(id);
+  list.forEach(([value, label]) => {
+    const b = document.createElement('button'); b.innerHTML = label; b.classList.toggle('on', S[key] === value);
+    b.onclick = () => { S[key] = value; box.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); if (after) after(); };
+    box.appendChild(b);
+  });
+}
+buttons('weapons', Object.entries(WEAPONS).map(([k, w]) => [k, w.name]), 'weapon', () => { burstEnd = 0; restUntil = 0; phase = 'damage'; phaseUntil = 0; });
+buttons('palettes', Object.entries(PALETTES).map(([k, p]) => [k, `${p.name}<span class="sw" style="background:linear-gradient(90deg,${p.stops.join(',')})"></span>`]), 'palette');
+document.getElementById('pause').onclick = (e) => { S.paused = !S.paused; e.target.classList.toggle('on', S.paused); e.target.textContent = S.paused ? 'Play' : 'Pause'; };
+document.getElementById('bright').onclick = (e) => { e.target.classList.toggle('on', document.body.classList.toggle('bright')); };
+
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
