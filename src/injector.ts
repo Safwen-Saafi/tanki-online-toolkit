@@ -27,6 +27,7 @@
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
+import { allOf, asPattern, exactlyOne, findShape } from './patch_search';
 import { GAME_CLASS, dot } from './game_classes';
 import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, damageHeatId } from './aim_marks';
 
@@ -1044,41 +1045,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     const SETTINGS_LOOP = /for\(var ([\w$]+)=([\w$]+)\.([\w$]+)\(\);\1\.([\w$]+)\(\);\)[\w$]+\(this,[\w$]+,\1\.([\w$]+)\(\)\)/g;
     const SETTINGS_LOOP_RANGE = 1500;
     let settingsTabWarned = false;
-
-    function exactlyOne(code: string, pattern: RegExp): RegExpExecArray | null {
-        const found = allOf(code, pattern);
-        return found.length === 1 ? found[0] : null;
-    }
-
-    // Every match of a 'g' pattern, as code.matchAll gives them. A pattern that starts with a name ([\w$]+, kept or not) followed
-    // by text that cannot be part of a name is searched with that name read backwards from the text (a look-behind), and each
-    // match then given back its name: a pattern that starts with any name is tried at every place of the 10 MB file (about 45 ms),
-    // one that starts with plain text only where that text is (about 5 to 10 ms; the same matches, saved game file, 2026-12-08).
-    // Look-behinds before the name, as in (?<![\w$.])([\w$]+)\(, and plain text before it, as in \.([\w$]+)=function (a dot is
-    // everywhere in the file, "=function(" far less), go in with it; the name may be kept by number or by role.
-    const NAME_LEAD = /^(?:\(\?<!(?:\\.|[^()\\])*\))*((?:\\[.(){}[\]]|[=,;:"!<> ])*)(?:\[\\w\$\]\+|\((?:\?<\w+>)?\[\\w\$\]\+\))(?=\\[.()[\]{}+*?|/^]|[=,;:"'!<>&%\- ])/;
-    function allOf(code: string, pattern: RegExp): RegExpExecArray[] {
-        const lead = NAME_LEAD.exec(pattern.source);
-        if (lead === null) return [...code.matchAll(pattern)];
-        const before = (lead[1] ?? '').replace(/\\/g, '').length;
-        const behind = new RegExp(`(?<=${lead[0]})${pattern.source.slice(lead[0].length)}`, pattern.flags);
-        return [...code.matchAll(behind)].map((found) => {
-            const end = found.index + found[0].length;
-            // (the look-behind read the whole name, as a forwards search does, and the plain text before it)
-            let start = found.index;
-            while (start > 0 && /[\w$]/.test(code[start - 1] ?? '')) start--;
-            start -= before;
-            found[0] = code.slice(start, end);
-            found.index = start;
-            return found;
-        });
-    }
-
-    // A name read from the game's script (letters, digits, _ and $), made safe to search with: a bare $ in a pattern means
-    // "end of text", so a name like Z$ would find nothing. Every name the settings-tab hook puts in a pattern goes through here.
-    function asPattern(name: string): string {
-        return name.replace(/\$/g, '\\$');
-    }
 
     // One change to the game's script: the text at `at` (an index in the original code), `length` characters long, becomes `text`.
     type Edit = KaspEdit;
@@ -3004,81 +2970,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return [{ at: found.index, length: whole.length, text }];
     }
 
-    // A pattern made from a piece of the game's code as we read it, with «role» in place of each name the game's builds change:
-    // the first «role» stands for any name, each later one for that same name again, and a role in `known` for that exact name.
-    // Every other character must be there as written, so a match proves the code is still the one we read, word for word.
-    // With it, the shape's longest stretch of plain text (its anchor: the known names count as plain text), and the most text a
-    // match can have before and after it (a name taken as SHAPE_NAME_MAX characters at most; the longest in the game file is 85).
-    const SHAPE_NAME_MAX = 128;
-    type ShapeAnchor = { readonly text: string; readonly before: number; readonly after: number };
-    function shapePattern(shape: string, known: Readonly<Record<string, string>> = {}): { readonly pattern: RegExp; readonly anchor: ShapeAnchor | null } {
-        const seen = new Set<string>();
-        let source = '';
-        // the stretches of plain text, each with the most text before it
-        const runs: { text: string; before: number }[] = [{ text: '', before: 0 }];
-        let length = 0;
-        const plain = (text: string): void => {
-            (runs[runs.length - 1] as { text: string }).text += text;
-            length += text.length;
-        };
-        for (const part of shape.split(/(«\w+»)/)) {
-            const role = /^«(\w+)»$/.exec(part)?.[1];
-            const name = role === undefined ? undefined : known[role];
-            if (role === undefined) {
-                source += part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
-                plain(part);
-                continue;
-            }
-            if (name !== undefined) {
-                source += asPattern(name);
-                plain(name);
-                continue;
-            }
-            if (seen.has(role)) source += `\\k<${role}>`;
-            else {
-                seen.add(role);
-                source += `(?<${role}>[\\w$]+)`;
-            }
-            length += SHAPE_NAME_MAX;
-            runs.push({ text: '', before: length });
-        }
-        const longest = runs.reduce((a, b) => (b.text.length > a.text.length ? b : a));
-        const anchor = longest.text === '' ? null : { text: longest.text, before: longest.before, after: length - longest.before - longest.text.length };
-        return { pattern: new RegExp(source, 'g'), anchor };
-    }
-
-    // The one place in the code with this shape, with the name each role stands for there; null when none or more than one.
-    // A shape whose anchor is in the file only a few times is matched only around those places (a plain text search through the
-    // file takes 2 to 5 ms, a shape about 10 to 50: saved game file, 2026-12-08); any other is matched through the whole file.
-    const SHAPE_ANCHOR_MIN = 8;
-    const SHAPE_ANCHOR_HITS = 64;
-    function findShape(code: string, shape: string, known?: Readonly<Record<string, string>>): { readonly at: number; readonly text: string; readonly names: Readonly<Record<string, string>> } | null {
-        const { pattern, anchor } = shapePattern(shape, known);
-        const hits: number[] = [];
-        const anchored = anchor !== null && anchor.text.length >= SHAPE_ANCHOR_MIN;
-        if (anchored) {
-            for (let at = code.indexOf(anchor.text); at >= 0 && hits.length <= SHAPE_ANCHOR_HITS; at = code.indexOf(anchor.text, at + 1)) hits.push(at);
-        }
-        let found: RegExpExecArray | null;
-        if (!anchored || hits.length > SHAPE_ANCHOR_HITS) found = exactlyOne(code, pattern);
-        else {
-            // each place's stretch, widened so that no name is cut at either end (a forwards search reads a whole name)
-            const matches = new Map<number, RegExpExecArray>();
-            for (const at of hits) {
-                let start = Math.max(0, at - anchor.before);
-                while (start > 0 && /[\w$]/.test(code[start - 1] ?? '')) start--;
-                let end = Math.min(code.length, at + anchor.text.length + anchor.after);
-                while (end < code.length && /[\w$]/.test(code[end] ?? '')) end++;
-                for (const match of code.slice(start, end).matchAll(pattern)) {
-                    match.index += start;
-                    matches.set(match.index, match);
-                }
-            }
-            found = matches.size === 1 ? ([...matches.values()][0] ?? null) : null;
-        }
-        return found === null || found.groups === undefined ? null : { at: found.index, text: found[0], names: found.groups };
-    }
-
     // Faster effect tails (build-plan 36, record in blueprint/context/battle-performance.md). In heavy fights the game's trail builder is the
     // biggest part of its effects work: for every trail, every frame, twice (once to age it, once to shape a ribbon trail), it copies
     // each of its points (4 corners of 12 numbers) into a spare object, calls a small function on it and copies all 12 back. Two
@@ -4117,8 +4008,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             const coloured = patchColours(code, theme);
             if (coloured.count > 0) addGroup(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`, coloured.edits);
         }
-        // (the border list holds the game's whole file: let it go)
-        borders = null;
         const joinedAt = performance.now();
         const joined = joinEdits(code, groups, (line) => warn(`${LOG} ${line}`));
         took.push(['joining the edits', performance.now() - joinedAt]);
@@ -4161,7 +4050,13 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const original = await res.text();
             const started = performance.now();
-            const patched = patchBundle(original);
+            let patched: ReturnType<typeof patchBundle>;
+            try {
+                patched = patchBundle(original);
+            } finally {
+                // the border list holds the game's whole file: let it go, also when a patch threw
+                borders = null;
+            }
             const took = Math.round(performance.now() - started);
             injectorRecord.hooks = patched.hooked;
             injectorRecord.patchMs = took;
