@@ -571,8 +571,20 @@ startBox('settings-tab', (feature) => {
             live: false,
             label: { EN: 'Damage total', RU: 'Суммарный урон' },
             hint: {
-                EN: "Shows one number over each enemy that adds up all your damage to it, in place of the game's number for every hit. It follows the tank, counts up and pops with each hit, and warms up in the heat colours you pick below as it grows. After 1 second with no hit on that enemy it starts again; a kill turns it red. Your heals on teammates add up the same way, in green. A total that beats your best of the battle turns gold and says BEST. When one shot destroys two or more tanks, their numbers pop together and the last one shows ×2 (×3...). The game draws it itself, so FPS does not drop. The game's own damage numbers setting must be on.",
-                RU: 'Показывает над каждым врагом одно число, которое складывает весь ваш урон по нему, вместо отдельного числа на каждое попадание. Оно следует за танком, растёт и подпрыгивает с каждым попаданием и нагревается в выбранных ниже цветах нагрева. Если по врагу не попадать 1 секунду, счёт начинается заново; при уничтожении число становится красным. Лечение союзников тоже складывается в одно число, зелёным. Если сумма побьёт ваш рекорд за бой, она станет золотой и покажет BEST. Если один выстрел уничтожит два танка или больше, их числа подпрыгнут вместе, а у последнего будет ×2 (×3...). Его рисует сама игра, так что FPS не падает. В настройках игры должен быть включён показ урона.',
+                EN: "Shows one number over each enemy that adds up all your damage to it, in place of the game's number for every hit. It follows the tank, counts up and pops with each hit, and warms up in the heat colours you pick below as it grows. After 1 second with no hit on that enemy it starts again; a kill turns it red. The game draws it itself, so FPS does not drop. The game's own damage numbers setting must be on.",
+                RU: 'Показывает над каждым врагом одно число, которое складывает весь ваш урон по нему, вместо отдельного числа на каждое попадание. Оно следует за танком, растёт и подпрыгивает с каждым попаданием и нагревается в выбранных ниже цветах нагрева. Если по врагу не попадать 1 секунду, счёт начинается заново; при уничтожении число становится красным. Его рисует сама игра, так что FPS не падает. В настройках игры должен быть включён показ урона.',
+            },
+        },
+        // Read by the injector when the game starts (build-plan 39, part 3): the damage total's extras, all on or all off.
+        {
+            key: 'kasp_dmgextras',
+            group: 'aim',
+            live: false,
+            needs: 'kasp_dmgtotal',
+            label: { EN: 'Damage total extras', RU: 'Эффекты суммарного урона' },
+            hint: {
+                EN: 'More on the damage total. A crit flashes it orange and pops it harder. It grows bigger as the total grows, and pops with a flash at each 1000. Your heals on teammates add up the same way, in green. A total that beats your best of the battle turns gold and says BEST. When one shot destroys two or more tanks, their numbers pop together and the last one shows ×2 (×3...). When the game counts an assist for you (a teammate destroys an enemy you hit), your number comes back purple with ASSIST.',
+                RU: 'Больше эффектов для суммарного урона. При крите число вспыхивает оранжевым и подпрыгивает сильнее. Оно растёт вместе с суммой, а на каждой 1000 подпрыгивает со вспышкой. Лечение союзников тоже складывается в одно число, зелёным. Если сумма побьёт ваш рекорд за бой, она станет золотой и покажет BEST. Если один выстрел уничтожит два танка или больше, их числа подпрыгнут вместе, а у последнего будет ×2 (×3...). Если игра засчитает вам помощь в уничтожении (врага, по которому вы попали, добил союзник), ваше число вернётся фиолетовым с надписью ASSIST.',
             },
         },
         // Read by loading_screens.ts when the page starts (build-plan 30); drawn above the three picture rows.

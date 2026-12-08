@@ -452,6 +452,9 @@ interface Window {
     __kaspSendTankInfo?: (className: string, obj: unknown) => void;
     __kaspSendUserId?: (obj: unknown, idProp: string) => void;
     __kaspSendGarageItem?: (obj: unknown, idProp: string, nameProp: string, categoryProp: string, mountedProp: string) => void;
+    // MAIN world only (src/injector.ts): the player's turret in a battle, for every part that needs it: its id before its upgrades
+    // (SetTankInfo's weaponBaseId) and its plain name from the game's own turret list ("vulcan", '' when the list has no such id).
+    __kaspTurret?: { readonly id: string; readonly plain: string };
     // MAIN world only (src/injector.ts): the category the game keeps as the open settings tab when it is the extension's tab,
     // and the function the patched settings tab list calls to add that tab.
     __kaspSettingsTab?: Record<string, unknown>;
