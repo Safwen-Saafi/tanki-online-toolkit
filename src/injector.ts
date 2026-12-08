@@ -3524,6 +3524,14 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // for each battle (the battle model's load method builds it), so it starts again with every battle and needs no timer.
     const GOLD = [1, 0.7843, 0.2392] as const;
     const DAMAGE_BEST_TEXT = '  BEST';
+    // part 3e: kills that come within DAMAGE_SHOT_MS of the first are one shot (a splash, or a cone's tick); the game's event has
+    // no shot number, and the kills of one shot arrive together. Only the last kill's number gets x2 (x3...) after the total: the
+    // times sign if the number's font has it, else a plain x, else nothing (owner 2026-12-08: one tag per shot). All the shot's
+    // numbers pop together, the kill pop plus DAMAGE_POP_MULTI_STEP for each extra kill, with a short white flash.
+    const DAMAGE_SHOT_MS = 50;
+    const DAMAGE_POP_MULTI_STEP = 0.3;
+    const DAMAGE_POP_MULTI_MS = 420;
+    const DAMAGE_MULTI_FLASH_MS = 120;
 
     function patchDamageTotal(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
@@ -3644,7 +3652,9 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // at DAMAGE_GROW_FULL and on. kaspDmgFrame, in the per-frame method while a roll or a pop is on, writes the text when its
         // whole number or its scale changes (the grow times the pop, which eases back over the pop's time), and puts the heat
         // or kill colour back when a flash ends. A number of ours the game reuses for its own (one left in the middle of a pop,
-        // at a battle's end) gets its own scale back.
+        // at a battle's end) gets its own scale back. kaspDmgTail builds the text after the number (the game's extra text, the
+        // shot's x2 and BEST, each only when the font has all its letters); kaspDmgShot groups the kills of one shot, tags the
+        // last one and pops and flashes them all.
         const amountOf = `+(""+N.${amount})`;
         // The heat colours the player picked (kasp_dmgheat, read at start): each channel goes in a straight line from the first
         // colour to the second over the first half of the heat, then to the third.
@@ -3663,18 +3673,24 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             `function kaspDmgValue(L){var D=(performance.now()-L.kaspRollAt)/${DAMAGE_ROLL_MS};return D>=1?L.kaspTo:L.kaspFrom+(L.kaspTo-L.kaspFrom)*D}` +
             `function kaspDmgHas(J,X){var G=J.${fontField}.${metrics}.${table};for(var i=0;i<X.length;i++)if(!G[X.charCodeAt(i)])return!1;return!0}` +
             `function kaspDmgClose(Z,W){var O=Z.kaspOpen;if(O)for(var i=O.length;i--;){var U=O[i];W-U.kaspAt>${DAMAGE_RESET_MS}&&(0===U.kaspKind&&(Z.kaspBest=Math.max(Z.kaspBest||0,U.kaspSum)),O.splice(i,1))}}` +
+            `function kaspDmgTail(L){var J=L.${label},X=L.kaspE,M=L.kaspMulti;` +
+            `M>1&&(kaspDmgHas(J,"  \u00d7"+M)?X+="  \u00d7"+M:kaspDmgHas(J,"  x"+M)&&(X+="  x"+M));` +
+            `L.kaspGold&&kaspDmgHas(J,${JSON.stringify(DAMAGE_BEST_TEXT)})&&(X+=${JSON.stringify(DAMAGE_BEST_TEXT)});L.kaspX=X}` +
+            `function kaspDmgShot(Z,L,W){var P=Z.kaspShot;null!=P&&W-Z.kaspShotAt<=${DAMAGE_SHOT_MS}?P.push(L):(Z.kaspShot=P=[L],Z.kaspShotAt=W);` +
+            `var K=P.length;if(K>1)for(var i=0;i<K;i++){var U=P[i],F=U.kaspF;U.kaspMulti=i===K-1?K:0,kaspDmgTail(U),U.kaspShown=null,` +
+            `U.kaspPopAt=W,U.kaspPop=!0,U.kaspAmp=${DAMAGE_POP_KILL}+${DAMAGE_POP_MULTI_STEP}*(K-1),U.kaspMs=${DAMAGE_POP_MULTI_MS},` +
+            `U.kaspFlashTo=W+${DAMAGE_MULTI_FLASH_MS},F.${red}=F.${green}=F.${blue}=1,U.${label}.${colourField}=F}}` +
             `function kaspDmgSet(L,S,I,N){var W=performance.now(),E=1===N.${kind}.${ordinal},Q=E?0:Math.floor(S/${DAMAGE_MILESTONE}),M=Q>L.kaspMile,` +
             `Z=E?null:L.kaspT.${world}(),B=Z?Z.kaspBest||0:0,G=!E&&!L.kaspGold&&B>0&&S>B,` +
             `F=L.kaspF||(L.kaspF=Object.assign(Object.create(Object.getPrototypeOf(I.${colour})),I.${colour}));` +
-            `L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,G&&(L.kaspGold=!0),L.kaspX=I.${text}.slice((""+N.${amount}).length),` +
-            `L.kaspGold&&kaspDmgHas(L.${label},L.kaspX+${JSON.stringify(DAMAGE_BEST_TEXT)})&&(L.kaspX+=${JSON.stringify(DAMAGE_BEST_TEXT)}),` +
+            `L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,G&&(L.kaspGold=!0),L.kaspE=I.${text}.slice((""+N.${amount}).length),kaspDmgTail(L),` +
             `L.kaspRollAt=L.kaspPopAt=W,L.kaspRoll=L.kaspPop=!0,L.kaspShown=null,L.kaspGrow=E?1:1+${DAMAGE_GROW}*Math.min(1,S/${DAMAGE_GROW_FULL}),` +
             `L.kaspAmp=N.${kill}?${DAMAGE_POP_KILL}:M||G?${DAMAGE_POP_MILESTONE}:N.${crit}?${DAMAGE_POP_CRIT}:${DAMAGE_POP},` +
             `L.kaspMs=N.${kill}?${DAMAGE_POP_KILL_MS}:M||G?${DAMAGE_POP_MILESTONE_MS}:N.${crit}?${DAMAGE_POP_CRIT_MS}:${DAMAGE_POP_MS};` +
             `M?(L.kaspMile=Q,L.kaspFlashTo=W+${DAMAGE_MILESTONE_FLASH_MS},F.${red}=F.${green}=F.${blue}=1):` +
             `N.${crit}&&(L.kaspFlashTo=W+${DAMAGE_CRIT_FLASH_MS},E?(F.${red}=${HEAL_CRIT[0]},F.${green}=${HEAL_CRIT[1]},F.${blue}=${HEAL_CRIT[2]}):(F.${red}=1,F.${green}=.471,F.${blue}=0));` +
             `if(N.${kill})L.kaspBase=I.${colour},L.kaspSrc=null;else{${heat}}L.${label}.${colourField}=W<L.kaspFlashTo?F:L.kaspBase;` +
-            `if(Z){var O=Z.kaspOpen||(Z.kaspOpen=[]),X=O.indexOf(L.kaspT);N.${kill}?(Z.kaspBest=Math.max(B,S),X>=0&&O.splice(X,1)):X<0&&O.push(L.kaspT)}}` +
+            `if(Z){var O=Z.kaspOpen||(Z.kaspOpen=[]),X=O.indexOf(L.kaspT);N.${kill}?(Z.kaspBest=Math.max(B,S),X>=0&&O.splice(X,1),kaspDmgShot(Z,L,W)):X<0&&O.push(L.kaspT)}}` +
             `function kaspDmgFrame(L){var J=L.${label},W=performance.now(),V=L.kaspRoll?kaspDmgValue(L):L.kaspTo,S=Math.round(V),` +
             `D=(W-L.kaspPopAt)/L.kaspMs,K=L.kaspGrow*(L.kaspPop&&D<1?1+L.kaspAmp*Math.pow(1-D,3):1);` +
             `V===L.kaspTo&&(L.kaspRoll=!1),D>=1&&(L.kaspPop=!1),L.kaspFlashTo&&W>=L.kaspFlashTo&&(L.kaspFlashTo=0,J.${colourField}=L.kaspBase),K!==L.kaspScale&&(L.kaspScale=K,J.${scale}=L.kaspJ*K,J.${cached}=null),` +
@@ -3684,7 +3700,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             `kaspDmgKeep(L,N.${kill}),kaspDmgSet(L,T.kaspSum,I,N),N.${kill}&&(T.kaspL=null),L;return T.kaspSum=A,T.kaspAt=W,T.kaspKind=O,T.kaspL=null,I.${size}=20,null}` +
             `function kaspDmgNew(T,N,R,I){R.kaspT=(0===N.${kind}.${ordinal}||1===N.${kind}.${ordinal})&&${amountOf}>=0?T:null;if(null!=R.kaspT){var G=T.${skinField};` +
             `T.kaspL=N.${kill}?null:R,R.kaspSrc=null!=G?G.${root}().${position}:null,null==R.kaspJ&&(R.kaspJ=R.${label}.${scale}),R.kaspScale=1,` +
-            `R.kaspTo=0,R.kaspRoll=!1,R.kaspMile=0,R.kaspFlashTo=0,R.kaspGold=!1,kaspDmgKeep(R,N.${kill}),kaspDmgSet(R,T.kaspSum,I,N)}` +
+            `R.kaspTo=0,R.kaspRoll=!1,R.kaspMile=0,R.kaspFlashTo=0,R.kaspGold=!1,R.kaspMulti=0,kaspDmgKeep(R,N.${kill}),kaspDmgSet(R,T.kaspSum,I,N)}` +
             `else if(null!=R.kaspJ&&1!==R.kaspScale){var J=R.${label};J.${scale}=R.kaspJ,J.${cached}=null,J.${setText}(I.${text}),R.kaspScale=1}}`;
         // our numbers stop drifting after the fast rise; a kill's number rises during its fade
         const lift = `(this.kaspKill&&this.${age}>this.${fadeFrom}?2*(this.${age}-this.${fadeFrom}):0)`;

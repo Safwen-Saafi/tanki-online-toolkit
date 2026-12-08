@@ -285,7 +285,7 @@ function damageHelpers(code) {
     const text = code.slice(start, code.indexOf('}}', code.indexOf('function kaspDmgNew(')) + 2);
     const keep = /L\.([\w$]+)=Math\.max\(L\.([\w$]+),L\.([\w$]+)\)\+\(K\?1\.3:1\),L\.([\w$]+)=L\.\1\+\.3/.exec(text);
     const hit = /var O=N\.([\w$]+)\.([\w$]+);if\(0!==O&&1!==O\)return null;var A=\+\(""\+N\.([\w$]+)\)[^]*?I\.([\w$]+)=20,null\}/.exec(text);
-    const set = /L\.kaspX=I\.([\w$]+)\.slice[^]*?N\.([\w$]+)&&\(L\.kaspFlashTo=[^]*?if\(N\.([\w$]+)\)L\.kaspBase=I\.([\w$]+),L\.kaspSrc=null;else\{[^]*?C\.([\w$]+)=H<[^,]*,C\.([\w$]+)=[^,]*,C\.([\w$]+)=[^]*?\}L\.([\w$]+)\.([\w$]+)=W<L\.kaspFlashTo\?F:L\.kaspBase;/.exec(text);
+    const set = /L\.kaspE=I\.([\w$]+)\.slice[^]*?N\.([\w$]+)&&\(L\.kaspFlashTo=[^]*?if\(N\.([\w$]+)\)L\.kaspBase=I\.([\w$]+),L\.kaspSrc=null;else\{[^]*?C\.([\w$]+)=H<[^,]*,C\.([\w$]+)=[^,]*,C\.([\w$]+)=[^]*?\}L\.([\w$]+)\.([\w$]+)=W<L\.kaspFlashTo\?F:L\.kaspBase;/.exec(text);
     const world = /kaspDmgClose\(T\.([\w$]+)\(\),W\)/.exec(text);
     const glyphs = /var G=J\.([\w$]+)\.([\w$]+)\.([\w$]+);/.exec(text);
     const frame = /J\.([\w$]+)=L\.kaspJ\*K,J\.([\w$]+)=null[^]*?L\.kaspShown=S,J\.([\w$]+)\(""\+S\+L\.kaspX\)/.exec(text);
@@ -295,7 +295,7 @@ function damageHelpers(code) {
     const [, fontField, metrics, table] = glyphs;
     // the font's glyphs: every printable letter, unless a test takes some away
     const font = { [metrics]: { [table]: [] } };
-    for (let code = 32; code < 127; code++) font[metrics][table][code] = { width: 1 };
+    for (const code of [...Array(95).keys()].map((i) => i + 32).concat(0xd7)) font[metrics][table][code] = { width: 1 };
     const [, fadeFrom, age, rise, fadeTo] = keep;
     const [, kind, ordinal, amount, size] = hit;
     const [, lookText, crit, kill, colour, red, green, blue, label, colourField] = set;
@@ -328,25 +328,27 @@ function damageHelpers(code) {
     const turret = { x: 0 };
     // the battle's World, which the game makes new for each battle
     const battle = { world: {} };
-    const tank = { [skinField]: { [root]: () => ({ [position]: turret }) }, [worldGetter]: () => battle.world };
+    const makeTank = () => ({ [skinField]: { [root]: () => ({ [position]: turret }) }, [worldGetter]: () => battle.world });
+    const tank = makeTank();
     const number = () => ({ [age]: 0, [rise]: 0.33, [fadeFrom]: 1.7, [fadeTo]: 2, [label]: new Text() });
     const event = (value, opts = {}) => ({ [kind]: { [ordinal]: opts.kind ?? 0 }, [amount]: value, [crit]: !!opts.crit, [kill]: !!opts.kill });
     const look = (value, extra = '', paint = 'white') => ({ [lookText]: `${value}${extra}`, [colour]: game[paint], [size]: 14 });
     // a hit: the handler asks first, and when nothing comes back it makes a number (the game's start sets its text and colour)
     const shoot = (value, opts = {}, extra = '', paint = 'white', reuse = null) => {
         const e = event(value, opts), l = look(value, extra, paint);
-        const live = helpers.hit(tank, e, l);
+        const target = opts.tank ?? tank;
+        const live = helpers.hit(target, e, l);
         if (live !== null) return { live, look: l };
         const made = reuse ?? number();
         made[label][setText](l[lookText]);
         made[label][colourField] = l[colour];
-        helpers.made(tank, e, made, l);
+        helpers.made(target, e, made, l);
         return { made, look: l };
     };
     // the number after the game's per-frame method ran at this time (it calls ours only while a roll or a pop is on)
     const shown = (n) => ((n.kaspRoll || n.kaspPop) && helpers.frame(n), n[label].text);
     const rgb = (n) => [red, green, blue].map((ch) => Math.round(n[label][colourField][ch] * 1000) / 1000);
-    return { shoot, shown, rgb, clock, tank, game, turret, battle, font: font[metrics][table], fields: { age, fadeFrom, fadeTo, label, colourField, size, scale } };
+    return { shoot, shown, rgb, clock, tank, makeTank, game, turret, battle, font: font[metrics][table], fields: { age, fadeFrom, fadeTo, label, colourField, size, scale } };
 }
 
 test('damage total: hits within 1 s add up in one number; a pause of more starts a new one', { skip }, async () => {
@@ -604,6 +606,45 @@ test('damage total: BEST shows only when the font has every letter of it', { ski
     clock.now += 400;
     assert.equal(second.made.kaspGold, true);
     assert.equal(shown(second.made), '600', 'gold, but no BEST the game could not draw');
+});
+
+test('damage total: kills within 50 ms are one shot: only the last gets x2, x3, all pop together with a white flash', { skip }, async () => {
+    const { shoot, shown, rgb, clock, makeTank, fields } = damageHelpers((await patched({})).patchedCode);
+    const [a, b, c, d] = [makeTank(), makeTank(), makeTank(), makeTank()];
+    const first = shoot(300, { kill: true, tank: a }, '', 'red');
+    clock.now += 10;
+    const second = shoot(250, { kill: true, tank: b }, '', 'red');
+    shown(first.made);
+    assert.ok(Math.abs(first.made[fields.label][fields.scale] - 0.5 * 1.06 * 2) < 1e-9, 'the first pops again, 2 times for x2');
+    assert.deepEqual(rgb(first.made), [1, 1, 1], 'with a white flash');
+    clock.now += 10;
+    const third = shoot(200, { kill: true, tank: c }, '', 'red');
+    shown(first.made);
+    assert.ok(Math.abs(first.made[fields.label][fields.scale] - 0.5 * 1.06 * 2.3) < 1e-9, '2.3 times for x3');
+    clock.now += 450;
+    assert.deepEqual([first, second, third].map((k) => shown(k.made)), ['300', '250', '200  ×3'], 'one tag, on the last kill');
+    assert.deepEqual(rgb(first.made), [1, 0, 0], 'red again after the flash');
+    assert.equal(first.made[fields.label][fields.scale], 0.5 * 1.06, 'and back to its size');
+    clock.now += 100;
+    const later = shoot(100, { kill: true, tank: d }, '', 'red');
+    clock.now += 200;
+    assert.equal(shown(later.made), '100', 'a kill after the shot is on its own');
+});
+
+test('damage total: a plain x when the font has no times sign, nothing when it has neither', { skip }, async () => {
+    const { shoot, shown, clock, makeTank, font } = damageHelpers((await patched({})).patchedCode);
+    delete font[0xd7];
+    const [a, b, c, d] = [makeTank(), makeTank(), makeTank(), makeTank()];
+    shoot(300, { kill: true, tank: a }, '', 'red');
+    const second = shoot(250, { kill: true, tank: b }, '', 'red');
+    clock.now += 500;
+    assert.equal(shown(second.made), '250  x2', 'the font stand-in has no times sign');
+    delete font['x'.charCodeAt(0)];
+    clock.now += 100;
+    shoot(300, { kill: true, tank: c }, '', 'red');
+    const fourth = shoot(250, { kill: true, tank: d }, '', 'red');
+    clock.now += 500;
+    assert.equal(shown(fourth.made), '250');
 });
 
 test('damage total: a number of ours reused by the game mid-pop gets its own scale back', { skip }, async () => {
