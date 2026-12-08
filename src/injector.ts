@@ -23,6 +23,7 @@
 // The showroom part edits the garage's 3D code at start so it calls window.__kaspShowroom (src/modules/garage/showroom.ts) every frame.
 // The aim mark part puts the picked mark (src/aim_marks.ts) in place of the game's aim helper dot at start, and its hit flash
 // pictures load with the game's HUD pictures (window.__kaspAimTextures), for the flash the game will draw in the dot (in steps).
+// The damage total part makes the game's own damage number show one running total per enemy (kasp_dmgtotal), in the game's code.
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
@@ -3482,6 +3483,173 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_mar
         ];
     }
 
+    // The damage total (build-plan 39, part 2a): one number per enemy that adds up the player's hits, in place of the game's one
+    // number per hit. The game's handler on each tank (callableName="showEffect") runs only while its damage numbers setting is on:
+    //   function(t,n){if(!t.z11x_1)return vj;var i=function(t,n,i,r,e,u){...""+n+extra...switch(i.k3_1){case 0:s=e?new Yut(_,red,20,1.6):
+    //     r?new Yut(_,orange,20):new Yut(_,white,14);...}return s}(0,n.b11y_1,n.a11y_1,n.c11y_1,n.d11y_1,n.e11y_1),
+    //     r=function(t,n){return 20===n?<big pool>:<small pool>}(t,i.h11y_1).xy();r.r11z(<turret spot>,<font>,i),t.ezf().tzc(r)}
+    // t is the tank's handler, n the event (amount b11y_1, kind a11y_1, crit c11y_1, kill d11y_1, extra text), i the look (text
+    // f11y_1, colour g11y_1, size h11y_1). The number object's start method r11z copies the spot, sets its text (d69) and colour
+    // (a68_1) on its text object (h11z_1, "damageText") and its times: fast rise until o11z_1 (.33), full until p11z_1 (1.7),
+    // gone at q11z_1 (2), all times 1.6 for a kill; its per-frame method adds age l11z_1 times a random drift (m11z_1, n11z_1).
+    // Damage only (kind 0): a hit within 1 s of the last one on that tank adds to its live number and moves its fade to 1 s
+    // after this hit (1.3 s after a kill); otherwise a new number starts from the size 20 pool. Our numbers (kaspT, their
+    // tank's handler) stop drifting after the fast rise, roll up to each new total, take a heat colour (red on a kill),
+    // follow their tank's turret and pop on each hit; a kill's number stays where the tank died and floats up as it fades.
+    // Every spot is found by its shape; one missing skips the group and the game keeps its own numbers.
+    const DAMAGE_RESET_MS = 1000;
+    const DAMAGE_ROLL_MS = 200;
+    const DAMAGE_HEAT_FULL = 2000;
+    const DAMAGE_POP = 0.3;
+    const DAMAGE_POP_MS = 170;
+    const DAMAGE_POP_KILL = 0.7;
+    const DAMAGE_POP_KILL_MS = 380;
+
+    function patchDamageTotal(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the damage number's ${what} in this bundle, damage-total hook skipped`);
+            return null;
+        };
+        const named = code.indexOf('callableName="showEffect"');
+        if (named < 0 || code.indexOf('callableName="showEffect"', named + 1) >= 0) return skip('handler');
+        const from = Math.max(0, code.lastIndexOf('callableName=', named - 1), named - 3000);
+        const handlers = [
+            ...code
+                .slice(from, named + 25)
+                .matchAll(
+                    /function\(([\w$]+),([\w$]+)\)\{if\(!\1\.[\w$]+\)return [\w$]+;var ([\w$]+)=function\([\w$]+,[\w$]+,([\w$]+),[\w$]+,[\w$]+,[\w$]+\)\{[^]*?switch\(\4\.([\w$]+)\)\{case 0:[\w$]+=[\w$]+\?new ([\w$]+)\([^]*?\}\(0,\2\.([\w$]+),\2\.([\w$]+),\2\.[\w$]+,\2\.([\w$]+),\2\.[\w$]+\)(,([\w$]+)=)function\([\w$]+,([\w$]+)\)\{return 20===\12\?[^{}]*\}\(\1,\3\.([\w$]+)\)\.[\w$]+\(\);(\11\.([\w$]+)\()[^]*?(,\1\.[\w$]+\(\)\.[\w$]+\(\11\))\}\([\w$]+,[\w$]+\),[\w$]+\}\)\.callableName="showEffect"/g,
+                ),
+        ];
+        const handler = handlers[0];
+        if (handler === undefined || handlers.length !== 1) return skip('handler');
+        // the handler t, the event n, the look i, the kind's number k3_1, the look class, the amount b11y_1, the kind a11y_1, the
+        // kill flag d11y_1, ",r=", the number r, the size field h11y_1, "r.r11z(", the start method r11z and ",t.ezf().tzc(r)"
+        const [, tank, event, look, , ordinal, lookClass, amount, kind, kill, declare, num, , size, start, startName, add] = handler;
+        if (!tank || !event || !look || !ordinal || !lookClass || !amount || !kind || !kill || !declare || !num || !size || !start || !startName || !add) return skip('handler');
+        const at = from + handler.index;
+        // the "," of ",r=function(t,n){return 20==="
+        const declareAt = at + handler[0].indexOf(`)${declare}function(`, handler[0].indexOf(`(0,${event}.${amount},`)) + 1;
+        const startAt = at + handler[0].indexOf(`;${start}`) + 1;
+        const addAt = at + handler[0].lastIndexOf(`${add}}(`);
+        // the look class: function Yut(t,n,i,r){r=r===Ij?1:r,this.f11y_1=t,this.g11y_1=n,this.h11y_1=i,this.i11y_1=r}
+        const looks = [
+            ...code.matchAll(
+                new RegExp(
+                    String.raw`function ${escapeName(lookClass)}\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{\4=\4===[\w$]+\?1:\4,this\.([\w$]+)=\1,this\.([\w$]+)=\2,this\.${escapeName(size)}=\3,this\.[\w$]+=\4\}`,
+                    'g',
+                ),
+            ),
+        ];
+        const lookMade = looks[0];
+        if (lookMade === undefined || looks.length !== 1) return skip('look');
+        const [, , , , , text, colour] = lookMade;
+        // the number object's start method and its text object (function Hut(t){var n=t.h11z_1;...yx("damageText")})
+        const starts = [...code.matchAll(new RegExp(String.raw`\.${escapeName(startName)}=function\(([\w$]+),([\w$]+),([\w$]+)\)\{`, 'g'))];
+        const texts = [...code.matchAll(/function ([\w$]+)\(([\w$]+)\)\{var ([\w$]+)=\2\.([\w$]+);if\(null!=\3\)return \3;[\w$]+\("damageText"\)\}/g)];
+        const startMade = starts[0];
+        const textMade = texts[0];
+        if (startMade === undefined || starts.length !== 1 || textMade === undefined || texts.length !== 1) return skip('number object');
+        const [, accessor, , , label] = textMade;
+        if (!accessor || !label) return skip('number object');
+        const times = new RegExp(
+            String.raw`this\.([\w$]+)=0,this\.([\w$]+)=[\w$]+\([^()]*\),this\.([\w$]+)=-[\w$]+\([^()]*\),${escapeName(accessor ?? '')}\(this\)\.([\w$]+)\(${escapeName(startMade[3] ?? '')}\.${escapeName(text ?? '')}\),` +
+                String.raw`${escapeName(accessor ?? '')}\(this\)\.([\w$]+)=[\w$]+\.${escapeName(colour ?? '')},this\.([\w$]+)=\.33\*[\w$]+\.[\w$]+,this\.([\w$]+)=1\.7\*[\w$]+\.[\w$]+,this\.([\w$]+)=2\*[\w$]+\.[\w$]+\}`,
+        ).exec(code.slice(startMade.index, startMade.index + 1200));
+        if (times === null) return skip('times');
+        // the age l11z_1, the drifts m11z_1 and n11z_1, the text setter d69, the colour field a68_1, the rise end o11z_1, the fade
+        // start p11z_1 and the end q11z_1
+        const [, age, driftX, driftY, setText, colourField, rise, fadeFrom, fadeTo] = times;
+        const drifts = [driftX, driftY].map((drift) => {
+            const found = [...code.matchAll(new RegExp(String.raw`this\.${escapeName(age ?? '')}\*this\.${escapeName(drift ?? '')}\)`, 'g'))];
+            return found.length === 1 ? found[0] : undefined;
+        });
+        if (drifts.some((found) => found === undefined) || !new RegExp(String.raw`this\.${escapeName(age ?? '')}<this\.${escapeName(rise ?? '')}\?3\.33:1`).test(code)) return skip('drift');
+
+        // The per-frame method (the one with the fast rise's 3.33): our numbers follow their tank there, and roll and pop.
+        const frames = [...code.matchAll(new RegExp(String.raw`=function\([\w$]+,[\w$]+,[\w$]+\)\{[^{}]*?this\.${escapeName(age ?? '')}<this\.${escapeName(rise ?? '')}\?3\.33:1`, 'g'))];
+        const frame = frames[0];
+        if (frame === undefined || frames.length !== 1) return skip('per-frame method');
+        // the start method copies the hit spot into its own: this.k11z_1.k26(t),this.l11z_1=0
+        const copies = new RegExp(String.raw`this\.([\w$]+)\.([\w$]+)\(${escapeName(startMade[1] ?? '')}\),this\.${escapeName(age ?? '')}=0,`).exec(code.slice(startMade.index, startMade.index + 1200));
+        if (copies === null) return skip('spot');
+        const [, spot, copy] = copies;
+        // the hit spot is the turret's own position, which the game moves every frame:
+        //   function(t){var n=t.y11x_1;if(null!=n)return n;yx("weaponSkin")}(t).f11z().t35_1
+        const skins = [...code.slice(at, at + handler[0].length).matchAll(/var ([\w$]+)=[\w$]+\.([\w$]+);if\(null!=\1\)return \1;[\w$]+\("weaponSkin"\)\}\([\w$]+\)\.([\w$]+)\(\)\.([\w$]+),/g)];
+        const skin = skins[0];
+        if (skin === undefined || skins.length !== 1) return skip('turret spot');
+        const [, , skinField, root, position] = skin;
+        // the text's set method lays the glyphs out at its scale (j68_1, its size over the font's) and sizes its box from it, so
+        // the box stays centred; it skips the work when the text is the one it has (i68_1):
+        //   .d69=function(t){var n,i,r=(...);r!==this.i68_1&&(...var w=i*t.j68_1,d=u*t.j68_1;switch(...)...,this.i68_1=r))}
+        const sets = [...code.matchAll(new RegExp(String.raw`\.${escapeName(setText ?? '')}=function\(([\w$]+)\)\{var [^;]*;([\w$]+)!==this\.([\w$]+)&&\(`, 'g'))];
+        const textSet = sets[0];
+        const scales = textSet === undefined ? null : /var [\w$]+=[\w$]+\*[\w$]+\.([\w$]+),[\w$]+=[\w$]+\*[\w$]+\.\1;switch/.exec(code.slice(textSet.index, textSet.index + 1500));
+        if (textSet === undefined || sets.length !== 1 || scales === null) return skip('text scale');
+        const cached = textSet[3];
+        const scale = scales[1];
+        // the text's colour as the game draws it: tf(..., c.l2r_1, c.m2r_1, c.n2r_1, c.o2r_1*alpha), red, green, blue from 0 to 1
+        const channels = [
+            ...code.matchAll(
+                new RegExp(String.raw`\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.[\w$]+\*`, 'g'),
+            ),
+        ];
+        const drawn = channels[0];
+        if (drawn === undefined || channels.length !== 1) return skip('colour');
+        const [, red, green, blue] = drawn;
+
+        // kaspDmgHit: a damage hit within DAMAGE_RESET_MS of the last one on this tank adds to its live number and gives it back
+        // (the game then makes none); otherwise it starts the total and asks for a size 20 number. kaspDmgNew marks a new number
+        // as ours (or not), keeps it as the tank's live one, keeps its turret's position to follow and its text's own scale, and
+        // starts its roll from 0. kaspDmgKeep moves the fade start to 1 s after now (1.3 s for a kill). kaspDmgSet starts a roll
+        // to the new total over DAMAGE_ROLL_MS and a pop, and colours the number: the game's red for a kill (which also stops
+        // following, so the number floats up from where the tank died), otherwise heat (white at 0, yellow at half of
+        // DAMAGE_HEAT_FULL, orange from it on), on the number's own copy of the game's colour, so the game's shared colours never
+        // change. kaspDmgFrame, in the per-frame method while a roll or a pop is on, writes the text when its whole number or its
+        // scale changes: the pop grows the text by DAMAGE_POP (DAMAGE_POP_KILL for a kill) and eases back over DAMAGE_POP_MS
+        // (DAMAGE_POP_KILL_MS), and ends at exactly the text's own scale. A number of ours the game reuses for its own (one left
+        // in the middle of a pop, at a battle's end) gets its own scale back.
+        const amountOf = `+(""+N.${amount})`;
+        const heat =
+            `var H=Math.min(1,S/${DAMAGE_HEAT_FULL}),C=L.kaspC||(L.kaspC=Object.assign(Object.create(Object.getPrototypeOf(I.${colour})),I.${colour}));` +
+            `C.${red}=1,C.${green}=H<.5?1-.236*H:1.293-.822*H,C.${blue}=H<.5?1-1.396*H:.604-.604*H,L.${label}.${colourField}=C`;
+        const helpers =
+            `function kaspDmgKeep(L,K){L.${fadeFrom}=Math.max(L.${age},L.${rise})+(K?1.3:1),L.${fadeTo}=L.${fadeFrom}+.3,L.kaspKill=!!K}` +
+            `function kaspDmgValue(L){var D=(performance.now()-L.kaspRollAt)/${DAMAGE_ROLL_MS};return D>=1?L.kaspTo:L.kaspFrom+(L.kaspTo-L.kaspFrom)*D}` +
+            `function kaspDmgSet(L,S,I,N){L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,L.kaspX=I.${text}.slice((""+N.${amount}).length),` +
+            `L.kaspRollAt=L.kaspPopAt=performance.now(),L.kaspRoll=L.kaspPop=!0,L.kaspShown=null;` +
+            `if(N.${kill})L.${label}.${colourField}=I.${colour},L.kaspSrc=null;else{${heat}}}` +
+            `function kaspDmgFrame(L){var J=L.${label},V=L.kaspRoll?kaspDmgValue(L):L.kaspTo,S=Math.round(V),` +
+            `D=(performance.now()-L.kaspPopAt)/(L.kaspKill?${DAMAGE_POP_KILL_MS}:${DAMAGE_POP_MS}),K=L.kaspPop&&D<1?1+(L.kaspKill?${DAMAGE_POP_KILL}:${DAMAGE_POP})*Math.pow(1-D,3):1;` +
+            `V===L.kaspTo&&(L.kaspRoll=!1),1===K&&(L.kaspPop=!1),K!==L.kaspScale&&(L.kaspScale=K,J.${scale}=L.kaspJ*K,J.${cached}=null),` +
+            `(S!==L.kaspShown||null===J.${cached})&&(L.kaspShown=S,J.${setText}(""+S+L.kaspX))}` +
+            `function kaspDmgHit(T,N,I){if(0!==N.${kind}.${ordinal})return null;var A=${amountOf};if(!(A>=0))return null;` +
+            `var W=performance.now(),L=T.kaspL;if(null!=L&&L.kaspT===T&&W-T.kaspAt<=${DAMAGE_RESET_MS})return T.kaspSum+=A,T.kaspAt=W,` +
+            `kaspDmgKeep(L,N.${kill}),kaspDmgSet(L,T.kaspSum,I,N),N.${kill}&&(T.kaspL=null),L;return T.kaspSum=A,T.kaspAt=W,T.kaspL=null,I.${size}=20,null}` +
+            `function kaspDmgNew(T,N,R,I){R.kaspT=0===N.${kind}.${ordinal}&&${amountOf}>=0?T:null;if(null!=R.kaspT){var G=T.${skinField};` +
+            `T.kaspL=N.${kill}?null:R,R.kaspSrc=null!=G?G.${root}().${position}:null,null==R.kaspJ&&(R.kaspJ=R.${label}.${scale}),R.kaspScale=1,` +
+            `R.kaspTo=0,R.kaspRoll=!1,kaspDmgKeep(R,N.${kill}),kaspDmgSet(R,T.kaspSum,I,N)}` +
+            `else if(null!=R.kaspJ&&1!==R.kaspScale){var J=R.${label};J.${scale}=R.kaspJ,J.${cached}=null,J.${setText}(I.${text}),R.kaspScale=1}}`;
+        // our numbers stop drifting after the fast rise; a kill's number rises during its fade
+        const lift = `(this.kaspKill&&this.${age}>this.${fadeFrom}?2*(this.${age}-this.${fadeFrom}):0)`;
+        const freeze = (drift: string, up: boolean): string =>
+            `(null!=this.kaspT?Math.min(this.${age},this.${rise})${up ? `+${lift}` : ''}:this.${age})*this.${drift})`;
+        return [
+            { at: lookMade.index, length: 0, text: helpers },
+            { at: declareAt + 1, length: 0, text: `kaspR=kaspDmgHit(${tank},${event},${look}),` },
+            { at: declareAt + declare.length, length: 0, text: `null!=kaspR?kaspR:` },
+            { at: startAt, length: 0, text: 'null==kaspR&&(' },
+            { at: addAt, length: 0, text: `,kaspDmgNew(${tank},${event},${num},${look})` },
+            { at: addAt + add.length, length: 0, text: ')' },
+            {
+                at: frame.index + frame[0].indexOf('{') + 1,
+                length: 0,
+                text: `null!=this.kaspT&&(null!=this.kaspSrc&&this.${spot}.${copy}(this.kaspSrc),(this.kaspRoll||this.kaspPop)&&kaspDmgFrame(this)),`,
+            },
+            ...drifts.map((found, i) => ({ at: found?.index ?? 0, length: found?.[0].length ?? 0, text: freeze([driftX, driftY][i] ?? '', i === 1) })),
+        ];
+    }
+
     // The bundle with every hook that could be added, and the labels of those hooks.
     function patchBundle(code: string): { readonly code: string; readonly hooked: string[] } {
         // Each patch reads the game's original code and reports its edits as one group; they all go in together at the end.
@@ -3556,6 +3724,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture } from './aim_mar
         if (isOn('kasp_aimmark') && addGroup('aim-mark', patchAimMark(code))) {
             if (isOn('kasp_aimflash')) addGroup('aim-flash', patchAimFlash(code), ['aim-mark']);
         }
+        if (isOn('kasp_dmgtotal')) addGroup('damage-total', patchDamageTotal(code));
         if (theme !== null) {
             const coloured = patchColours(code, theme);
             if (coloured.count > 0) addGroup(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`, coloured.edits);

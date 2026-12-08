@@ -253,3 +253,217 @@ test('hit flash step 2: with no flash pictures loaded the dot element makes noth
     assert.equal(element.kaspF, undefined);
     assert.equal(window.__kaspAimHit, undefined);
 });
+
+// The damage total (part 2a): the showEffect handler asks kaspDmgHit before taking a number from its pools, starts and adds a
+// new number only when none is given back, and our numbers stop drifting after the fast rise.
+test('damage total: the game number handler asks for a live number first, and our numbers stop drifting', { skip }, async () => {
+    const run = await patched({});
+    assert.ok(run.hooked.some((hook) => hook.startsWith('damage-total')), `damage-total did not go in: ${run.warnings.join('; ')}`);
+    const code = run.patchedCode;
+    const handler = /function\(([\w$]+),([\w$]+)\)\{if\(!\1\.[\w$]+\)return [\w$]+;var ([\w$]+)=function[^]*?\),kaspR=kaspDmgHit\(\1,\2,\3\),([\w$]+)=null!=kaspR\?kaspR:function\([^]*?;null==kaspR&&\(\4\.[\w$]+\([^]*?\),kaspDmgNew\(\1,\2,\4,\3\),\1\.[\w$]+\(\)\.[\w$]+\(\4\)\)\}\([\w$]+,[\w$]+\),[\w$]+\}\)\.callableName="showEffect"/.exec(code);
+    assert.ok(handler !== null, 'the showEffect handler is not edited as expected');
+    assert.equal(code.split('(null!=this.kaspT?Math.min(this.').length, 3, 'both drifts should stop for our numbers');
+});
+
+test('damage total: off leaves the game numbers alone', { skip }, async () => {
+    const run = await patched({ kasp_dmgtotal: '0' });
+    assert.ok(!run.hooked.some((hook) => hook.startsWith('damage-total')));
+    assert.ok(!run.patchedCode.includes('kaspDmg'));
+});
+
+// The helpers as the injector wrote them, run on stand-ins for the tank's handler, the event, the look, the number object and
+// the game's colour.
+function damageHelpers(code) {
+    const start = code.indexOf('function kaspDmgKeep(');
+    const text = code.slice(start, code.indexOf('}}', code.indexOf('function kaspDmgNew(')) + 2);
+    const keep = /L\.([\w$]+)=Math\.max\(L\.([\w$]+),L\.([\w$]+)\)\+\(K\?1\.3:1\),L\.([\w$]+)=L\.\1\+\.3/.exec(text);
+    const hit = /N\.([\w$]+)\.([\w$]+)\)return null;var A=\+\(""\+N\.([\w$]+)\)[^]*?I\.([\w$]+)=20,null\}/.exec(text);
+    const set = /L\.kaspX=I\.([\w$]+)\.slice[^]*?if\(N\.([\w$]+)\)L\.([\w$]+)\.([\w$]+)=I\.([\w$]+),L\.kaspSrc=null;else\{[^]*?C\.([\w$]+)=1,C\.([\w$]+)=[^,]*,C\.([\w$]+)=/.exec(text);
+    const frame = /J\.([\w$]+)=L\.kaspJ\*K,J\.([\w$]+)=null[^]*?L\.kaspShown=S,J\.([\w$]+)\(""\+S\+L\.kaspX\)/.exec(text);
+    const skin = /var G=T\.([\w$]+);[^]*?G\.([\w$]+)\(\)\.([\w$]+)/.exec(text);
+    assert.ok(start > 0 && keep && hit && set && frame && skin, 'the damage helpers are not in the patched code');
+    const [, fadeFrom, age, rise, fadeTo] = keep;
+    const [, kind, ordinal, amount, size] = hit;
+    const [, lookText, kill, label, colourField, colour, red, green, blue] = set;
+    const [, scale, cached, setText] = frame;
+    const [, skinField, root, position] = skin;
+    const clock = { now: 1000 };
+    const helpers = new Function('performance', `${text}return{hit:kaspDmgHit,made:kaspDmgNew,frame:kaspDmgFrame}`)({ now: () => clock.now });
+    class Colour {
+        constructor(r, g, b) {
+            Object.assign(this, { [red]: r, [green]: g, [blue]: b, alpha: 1 });
+        }
+    }
+    // the game's text: lays out (and sizes its box) only when given a text it does not have
+    class Text {
+        constructor() {
+            this[scale] = 0.5;
+            this[cached] = '';
+            this.layouts = 0;
+        }
+        [setText](t) {
+            if (t === this[cached]) return;
+            this.text = t;
+            this.box = this[scale] * t.length;
+            this[cached] = t;
+            this.layouts++;
+        }
+    }
+    const game = { white: new Colour(1, 1, 1), orange: new Colour(1, 0.47, 0), red: new Colour(1, 0, 0) };
+    const turret = { x: 0 };
+    const tank = { [skinField]: { [root]: () => ({ [position]: turret }) } };
+    const number = () => ({ [age]: 0, [rise]: 0.33, [fadeFrom]: 1.7, [fadeTo]: 2, [label]: new Text() });
+    const event = (value, opts = {}) => ({ [kind]: { [ordinal]: opts.kind ?? 0 }, [amount]: value, [kill]: !!opts.kill });
+    const look = (value, extra = '', paint = 'white') => ({ [lookText]: `${value}${extra}`, [colour]: game[paint], [size]: 14 });
+    // a hit: the handler asks first, and when nothing comes back it makes a number (the game's start sets its text and colour)
+    const shoot = (value, opts = {}, extra = '', paint = 'white', reuse = null) => {
+        const e = event(value, opts), l = look(value, extra, paint);
+        const live = helpers.hit(tank, e, l);
+        if (live !== null) return { live, look: l };
+        const made = reuse ?? number();
+        made[label][setText](l[lookText]);
+        made[label][colourField] = l[colour];
+        helpers.made(tank, e, made, l);
+        return { made, look: l };
+    };
+    // the number after the game's per-frame method ran at this time (it calls ours only while a roll or a pop is on)
+    const shown = (n) => ((n.kaspRoll || n.kaspPop) && helpers.frame(n), n[label].text);
+    const rgb = (n) => [red, green, blue].map((ch) => Math.round(n[label][colourField][ch] * 1000) / 1000);
+    return { shoot, shown, rgb, clock, tank, game, turret, fields: { age, fadeFrom, fadeTo, label, colourField, size, scale } };
+}
+
+test('damage total: hits within 1 s add up in one number; a pause of more starts a new one', { skip }, async () => {
+    const { shoot, shown, clock, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(100);
+    assert.ok(first.made, 'the first hit should make a number');
+    assert.equal(first.look[fields.size], 20, 'our numbers come from the size 20 pool');
+    assert.ok(Math.abs(first.made[fields.fadeFrom] - 1.33) < 1e-9, 'kept until 1 s after the fast rise');
+    clock.now += 600;
+    first.made[fields.age] = 0.9;
+    const second = shoot(150);
+    assert.equal(second.live, first.made, 'a hit within 1 s goes to the same number');
+    clock.now += 200;
+    assert.equal(shown(first.made), '250');
+    assert.ok(Math.abs(first.made[fields.fadeFrom] - 1.9) < 1e-9 && Math.abs(first.made[fields.fadeTo] - 2.2) < 1e-9);
+    clock.now += 1001;
+    const third = shoot(40);
+    assert.ok(third.made && third.made !== first.made, 'after more than 1 s a new number starts');
+    clock.now += 200;
+    assert.equal(shown(third.made), '40');
+});
+
+test('damage total: the number counts up to each new total in 0.2 s, from 0 on a new number', { skip }, async () => {
+    const { shoot, shown, clock } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(200);
+    assert.equal(shown(first.made), '0', 'a new number starts its count at 0');
+    clock.now += 100;
+    assert.equal(shown(first.made), '100');
+    clock.now += 100;
+    assert.equal(shown(first.made), '200');
+    assert.equal(first.made.kaspRoll, false, 'the roll ends at the total');
+    shoot(100);
+    clock.now += 50;
+    assert.equal(shown(first.made), '225');
+    // a hit in the middle of a roll goes on from where the count is
+    shoot(100);
+    assert.equal(shown(first.made), '225');
+    clock.now += 200;
+    assert.equal(shown(first.made), '400');
+});
+
+test('damage total: heat colour goes white, yellow, orange with the total; a kill is the game red', { skip }, async () => {
+    const { shoot, rgb, clock, game, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(0.0001);
+    assert.deepEqual(rgb(first.made), [1, 1, 1]);
+    clock.now += 100;
+    shoot(1000, {}, '', 'orange');
+    assert.deepEqual(rgb(first.made), [1, 0.882, 0.302], 'yellow at 1000');
+    clock.now += 100;
+    shoot(1500);
+    assert.deepEqual(rgb(first.made), [1, 0.471, 0], 'orange from 2000 on');
+    assert.notEqual(first.made[fields.label][fields.colourField], game.white, 'the game colour itself must not change');
+    assert.deepEqual([game.white, game.orange].map((c) => Object.values(c)), [[1, 1, 1, 1], [1, 0.47, 0, 1]]);
+    clock.now += 100;
+    shoot(10, { kill: true }, '', 'red');
+    assert.equal(first.made[fields.label][fields.colourField], game.red);
+});
+
+test('damage total: the extra text stays after the total, and a kill ends the total', { skip }, async () => {
+    const { shoot, shown, clock, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(100, {}, '  x2');
+    clock.now += 200;
+    shoot(55.4, {}, '  x2');
+    clock.now += 200;
+    assert.equal(shown(first.made), '155  x2');
+    const killed = shoot(300, { kill: true }, '', 'red');
+    assert.equal(killed.live, first.made);
+    clock.now += 200;
+    assert.equal(shown(first.made), '455');
+    assert.ok(Math.abs(first.made[fields.fadeFrom] - 1.63) < 1e-9, 'a kill stays 1.3 s');
+    clock.now += 100;
+    const after = shoot(20);
+    assert.ok(after.made, 'after a kill the next hit starts a new number');
+});
+
+test('damage total: heals and other kinds stay the game own numbers', { skip }, async () => {
+    const { shoot, clock, tank } = damageHelpers((await patched({})).patchedCode);
+    shoot(100);
+    clock.now += 100;
+    const heal = shoot(80, { kind: 1 });
+    assert.ok(heal.made, 'a heal makes its own number');
+    assert.equal(heal.made.kaspT, null, 'a heal number is not ours');
+    assert.notEqual(tank.kaspL, heal.made);
+    assert.equal(heal.made.kaspRoll, undefined, 'a heal number does not roll');
+});
+
+test('damage total: the per-frame method follows, rolls and pops only our numbers', { skip }, async () => {
+    const code = (await patched({})).patchedCode;
+    assert.equal(code.split(/\{null!=this\.kaspT&&\(null!=this\.kaspSrc&&this\.[\w$]+\.[\w$]+\(this\.kaspSrc\),\(this\.kaspRoll\|\|this\.kaspPop\)&&kaspDmgFrame\(this\)\),/).length, 2);
+    assert.equal(code.split('(this.kaspKill&&this.').length, 2, 'only the upward drift lifts a kill');
+});
+
+test('damage total: our number keeps the turret position to follow; a kill stops following', { skip }, async () => {
+    const { shoot, clock, turret } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(100);
+    assert.equal(first.made.kaspSrc, turret, 'the number should follow the turret position object');
+    clock.now += 100;
+    shoot(50, { kill: true }, '', 'red');
+    assert.equal(first.made.kaspSrc, null, 'after a kill the number stays where the tank died');
+    assert.equal(first.made.kaspKill, true);
+});
+
+test('damage total: each hit pops the text 1.3 times and eases back in 170 ms, a kill 1.7 times in 380 ms, box with it', { skip }, async () => {
+    const { shoot, shown, clock, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(100);
+    const text = first.made[fields.label];
+    shown(first.made);
+    assert.ok(Math.abs(text[fields.scale] - 0.65) < 1e-9, 'popped to 1.3 times its own scale');
+    assert.ok(Math.abs(text.box - 0.65) < 1e-9, 'the box is laid out at the popped scale');
+    clock.now += 85;
+    shown(first.made);
+    assert.ok(Math.abs(text[fields.scale] - 0.5 * (1 + 0.3 * 0.125)) < 1e-9, 'half way eased');
+    clock.now += 85;
+    shown(first.made);
+    assert.equal(text[fields.scale], 0.5, 'back at exactly its own scale');
+    assert.equal(first.made.kaspPop, false);
+    const before = text.layouts;
+    shown(first.made);
+    assert.equal(text.layouts, before, 'nothing is laid out once the roll and the pop are over');
+    shoot(300, { kill: true }, '', 'red');
+    shown(first.made);
+    assert.ok(Math.abs(text[fields.scale] - 0.85) < 1e-9, 'a kill pops 1.7 times');
+    clock.now += 380;
+    shown(first.made);
+    assert.equal(text[fields.scale], 0.5);
+});
+
+test('damage total: a number of ours reused by the game mid-pop gets its own scale back', { skip }, async () => {
+    const { shoot, shown, clock, fields } = damageHelpers((await patched({})).patchedCode);
+    const first = shoot(100);
+    shown(first.made);
+    clock.now += 2000;
+    const heal = shoot(80, { kind: 1 }, '', 'white', first.made);
+    assert.equal(heal.made, first.made);
+    assert.equal(first.made[fields.label][fields.scale], 0.5);
+    assert.equal(first.made[fields.label].text, '80');
+});

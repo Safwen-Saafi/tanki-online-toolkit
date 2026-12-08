@@ -563,6 +563,18 @@ startBox('settings-tab', (feature) => {
                 RU: 'Вспыхивает на прицеле при каждом попадании по врагу: белым при попадании, оранжевым при крите, красным при уничтожении. «Захват цели» вспыхивает линиями в просветах, остальные прицелы — крестом.',
             },
         },
+        // Read by the injector when the game starts (build-plan 39, part 2): the game's own damage number shows one running total
+        // per enemy. Not tied to Custom aim mark.
+        {
+            key: 'kasp_dmgtotal',
+            group: 'aim',
+            live: false,
+            label: { EN: 'Damage total', RU: 'Суммарный урон' },
+            hint: {
+                EN: "Shows one number over each enemy that adds up all your damage to it, in place of the game's number for every hit. It follows the tank, counts up and pops with each hit, and warms from white to yellow to orange as it grows. After 1 second with no hit on that enemy it starts again; a kill turns it red. The game draws it itself, so FPS does not drop. The game's own damage numbers setting must be on.",
+                RU: 'Показывает над каждым врагом одно число, которое складывает весь ваш урон по нему, вместо отдельного числа на каждое попадание. Оно следует за танком, растёт и подпрыгивает с каждым попаданием и нагревается от белого к жёлтому и оранжевому. Если по врагу не попадать 1 секунду, счёт начинается заново; при уничтожении число становится красным. Его рисует сама игра, так что FPS не падает. В настройках игры должен быть включён показ урона.',
+            },
+        },
         // Read by loading_screens.ts when the page starts (build-plan 30); drawn above the three picture rows.
         {
             key: 'kasp_loadingart',
