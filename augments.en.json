@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "language": "EN",
-  "generatedAt": "2026-12-07T17:26:19Z",
+  "generatedAt": "2026-12-08T16:59:48Z",
   "items": {
     "firebird": {
       "Adrenaline": {
@@ -1569,10 +1569,11 @@
       "Hyperspeed Shells": {
         "name": "Hyperspeed Shells",
         "advantages": [
-          "Projectile speed: +100%",
-          "Weak damage: 400%",
+          "Maximum projectile speed: +100%",
+          "Minimum projectile speed: +100%",
+          "Shell speed after ricochet: +100%",
+          "Weak damage: 300%",
           "Range of max. damage: -50%",
-          "Range of min. damage: -25%",
           "Highlighting distance: +100%"
         ],
         "disadvantages": [
@@ -2583,6 +2584,17 @@
         ],
         "disadvantages": [
           "Time between two shots: +100%"
+        ],
+        "rarity": "exotic"
+      },
+      "Adaptive Reload": {
+        "name": "Adaptive Reload",
+        "advantages": [
+          "Reload time reduction when hitting an enemy with its second shot: -90%",
+          "Recoil: -50%"
+        ],
+        "disadvantages": [
+          "Additional combo damage: 0"
         ],
         "rarity": "exotic"
       },
