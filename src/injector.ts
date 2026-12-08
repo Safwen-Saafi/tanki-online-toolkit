@@ -912,8 +912,32 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     let settingsTabWarned = false;
 
     function exactlyOne(code: string, pattern: RegExp): RegExpExecArray | null {
-        const found = [...code.matchAll(pattern)];
+        const found = allOf(code, pattern);
         return found.length === 1 ? found[0] : null;
+    }
+
+    // Every match of a 'g' pattern, as code.matchAll gives them. A pattern that starts with a name ([\w$]+, kept or not) followed
+    // by text that cannot be part of a name is searched with that name read backwards from the text (a look-behind), and each
+    // match then given back its name: a pattern that starts with any name is tried at every place of the 10 MB file (about 45 ms),
+    // one that starts with plain text only where that text is (about 5 to 10 ms; the same matches, saved game file, 2026-12-08).
+    // Look-behinds before the name, as in (?<![\w$.])([\w$]+)\(, and plain text before it, as in \.([\w$]+)=function (a dot is
+    // everywhere in the file, "=function(" far less), go in with it; the name may be kept by number or by role.
+    const NAME_LEAD = /^(?:\(\?<!(?:\\.|[^()\\])*\))*((?:\\[.(){}[\]]|[=,;:"!<> ])*)(?:\[\\w\$\]\+|\((?:\?<\w+>)?\[\\w\$\]\+\))(?=\\[.()[\]{}+*?|/^]|[=,;:"'!<>&%\- ])/;
+    function allOf(code: string, pattern: RegExp): RegExpExecArray[] {
+        const lead = NAME_LEAD.exec(pattern.source);
+        if (lead === null) return [...code.matchAll(pattern)];
+        const before = (lead[1] ?? '').replace(/\\/g, '').length;
+        const behind = new RegExp(`(?<=${lead[0]})${pattern.source.slice(lead[0].length)}`, pattern.flags);
+        return [...code.matchAll(behind)].map((found) => {
+            const end = found.index + found[0].length;
+            // (the look-behind read the whole name, as a forwards search does, and the plain text before it)
+            let start = found.index;
+            while (start > 0 && /[\w$]/.test(code[start - 1] ?? '')) start--;
+            start -= before;
+            found[0] = code.slice(start, end);
+            found.index = start;
+            return found;
+        });
     }
 
     // A name read from the game's script (letters, digits, _ and $), made safe to search with: a bare $ in a pattern means
@@ -1158,7 +1182,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             warn(`${LOG} could not find the protection ${what} in this bundle, protection-colours hook skipped`);
             return null;
         };
-        const icons = [...code.matchAll(PROTECTION_ICON)];
+        const icons = allOf(code, PROTECTION_ICON);
         if (icons.length !== 2 || icons[0][4] !== icons[1][4] || icons[0][5] !== icons[1][5]) return skip('icons');
         const row = rowFieldsOf(code);
         if (row === null) return skip('row fields');
@@ -1823,7 +1847,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // order). Each frame, after the drone moved, the model and these names go to showroom.ts (window.__kaspShowroom.parts). Missing:
         // no animation, the rest of the showroom stays.
         const setters = [...code.matchAll(new RegExp(String.raw`\.${N}=function\(t\)\{if\(${N}\(this\.${N},t\)\)return ${N};(?:this\.${N}=null;)?var n=this\.(${N});null==n\|\|\(this\.${N}\.${N}\(\),this\.(${N})\(n\)\);var i=this\.(${N});null==i\|\|this\.\2\(i\),this\.${N}=t;`, 'g'))]
-            .filter((s) => !MODULE_BORDER.test(code.slice(Math.min(s.index ?? 0, update.index), Math.max(s.index ?? 0, update.index))))
+            .filter((s) => !borderBetween(code, Math.min(s.index ?? 0, update.index), Math.max(s.index ?? 0, update.index)))
             .map((s) => {
                 // the setter's floor copy is turned over by its size: <copy>.<size>.<z> = -1 * <copy>.<size>.<z>, the size field's name
                 const after = code.slice((s.index ?? 0) + s[0].length, (s.index ?? 0) + s[0].length + 800);
@@ -1931,12 +1955,12 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // the engine's module, as the garage tank's module names it (the last import of the settings class before the settings)
         const imports = [...code.matchAll(new RegExp(R`[,{ ]${asPattern(settingsClass)}=(${N})\.\$_\$\.(${N})(?=[,;])`, 'g'))].filter((m) => (m.index ?? 0) < config.index);
         const engineImport = imports[imports.length - 1];
-        if (engineImport === undefined || MODULE_BORDER.test(code.slice(engineImport.index ?? 0, config.index))) return plain('engine module');
+        if (engineImport === undefined || borderBetween(code, engineImport.index ?? 0, config.index)) return plain('engine module');
         const [, engine, settingsKey] = engineImport;
         const configText = exactlyOne(code, /\(([\w$]+)\)\.toString=function\(\)\{return"Config\(useSpecular="/g);
         const helper = exactlyOne(code, new RegExp(R`t\.\$_\$\.(${N})=function\(t,n,i\)\{var r,e=new ${N}\(${N}\(t,n,\(r=i,function\(t,n\)\{return r\.(${N})\(\)\}\)\)\);return ${N}\.${N}\(e\)\}`, 'g'));
         const exported = configText === null ? null : exactlyOne(code, new RegExp(R`t\.\$_\$\.${asPattern(settingsKey)}=${asPattern(configText[1])}(?=[,;])`, 'g'));
-        if (helper === null || exported === null || MODULE_BORDER.test(code.slice(Math.min(helper.index, exported.index), Math.max(helper.index, exported.index)))) return plain('texture helper');
+        if (helper === null || exported === null || borderBetween(code, Math.min(helper.index, exported.index), Math.max(helper.index, exported.index))) return plain('texture helper');
         const [, helperKey, colourMethod] = helper;
         const loader = exactlyOne(code, new RegExp(R`${N}\.(${N})\.(${N})\(${N},${N},"tank part specular"\)`, 'g'));
         if (loader === null) return plain('texture maker');
@@ -2208,7 +2232,28 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // a store holder class (its getter, given): the class name is captured
     const storeHolder = (get: string): RegExp =>
         new RegExp(`\\(([\\w$]+)\\)\\.${asPattern(get)}=function\\(\\)\\{var [\\w$]+=[\\w$]+;return this\\.[\\w$]+\\.[\\w$]+\\(this,[\\w$]+\\("store",`, 'g');
-    const MODULE_BORDER = /[},]\s*\d{2,6}:(?:\([\w$],[\w$],[\w$]\)=>|function\([\w$],[\w$],[\w$]\))\{/;
+    const MODULE_BORDER = /[},]\s*\d{2,6}:(?:\([\w$],[\w$],[\w$]\)=>|function\([\w$],[\w$],[\w$]\))\{/g;
+    // Whether a module border lies whole between `from` and `to` (none when `to` is not after `from`). The file's borders are
+    // listed once (one search, about 8 ms) and looked up: a search between the two places went through up to 2.6 MB each time
+    // (the game's biggest module), and the combos reader asks 612 times, about 340 ms (saved game file, 2026-12-08).
+    let borders: { readonly code: string; readonly starts: readonly number[]; readonly ends: readonly number[] } | null = null;
+    function borderBetween(code: string, from: number, to: number): boolean {
+        if (to <= from) return false;
+        if (borders?.code !== code) {
+            const found = [...code.matchAll(MODULE_BORDER)];
+            borders = { code, starts: found.map((m) => m.index), ends: found.map((m) => m.index + m[0].length) };
+        }
+        // the first border that starts at `from` or after
+        const { starts, ends } = borders;
+        let low = 0;
+        let high = starts.length;
+        while (low < high) {
+            const mid = (low + high) >> 1;
+            if ((starts[mid] ?? 0) < from) low = mid + 1;
+            else high = mid;
+        }
+        return low < starts.length && (ends[low] ?? Infinity) <= to;
+    }
 
     function patchLobbyModes(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
@@ -2229,12 +2274,12 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (calls.length < 8) return skip('list');
         const last = Math.max(...calls.map((c) => c.index ?? 0));
         const first = Math.min(...calls.map((c) => c.index ?? 0));
-        if (MODULE_BORDER.test(code.slice(Math.min(makerAt, first), Math.max(makerAt, last)))) return skip('module');
+        if (borderBetween(code, Math.min(makerAt, first), Math.max(makerAt, last))) return skip('module');
         // a store holder in the same module, with its getter
         let holder: string | null = null;
         for (const found of code.matchAll(storeHolder(store))) {
             const at = found.index ?? 0;
-            if (MODULE_BORDER.test(code.slice(Math.min(at, makerAt), Math.max(at, makerAt)))) continue;
+            if (borderBetween(code, Math.min(at, makerAt), Math.max(at, makerAt))) continue;
             const getter = new RegExp(`function ([\\w$]+)\\(\\)\\{return null==([\\w$]+)&&new ${asPattern(found[1])},\\2\\}`).exec(code);
             if (getter !== null) {
                 holder = getter[1];
@@ -2287,10 +2332,10 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const switcherAt = switcher.index;
         let holder: string | null = null;
         const call = new RegExp(`([\\w$]+)\\(\\)\\.${asPattern(get)}\\(\\)\\.${asPattern(dispatch)}\\(`, 'g');
-        for (const found of code.slice(Math.max(0, switcherAt - 2000000), switcherAt).matchAll(call)) holder = found[1];
+        for (const found of allOf(code.slice(Math.max(0, switcherAt - 2000000), switcherAt), call)) holder = found[1];
         if (holder === null) return skip('store');
         const holderAt = code.lastIndexOf(`${holder}().${get}().${dispatch}(`, switcherAt);
-        if (MODULE_BORDER.test(code.slice(holderAt, switcherAt))) return skip('store module');
+        if (borderBetween(code, holderAt, switcherAt)) return skip('store module');
         // the root, where it draws the lobby (St(Rt) with Mu) or the switcher (St(It) with Du)
         const root = one(R`var (${N})=(${N})\((${N})\);n\.(${N})\(\1,(${N})\)\}\}else if\(function\(t,n\)\{return!!\(n instanceof ${N}(?:\|\|n instanceof ${N})*\)\|\|n instanceof ${N}\}\(0,i\)\)if\(t\.${N}\.${N}\)\{var ${N}=\2\(${N}\);n\.\4\(${N},${N}\)\}else\{`);
         if (root === null || root.index === undefined) return skip('root');
@@ -2364,7 +2409,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (start === null || start.index === undefined) return skip('group start');
         // all in the friends menu's module, so the names reach it
         for (const at of [tick.index, clear.index ?? 0, send.index ?? 0, words[0].index ?? 0, open.index, start.index]) {
-            if (MODULE_BORDER.test(code.slice(Math.min(at, menu.index), Math.max(at, menu.index)))) return skip('module');
+            if (borderBetween(code, Math.min(at, menu.index), Math.max(at, menu.index))) return skip('module');
         }
         // The player menu draws its own items first and the screen's extra items ("Remove friend") last, after its other parts. The
         // invite goes first (owner 2026-11-25): it is marked (__kaspFirst), the menu draws marked items right after the player's name
@@ -2447,7 +2492,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         };
         const R = String.raw;
         const N = '[\\w$]+';
-        const sameModule = (a: number, b: number): boolean => !MODULE_BORDER.test(code.slice(Math.min(a, b), Math.max(a, b)));
+        const sameModule = (a: number, b: number): boolean => !borderBetween(code, Math.min(a, b), Math.max(a, b));
         // the names a data class's toString spells out, in their order
         const dataFields = (label: string): Record<string, string> | null => {
             const found = exactlyOne(code, new RegExp(R`toString=function\(\)\{return"${label}\(([^}]*?)"\}`, 'g'));
@@ -2546,7 +2591,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (storeNamesFound === null) return skip('store names');
         // a store holder this module calls: a one-instance getter, function X(){return null==Y&&new Z,Y}
         const holders = new Set<string>();
-        for (const call of code.matchAll(new RegExp(R`(?<![\w$.])(${N})\(\)\.${asPattern(storeNamesFound.get)}\(\)`, 'g'))) {
+        for (const call of allOf(code, new RegExp(R`(?<![\w$.])(${N})\(\)\.${asPattern(storeNamesFound.get)}\(\)`, 'g'))) {
             if (!sameModule(call.index ?? 0, mount.at)) continue;
             const getters = code.matchAll(new RegExp(R`function ${asPattern(call[1])}\(\)\{return null==(${N})&&new ${N},\1\}`, 'g'));
             if ([...getters].some((g) => sameModule(g.index ?? 0, mount.at))) holders.add(call[1]);
@@ -2710,7 +2755,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (open === null || open.index === undefined || code.lastIndexOf(MODULE_START, open.index) !== code.lastIndexOf(MODULE_START, tab.index)) {
             return skip('main screen click');
         }
-        const getters = new Set(Array.from(code.matchAll(new RegExp(R`[^\w$.](${N})\(\)\.${store}\(\)\.${send}\(new ${pick}\(`, 'g')), (m) => m[1]));
+        const getters = new Set(allOf(code, new RegExp(R`(?<![\w$.])(${N})\(\)\.${store}\(\)\.${send}\(new ${pick}\(`, 'g')).map((m) => m[1]));
         if (getters.size !== 1) return skip('store');
         const [getter] = getters;
         const paint = gameCategory(code, tab.index, field, 'PAINT');
@@ -2828,26 +2873,75 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // A pattern made from a piece of the game's code as we read it, with «role» in place of each name the game's builds change:
     // the first «role» stands for any name, each later one for that same name again, and a role in `known` for that exact name.
     // Every other character must be there as written, so a match proves the code is still the one we read, word for word.
-    function shapePattern(shape: string, known: Readonly<Record<string, string>> = {}): RegExp {
+    // With it, the shape's longest stretch of plain text (its anchor: the known names count as plain text), and the most text a
+    // match can have before and after it (a name taken as SHAPE_NAME_MAX characters at most; the longest in the game file is 85).
+    const SHAPE_NAME_MAX = 128;
+    type ShapeAnchor = { readonly text: string; readonly before: number; readonly after: number };
+    function shapePattern(shape: string, known: Readonly<Record<string, string>> = {}): { readonly pattern: RegExp; readonly anchor: ShapeAnchor | null } {
         const seen = new Set<string>();
         let source = '';
+        // the stretches of plain text, each with the most text before it
+        const runs: { text: string; before: number }[] = [{ text: '', before: 0 }];
+        let length = 0;
+        const plain = (text: string): void => {
+            (runs[runs.length - 1] as { text: string }).text += text;
+            length += text.length;
+        };
         for (const part of shape.split(/(«\w+»)/)) {
             const role = /^«(\w+)»$/.exec(part)?.[1];
             const name = role === undefined ? undefined : known[role];
-            if (role === undefined) source += part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
-            else if (name !== undefined) source += asPattern(name);
-            else if (seen.has(role)) source += `\\k<${role}>`;
+            if (role === undefined) {
+                source += part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+                plain(part);
+                continue;
+            }
+            if (name !== undefined) {
+                source += asPattern(name);
+                plain(name);
+                continue;
+            }
+            if (seen.has(role)) source += `\\k<${role}>`;
             else {
                 seen.add(role);
                 source += `(?<${role}>[\\w$]+)`;
             }
+            length += SHAPE_NAME_MAX;
+            runs.push({ text: '', before: length });
         }
-        return new RegExp(source, 'g');
+        const longest = runs.reduce((a, b) => (b.text.length > a.text.length ? b : a));
+        const anchor = longest.text === '' ? null : { text: longest.text, before: longest.before, after: length - longest.before - longest.text.length };
+        return { pattern: new RegExp(source, 'g'), anchor };
     }
 
     // The one place in the code with this shape, with the name each role stands for there; null when none or more than one.
+    // A shape whose anchor is in the file only a few times is matched only around those places (a plain text search through the
+    // file takes 2 to 5 ms, a shape about 10 to 50: saved game file, 2026-12-08); any other is matched through the whole file.
+    const SHAPE_ANCHOR_MIN = 8;
+    const SHAPE_ANCHOR_HITS = 64;
     function findShape(code: string, shape: string, known?: Readonly<Record<string, string>>): { readonly at: number; readonly text: string; readonly names: Readonly<Record<string, string>> } | null {
-        const found = exactlyOne(code, shapePattern(shape, known));
+        const { pattern, anchor } = shapePattern(shape, known);
+        const hits: number[] = [];
+        const anchored = anchor !== null && anchor.text.length >= SHAPE_ANCHOR_MIN;
+        if (anchored) {
+            for (let at = code.indexOf(anchor.text); at >= 0 && hits.length <= SHAPE_ANCHOR_HITS; at = code.indexOf(anchor.text, at + 1)) hits.push(at);
+        }
+        let found: RegExpExecArray | null;
+        if (!anchored || hits.length > SHAPE_ANCHOR_HITS) found = exactlyOne(code, pattern);
+        else {
+            // each place's stretch, widened so that no name is cut at either end (a forwards search reads a whole name)
+            const matches = new Map<number, RegExpExecArray>();
+            for (const at of hits) {
+                let start = Math.max(0, at - anchor.before);
+                while (start > 0 && /[\w$]/.test(code[start - 1] ?? '')) start--;
+                let end = Math.min(code.length, at + anchor.text.length + anchor.after);
+                while (end < code.length && /[\w$]/.test(code[end] ?? '')) end++;
+                for (const match of code.slice(start, end).matchAll(pattern)) {
+                    match.index += start;
+                    matches.set(match.index, match);
+                }
+            }
+            found = matches.size === 1 ? ([...matches.values()][0] ?? null) : null;
+        }
         return found === null || found.groups === undefined ? null : { at: found.index, text: found[0], names: found.groups };
     }
 
@@ -3141,7 +3235,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (loop === null) return skip('decal pass');
         const l = loop.names;
         // the pass that loop draws is the game's "Decals" pass
-        const pass = /([\w$]+)=new [\w$]+\("Decals",7\)/.exec(code);
+        const pass = allOf(code, /([\w$]+)=new [\w$]+\("Decals",7\)/g)[0] ?? null;
         const passGetter = new RegExp(`function ${asPattern(l['Df'] ?? '')}\\(\\)\\{return [\\w$]+\\(\\),${asPattern(pass?.[1] ?? '')}\\}`);
         if (pass === null || code.split('("Decals",7)').length !== 2 || !passGetter.test(code)) return skip('decal pass name');
         const item = findShape(code, DRAW_SURFACE_ITEM);
@@ -3723,10 +3817,17 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     }
 
     // The bundle with every hook that could be added, and the labels of those hooks.
-    function patchBundle(code: string): { readonly code: string; readonly hooked: string[] } {
+    function patchBundle(code: string): { readonly code: string; readonly hooked: string[]; readonly slowest: string } {
         // Each patch reads the game's original code and reports its edits as one group; they all go in together at the end.
         const groups: KaspEditGroup[] = [];
+        // How long each patch took, for the time line: a patch runs right before its addGroup, so the time since the last addGroup
+        // is its own (with the reading of a switched-off one counted in the next).
+        const took: [string, number][] = [];
+        let lastAt = performance.now();
         const addGroup = (label: string, edits: readonly Edit[] | null, needs?: readonly string[]): boolean => {
+            const now = performance.now();
+            took.push([label, now - lastAt]);
+            lastAt = now;
             if (edits === null) return false;
             groups.push(needs === undefined ? { label, edits } : { label, edits, needs });
             return true;
@@ -3801,7 +3902,16 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             const coloured = patchColours(code, theme);
             if (coloured.count > 0) addGroup(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`, coloured.edits);
         }
+        // (the border list holds the game's whole file: let it go)
+        borders = null;
+        const joinedAt = performance.now();
         const joined = joinEdits(code, groups, (line) => warn(`${LOG} ${line}`));
+        took.push(['joining the edits', performance.now() - joinedAt]);
+        const slowest = took
+            .filter(([, ms]) => ms >= 20)
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, ms]) => `${label} ${Math.round(ms)}`)
+            .join(', ');
         const went = new Set(joined.went);
         if (lobby !== null && went.has('lobby')) {
             lobbyNames = {
@@ -3810,7 +3920,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                 ...(lobby.pass !== null && went.has('lobby-pass') ? { pass: lobby.pass } : {}),
             };
         }
-        return { code: joined.code, hooked: joined.went };
+        return { code: joined.code, hooked: joined.went, slowest };
     }
 
     // An inline script runs while it is added, so its 10 MB of text can go right after.
@@ -3844,7 +3954,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             if (patched.hooked.includes('showroom')) showroomOn();
             if (lobbyNames !== null) lobbyOn(lobbyNames);
             if (patched.hooked.length > 0) done.push(`${LOG} hooks added to the game: ${patched.hooked.join(', ')}`);
-            done.push(`${LOG} patching the game's code took ${took} ms`);
+            // with the parts that took 20 ms or more, slowest first, so a slow hook shows by name
+            done.push(`${LOG} patching the game's code took ${took} ms${patched.slowest === '' ? '' : ` (in ms: ${patched.slowest})`}`);
         } catch (e: unknown) {
             warn(`${LOG} could not fetch the game bundle, starting it without the hook:`, e instanceof Error ? e.message : e);
             injectorRecord.original = true;
@@ -4344,8 +4455,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         let from = 0;
         let to = code.length;
         if (style !== undefined) {
-            const registered = new RegExp(`[\\w$]+\\(([\\w$]+),"${style}"`).exec(code);
-            if (registered === null) return null;
+            const registered = allOf(code, new RegExp(`[\\w$]+\\(([\\w$]+),"${style}"`, 'g'))[0];
+            if (registered === undefined) return null;
             to = registered.index;
             from = code.lastIndexOf(`function ${registered[1]}(){`, to);
             if (from < 0) return null;
@@ -4397,7 +4508,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             changedText.push([found.index, end]);
         }
         let t = 0;
-        for (const found of code.matchAll(COLOUR_CALL)) {
+        for (const found of allOf(code, COLOUR_CALL)) {
             const end = found.index + found[0].length;
             if (!outside(found.index, end)) continue;
             while (t < changedText.length && (changedText[t] as readonly [number, number])[1] <= found.index) t++;
