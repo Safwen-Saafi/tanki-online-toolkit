@@ -7,7 +7,9 @@
 // It runs in a feature box (core/box.ts; called feature here, since box names the game's panel box): switched off, our panel, the
 // preview, the big clip and the colours editor go. The tab button (the injector's) stays; opened after that, it shows an empty
 // panel until a reload, and closing settings no longer reloads for a start-up switch.
+import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture, DAMAGE_HEAT_FALLBACK, DAMAGE_HEAT_IDS, damageHeatPicture } from '../../aim_marks';
 import { GAME_CLASS } from '../../game_classes';
+import type { AimColour, AimMarkId, DamageHeatId } from '../../aim_marks';
 import { kaspRowLooks } from '../battle/battle_tab';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
@@ -43,7 +45,7 @@ startBox('settings-tab', (feature) => {
     const DIVIDER_CLASS = GAME_CLASS.settingsBorderLine;
     const DIVIDER_BLOCK_CLASS = GAME_CLASS.settingsBlock;
 
-    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'performance' | 'colour' | 'tabColours' | 'loading';
+    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'performance' | 'colour' | 'tabColours' | 'aim' | 'loading';
 
     interface Track {
         readonly file: string;
@@ -83,10 +85,12 @@ startBox('settings-tab', (feature) => {
         { id: 'shop', heading: { EN: 'Shop', RU: 'Магазин' } },
         { id: 'interface', heading: { EN: 'Interface', RU: 'Интерфейс' } },
         { id: 'performance', heading: { EN: 'Performance', RU: 'Производительность' } },
-        // No switch: its row of colour circles (THEME_COLOURS).
+        // No switch: its row of colour circles (THEME_PALETTE).
         { id: 'colour', heading: { EN: 'Game colour', RU: 'Цвет игры' } },
         // Its switch, then the row that opens the colours editor (makeTabColours).
         { id: 'tabColours', heading: { EN: 'Battle tab colours', RU: 'Цвета таблицы боя' } },
+        // Its switch, the mark dropdown, the colour circles (AIM_PALETTE), the hit flash switch (build-plan 39).
+        { id: 'aim', heading: { EN: 'Aim mark', RU: 'Прицел' } },
         // Its switch (the random pictures), then its three picture rows (LOADING_PICTURES).
         { id: 'loading', heading: { EN: 'Loading screens', RU: 'Экраны загрузки' } },
     ];
@@ -537,6 +541,52 @@ startBox('settings-tab', (feature) => {
                 RU: 'Таблица боя использует ваши цвета из «Изменить цвета» ниже вместо цветов игры, какой бы ни был цвет игры.',
             },
         },
+        // Read by the injector when the game starts (build-plan 39): the mark goes into the game's code in place of its aim dot.
+        {
+            key: 'kasp_aimmark',
+            group: 'aim',
+            live: false,
+            label: { EN: 'Custom aim mark', RU: 'Свой прицел' },
+            hint: {
+                EN: "Shows the mark you pick below in place of the game's small aim dot, in the colour you pick. The game draws it itself, so it costs no frames. The game's own aim dot setting must be on; its opacity and size settings still work.",
+                RU: 'Показывает выбранный ниже прицел вместо маленькой точки прицела игры, в выбранном цвете. Его рисует сама игра, так что FPS не падает. В настройках игры должна быть включена её точка прицела; её прозрачность и размер тоже работают.',
+            },
+        },
+        {
+            key: 'kasp_aimflash',
+            group: 'aim',
+            live: false,
+            needs: 'kasp_aimmark',
+            label: { EN: 'Hit flash', RU: 'Вспышка при попадании' },
+            hint: {
+                EN: 'Flashes on your aim mark each time you hit an enemy: white for a hit, orange for a critical hit, red for a kill. The Lock box flashes lines in its gaps, the other marks an X.',
+                RU: 'Вспыхивает на прицеле при каждом попадании по врагу: белым при попадании, оранжевым при крите, красным при уничтожении. «Захват цели» вспыхивает линиями в просветах, остальные прицелы — крестом.',
+            },
+        },
+        // Read by the injector when the game starts (build-plan 39, part 2): the game's own damage number shows one running total
+        // per enemy. Not tied to Custom aim mark.
+        {
+            key: 'kasp_dmgtotal',
+            group: 'aim',
+            live: false,
+            label: { EN: 'Damage total', RU: 'Суммарный урон' },
+            hint: {
+                EN: "Shows one number over each enemy that adds up all your damage to it, in place of the game's number for every hit. It follows the tank, counts up and pops with each hit, and warms up in the heat colours you pick below as it grows. After 1 second with no hit on that enemy it starts again; a kill turns it red. The game draws it itself, so FPS does not drop. The game's own damage numbers setting must be on.",
+                RU: 'Показывает над каждым врагом одно число, которое складывает весь ваш урон по нему, вместо отдельного числа на каждое попадание. Оно следует за танком, растёт и подпрыгивает с каждым попаданием и нагревается в выбранных ниже цветах нагрева. Если по врагу не попадать 1 секунду, счёт начинается заново; при уничтожении число становится красным. Его рисует сама игра, так что FPS не падает. В настройках игры должен быть включён показ урона.',
+            },
+        },
+        // Read by the injector when the game starts (build-plan 39, part 3): the damage total's extras, all on or all off.
+        {
+            key: 'kasp_dmgextras',
+            group: 'aim',
+            live: false,
+            needs: 'kasp_dmgtotal',
+            label: { EN: 'Damage total extras', RU: 'Эффекты суммарного урона' },
+            hint: {
+                EN: 'More on the damage total. A crit flashes it orange and pops it harder. It grows bigger as the total grows, and pops with a flash at each 1000. Your heals on teammates add up the same way, in green. A total that beats your best of the battle turns gold and says BEST. When one shot destroys two or more tanks, their numbers pop together and the last one shows ×2 (×3...). When the game counts an assist for you (a teammate destroys an enemy you hit), your number comes back purple with ASSIST.',
+                RU: 'Больше эффектов для суммарного урона. При крите число вспыхивает оранжевым и подпрыгивает сильнее. Оно растёт вместе с суммой, а на каждой 1000 подпрыгивает со вспышкой. Лечение союзников тоже складывается в одно число, зелёным. Если сумма побьёт ваш рекорд за бой, она станет золотой и покажет BEST. Если один выстрел уничтожит два танка или больше, их числа подпрыгнут вместе, а у последнего будет ×2 (×3...). Если игра засчитает вам помощь в уничтожении (врага, по которому вы попали, добил союзник), ваше число вернётся фиолетовым с надписью ASSIST.',
+            },
+        },
         // Read by loading_screens.ts when the page starts (build-plan 30); drawn above the three picture rows.
         {
             key: 'kasp_loadingart',
@@ -554,7 +604,7 @@ startBox('settings-tab', (feature) => {
         readonly value: string;
         // One text for every language (the chat languages are named in their own language), or one per language.
         readonly label: string | Record<KaspLanguageCode, string>;
-        // A small picture before the label (a file of the extension), as the game's Language dropdown shows its flags.
+        // A small picture before the label (a file of the extension, or a data: address), as the game's Language dropdown shows its flags.
         readonly picture?: string;
     }
 
@@ -599,6 +649,28 @@ startBox('settings-tab', (feature) => {
             ['ko', '한국어, KO'],
         ] as const
     ).map(([value, label]) => ({ value, label, picture: `flags/${value}.webp` }));
+
+    // The aim marks' names (build-plan 39); the marks themselves, their order and their pictures are src/aim_marks.ts's. Made before CHOICES,
+    // which reads them when the script starts.
+    const AIM_MARK_NAMES: Record<AimMarkId, Record<KaspLanguageCode, string>> = {
+        'gap-cross': { EN: 'Gap cross', RU: 'Крест с просветом' },
+        'cross-dot': { EN: 'Cross and dot', RU: 'Крест с точкой' },
+        'red-dot': { EN: 'Red dot ring', RU: 'Коллиматор' },
+        holo: { EN: 'Holo sight', RU: 'Голографический' },
+        'mil-dot': { EN: 'Mil-dot', RU: 'Милдот' },
+        'lock-box': { EN: 'Lock box', RU: 'Захват цели' },
+        diamond: { EN: 'Diamond', RU: 'Ромб' },
+        gunner: { EN: 'Tank gunner', RU: 'Прицел наводчика' },
+        'micro-cross': { EN: 'Micro cross', RU: 'Малый крест' },
+    };
+
+    // The heat colours' names (build-plan 39, part 3b); the colours themselves are src/aim_marks.ts's.
+    const DAMAGE_HEAT_NAMES: Record<DamageHeatId, Record<KaspLanguageCode, string>> = {
+        classic: { EN: 'Classic (yellow, orange)', RU: 'Классика (жёлтый, оранжевый)' },
+        ice: { EN: 'Ice (light blue, blue)', RU: 'Лёд (голубой, синий)' },
+        toxic: { EN: 'Toxic (lime, green)', RU: 'Кислота (лайм, зелёный)' },
+        royal: { EN: 'Royal (pink, purple)', RU: 'Королевский (розовый, фиолетовый)' },
+    };
 
     // The fallbacks are also written in chat_translation.ts (DEFAULT_TARGET and BUTTON_DEFAULTS), whose copy decides what happens
     // when nothing is saved. Change both together.
@@ -658,6 +730,31 @@ startBox('settings-tab', (feature) => {
                 { value: 'redalert', label: { EN: 'Red alert buzzer', RU: 'Красная тревога' } },
             ],
         },
+        // The aim mark (build-plan 39), read by the injector when the game starts; its fallback is aim_marks.ts's, which the injector
+        // reads too.
+        {
+            key: 'kasp_aimmark_shape',
+            after: 'kasp_aimmark',
+            title: { EN: 'Mark', RU: 'Вид прицела' },
+            hint: { EN: "Which mark shows in place of the game's aim dot.", RU: 'Какой прицел будет вместо точки прицела игры.' },
+            fallback: AIM_MARK_FALLBACK,
+            atStart: true,
+            options: AIM_MARK_IDS.map((id) => ({ value: id, label: AIM_MARK_NAMES[id], picture: aimMarkPicture(id, 'white') })),
+        },
+        // The damage total's heat colours (build-plan 39, part 3b), read by the injector when the game starts; its fallback is
+        // aim_marks.ts's, which the injector reads too.
+        {
+            key: 'kasp_dmgheat',
+            after: 'kasp_dmgtotal',
+            title: { EN: 'Heat colours', RU: 'Цвета нагрева' },
+            hint: {
+                EN: 'The colours the damage total warms through as it grows, from white to the last one. A kill is always red.',
+                RU: 'Цвета, через которые проходит суммарный урон по мере роста, от белого до последнего. При уничтожении число всегда красное.',
+            },
+            fallback: DAMAGE_HEAT_FALLBACK,
+            atStart: true,
+            options: DAMAGE_HEAT_IDS.map((id) => ({ value: id, label: DAMAGE_HEAT_NAMES[id], picture: damageHeatPicture(id) })),
+        },
         // The lobby's look (build-plan 26f), read by lobby.ts and hangar_files.ts when the game starts: the one list of lobby_looks.ts,
         // read from the page when the panel is drawn (pageLobbyLooks); without it the row is left out.
         {
@@ -704,16 +801,43 @@ startBox('settings-tab', (feature) => {
     // The game colour (build-plan 22), one circle each. The colour work is the injector's: it reads THEME_KEY when the game starts
     // and writes the colour into the game's code, so a new colour applies at the next start (the game restarts when the settings
     // close). The names are also in injector.ts (THEMES); change both together. Blue is the game's own look and is saved as no key.
+    // A row of colour circles: the key it saves, the value saved as no key, and its colours. A circle with no sample is filled by
+    // settings_tab.css (by data-kasp-colour), one with a sample in that colour.
+    interface PaletteEntry {
+        readonly key: string;
+        readonly fallback: string;
+        readonly colours: ReadonlyArray<{ readonly value: string; readonly label: Record<KaspLanguageCode, string>; readonly sample?: string }>;
+    }
     const THEME_KEY = 'kasp_theme';
-    const THEME_FALLBACK = 'blue';
-    const THEME_COLOURS: ReadonlyArray<{ value: string; label: Record<KaspLanguageCode, string> }> = [
-        { value: 'blue', label: { EN: "Blue (the game's own)", RU: 'Синий (как в игре)' } },
-        { value: 'pink', label: { EN: 'Pink', RU: 'Розовый' } },
-        { value: 'purple', label: { EN: 'Purple', RU: 'Фиолетовый' } },
-        { value: 'crimson', label: { EN: 'Crimson', RU: 'Багровый' } },
-        { value: 'teal', label: { EN: 'Teal', RU: 'Бирюзовый' } },
-        { value: 'bronze', label: { EN: 'Bronze', RU: 'Бронзовый' } },
-    ];
+    const THEME_PALETTE: PaletteEntry = {
+        key: THEME_KEY,
+        fallback: 'blue',
+        colours: [
+            { value: 'blue', label: { EN: "Blue (the game's own)", RU: 'Синий (как в игре)' } },
+            { value: 'pink', label: { EN: 'Pink', RU: 'Розовый' } },
+            { value: 'purple', label: { EN: 'Purple', RU: 'Фиолетовый' } },
+            { value: 'crimson', label: { EN: 'Crimson', RU: 'Багровый' } },
+            { value: 'teal', label: { EN: 'Teal', RU: 'Бирюзовый' } },
+            { value: 'bronze', label: { EN: 'Bronze', RU: 'Бронзовый' } },
+        ],
+    };
+    // The aim mark's colour (build-plan 39), under its switch, read by the injector when the game starts. The colours and the
+    // fallback are aim_marks.ts's, so each circle shows the mark's own colour.
+    const AIM_COLOUR_KEY = 'kasp_aimmark_colour';
+    const AIM_COLOUR_SWITCH = 'kasp_aimmark';
+    const AIM_COLOUR_NAMES: Record<AimColour, Record<KaspLanguageCode, string>> = {
+        white: { EN: 'White', RU: 'Белый' },
+        green: { EN: 'Green', RU: 'Зелёный' },
+        red: { EN: 'Red', RU: 'Красный' },
+        cyan: { EN: 'Cyan', RU: 'Голубой' },
+        yellow: { EN: 'Yellow', RU: 'Жёлтый' },
+        pink: { EN: 'Pink', RU: 'Розовый' },
+    };
+    const AIM_PALETTE: PaletteEntry = {
+        key: AIM_COLOUR_KEY,
+        fallback: AIM_COLOUR_FALLBACK,
+        colours: (Object.keys(AIM_COLOURS) as AimColour[]).map((name) => ({ value: name, label: AIM_COLOUR_NAMES[name], sample: AIM_COLOURS[name] })),
+    };
     const COLOUR_CHOSEN = 'kasp-chosen';
 
     // The volume sliders (owner 2026-11-29: players found the lobby too loud, some wanted it off; then the search alarm got its own),
@@ -819,6 +943,8 @@ startBox('settings-tab', (feature) => {
         | 'turnOn'
         | 'turnOff'
         | 'colourHint'
+        | 'aimColour'
+        | 'aimColourHint'
         | 'pictureHint'
         | 'enlarge'
         | 'closeZoom'
@@ -854,6 +980,11 @@ startBox('settings-tab', (feature) => {
         yourColours: { EN: 'Your colours', RU: 'Ваши цвета' },
         edit: { EN: 'Edit', RU: 'Изменить' },
         yourName: { EN: 'Your name', RU: 'Ваш ник' },
+        aimColour: { EN: 'Colour', RU: 'Цвет прицела' },
+        aimColourHint: {
+            EN: 'The colour of your aim mark. The hit flash keeps its own colours.',
+            RU: 'Цвет вашего прицела. У вспышки при попадании свои цвета.',
+        },
         colourHint: {
             EN: "Paints the game's blue look in the colour you pick.",
             RU: 'Перекрашивает синий цвет игры в выбранный.',
@@ -893,8 +1024,9 @@ startBox('settings-tab', (feature) => {
     // How each reload switch was when the page started, which is when its module read it.
     const atStart = new Map(SWITCHES.filter((entry) => !entry.live).map((entry) => [entry.key, isOn(entry.key)]));
 
-    // The game colour is written into the game's code when it starts (injector.ts), so a new colour waits for the next start too.
-    const themeAtStart = kaspSwitches.getChoice(THEME_KEY);
+    // The game colour and the aim mark's colour are written into the game's code when it starts (injector.ts), so a new colour waits
+    // for the next start too.
+    const palettesAtStart = new Map([THEME_PALETTE, AIM_PALETTE].map((entry) => [entry.key, kaspSwitches.getChoice(entry.key)]));
 
     // The loading pictures are read when the page starts (loading_screens.ts), so a change waits for the next start too.
     const picturesAtStart = new Map(LOADING_PICTURES.map((entry) => [entry.key, kaspSwitches.getChoice(entry.key)]));
@@ -908,7 +1040,8 @@ startBox('settings-tab', (feature) => {
         for (const [key, value] of choicesAtStart) if (kaspSwitches.getChoice(key) !== value) return true;
         for (const [key, on] of atStart) if (isOn(key) !== on) return true;
         for (const [key, value] of picturesAtStart) if (kaspSwitches.getChoice(key) !== value) return true;
-        return kaspSwitches.getChoice(THEME_KEY) !== themeAtStart;
+        for (const [key, value] of palettesAtStart) if (kaspSwitches.getChoice(key) !== value) return true;
+        return false;
     }
 
     function element(tag: string, className: string, text?: string): HTMLElement {
@@ -1003,7 +1136,7 @@ startBox('settings-tab', (feature) => {
 
     function showPicture(picture: HTMLImageElement, file: string | undefined): void {
         picture.hidden = file === undefined;
-        if (file !== undefined) picture.src = chrome.runtime.getURL(file);
+        if (file !== undefined) picture.src = file.startsWith('data:') ? file : chrome.runtime.getURL(file);
     }
 
     function saved(entry: ChoiceEntry): ChoiceOption {
@@ -1096,30 +1229,32 @@ startBox('settings-tab', (feature) => {
         return { node, refresh };
     }
 
-    // The row of colour circles: the saved colour has the ring, and a click saves another (a value the row does not know shows Blue,
-    // as the injector reads it). Nothing is repainted now: the injector reads the key when the game starts, so the ↻ notice shows and
-    // the game reloads when the settings close.
-    function makePalette(title: string, language: KaspLanguageCode, onChange: () => void): Choice {
+    // A row of colour circles: the saved colour has the ring, and a click saves another (a value the row does not know shows the
+    // fallback, as the injector reads it). Nothing is repainted now: the injector reads the key when the game starts, so the ↻ notice
+    // shows and the game reloads when the settings close. Greyed and locked like a dropdown while the switch it sits under is off.
+    function makePalette(entry: PaletteEntry, title: string, language: KaspLanguageCode, onChange: () => void): Choice {
         const node = element('div', 'kasp-palette');
         node.setAttribute('role', 'radiogroup');
         node.setAttribute('aria-label', title);
         const circles = new Map<string, HTMLElement>();
         const refresh = (): void => {
-            const saved = kaspSwitches.getChoice(THEME_KEY);
-            const current = THEME_COLOURS.some((colour) => colour.value === saved) ? saved : THEME_FALLBACK;
+            const saved = kaspSwitches.getChoice(entry.key);
+            const current = entry.colours.some((colour) => colour.value === saved) ? saved : entry.fallback;
             for (const [value, circle] of circles) {
                 circle.classList.toggle(COLOUR_CHOSEN, value === current);
                 circle.setAttribute('aria-checked', String(value === current));
             }
         };
-        for (const colour of THEME_COLOURS) {
+        for (const colour of entry.colours) {
             const circle = element('div', 'kasp-colour');
             circle.dataset['kaspColour'] = colour.value;
+            if (colour.sample !== undefined) circle.style.background = colour.sample;
             circle.setAttribute('role', 'radio');
             circle.setAttribute('aria-label', colour.label[language]);
             circle.title = colour.label[language];
             onPress(circle, () => {
-                if (!kaspSwitches.setChoice(THEME_KEY, colour.value === THEME_FALLBACK ? null : colour.value)) return;
+                if (node.classList.contains(BLOCKED)) return;
+                if (!kaspSwitches.setChoice(entry.key, colour.value === entry.fallback ? null : colour.value)) return;
                 refresh();
                 onChange();
             });
@@ -1589,7 +1724,7 @@ startBox('settings-tab', (feature) => {
         const panel = element('div', `${PANEL_MARK} ${GAME_CLASS.settingsScrollMenu} ${GAME_CLASS.settingsOptions}`);
         const rows: Array<[SwitchEntry, HTMLElement]> = [];
         const choices: Array<[ChoiceEntry, Choice]> = [];
-        let palette: Choice | null = null;
+        const palettes: Array<[PaletteEntry, Choice]> = [];
         let tabColours: Choice | null = null;
         const loadings: Array<[string, Choice]> = [];
         const sliders: Array<[string, Choice]> = [];
@@ -1692,6 +1827,20 @@ startBox('settings-tab', (feature) => {
                     section.appendChild(choice.node);
                     form = null;
                 }
+                if (entry.key === AIM_COLOUR_SWITCH) {
+                    const aim = makePalette(AIM_PALETTE, TEXT.aimColour[language], language, refreshNotice);
+                    palettes.push([AIM_PALETTE, aim]);
+                    dependents.push([aim.node, AIM_COLOUR_SWITCH]);
+                    preview.add(aim.node, () => ({
+                        group: groupName,
+                        title: TEXT.aimColour[language],
+                        text: TEXT.aimColourHint[language],
+                        reload: true,
+                        turnOn: turnOn(AIM_COLOUR_SWITCH),
+                    }));
+                    section.appendChild(aim.node);
+                    form = null;
+                }
             }
             if (group.id === 'tabColours') {
                 const editor = makeTabColours(language);
@@ -1737,7 +1886,8 @@ startBox('settings-tab', (feature) => {
                 }
             }
             if (group.id === 'colour') {
-                palette = makePalette(groupName, language, refreshNotice);
+                const palette = makePalette(THEME_PALETTE, groupName, language, refreshNotice);
+                palettes.push([THEME_PALETTE, palette]);
                 preview.add(palette.node, () => ({ group: groupName, title: groupName, text: TEXT.colourHint[language], reload: true }));
                 section.appendChild(palette.node);
             }
@@ -1760,8 +1910,10 @@ startBox('settings-tab', (feature) => {
                 kaspSwitches.setChoice(entry.key, null);
                 choice.refresh();
             }
-            kaspSwitches.setChoice(THEME_KEY, null);
-            palette?.refresh();
+            for (const [entry, palette] of palettes) {
+                kaspSwitches.setChoice(entry.key, null);
+                palette.refresh();
+            }
             for (const key of TAB_COLOUR_KEYS) kaspSwitches.setChoice(key, null);
             tabColours?.refresh();
             for (const [key, picture] of loadings) {

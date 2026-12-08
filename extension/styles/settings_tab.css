@@ -136,6 +136,14 @@
     display: none;
 }
 
+/* an aim mark (build-plan 39), drawn white: square, on a dark tile */
+.kasp-dropdown-picture[src^="data:"] {
+    width: 1.6em;
+    height: 1.6em;
+    border-radius: 0.2em;
+    background: #0b1a26;
+}
+
 .kasp-dropdown-text {
     margin: 0.2em 0 0.3em 0.3em;
     color: #fff;

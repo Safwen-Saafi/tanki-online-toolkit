@@ -21,10 +21,15 @@
 // The game colour part paints the game's blue look in the colour saved under kasp_theme, by rewriting the colours in the game's
 // code once before it runs; a new colour applies at the next start.
 // The showroom part edits the garage's 3D code at start so it calls window.__kaspShowroom (src/modules/garage/showroom.ts) every frame.
+// The aim mark part puts the picked mark (src/aim_marks.ts) in place of the game's aim helper dot at start, and its hit flash
+// pictures load with the game's HUD pictures (window.__kaspAimTextures), for the flash the game will draw in the dot (in steps).
+// The damage total part makes the game's own damage number show one running total per enemy (kasp_dmgtotal), in the game's code.
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
+import { allOf, asPattern, exactlyOne, findShape } from './patch_search';
 import { GAME_CLASS, dot } from './game_classes';
+import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, damageHeatId } from './aim_marks';
 
 (function () {
     'use strict';
@@ -349,6 +354,16 @@ import { GAME_CLASS, dot } from './game_classes';
     // and its turret ids are announced: the same ids the garage's item carries for the same turret.
     const TANK_INFO = /^SetTankInfo\(user=(-?\d+), info=TankInfoCC \[hullBaseId = \d+ hullDeviceId = \S+ hullId = \d+ weaponBaseId = (\d+) weaponDeviceId = \S+ weaponId = (\d+) \]\)$/;
     let warnedTankInfo = false;
+    // The game's own turret list (readTurretList, read when the game's code is patched): each turret's id before its upgrades
+    // (weaponBaseId) -> its plain name ("vulcan"). Empty when the list could not be read.
+    let turretKinds: Readonly<Record<string, string>> = {};
+
+    // The player's turret, for every part that needs it (window.__kaspTurret): its id before its upgrades and its plain name,
+    // '' when the game's list has no such id.
+    function noteOwnTurret(baseId: string): void {
+        const plain = Object.prototype.hasOwnProperty.call(turretKinds, baseId) ? (turretKinds[baseId] ?? '') : '';
+        window.__kaspTurret = { id: baseId, plain };
+    }
 
     // Called from inside the game's code, so it must never throw into it.
     window.__kaspSendTankInfo = function (_className: string, obj: unknown): void {
@@ -363,6 +378,7 @@ import { GAME_CLASS, dot } from './game_classes';
                 return;
             }
             if (ownUserId === '' || match[1] !== ownUserId) return;
+            noteOwnTurret(match[2]);
             announceMounted('', match[3], match[2]);
         } catch {
             // a missed announcement only means the lock sounds stay as they were
@@ -832,6 +848,129 @@ import { GAME_CLASS, dot } from './game_classes';
         return [{ at: only.index + only[0].length - 1, length: 0, text: `,window.__kaspSendUserId(this,"${property}")` }];
     }
 
+    // The game's own turret list, read (nothing is edited) when the game's code is patched, so the player's turret is known from his
+    // first battle on, with no garage step and no list of ours: a new turret comes in with the game's own file. The battle tab draws
+    // each tank's turret picture from its turret id before upgrades (TankInfoCC's weaponBaseId) by comparing it with each fixed id
+    // of the game's turret table, one branch per turret (main.01e07fd1.js):
+    //   h=null==a?null:a.zl8_1;null==h||ga(_,new ma(pa((u=Yt(e=h,cn().m1q2_1)?En():Yt(e,cn().n1q2_1)?Cn():...:an(),_n.yps(u)
+    // The table and the pictures come from two other modules of the game, through the module's imports (cn=k.$_$.g1, En=z.$_$.bh):
+    //   the table:    t.$_$.g1=function(){return null==Np&&new FYn,Np}   function FYn(){Np=this,this.m1q2_1=new _$(-1725502949,449),...
+    //   a picture:    t.$_$.bh=Xx   function Xx(){return Hj(),Db}   function Hj(){...,Db=new Vj("tsunamiResistance",375),...
+    // so each id (a Long: low and high 32 bits) gets the picture's name, which gives the turret's plain name. All the branches are
+    // read, or none: a branch that could not be followed means the game changed this code.
+    const TURRET_WORDS: Readonly<Record<string, string>> = { rocketLauncher: 'striker', artillery: 'magnum', scorpio: 'scorpion' };
+    // A module of the game's bundle in its Kotlin form: 21300:(t,n,i)=>{!function(t,n,i,r,...){...}(t.exports,i(69103),...)}
+    const MODULE_HEAD = ':(t,n,i)=>{!function(';
+    // (the biggest module of 01e07fd1 imports 505 modules, its parameter list is 2111 characters long)
+    const MODULE_TAIL = /\}\(t\.exports((?:,i\(\d+\))*)\)\}/g;
+
+    function readTurretList(code: string): Readonly<Record<string, string>> | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find ${what} in this bundle, the game's turret list is not read (no turret for the assist mark)`);
+            return null;
+        };
+        const esc = (name: string): string => name.replace(/\$/g, '\\$');
+        // The module that holds this spot (or the one with this id): its text, and the module id behind each of its parameters.
+        const moduleAt = (at: number): { readonly text: string; readonly imports: Readonly<Record<string, string>> } | null => {
+            const start = code.lastIndexOf(MODULE_HEAD, at);
+            if (start < 0) return null;
+            MODULE_TAIL.lastIndex = at;
+            const tail = MODULE_TAIL.exec(code);
+            const params = /^\(([\w$,]+)\)/.exec(code.slice(start + MODULE_HEAD.length - 1, start + MODULE_HEAD.length + 20000))?.[1];
+            if (tail === null || params === undefined) return null;
+            const ids = ['', ...[...(tail[1] ?? '').matchAll(/i\((\d+)\)/g)].map((found) => found[1] ?? '')];
+            const imports: Record<string, string> = {};
+            params.split(',').forEach((param, k) => {
+                if (k > 0 && ids[k] !== undefined) imports[param] = ids[k] ?? '';
+            });
+            return { text: code.slice(start, tail.index + tail[0].length), imports };
+        };
+        // each module is found once: every turret picture comes from the same one
+        const modules = new Map<string, ReturnType<typeof moduleAt>>();
+        const moduleById = (id: string): ReturnType<typeof moduleAt> => {
+            if (modules.has(id)) return modules.get(id) ?? null;
+            const at = code.search(new RegExp(String.raw`[,{]${id}${esc(MODULE_HEAD).replace(/[(){}]/g, '\\$&')}`));
+            const module = at < 0 ? null : moduleAt(at + 1 + id.length + MODULE_HEAD.length);
+            modules.set(id, module);
+            return module;
+        };
+        // What a name a module imports is in the module it comes from: name=z.$_$.key -> t.$_$.key=<that> there.
+        const imported = (from: NonNullable<ReturnType<typeof moduleAt>>, name: string): { readonly module: NonNullable<ReturnType<typeof moduleAt>>; readonly value: string } | null => {
+            const bound = new RegExp(String.raw`[,;{ ]${esc(name)}=([\w$]+)\.\$_\$\.([\w$]+)[,;]`).exec(from.text);
+            const id = bound === null ? undefined : from.imports[bound[1] ?? ''];
+            const module = id === undefined ? null : moduleById(id);
+            if (bound === null || module === null) return null;
+            const exported = new RegExp(String.raw`t\.\$_\$\.${esc(bound[2] ?? '')}=(function\(\)\{[^{}]*\}|[\w$]+)[,;}]`).exec(module.text);
+            return exported === null ? null : { module, value: exported[1] ?? '' };
+        };
+
+        const tankInfo = /"TankInfoCC \[";return\([^]{0,600}?weaponBaseId = "\+(?:[\w$]+\()?this\.([\w$]+)/.exec(code);
+        if (tankInfo === null) return skip("the tank info's turret id");
+        const field = tankInfo[1] ?? '';
+        // Its plain text first (a pattern tried at every spot of the 10 MB file takes over a second), then the whole head around it.
+        const marker = `.${field};null==`;
+        const shape = new RegExp(String.raw`([\w$]+)=null==[\w$]+\?null:[\w$]+\.${esc(field)};null==\1\|\|[\w$]+\([\w$]+,new [\w$]+\([\w$]+\(\([\w$]+=`, 'y');
+        const heads: { readonly index: number; readonly id: string; readonly end: number }[] = [];
+        for (let found = code.indexOf(marker); found >= 0 && heads.length < 5; found = code.indexOf(marker, found + 1)) {
+            // the head starts at most 120 characters before: h=null==a?null:a
+            const start = code.lastIndexOf('=null==', found);
+            const name = start < 0 ? null : /([\w$]+)$/.exec(code.slice(Math.max(0, start - 40), start));
+            if (name === null || found - start > 120) continue;
+            shape.lastIndex = start - (name[1] ?? '').length;
+            const head = shape.exec(code);
+            if (head !== null) heads.push({ index: head.index, id: head[1] ?? '', end: head.index + head[0].length });
+        }
+        const head = heads[0];
+        if (head === undefined || heads.length !== 1) return skip("the battle tab's turret picture");
+        const id = head.id;
+        // The chain, branch by branch, from right after its head: Yt(e=h,cn().m1q2_1)?En():Yt(e,cn().n1q2_1)?Cn():...:an(),
+        let at = head.end;
+        const first = new RegExp(String.raw`([\w$]+)\(([\w$]+)=${esc(id)},([\w$]+)\(\)\.([\w$]+)\)\?([\w$]+)\(\):`, 'y');
+        first.lastIndex = at;
+        const opened = first.exec(code);
+        if (opened === null) return skip("the battle tab's turret branches");
+        const [, equals = '', subject = '', table = '', firstKey = '', firstPicture = ''] = opened;
+        const branches: [string, string][] = [[firstKey, firstPicture]];
+        at = first.lastIndex;
+        const next = new RegExp(String.raw`${esc(equals)}\(${esc(subject)},${esc(table)}\(\)\.([\w$]+)\)\?([\w$]+)\(\):`, 'y');
+        for (let found = (next.lastIndex = at, next.exec(code)); found !== null && branches.length < 100; found = next.exec(code)) {
+            branches.push([found[1] ?? '', found[2] ?? '']);
+            at = next.lastIndex;
+        }
+        // the last branch (no turret: an() here), then the chain's value goes on: an(),_n.yps(u)
+        const end = /[\w$]+\(\),/y;
+        end.lastIndex = at;
+        if (!end.test(code)) return skip("the battle tab's turret branches' end");
+
+        const tab = moduleAt(head.index);
+        if (tab === null) return skip("the battle tab's module");
+        // The table's ids: its export makes it once (return null==Np&&new FYn,Np), its constructor sets each id.
+        const tableExport = imported(tab, table);
+        const maker = tableExport === null ? undefined : /^function\(\)\{return null==([\w$]+)&&new ([\w$]+),\1\}$/.exec(tableExport.value)?.[2];
+        const body = tableExport === null || maker === undefined ? undefined : new RegExp(String.raw`function ${esc(maker)}\(\)\{([^{}]*)\}`).exec(tableExport.module.text)?.[1];
+        if (body === undefined) return skip("the game's turret table");
+        const ids: Record<string, string> = {};
+        for (const [, key = '', low = '0', high = '0'] of body.matchAll(/this\.([\w$]+)=new [\w$]+\((-?\d+),(-?\d+)\)/g)) {
+            ids[key] = ((BigInt(high) << BigInt(32)) + (BigInt(low) & BigInt(0xffffffff))).toString();
+        }
+        // Each picture's name: function Xx(){return Hj(),Db}, and in Hj: Db=new Vj("vulcanResistance",379
+        const kinds: Record<string, string> = {};
+        for (const [key, picture] of branches) {
+            const source = imported(tab, picture);
+            // the export is the getter's name, or the getter itself
+            const getterText = source === null ? '' : /^[\w$]+$/.test(source.value) ? (new RegExp(String.raw`function ${esc(source.value)}\(\)\{[^{}]*\}`).exec(source.module.text)?.[0] ?? '') : source.value;
+            const getter = /^function(?: [\w$]+)?\(\)\{return ([\w$]+)\(\),([\w$]+)\}$/.exec(getterText);
+            const init = source === null || getter === null ? -1 : source.module.text.indexOf(`function ${getter[1] ?? ''}(){`);
+            const made = source === null || getter === null || init < 0 ? null : new RegExp(String.raw`[,;]${esc(getter[2] ?? '')}=new [\w$]+\("([A-Za-z]{2,40})",\d+`).exec(source.module.text.slice(init, source.module.text.indexOf('}', init)));
+            const word = (made?.[1] ?? '').replace(/Resistance$/, '');
+            const turret = (TURRET_WORDS[word] ?? word).toLowerCase();
+            const turretId = ids[key];
+            if (turretId === undefined || !/^[a-z]{2,40}$/.test(turret)) return skip(`the turret picture of the table's ${key}`);
+            kinds[turretId] = turret;
+        }
+        return kinds;
+    }
+
     // The far shot sounds (see window.__kaspFarSound). Each is read through a getter of one shape, the field's name in its error:
     //   if(null!=t)return t;Fn("powerShotFarSound1")}   ->   if(null!=t)return window.__kaspFarSound("gauss",t),t;Fn(...)}
     // All four must be found exactly once, or none goes in.
@@ -906,17 +1045,6 @@ import { GAME_CLASS, dot } from './game_classes';
     const SETTINGS_LOOP = /for\(var ([\w$]+)=([\w$]+)\.([\w$]+)\(\);\1\.([\w$]+)\(\);\)[\w$]+\(this,[\w$]+,\1\.([\w$]+)\(\)\)/g;
     const SETTINGS_LOOP_RANGE = 1500;
     let settingsTabWarned = false;
-
-    function exactlyOne(code: string, pattern: RegExp): RegExpExecArray | null {
-        const found = [...code.matchAll(pattern)];
-        return found.length === 1 ? found[0] : null;
-    }
-
-    // A name read from the game's script (letters, digits, _ and $), made safe to search with: a bare $ in a pattern means
-    // "end of text", so a name like Z$ would find nothing. Every name the settings-tab hook puts in a pattern goes through here.
-    function asPattern(name: string): string {
-        return name.replace(/\$/g, '\\$');
-    }
 
     // One change to the game's script: the text at `at` (an index in the original code), `length` characters long, becomes `text`.
     type Edit = KaspEdit;
@@ -1154,7 +1282,7 @@ import { GAME_CLASS, dot } from './game_classes';
             warn(`${LOG} could not find the protection ${what} in this bundle, protection-colours hook skipped`);
             return null;
         };
-        const icons = [...code.matchAll(PROTECTION_ICON)];
+        const icons = allOf(code, PROTECTION_ICON);
         if (icons.length !== 2 || icons[0][4] !== icons[1][4] || icons[0][5] !== icons[1][5]) return skip('icons');
         const row = rowFieldsOf(code);
         if (row === null) return skip('row fields');
@@ -1819,7 +1947,7 @@ import { GAME_CLASS, dot } from './game_classes';
         // order). Each frame, after the drone moved, the model and these names go to showroom.ts (window.__kaspShowroom.parts). Missing:
         // no animation, the rest of the showroom stays.
         const setters = [...code.matchAll(new RegExp(String.raw`\.${N}=function\(t\)\{if\(${N}\(this\.${N},t\)\)return ${N};(?:this\.${N}=null;)?var n=this\.(${N});null==n\|\|\(this\.${N}\.${N}\(\),this\.(${N})\(n\)\);var i=this\.(${N});null==i\|\|this\.\2\(i\),this\.${N}=t;`, 'g'))]
-            .filter((s) => !MODULE_BORDER.test(code.slice(Math.min(s.index ?? 0, update.index), Math.max(s.index ?? 0, update.index))))
+            .filter((s) => !borderBetween(code, Math.min(s.index ?? 0, update.index), Math.max(s.index ?? 0, update.index)))
             .map((s) => {
                 // the setter's floor copy is turned over by its size: <copy>.<size>.<z> = -1 * <copy>.<size>.<z>, the size field's name
                 const after = code.slice((s.index ?? 0) + s[0].length, (s.index ?? 0) + s[0].length + 800);
@@ -1927,12 +2055,12 @@ import { GAME_CLASS, dot } from './game_classes';
         // the engine's module, as the garage tank's module names it (the last import of the settings class before the settings)
         const imports = [...code.matchAll(new RegExp(R`[,{ ]${asPattern(settingsClass)}=(${N})\.\$_\$\.(${N})(?=[,;])`, 'g'))].filter((m) => (m.index ?? 0) < config.index);
         const engineImport = imports[imports.length - 1];
-        if (engineImport === undefined || MODULE_BORDER.test(code.slice(engineImport.index ?? 0, config.index))) return plain('engine module');
+        if (engineImport === undefined || borderBetween(code, engineImport.index ?? 0, config.index)) return plain('engine module');
         const [, engine, settingsKey] = engineImport;
         const configText = exactlyOne(code, /\(([\w$]+)\)\.toString=function\(\)\{return"Config\(useSpecular="/g);
         const helper = exactlyOne(code, new RegExp(R`t\.\$_\$\.(${N})=function\(t,n,i\)\{var r,e=new ${N}\(${N}\(t,n,\(r=i,function\(t,n\)\{return r\.(${N})\(\)\}\)\)\);return ${N}\.${N}\(e\)\}`, 'g'));
         const exported = configText === null ? null : exactlyOne(code, new RegExp(R`t\.\$_\$\.${asPattern(settingsKey)}=${asPattern(configText[1])}(?=[,;])`, 'g'));
-        if (helper === null || exported === null || MODULE_BORDER.test(code.slice(Math.min(helper.index, exported.index), Math.max(helper.index, exported.index)))) return plain('texture helper');
+        if (helper === null || exported === null || borderBetween(code, Math.min(helper.index, exported.index), Math.max(helper.index, exported.index))) return plain('texture helper');
         const [, helperKey, colourMethod] = helper;
         const loader = exactlyOne(code, new RegExp(R`${N}\.(${N})\.(${N})\(${N},${N},"tank part specular"\)`, 'g'));
         if (loader === null) return plain('texture maker');
@@ -2204,7 +2332,28 @@ import { GAME_CLASS, dot } from './game_classes';
     // a store holder class (its getter, given): the class name is captured
     const storeHolder = (get: string): RegExp =>
         new RegExp(`\\(([\\w$]+)\\)\\.${asPattern(get)}=function\\(\\)\\{var [\\w$]+=[\\w$]+;return this\\.[\\w$]+\\.[\\w$]+\\(this,[\\w$]+\\("store",`, 'g');
-    const MODULE_BORDER = /[},]\s*\d{2,6}:(?:\([\w$],[\w$],[\w$]\)=>|function\([\w$],[\w$],[\w$]\))\{/;
+    const MODULE_BORDER = /[},]\s*\d{2,6}:(?:\([\w$],[\w$],[\w$]\)=>|function\([\w$],[\w$],[\w$]\))\{/g;
+    // Whether a module border lies whole between `from` and `to` (none when `to` is not after `from`). The file's borders are
+    // listed once (one search, about 8 ms) and looked up: a search between the two places went through up to 2.6 MB each time
+    // (the game's biggest module), and the combos reader asks 612 times, about 340 ms (saved game file, 2026-12-08).
+    let borders: { readonly code: string; readonly starts: readonly number[]; readonly ends: readonly number[] } | null = null;
+    function borderBetween(code: string, from: number, to: number): boolean {
+        if (to <= from) return false;
+        if (borders?.code !== code) {
+            const found = [...code.matchAll(MODULE_BORDER)];
+            borders = { code, starts: found.map((m) => m.index), ends: found.map((m) => m.index + m[0].length) };
+        }
+        // the first border that starts at `from` or after
+        const { starts, ends } = borders;
+        let low = 0;
+        let high = starts.length;
+        while (low < high) {
+            const mid = (low + high) >> 1;
+            if ((starts[mid] ?? 0) < from) low = mid + 1;
+            else high = mid;
+        }
+        return low < starts.length && (ends[low] ?? Infinity) <= to;
+    }
 
     function patchLobbyModes(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
@@ -2225,12 +2374,12 @@ import { GAME_CLASS, dot } from './game_classes';
         if (calls.length < 8) return skip('list');
         const last = Math.max(...calls.map((c) => c.index ?? 0));
         const first = Math.min(...calls.map((c) => c.index ?? 0));
-        if (MODULE_BORDER.test(code.slice(Math.min(makerAt, first), Math.max(makerAt, last)))) return skip('module');
+        if (borderBetween(code, Math.min(makerAt, first), Math.max(makerAt, last))) return skip('module');
         // a store holder in the same module, with its getter
         let holder: string | null = null;
         for (const found of code.matchAll(storeHolder(store))) {
             const at = found.index ?? 0;
-            if (MODULE_BORDER.test(code.slice(Math.min(at, makerAt), Math.max(at, makerAt)))) continue;
+            if (borderBetween(code, Math.min(at, makerAt), Math.max(at, makerAt))) continue;
             const getter = new RegExp(`function ([\\w$]+)\\(\\)\\{return null==([\\w$]+)&&new ${asPattern(found[1])},\\2\\}`).exec(code);
             if (getter !== null) {
                 holder = getter[1];
@@ -2283,10 +2432,10 @@ import { GAME_CLASS, dot } from './game_classes';
         const switcherAt = switcher.index;
         let holder: string | null = null;
         const call = new RegExp(`([\\w$]+)\\(\\)\\.${asPattern(get)}\\(\\)\\.${asPattern(dispatch)}\\(`, 'g');
-        for (const found of code.slice(Math.max(0, switcherAt - 2000000), switcherAt).matchAll(call)) holder = found[1];
+        for (const found of allOf(code.slice(Math.max(0, switcherAt - 2000000), switcherAt), call)) holder = found[1];
         if (holder === null) return skip('store');
         const holderAt = code.lastIndexOf(`${holder}().${get}().${dispatch}(`, switcherAt);
-        if (MODULE_BORDER.test(code.slice(holderAt, switcherAt))) return skip('store module');
+        if (borderBetween(code, holderAt, switcherAt)) return skip('store module');
         // the root, where it draws the lobby (St(Rt) with Mu) or the switcher (St(It) with Du)
         const root = one(R`var (${N})=(${N})\((${N})\);n\.(${N})\(\1,(${N})\)\}\}else if\(function\(t,n\)\{return!!\(n instanceof ${N}(?:\|\|n instanceof ${N})*\)\|\|n instanceof ${N}\}\(0,i\)\)if\(t\.${N}\.${N}\)\{var ${N}=\2\(${N}\);n\.\4\(${N},${N}\)\}else\{`);
         if (root === null || root.index === undefined) return skip('root');
@@ -2360,7 +2509,7 @@ import { GAME_CLASS, dot } from './game_classes';
         if (start === null || start.index === undefined) return skip('group start');
         // all in the friends menu's module, so the names reach it
         for (const at of [tick.index, clear.index ?? 0, send.index ?? 0, words[0].index ?? 0, open.index, start.index]) {
-            if (MODULE_BORDER.test(code.slice(Math.min(at, menu.index), Math.max(at, menu.index)))) return skip('module');
+            if (borderBetween(code, Math.min(at, menu.index), Math.max(at, menu.index))) return skip('module');
         }
         // The player menu draws its own items first and the screen's extra items ("Remove friend") last, after its other parts. The
         // invite goes first (owner 2026-11-25): it is marked (__kaspFirst), the menu draws marked items right after the player's name
@@ -2443,7 +2592,7 @@ import { GAME_CLASS, dot } from './game_classes';
         };
         const R = String.raw;
         const N = '[\\w$]+';
-        const sameModule = (a: number, b: number): boolean => !MODULE_BORDER.test(code.slice(Math.min(a, b), Math.max(a, b)));
+        const sameModule = (a: number, b: number): boolean => !borderBetween(code, Math.min(a, b), Math.max(a, b));
         // the names a data class's toString spells out, in their order
         const dataFields = (label: string): Record<string, string> | null => {
             const found = exactlyOne(code, new RegExp(R`toString=function\(\)\{return"${label}\(([^}]*?)"\}`, 'g'));
@@ -2542,7 +2691,7 @@ import { GAME_CLASS, dot } from './game_classes';
         if (storeNamesFound === null) return skip('store names');
         // a store holder this module calls: a one-instance getter, function X(){return null==Y&&new Z,Y}
         const holders = new Set<string>();
-        for (const call of code.matchAll(new RegExp(R`(?<![\w$.])(${N})\(\)\.${asPattern(storeNamesFound.get)}\(\)`, 'g'))) {
+        for (const call of allOf(code, new RegExp(R`(?<![\w$.])(${N})\(\)\.${asPattern(storeNamesFound.get)}\(\)`, 'g'))) {
             if (!sameModule(call.index ?? 0, mount.at)) continue;
             const getters = code.matchAll(new RegExp(R`function ${asPattern(call[1])}\(\)\{return null==(${N})&&new ${N},\1\}`, 'g'));
             if ([...getters].some((g) => sameModule(g.index ?? 0, mount.at))) holders.add(call[1]);
@@ -2706,7 +2855,7 @@ import { GAME_CLASS, dot } from './game_classes';
         if (open === null || open.index === undefined || code.lastIndexOf(MODULE_START, open.index) !== code.lastIndexOf(MODULE_START, tab.index)) {
             return skip('main screen click');
         }
-        const getters = new Set(Array.from(code.matchAll(new RegExp(R`[^\w$.](${N})\(\)\.${store}\(\)\.${send}\(new ${pick}\(`, 'g')), (m) => m[1]));
+        const getters = new Set(allOf(code, new RegExp(R`(?<![\w$.])(${N})\(\)\.${store}\(\)\.${send}\(new ${pick}\(`, 'g')).map((m) => m[1]));
         if (getters.size !== 1) return skip('store');
         const [getter] = getters;
         const paint = gameCategory(code, tab.index, field, 'PAINT');
@@ -2819,32 +2968,6 @@ import { GAME_CLASS, dot } from './game_classes';
             `requestAnimationFrame(function(){setTimeout(f,0)}),setTimeout(f,100);return}` +
             `}}catch(x){throw Q.b=!1,Q.c=null,x}}()}(t,${bytes}(n))`;
         return [{ at: found.index, length: whole.length, text }];
-    }
-
-    // A pattern made from a piece of the game's code as we read it, with «role» in place of each name the game's builds change:
-    // the first «role» stands for any name, each later one for that same name again, and a role in `known` for that exact name.
-    // Every other character must be there as written, so a match proves the code is still the one we read, word for word.
-    function shapePattern(shape: string, known: Readonly<Record<string, string>> = {}): RegExp {
-        const seen = new Set<string>();
-        let source = '';
-        for (const part of shape.split(/(«\w+»)/)) {
-            const role = /^«(\w+)»$/.exec(part)?.[1];
-            const name = role === undefined ? undefined : known[role];
-            if (role === undefined) source += part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
-            else if (name !== undefined) source += asPattern(name);
-            else if (seen.has(role)) source += `\\k<${role}>`;
-            else {
-                seen.add(role);
-                source += `(?<${role}>[\\w$]+)`;
-            }
-        }
-        return new RegExp(source, 'g');
-    }
-
-    // The one place in the code with this shape, with the name each role stands for there; null when none or more than one.
-    function findShape(code: string, shape: string, known?: Readonly<Record<string, string>>): { readonly at: number; readonly text: string; readonly names: Readonly<Record<string, string>> } | null {
-        const found = exactlyOne(code, shapePattern(shape, known));
-        return found === null || found.groups === undefined ? null : { at: found.index, text: found[0], names: found.groups };
     }
 
     // Faster effect tails (build-plan 36, record in blueprint/context/battle-performance.md). In heavy fights the game's trail builder is the
@@ -3137,7 +3260,7 @@ import { GAME_CLASS, dot } from './game_classes';
         if (loop === null) return skip('decal pass');
         const l = loop.names;
         // the pass that loop draws is the game's "Decals" pass
-        const pass = /([\w$]+)=new [\w$]+\("Decals",7\)/.exec(code);
+        const pass = allOf(code, /([\w$]+)=new [\w$]+\("Decals",7\)/g)[0] ?? null;
         const passGetter = new RegExp(`function ${asPattern(l['Df'] ?? '')}\\(\\)\\{return [\\w$]+\\(\\),${asPattern(pass?.[1] ?? '')}\\}`);
         if (pass === null || code.split('("Decals",7)').length !== 2 || !passGetter.test(code)) return skip('decal pass name');
         const item = findShape(code, DRAW_SURFACE_ITEM);
@@ -3276,11 +3399,535 @@ import { GAME_CLASS, dot } from './game_classes';
         ];
     }
 
+    // The custom aim mark (build-plan 39): the game's aim helper dot becomes the picked mark, read from the saved keys at start. The
+    // dot is the first of the game's HUD pictures, an enum entry made as
+    //   new Vj("hudAimHelperDot",0)
+    // whose picture the HUD picture switch gives, one case per entry, in the same module:
+    //   switch(t.k3_1){case 5:n=i;break;case 0:n=r;break; ... case 423:n=Bs;break;default:Tq()}   ->   case 0:n="data:...";break;
+    // and the dot element is drawn at its params' size, the readable AimHelperDotHudParams(width=, height=, dotImage=):
+    //   new tLt(6,6,new qC(wJn()))   ->   new tLt(32,32,new qC(wJn()))
+    // The game's own size setting still multiplies it (x1 to x4). The game loads its HUD pictures with no error handler, so only a
+    // picture src/aim_marks.ts made from a known id and colour goes in (every one is drawn by test/aim-marks.test.mjs).
+    const AIM_MARK_SIZE = 32;
+    const escapeName = (name: string): string => name.replace(/[$]/g, '\\$');
+
+    // The aim dot's enum entry: its ordinal and how many HUD pictures there are (the enum's entries are made in one list with no
+    // brace inside it).
+    function aimDotEntry(code: string): { readonly ordinal: string; readonly count: number } | null {
+        const entry = /new ([\w$]+)\("hudAimHelperDot",(\d+)/.exec(code);
+        if (entry === null) return null;
+        const list = code.slice(entry.index, code.indexOf('}', entry.index));
+        const count = [...list.matchAll(new RegExp(`new ${escapeName(entry[1])}\\("\\w+",(\\d+)`, 'g'))].length;
+        return { ordinal: entry[2], count };
+    }
+
+    function patchAimMark(code: string): readonly Edit[] | null {
+        const entry = aimDotEntry(code);
+        if (entry === null) {
+            warn(`${LOG} could not find the aim dot's picture in this bundle, aim-mark hook skipped`);
+            return null;
+        }
+        const { ordinal } = entry;
+        // the switch has a case for the last entry
+        const last = entry.count - 1;
+        const switches = [...code.matchAll(/switch\([\w$]+\.[\w$]+\)\{case \d+:([\w$]+)=[\w$]+;break;/g)].flatMap((found) => {
+            const cases = code.slice(found.index, code.indexOf('default:', found.index));
+            const own = new RegExp(`case ${ordinal}:${escapeName(found[1])}=[\\w$]+;break;`).exec(cases);
+            return own !== null && cases.includes(`case ${last}:`) && !cases.includes(`case ${last + 1}:`) ? [{ at: found.index + own.index, dot: own[0] }] : [];
+        });
+        const params = /\(([\w$]+)\)\.toString=function\(\)\{return"AimHelperDotHudParams\(width="/.exec(code);
+        const made = params === null ? [] : [...code.matchAll(new RegExp(`new ${escapeName(params[1])}\\(\\d+,\\d+,`, 'g'))];
+        const picker = switches[0];
+        const size = made[0];
+        if (picker === undefined || switches.length !== 1 || size === undefined || made.length !== 1 || params === null) {
+            warn(`${LOG} could not find the aim dot's picture switch or its size in this bundle, aim-mark hook skipped`);
+            return null;
+        }
+        const picture = aimMarkPicture(aimMarkId(choice('kasp_aimmark_shape')), aimColour(choice('kasp_aimmark_colour')));
+        const variable = picker.dot.slice(`case ${ordinal}:`.length, picker.dot.indexOf('='));
+        return [
+            { at: picker.at, length: picker.dot.length, text: `case ${ordinal}:${variable}=${JSON.stringify(picture)};break;` },
+            { at: size.index, length: size[0].length, text: `new ${params[1]}(${AIM_MARK_SIZE},${AIM_MARK_SIZE},` },
+        ];
+    }
+
+    // The hit flash (build-plan 39), with the aim mark only, built one step at a time, each step checked in one battle (the first
+    // build, all at once, made every battle disconnect: its load edit read the loop's names one place off, so its requests went to the
+    // wrong functions). Step 1 loads the three flash pictures (hit, crit, kill) with the game's HUD pictures and keeps them; step 2
+    // puts them in the dot element, hidden. The HUD picture load, a coroutine:
+    //   case 0: for(var n=Gj(),i=Sq(yq(n,10)),r=n.t();r.u();){var e=r.v();i.y(new Ij(Mz.yps(e),sq,e.ops_1))}var u=i; ...load u...
+    //   case 1: var s=t;return this.xps_1.lps_1=Uq(Bq(Gj(),s)),Qk;
+    // The three flash requests go at the end of its list, made like the dot's own (its size option and its atlas flag); in case 1
+    // the loaded pictures past the game's own are kept on window.__kaspAimTextures. The game pairs its entries with its loaded
+    // pictures one by one (Bq, a zip), so the three extra are left out of its own map.
+    // Every spot is found by its shape, never by a minified name; a missing one skips the whole group, and the mark stays.
+    const AIM_FLASH_MS = 300;
+
+    function patchAimFlash(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the aim dot's ${what} in this bundle, aim-flash hook skipped`);
+            return null;
+        };
+        const entry = aimDotEntry(code);
+        if (entry === null) return skip('picture');
+        // the HUD picture load: the one loop that asks the picture switch's method for each entry's address
+        const loops = [
+            ...code.matchAll(
+                /for\(var ([\w$]+)=[\w$]+\(\),([\w$]+)=[\w$]+\([\w$]+\(\1,10\)\),([\w$]+)=\1\.([\w$]+)\(\);\3\.([\w$]+)\(\);\)\{var ([\w$]+)=\3\.([\w$]+)\(\);\2\.([\w$]+)\(new ([\w$]+)\([\w$]+\.([\w$]+)\(\6\),([\w$]+),\6\.([\w$]+)\)\)\}var [\w$]+=\2;/g,
+            ),
+        ].filter((found) => new RegExp(`\\.${escapeName(found[10] ?? '')}=function\\(([\\w$]+)\\)\\{var [\\w$]+;switch\\(\\1\\.`).test(code));
+        const loop = loops[0];
+        if (loop === undefined || loops.length !== 1) return skip('picture load');
+        // for(var n=Gj(),i=...,r=n.t();r.u();){var e=r.v();i.y(new Ij(Mz.yps(e),sq,e.ops_1))}: the entries n, the list i, the
+        // iterator method t, its has-more u and next v, the list's add y, the request Ij, the size option sq and the atlas flag ops_1
+        const [, entries, list, , iterator, more, , next, add, request, , blank, option] = loop;
+        const back = /case 1:var ([\w$]+)=[\w$]+;return /.exec(code.slice(loop.index, loop.index + 400));
+        if (back === null) return skip('picture load');
+        const loaded = back[1];
+        const shape = aimMarkId(choice('kasp_aimmark_shape'));
+        const urls = JSON.stringify(([0, 1, 2] as const).map((kind) => aimFlashPicture(shape, kind)));
+        // right after the load loop's closing brace (the dot is the list's first entry), and right before case 1's return
+        const loopEnd = loop.index + loop[0].lastIndexOf('}var ') + 1;
+        const backAt = loop.index + back.index + back[0].length - 'return '.length;
+
+        // Step 2: the dot element gets the three flash pictures inside, made, pinned, added and sized like its own, always hidden.
+        //   function vJn(t,n){TI.call(this),this.c17u_1=n,this.d17u_1=this.c17u_1.j17u_1,this.e17u_1=this.c17u_1.k17u_1;
+        //     var i=new qR(this.c17u_1.l17u_1);oR(i,t),this.f17u_1=i,this.g17u_1=0,oR(this,t),this.k3l(this.f17u_1),
+        //     sR(this.f17u_1,this.c17u_1.j17u_1,this.c17u_1.k17u_1)}
+        // made as new vJn(<anchor>,(dJn(),new tLt(6,6,new qC(wJn())))), where qC holds the picture; its size method
+        //   (vJn).r11i=function(t){sR(this.f17u_1,this.c17u_1.j17u_1*t,this.c17u_1.k17u_1*t),sR(this,...)}
+        // sizes them too. Hidden by the shown-or-hidden method the game calls on the element (and on its other HUD pictures).
+        const fields = /return"AimHelperDotHudParams\(width="\+this\.([\w$]+)\+", height="\+this\.([\w$]+)\+", dotImage="\+[\w$]+\(this\.([\w$]+)\)/.exec(code);
+        const params = /\(([\w$]+)\)\.toString=function\(\)\{return"AimHelperDotHudParams\(width="/.exec(code);
+        if (fields === null || params === null) return skip('params');
+        // the params' fields: j17u_1, k17u_1, l17u_1
+        const [, width, height, image] = fields;
+        const made = [...code.matchAll(new RegExp(String.raw`new ${escapeName(params[1] ?? '')}\(\d+,\d+,new ([\w$]+)\(`, 'g'))];
+        const madeAt = made[0]?.index;
+        // the picture holder qC, and the element vJn from new vJn(dj(wj(gTn)).w131(tz,.5,0),(dJn(),
+        const holder = made.length === 1 ? made[0]?.[1] : undefined;
+        const element = madeAt === undefined || made.length !== 1 ? null : /new ([\w$]+)\([^()]*\([^()]*\([^()]*\)\)\.[\w$]+\([\w$]+,\.5,0\),\([\w$]+\(\),$/.exec(code.slice(madeAt - 200, madeAt));
+        if (holder === undefined || madeAt === undefined || element === null) return skip('element');
+        const name = escapeName(element[1] ?? '');
+        const constructors = [
+            ...code.matchAll(
+                new RegExp(
+                    String.raw`function ${name}\(([\w$]+),([\w$]+)\)\{[\w$]+\.call\(this\),this\.([\w$]+)=\2,this\.[\w$]+=this\.\3\.${width},this\.[\w$]+=this\.\3\.${height};` +
+                        String.raw`var ([\w$]+)=new ([\w$]+)\(this\.\3\.${image}\);([\w$]+)\(\4,\1\),this\.([\w$]+)=\4,[^{}]*?this\.([\w$]+)\(this\.\7\),` +
+                        String.raw`([\w$]+)\(this\.\7,this\.\3\.${width},this\.\3\.${height}\)\}`,
+                    'g',
+                ),
+            ),
+        ];
+        const build = constructors[0];
+        if (build === undefined || constructors.length !== 1) return skip('constructor');
+        // the anchor t, the params field c17u_1, the picture class qR, the pin oR, the picture field f17u_1, the add k3l, the size sR
+        const [, anchor, , own, , sprite, pin, picture, addChild, setSize] = build;
+        const sizes = [
+            ...code.matchAll(new RegExp(String.raw`\(${name}\)\.[\w$]+=function\(([\w$]+)\)\{${escapeName(setSize ?? '')}\(this\.${picture},this\.${own}\.${width}\*\1,this\.${own}\.${height}\*\1\)[^{}]*\}`, 'g')),
+        ];
+        const sized = sizes[0];
+        if (sized === undefined || sizes.length !== 1) return skip('size method');
+        // the element's opacity method, (vJn).i17u=function(t){this.f17u_1.d3l(t)}, left out of the shown-or-hidden search below
+        // and the picture's own opacity method d3l, which the fade uses
+        const fades = [...code.matchAll(new RegExp(String.raw`\(${name}\)\.([\w$]+)=function\(([\w$]+)\)\{this\.${picture}\.([\w$]+)\(\2\)\}`, 'g'))];
+        const opacityMethod = fades.length === 1 ? fades[0]?.[1] : undefined;
+        const fade = fades.length === 1 ? fades[0]?.[3] : undefined;
+        if (opacityMethod === undefined || fade === undefined) return skip('opacity method');
+        // the game's handlers by the element's creation: return ZDt(t).e3l(n.d15p_1),vj}}(this) and the opacity one
+        const shows = [...code.slice(madeAt, madeAt + 3000).matchAll(/return [\w$]+\([\w$]+\)\.([\w$]+)\([\w$]+\.[\w$]+\),[\w$]+\}\}\(this\)/g)]
+            .map((found) => found[1])
+            .filter((method) => method !== opacityMethod);
+        const show = shows[0];
+        if (show === undefined || shows.length !== 1) return skip('show method');
+
+        // Step 3: a hit shows its flash. The place method, which the game calls every frame in battle (the aim system's tick sends
+        // the dot its smoothed tilt each frame, and the dot's handler places it), moves the dot's picture and sets its height:
+        //   (vJn).m4q=function(t,n){gP(this,t),gP(this.f17u_1,this);var i=t.g29()/2.2,r=...;this.f17u_1.p4q(r)}
+        // While a flash is on it places the flash the same way and fades it; between hits it adds one check. The hit handler
+        // (callableName="hitMarkEnemy") plays the kill, crit or hit sound by the event's two flags,
+        //   function(n){return i=t,(r=n).q120_1?Uut(i,...fragMarkEnemySound...):r.p120_1?Uut(i,...critMarkEnemySound...):...
+        // and first calls window.__kaspAimHit with the kind (2 kill, 1 crit, 0 hit), which the dot element defines when it is made.
+        const places = [
+            ...code.matchAll(new RegExp(String.raw`\(${name}\)\.[\w$]+=function\(([\w$]+),[\w$]+\)\{([\w$]+)\(this,\1\),\2\(this\.${picture},this\);var [^{}]*?this\.${picture}\.([\w$]+)\(([\w$]+)\)\}`, 'g')),
+        ];
+        const placed = places[0];
+        if (placed === undefined || places.length !== 1) return skip('place method');
+        // the move gP, the height setter p4q and the height r
+        const [, , move, setY, y] = placed;
+        const hitAt = code.indexOf('callableName="hitMarkEnemy"');
+        const hitFrom = Math.max(0, hitAt - 1500);
+        const hits =
+            hitAt < 0
+                ? []
+                : [
+                      ...code
+                          .slice(hitFrom, hitAt)
+                          .matchAll(
+                              /function\(([\w$]+)\)\{return ([\w$]+)=[\w$]+,\(([\w$]+)=\1\)\.([\w$]+)\?[\w$]+\(\2,function\(t\)\{[^{}]*"fragMarkEnemySound"\)\}\(\2\)\):\3\.([\w$]+)\?[\w$]+\(\2,function\(t\)\{[^{}]*"critMarkEnemySound"\)\}\(\2\)\):/g,
+                          ),
+                  ];
+        const hit = hits[0];
+        if (hit === undefined || hits.length !== 1) return skip('hit handler');
+        // the event n, its kill flag q120_1 and its crit flag p120_1
+        const [, event, , , kill, crit] = hit;
+        const hitStart = hitFrom + hit.index + `function(${event}){return `.length;
+
+        // The flash's opacity goes by its share of AIM_FLASH_MS gone: full for the first fifth, then down to nothing, then hidden.
+        const helpers =
+            `function kaspAimFlashMake(kaspE,kaspA){var kaspT=window.__kaspAimTextures;if(null==kaspT||3!==kaspT.length)return;` +
+            `for(var kaspF={s:[],k:0,at:0},kaspI=0,kaspS;kaspI<3;kaspI=kaspI+1|0)kaspS=new ${sprite}(new ${holder}(kaspT[kaspI])),` +
+            `${pin}(kaspS,kaspA),kaspE.${addChild}(kaspS),${setSize}(kaspS,kaspE.${own}.${width},kaspE.${own}.${height}),kaspS.${show}(!1),kaspF.s.push(kaspS);` +
+            `kaspE.kaspF=kaspF,window.__kaspAimHit=function(kaspK){kaspF.k=kaspK,kaspF.at=performance.now()||1}}` +
+            `function kaspAimFlashSize(kaspE,kaspZ){for(var kaspI=0;kaspI<3;kaspI=kaspI+1|0)${setSize}(kaspE.kaspF.s[kaspI],kaspE.${own}.${width}*kaspZ,kaspE.${own}.${height}*kaspZ)}` +
+            `function kaspAimFlashFrame(kaspE,kaspY){var kaspF=kaspE.kaspF,kaspD=(performance.now()-kaspF.at)/${AIM_FLASH_MS};` +
+            `for(var kaspI=0,kaspS;kaspI<3;kaspI=kaspI+1|0)kaspS=kaspF.s[kaspI],kaspI===kaspF.k&&kaspD<1?` +
+            `(${move}(kaspS,kaspE),kaspS.${setY}(kaspY),kaspS.${fade}(kaspD<.2?1:(1-kaspD)/.8),kaspS.${show}(!0)):kaspS.${show}(!1);kaspD<1||(kaspF.at=0)}`;
+        return [
+            {
+                at: loopEnd,
+                length: 0,
+                text: `for(var kaspU=${urls},kaspD=${entries}.${iterator}().${next}(),kaspI=0;kaspI<3;kaspI=kaspI+1|0)${list}.${add}(new ${request}(kaspU[kaspI],${blank},kaspD.${option}));`,
+            },
+            {
+                at: backAt,
+                length: 0,
+                text: `for(var kaspL=${loaded}.${iterator}(),kaspK=0,kaspT=[];kaspL.${more}();kaspK=kaspK+1|0){var kaspV=kaspL.${next}();kaspK>=${entry.count}&&kaspT.push(kaspV)}window.__kaspAimTextures=kaspT;`,
+            },
+            { at: build.index, length: 0, text: helpers },
+            { at: build.index + build[0].length - 1, length: 0, text: `,kaspAimFlashMake(this,${anchor})` },
+            { at: sized.index + sized[0].length - 1, length: 0, text: `,null!=this.kaspF&&kaspAimFlashSize(this,${sized[1]})` },
+            { at: placed.index + placed[0].length - 1, length: 0, text: `;null!=this.kaspF&&this.kaspF.at>0&&kaspAimFlashFrame(this,${y})` },
+            { at: hitStart, length: 0, text: `window.__kaspAimHit&&window.__kaspAimHit(${event}.${kill}?2:${event}.${crit}?1:0),` },
+        ];
+    }
+
+    // The damage total (build-plan 39, part 2a): one number per enemy that adds up the player's hits, in place of the game's one
+    // number per hit. The game's handler on each tank (callableName="showEffect") runs only while its damage numbers setting is on:
+    //   function(t,n){if(!t.z11x_1)return vj;var i=function(t,n,i,r,e,u){...""+n+extra...switch(i.k3_1){case 0:s=e?new Yut(_,red,20,1.6):
+    //     r?new Yut(_,orange,20):new Yut(_,white,14);...}return s}(0,n.b11y_1,n.a11y_1,n.c11y_1,n.d11y_1,n.e11y_1),
+    //     r=function(t,n){return 20===n?<big pool>:<small pool>}(t,i.h11y_1).xy();r.r11z(<turret spot>,<font>,i),t.ezf().tzc(r)}
+    // t is the tank's handler, n the event (amount b11y_1, kind a11y_1, crit c11y_1, kill d11y_1, extra text), i the look (text
+    // f11y_1, colour g11y_1, size h11y_1). The number object's start method r11z copies the spot, sets its text (d69) and colour
+    // (a68_1) on its text object (h11z_1, "damageText") and its times: fast rise until o11z_1 (.33), full until p11z_1 (1.7),
+    // gone at q11z_1 (2), all times 1.6 for a kill; its per-frame method adds age l11z_1 times a random drift (m11z_1, n11z_1).
+    // Damage and heals (kinds 0 and 1; other kinds stay the game's own): a hit within 1 s of the last one on that tank adds to its live number and moves its fade to 1 s
+    // after this hit (1.3 s after a kill); otherwise a new number starts from the size 20 pool. Our numbers (kaspT, their
+    // tank's handler) stop drifting after the fast rise, roll up to each new total, take a heat colour (red on a kill),
+    // follow their tank's turret and pop on each hit; a kill's number stays where the tank died and floats up as it fades.
+    // Every spot is found by its shape; one missing skips the group and the game keeps its own numbers.
+    const DAMAGE_RESET_MS = 1000;
+    const DAMAGE_ROLL_MS = 200;
+    const DAMAGE_HEAT_FULL = 2000;
+    const DAMAGE_POP = 0.3;
+    const DAMAGE_POP_MS = 170;
+    const DAMAGE_POP_KILL = 0.7;
+    const DAMAGE_POP_KILL_MS = 380;
+    // part 3a: a crit flashes the game's crit orange and pops bigger; each 1000 passed pops bigger still with a white flash;
+    // the number grows with the total, up to 1.4 times from 2000 on
+    const DAMAGE_POP_CRIT = 0.5;
+    const DAMAGE_POP_CRIT_MS = 220;
+    const DAMAGE_CRIT_FLASH_MS = 150;
+    const DAMAGE_MILESTONE = 1000;
+    const DAMAGE_POP_MILESTONE = 0.6;
+    const DAMAGE_POP_MILESTONE_MS = 320;
+    const DAMAGE_MILESTONE_FLASH_MS = 120;
+    const DAMAGE_GROW = 0.4;
+    const DAMAGE_GROW_FULL = 2000;
+    // part 3c: heals add up the same way, in the game's heal green (0x05D118, TMn's d120_1) with no heat, growth or milestones;
+    // a heal crit flashes the game's heal crit blue (0x5BB5F6, a120_1)
+    const HEAL = [0.0196, 0.8196, 0.0941] as const;
+    const HEAL_CRIT = [0.3569, 0.7098, 0.9647] as const;
+    // part 3d: a damage total that beats the best total of this battle turns gold (#ffc83d), pops like a milestone and shows
+    // BEST after the number. The best is kept on the battle's World (the handler's own world getter), which the game makes new
+    // for each battle (the battle model's load method builds it), so it starts again with every battle and needs no timer.
+    const GOLD = [1, 0.7843, 0.2392] as const;
+    const DAMAGE_BEST_TEXT = '  BEST';
+    // part 3e: kills that come within DAMAGE_SHOT_MS of the first are one shot (a splash, or a cone's tick); the game's event has
+    // no shot number, and the kills of one shot arrive together. Only the last kill's number gets x2 (x3...) after the total: the
+    // times sign if the number's font has it, else a plain x, else nothing (owner 2026-12-08: one tag per shot). All the shot's
+    // numbers pop together, the kill pop plus DAMAGE_POP_MULTI_STEP for each extra kill, with a short white flash.
+    const DAMAGE_SHOT_MS = 50;
+    const DAMAGE_POP_MULTI_STEP = 0.3;
+    const DAMAGE_POP_MULTI_MS = 420;
+    const DAMAGE_MULTI_FLASH_MS = 120;
+    // The assist mark (part 3f), on the game's own rule (the wiki's "Participation in destruction", and the hint in its reward
+    // table): in team modes, an enemy destroyed by a teammate within a set time after the player's last damage on it is his
+    // assist, not when it self-destructs. The time depends on the weapon (the wiki's table, below, by the plain turret name).
+    // The player's own kill flag comes after the enemy's death (1 to 120 ms in the owner's battles of 2026-12-08), so the mark
+    // waits ASSIST_WAIT_MS (my margin) for it. The look is my choice, approved by the owner: the number comes back purple
+    // (#b77bff) with ASSIST, pops, stays 1.3 s and floats up where the tank died.
+    const ASSIST_TIMES: Readonly<Record<string, number>> = {
+        firebird: 5000, freeze: 1000, isida: 3000, tesla: 2000, hammer: 1000, twins: 3000,
+        ricochet: 3000, vulcan: 500, smoky: 3000, striker: 3000, thunder: 3000, tsunami: 3000,
+        scorpion: 3000, magnum: 5000, railgun: 3000, gauss: 5000, shaft: 5000, terminator: 3000,
+    };
+    const ASSIST_WAIT_MS = 300;
+    const DAMAGE_POP_ASSIST = 0.5;
+    const DAMAGE_POP_ASSIST_MS = 300;
+    const ASSIST = [0.7176, 0.4824, 1] as const;
+    const DAMAGE_ASSIST_TEXT = '  ASSIST';
+
+    function patchDamageTotal(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the damage number's ${what} in this bundle, damage-total hook skipped`);
+            return null;
+        };
+        // The extras (part 3: the crit spark, the size with the total, the 1000 pops, the heal total, the best, the multi-kill tag
+        // and the assist mark), all in while kasp_dmgextras is on (read at start). Off, the total is part 2's alone; the heat
+        // colours stay (they have their own choice).
+        const extras = isOn('kasp_dmgextras');
+        const named = code.indexOf('callableName="showEffect"');
+        if (named < 0 || code.indexOf('callableName="showEffect"', named + 1) >= 0) return skip('handler');
+        const from = Math.max(0, code.lastIndexOf('callableName=', named - 1), named - 3000);
+        const handlers = [
+            ...code
+                .slice(from, named + 25)
+                .matchAll(
+                    /function\(([\w$]+),([\w$]+)\)\{if\(!\1\.[\w$]+\)return [\w$]+;var ([\w$]+)=function\([\w$]+,[\w$]+,([\w$]+),[\w$]+,[\w$]+,[\w$]+\)\{[^]*?switch\(\4\.([\w$]+)\)\{case 0:[\w$]+=[\w$]+\?new ([\w$]+)\([^]*?\}\(0,\2\.([\w$]+),\2\.([\w$]+),\2\.[\w$]+,\2\.([\w$]+),\2\.[\w$]+\)(,([\w$]+)=)function\([\w$]+,([\w$]+)\)\{return 20===\12\?[^{}]*\}\(\1,\3\.([\w$]+)\)\.[\w$]+\(\);(\11\.([\w$]+)\()[^]*?(,\1\.[\w$]+\(\)\.[\w$]+\(\11\))\}\([\w$]+,[\w$]+\),[\w$]+\}\)\.callableName="showEffect"/g,
+                ),
+        ];
+        const handler = handlers[0];
+        if (handler === undefined || handlers.length !== 1) return skip('handler');
+        // the handler t, the event n, the look i, the kind's number k3_1, the look class, the amount b11y_1, the kind a11y_1, the
+        // kill flag d11y_1, ",r=", the number r, the size field h11y_1, "r.r11z(", the start method r11z and ",t.ezf().tzc(r)"
+        const [, tank, event, look, , ordinal, lookClass, amount, kind, kill, declare, num, , size, start, startName, add] = handler;
+        if (!tank || !event || !look || !ordinal || !lookClass || !amount || !kind || !kill || !declare || !num || !size || !start || !startName || !add) return skip('handler');
+        // the crit flag c11y_1, the event's field between the kind and the kill: (0,n.b11y_1,n.a11y_1,n.c11y_1,n.d11y_1,...)
+        const crits = new RegExp(String.raw`\}\(0,${escapeName(event)}\.${escapeName(amount)},${escapeName(event)}\.${escapeName(kind)},${escapeName(event)}\.([\w$]+),${escapeName(event)}\.${escapeName(kill)},`).exec(handler[0]);
+        const crit = crits?.[1];
+        if (!crit) return skip('crit flag');
+        // the handler's world getter: ",t.ezf().tzc(r)"
+        const world = /^,[\w$]+\.([\w$]+)\(\)\./.exec(add)?.[1];
+        if (!world) return skip('world');
+        // The assist mark's two spots; when one is not found the assist mark is left out with a warning and the damage total stays.
+        // The tank's death: the game's death sound and explosion listen to its tank-killed event on the tank
+        //   ...yx("deathSoundPool")...}).callableName="onTankKilled",r);e.szf(wj(QLt),0,!1,u)}
+        // and right after the showEffect handler, the handler u is registered the same way: ,r);e.szf(wj(Xut),0,!1,u); our death
+        // listener goes in there, with the tank's component (this) and u, which the game calls with an event alone.
+        const deaths = [...code.matchAll(/"deathSoundPool"[^]{0,400}?callableName="onTankKilled",[\w$]+\);[\w$]+\.([\w$]+)\(([\w$]+)\(([\w$]+)\),0,!1,[\w$]+\)\}/g)];
+        const registered = /^,[\w$]+\);([\w$]+)\.([\w$]+)\(([\w$]+)\([\w$]+\),0,!1,([\w$]+)\);/.exec(code.slice(named + 'callableName="showEffect"'.length));
+        const died = deaths[0];
+        const unit = /^function\([\w$]+,[\w$]+\)\{if\(![\w$]+\.[\w$]+\)return ([\w$]+);/.exec(handler[0])?.[1];
+        // Whether the battle is a team one: the scoreboard's updates come in a deathmatch form (_changeUserStat_userStatCodec,
+        // _refreshUsersStat_usersStatCodec) and a team form (_changeUserStat_usersStatCodec, _refreshUsersStat_userStatCodec, both
+        // with the team); the list's refresh comes at each battle's start. Each is read into a variable and handed on with
+        // ";this.<model method>(" right after, where window.__kaspTeam is set.
+        const stats: { readonly at: number; readonly team: boolean }[] = [];
+        for (const codec of ['_changeUserStat_userStatCodec', '_changeUserStat_usersStatCodec', '_refreshUsersStat_usersStatCodec', '_refreshUsersStat_userStatCodec']) {
+            const found = [...code.matchAll(new RegExp(String.raw`var ([\w$]+)=function\([\w$]+\)\{var [\w$]+=[\w$]+\.[\w$]+;if\(null!=[\w$]+\)return [\w$]+;[\w$]+\("${codec}"\)\}\(this\)\.[\w$]+\([\w$]+\)`, 'g'))];
+            const read = found[0];
+            const handed = read === undefined ? -1 : code.indexOf(';this.', read.index + read[0].length);
+            if (read === undefined || found.length !== 1 || !read[1] || handed < 0 || handed - (read.index + read[0].length) > 400) break;
+            stats.push({ at: handed + 1, team: codec === '_changeUserStat_usersStatCodec' || codec === '_refreshUsersStat_userStatCodec' });
+        }
+        const assist =
+            died === undefined || deaths.length !== 1 || registered === null || !unit || registered[2] !== died[1] || registered[3] !== died[2] || stats.length !== 4
+                ? null
+                : {
+                      at: named + 'callableName="showEffect"'.length + registered[0].length - 1,
+                      length: 0,
+                      text: `,${registered[1]}.${registered[2]}(${registered[3]}(${died[3]}),0,!1,function(T,H){return function(E){return kaspDmgDied(T,H,E),${unit}}}(this,${registered[4]}))`,
+                  };
+        if (extras && assist === null) warn(`${LOG} could not find the tank's death event or the scoreboard updates in this bundle, the assist mark is left out`);
+        const at = from + handler.index;
+        // the "," of ",r=function(t,n){return 20==="
+        const declareAt = at + handler[0].indexOf(`)${declare}function(`, handler[0].indexOf(`(0,${event}.${amount},`)) + 1;
+        const startAt = at + handler[0].indexOf(`;${start}`) + 1;
+        const addAt = at + handler[0].lastIndexOf(`${add}}(`);
+        // the look class: function Yut(t,n,i,r){r=r===Ij?1:r,this.f11y_1=t,this.g11y_1=n,this.h11y_1=i,this.i11y_1=r}
+        const looks = [
+            ...code.matchAll(
+                new RegExp(
+                    String.raw`function ${escapeName(lookClass)}\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{\4=\4===[\w$]+\?1:\4,this\.([\w$]+)=\1,this\.([\w$]+)=\2,this\.${escapeName(size)}=\3,this\.[\w$]+=\4\}`,
+                    'g',
+                ),
+            ),
+        ];
+        const lookMade = looks[0];
+        if (lookMade === undefined || looks.length !== 1) return skip('look');
+        const [, , , , , text, colour] = lookMade;
+        // the number object's start method and its text object (function Hut(t){var n=t.h11z_1;...yx("damageText")})
+        const starts = [...code.matchAll(new RegExp(String.raw`\.${escapeName(startName)}=function\(([\w$]+),([\w$]+),([\w$]+)\)\{`, 'g'))];
+        const texts = [...code.matchAll(/function ([\w$]+)\(([\w$]+)\)\{var ([\w$]+)=\2\.([\w$]+);if\(null!=\3\)return \3;[\w$]+\("damageText"\)\}/g)];
+        const startMade = starts[0];
+        const textMade = texts[0];
+        if (startMade === undefined || starts.length !== 1 || textMade === undefined || texts.length !== 1) return skip('number object');
+        const [, accessor, , , label] = textMade;
+        if (!accessor || !label) return skip('number object');
+        const times = new RegExp(
+            String.raw`this\.([\w$]+)=0,this\.([\w$]+)=[\w$]+\([^()]*\),this\.([\w$]+)=-[\w$]+\([^()]*\),${escapeName(accessor ?? '')}\(this\)\.([\w$]+)\(${escapeName(startMade[3] ?? '')}\.${escapeName(text ?? '')}\),` +
+                String.raw`${escapeName(accessor ?? '')}\(this\)\.([\w$]+)=[\w$]+\.${escapeName(colour ?? '')},this\.([\w$]+)=\.33\*[\w$]+\.[\w$]+,this\.([\w$]+)=1\.7\*[\w$]+\.[\w$]+,this\.([\w$]+)=2\*[\w$]+\.[\w$]+\}`,
+        ).exec(code.slice(startMade.index, startMade.index + 1200));
+        if (times === null) return skip('times');
+        // the age l11z_1, the drifts m11z_1 and n11z_1, the text setter d69, the colour field a68_1, the rise end o11z_1, the fade
+        // start p11z_1 and the end q11z_1
+        const [, age, driftX, driftY, setText, colourField, rise, fadeFrom, fadeTo] = times;
+        const drifts = [driftX, driftY].map((drift) => {
+            const found = [...code.matchAll(new RegExp(String.raw`this\.${escapeName(age ?? '')}\*this\.${escapeName(drift ?? '')}\)`, 'g'))];
+            return found.length === 1 ? found[0] : undefined;
+        });
+        if (drifts.some((found) => found === undefined) || !new RegExp(String.raw`this\.${escapeName(age ?? '')}<this\.${escapeName(rise ?? '')}\?3\.33:1`).test(code)) return skip('drift');
+
+        // The per-frame method (the one with the fast rise's 3.33): our numbers follow their tank there, and roll and pop.
+        const frames = [...code.matchAll(new RegExp(String.raw`=function\([\w$]+,[\w$]+,[\w$]+\)\{[^{}]*?this\.${escapeName(age ?? '')}<this\.${escapeName(rise ?? '')}\?3\.33:1`, 'g'))];
+        const frame = frames[0];
+        if (frame === undefined || frames.length !== 1) return skip('per-frame method');
+        // the start method copies the hit spot into its own: this.k11z_1.k26(t),this.l11z_1=0
+        const copies = new RegExp(String.raw`this\.([\w$]+)\.([\w$]+)\(${escapeName(startMade[1] ?? '')}\),this\.${escapeName(age ?? '')}=0,`).exec(code.slice(startMade.index, startMade.index + 1200));
+        if (copies === null) return skip('spot');
+        const [, spot, copy] = copies;
+        // the hit spot is the turret's own position, which the game moves every frame:
+        //   function(t){var n=t.y11x_1;if(null!=n)return n;yx("weaponSkin")}(t).f11z().t35_1
+        const skins = [...code.slice(at, at + handler[0].length).matchAll(/var ([\w$]+)=[\w$]+\.([\w$]+);if\(null!=\1\)return \1;[\w$]+\("weaponSkin"\)\}\([\w$]+\)\.([\w$]+)\(\)\.([\w$]+),/g)];
+        const skin = skins[0];
+        if (skin === undefined || skins.length !== 1) return skip('turret spot');
+        const [, , skinField, root, position] = skin;
+        // the text's set method lays the glyphs out at its scale (j68_1, its size over the font's) and sizes its box from it, so
+        // the box stays centred; it skips the work when the text is the one it has (i68_1):
+        //   .d69=function(t){var n,i,r=(...);r!==this.i68_1&&(...var w=i*t.j68_1,d=u*t.j68_1;switch(...)...,this.i68_1=r))}
+        const sets = [...code.matchAll(new RegExp(String.raw`\.${escapeName(setText ?? '')}=function\(([\w$]+)\)\{var [^;]*;([\w$]+)!==this\.([\w$]+)&&\(`, 'g'))];
+        const textSet = sets[0];
+        const scales = textSet === undefined ? null : /var [\w$]+=[\w$]+\*[\w$]+\.([\w$]+),[\w$]+=[\w$]+\*[\w$]+\.\1;switch/.exec(code.slice(textSet.index, textSet.index + 1500));
+        if (textSet === undefined || sets.length !== 1 || scales === null) return skip('text scale');
+        const cached = textSet[3];
+        const scale = scales[1];
+        // the text's font and its glyph table, which the set method reads with no check (a letter the font lacks would throw):
+        //   var a=a_(n,_),h=t.w67_1.w64_1,c=h_(a),f=h.c65_1[c];fj(t,i+f.h65_1,...)
+        const glyphs = /var [\w$]+=[\w$]+\([\w$]+,[\w$]+\),([\w$]+)=[\w$]+\.([\w$]+)\.([\w$]+),[\w$]+=[\w$]+\([\w$]+\),[\w$]+=\1\.([\w$]+)\[/.exec(code.slice(textSet.index, textSet.index + 1500));
+        if (glyphs === null) return skip('glyphs');
+        const [, , fontField, metrics, table] = glyphs;
+        // the text's colour as the game draws it: tf(..., c.l2r_1, c.m2r_1, c.n2r_1, c.o2r_1*alpha), red, green, blue from 0 to 1
+        const channels = [
+            ...code.matchAll(
+                new RegExp(String.raw`\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.[\w$]+\*`, 'g'),
+            ),
+        ];
+        const drawn = channels[0];
+        if (drawn === undefined || channels.length !== 1) return skip('colour');
+        const [, red, green, blue] = drawn;
+
+        // kaspDmgHit: a damage hit (or a heal) within DAMAGE_RESET_MS of the last one of the same kind on this tank adds to its live number and gives it back
+        // (the game then makes none); otherwise it starts the total and asks for a size 20 number. kaspDmgNew marks a new number
+        // as ours (or not), keeps it as the tank's live one, keeps its turret's position to follow and its text's own scale, and
+        // starts its roll from 0. kaspDmgKeep moves the fade start to 1 s after now (1.3 s for a kill). kaspDmgSet starts a roll
+        // to the new total over DAMAGE_ROLL_MS and a pop, and colours the number: the game's red for a kill (which also stops
+        // following, so the number floats up from where the tank died), otherwise heat (the picked palette's first colour at
+        // 0, its second at half of DAMAGE_HEAT_FULL, its third from it on), on the number's own copy of the game's colour, so the game's shared colours never
+        // change. The pop is the biggest of this hit's: DAMAGE_POP, DAMAGE_POP_CRIT for a crit, DAMAGE_POP_MILESTONE when the
+        // total passes a multiple of DAMAGE_MILESTONE (once per multiple), DAMAGE_POP_KILL for a kill, each with its own time. A
+        // crit flashes the game's crit orange for DAMAGE_CRIT_FLASH_MS, a milestone white for DAMAGE_MILESTONE_FLASH_MS, on a
+        // second copy of the colour (kaspF); a flash always ends before its pop. The number grows with the total, by DAMAGE_GROW
+        // at DAMAGE_GROW_FULL and on. kaspDmgFrame, in the per-frame method while a roll or a pop is on, writes the text when its
+        // whole number or its scale changes (the grow times the pop, which eases back over the pop's time), and puts the heat
+        // or kill colour back when a flash ends. A number of ours the game reuses for its own (one left in the middle of a pop,
+        // at a battle's end) gets its own scale back. kaspDmgTail builds the text after the number (the game's extra text, the
+        // shot's x2 and BEST, each only when the font has all its letters); kaspDmgShot groups the kills of one shot, tags the
+        // last one and pops and flashes them all. The assist: kaspDmgHit counts the player's damage on an enemy in its present
+        // life and notes his kill flag; kaspDmgDied, on its death in a team battle, within his turret's time (ASSIST_TIMES) of his
+        // last hit and by a weapon (no self-destruct), waits ASSIST_WAIT_MS for his kill flag, and with none kaspDmgAssist turns
+        // its number (kaspDmgTurn): the live one, or a new one asked of the game's own number handler with a stand-in event when
+        // it already faded. kaspDmgBy reads the killing weapon from the death event ("" when it names none).
+        const amountOf = `+(""+N.${amount})`;
+        // The heat colours the player picked (kasp_dmgheat, read at start): each channel goes in a straight line from the first
+        // colour to the second over the first half of the heat, then to the third.
+        const [cold, warm, hot] = DAMAGE_HEATS[damageHeatId(choice('kasp_dmgheat'))];
+        const part = (hex: string, channel: number): number => parseInt(hex.slice(1 + 2 * channel, 3 + 2 * channel), 16) / 255;
+        const n = (x: number): number => Math.round(x * 10000) / 10000;
+        const ramp = (channel: number): string => {
+            const [c0, c1, c2] = [cold, warm, hot].map((hex) => part(hex, channel)) as [number, number, number];
+            return `H<.5?${n(c0)}+${n(2 * (c1 - c0))}*H:${n(2 * c1 - c2)}+${n(2 * (c2 - c1))}*H`;
+        };
+        const heat =
+            `var H=Math.min(1,S/${DAMAGE_HEAT_FULL}),C=L.kaspC||(L.kaspC=Object.assign(Object.create(Object.getPrototypeOf(I.${colour})),I.${colour}));` +
+            `E?(C.${red}=${HEAL[0]},C.${green}=${HEAL[1]},C.${blue}=${HEAL[2]}):L.kaspGold?(C.${red}=${GOLD[0]},C.${green}=${GOLD[1]},C.${blue}=${GOLD[2]}):(C.${red}=${ramp(0)},C.${green}=${ramp(1)},C.${blue}=${ramp(2)}),L.kaspBase=C`;
+        const helpers =
+            `function kaspDmgKeep(L,K){L.${fadeFrom}=Math.max(L.${age},L.${rise})+(K?1.3:1),L.${fadeTo}=L.${fadeFrom}+.3,L.kaspKill=!!K}` +
+            `function kaspDmgValue(L){var D=(performance.now()-L.kaspRollAt)/${DAMAGE_ROLL_MS};return D>=1?L.kaspTo:L.kaspFrom+(L.kaspTo-L.kaspFrom)*D}` +
+            `function kaspDmgHas(J,X){var G=J.${fontField}.${metrics}.${table};for(var i=0;i<X.length;i++)if(!G[X.charCodeAt(i)])return!1;return!0}` +
+            `function kaspDmgClose(Z,W){var O=Z.kaspOpen;if(O)for(var i=O.length;i--;){var U=O[i];W-U.kaspAt>${DAMAGE_RESET_MS}&&(0===U.kaspKind&&(Z.kaspBest=Math.max(Z.kaspBest||0,U.kaspSum)),O.splice(i,1))}}` +
+            `function kaspDmgTail(L){var J=L.${label},X=L.kaspE,M=L.kaspMulti;` +
+            `if(L.kaspAssist)return L.kaspX=kaspDmgHas(J,${JSON.stringify(DAMAGE_ASSIST_TEXT)})?${JSON.stringify(DAMAGE_ASSIST_TEXT)}:"",void 0;` +
+            `M>1&&(kaspDmgHas(J,"  \u00d7"+M)?X+="  \u00d7"+M:kaspDmgHas(J,"  x"+M)&&(X+="  x"+M));` +
+            `L.kaspGold&&kaspDmgHas(J,${JSON.stringify(DAMAGE_BEST_TEXT)})&&(X+=${JSON.stringify(DAMAGE_BEST_TEXT)});L.kaspX=X}` +
+            `function kaspDmgShot(Z,L,W){var P=Z.kaspShot;null!=P&&W-Z.kaspShotAt<=${DAMAGE_SHOT_MS}?P.push(L):(Z.kaspShot=P=[L],Z.kaspShotAt=W);` +
+            `var K=P.length;if(K>1)for(var i=0;i<K;i++){var U=P[i],F=U.kaspF;U.kaspMulti=i===K-1?K:0,kaspDmgTail(U),U.kaspShown=null,` +
+            `U.kaspPopAt=W,U.kaspPop=!0,U.kaspAmp=${DAMAGE_POP_KILL}+${DAMAGE_POP_MULTI_STEP}*(K-1),U.kaspMs=${DAMAGE_POP_MULTI_MS},` +
+            `U.kaspFlashTo=W+${DAMAGE_MULTI_FLASH_MS},F.${red}=F.${green}=F.${blue}=1,U.${label}.${colourField}=F}}` +
+            `function kaspDmgSet(L,S,I,N){var W=performance.now(),E=1===N.${kind}.${ordinal},Q=${extras ? `E?0:Math.floor(S/${DAMAGE_MILESTONE})` : '0'},M=Q>L.kaspMile,` +
+            `Z=E?null:L.kaspT.${world}(),B=Z?Z.kaspBest||0:0,G=${extras ? '!E&&!L.kaspGold&&B>0&&S>B' : '!1'},` +
+            `F=L.kaspF||(L.kaspF=Object.assign(Object.create(Object.getPrototypeOf(I.${colour})),I.${colour}));` +
+            `L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,G&&(L.kaspGold=!0),L.kaspE=I.${text}.slice((""+N.${amount}).length),kaspDmgTail(L),` +
+            `L.kaspRollAt=L.kaspPopAt=W,L.kaspRoll=L.kaspPop=!0,L.kaspShown=null,L.kaspGrow=${extras ? `E?1:1+${DAMAGE_GROW}*Math.min(1,S/${DAMAGE_GROW_FULL})` : '1'},` +
+            `L.kaspAmp=N.${kill}?${DAMAGE_POP_KILL}:M||G?${DAMAGE_POP_MILESTONE}:${extras ? `N.${crit}?${DAMAGE_POP_CRIT}:` : ''}${DAMAGE_POP},` +
+            `L.kaspMs=N.${kill}?${DAMAGE_POP_KILL_MS}:M||G?${DAMAGE_POP_MILESTONE_MS}:${extras ? `N.${crit}?${DAMAGE_POP_CRIT_MS}:` : ''}${DAMAGE_POP_MS};` +
+            `M?(L.kaspMile=Q,L.kaspFlashTo=W+${DAMAGE_MILESTONE_FLASH_MS},F.${red}=F.${green}=F.${blue}=1):` +
+            (extras ? `N.${crit}&&(L.kaspFlashTo=W+${DAMAGE_CRIT_FLASH_MS},E?(F.${red}=${HEAL_CRIT[0]},F.${green}=${HEAL_CRIT[1]},F.${blue}=${HEAL_CRIT[2]}):(F.${red}=1,F.${green}=.471,F.${blue}=0));` : '0;') +
+            `if(N.${kill})L.kaspBase=I.${colour},L.kaspSrc=null;else{${heat}}L.${label}.${colourField}=W<L.kaspFlashTo?F:L.kaspBase;` +
+            `if(Z){var O=Z.kaspOpen||(Z.kaspOpen=[]),X=O.indexOf(L.kaspT);N.${kill}?(Z.kaspBest=Math.max(B,S),X>=0&&O.splice(X,1)${extras ? ',kaspDmgShot(Z,L,W)' : ''}):X<0&&O.push(L.kaspT)}}` +
+            `function kaspDmgFrame(L){var J=L.${label},W=performance.now(),V=L.kaspRoll?kaspDmgValue(L):L.kaspTo,S=Math.round(V),` +
+            `D=(W-L.kaspPopAt)/L.kaspMs,K=L.kaspGrow*(L.kaspPop&&D<1?1+L.kaspAmp*Math.pow(1-D,3):1);` +
+            `V===L.kaspTo&&(L.kaspRoll=!1),D>=1&&(L.kaspPop=!1),L.kaspFlashTo&&W>=L.kaspFlashTo&&(L.kaspFlashTo=0,J.${colourField}=L.kaspBase),K!==L.kaspScale&&(L.kaspScale=K,J.${scale}=L.kaspJ*K,J.${cached}=null),` +
+            `(S!==L.kaspShown||null===J.${cached})&&(L.kaspShown=S,J.${setText}(""+S+L.kaspX))}` +
+            `function kaspDmgTurn(L,S,W){var J=L.${label},C=L.kaspA||(L.kaspA=Object.assign(Object.create(Object.getPrototypeOf(J.${colourField})),J.${colourField}));` +
+            `L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,L.kaspRollAt=L.kaspPopAt=W,L.kaspRoll=L.kaspPop=!0,L.kaspShown=null,` +
+            `L.kaspAmp=${DAMAGE_POP_ASSIST},L.kaspMs=${DAMAGE_POP_ASSIST_MS},L.kaspGrow=1+${DAMAGE_GROW}*Math.min(1,S/${DAMAGE_GROW_FULL}),` +
+            `L.kaspGold=!1,L.kaspMulti=0,L.kaspE="",L.kaspAssist=!0,kaspDmgTail(L),C.${red}=${ASSIST[0]},C.${green}=${ASSIST[1]},C.${blue}=${ASSIST[2]},` +
+            `L.kaspBase=C,L.kaspFlashTo=0,J.${colourField}=C,L.kaspSrc=null,kaspDmgKeep(L,1),null!=L.kaspT&&L.kaspT.kaspL===L&&(L.kaspT.kaspL=null)}` +
+            `function kaspDmgAssist(T,S,H,W){var L=T.kaspL;if(null!=L&&L.kaspT===T&&W-T.kaspAt<=${DAMAGE_RESET_MS})return kaspDmgTurn(L,S,W),void 0;` +
+            `if(H&&null!=T.kaspKindObj)try{var N={kaspAssist:!0,kaspS:S};N.${amount}=0,N.${kind}=T.kaspKindObj,N.${crit}=!1,N.${kill}=!1,H(N)}catch(e){}}` +
+            `function kaspDmgBy(E){try{for(var k in E){var v=E[k];if(v&&"object"==typeof v&&/^[A-Z][A-Z0-9_]+$/.test(String(v)))return String(v)}}catch(e){}return""}` +
+            `function kaspDmgDied(T,H,E){var W=performance.now(),N=T.kaspLifeN,S=T.kaspLife,G=W-T.kaspLifeAt,P=window.__kaspTurret,Q=P?P.plain:"",B=kaspDmgBy(E),` +
+            `M=Object.prototype.hasOwnProperty.call(${JSON.stringify(ASSIST_TIMES)},Q)?${JSON.stringify(ASSIST_TIMES)}[Q]:0;T.kaspLifeN=0,T.kaspLife=0;` +
+            `if(!(N>0)||!window.__kaspTeam||!(G<=${Math.max(...Object.values(ASSIST_TIMES))}))return;` +
+            `if(!M||""===B||!(G<=M))return;setTimeout(function(){W-T.kaspKillAt<=${ASSIST_WAIT_MS}||kaspDmgAssist(T,S,H,performance.now())},${ASSIST_WAIT_MS})}` +
+            `function kaspDmgHit(T,N,I){if(N.kaspAssist)return I.${size}=20,null;var O=N.${kind}.${ordinal};if(0!==O${extras ? '&&1!==O' : ''})return null;var A=${amountOf};if(!(A>=0))return null;` +
+            `var W=performance.now(),L=T.kaspL;` +
+            `0===O&&(T.kaspKindObj=N.${kind},N.${kill}?T.kaspKillAt=W:(T.kaspLife=(T.kaspLife||0)+A,T.kaspLifeN=(T.kaspLifeN||0)+1,T.kaspLifeAt=W));0===O&&kaspDmgClose(T.${world}(),W);if(null!=L&&L.kaspT===T&&T.kaspKind===O&&W-T.kaspAt<=${DAMAGE_RESET_MS})return T.kaspSum+=A,T.kaspAt=W,` +
+            `kaspDmgKeep(L,N.${kill}),kaspDmgSet(L,T.kaspSum,I,N),N.${kill}&&(T.kaspL=null),L;return T.kaspSum=A,T.kaspAt=W,T.kaspKind=O,T.kaspL=null,I.${size}=20,null}` +
+            `function kaspDmgNew(T,N,R,I){R.kaspT=(0===N.${kind}.${ordinal}${extras ? `||1===N.${kind}.${ordinal}` : ''})&&${amountOf}>=0?T:null;if(null!=R.kaspT){var G=T.${skinField};` +
+            `T.kaspL=N.${kill}||N.kaspAssist?null:R,R.kaspSrc=null!=G?G.${root}().${position}:null,null==R.kaspJ&&(R.kaspJ=R.${label}.${scale}),R.kaspScale=1,` +
+            `R.kaspTo=0,R.kaspRoll=!1,R.kaspMile=0,R.kaspFlashTo=0,R.kaspGold=!1,R.kaspMulti=0,R.kaspAssist=!1,kaspDmgKeep(R,N.${kill}),` +
+            `N.kaspAssist?kaspDmgTurn(R,N.kaspS,performance.now()):kaspDmgSet(R,T.kaspSum,I,N)}` +
+            `else if(null!=R.kaspJ&&1!==R.kaspScale){var J=R.${label};J.${scale}=R.kaspJ,J.${cached}=null,J.${setText}(I.${text}),R.kaspScale=1}}`;
+        // our numbers stop drifting after the fast rise; a kill's number rises during its fade
+        const lift = `(this.kaspKill&&this.${age}>this.${fadeFrom}?2*(this.${age}-this.${fadeFrom}):0)`;
+        const freeze = (drift: string, up: boolean): string =>
+            `(null!=this.kaspT?Math.min(this.${age},this.${rise})${up ? `+${lift}` : ''}:this.${age})*this.${drift})`;
+        return [
+            { at: lookMade.index, length: 0, text: helpers },
+            { at: declareAt + 1, length: 0, text: `kaspR=kaspDmgHit(${tank},${event},${look}),` },
+            { at: declareAt + declare.length, length: 0, text: `null!=kaspR?kaspR:` },
+            { at: startAt, length: 0, text: 'null==kaspR&&(' },
+            { at: addAt, length: 0, text: `,kaspDmgNew(${tank},${event},${num},${look})` },
+            { at: addAt + add.length, length: 0, text: ')' },
+            {
+                at: frame.index + frame[0].indexOf('{') + 1,
+                length: 0,
+                text: `null!=this.kaspT&&(null!=this.kaspSrc&&this.${spot}.${copy}(this.kaspSrc),(this.kaspRoll||this.kaspPop)&&kaspDmgFrame(this)),`,
+            },
+            ...drifts.map((found, i) => ({ at: found?.index ?? 0, length: found?.[0].length ?? 0, text: freeze([driftX, driftY][i] ?? '', i === 1) })),
+            ...(assist === null || !extras
+                ? []
+                : [
+                      assist,
+                      ...stats.map(({ at, team }) => ({ at, length: 0, text: `window.__kaspTeam=${team ? '!0' : '!1'};` })),
+                  ]),
+        ];
+    }
+
     // The bundle with every hook that could be added, and the labels of those hooks.
-    function patchBundle(code: string): { readonly code: string; readonly hooked: string[] } {
+    function patchBundle(code: string): { readonly code: string; readonly hooked: string[]; readonly slowest: string } {
         // Each patch reads the game's original code and reports its edits as one group; they all go in together at the end.
         const groups: KaspEditGroup[] = [];
+        // How long each patch took, for the time line: a patch runs right before its addGroup, so the time since the last addGroup
+        // is its own (with the reading of a switched-off one counted in the next).
+        const took: [string, number][] = [];
+        let lastAt = performance.now();
         const addGroup = (label: string, edits: readonly Edit[] | null, needs?: readonly string[]): boolean => {
+            const now = performance.now();
+            took.push([label, now - lastAt]);
+            lastAt = now;
             if (edits === null) return false;
             groups.push(needs === undefined ? { label, edits } : { label, edits, needs });
             return true;
@@ -3294,6 +3941,12 @@ import { GAME_CLASS, dot } from './game_classes';
         }
         addGroup('mounted-turret', patchGarageItem(code));
         addGroup('user-id', patchUserId(code));
+        // read only, nothing edited: listed with the hooks so the game update check sees when it can no longer be read
+        const turrets = readTurretList(code);
+        if (turrets !== null) {
+            turretKinds = turrets;
+            addGroup('turret-list', []);
+        }
         addGroup('battle-files', patchBattleFiles(code));
         addGroup('settings-tab', patchSettingsTab(code));
         addGroup('battle-tab', patchBattleTab(code));
@@ -3347,11 +4000,22 @@ import { GAME_CLASS, dot } from './game_classes';
             if (isOn('kasp_showroom')) addGroup('combo-tab', patchComboTab(code), ['combos']);
         }
         if (isOn('kasp_showroom')) addGroup('garage-open', patchGarageOpen(code));
+        if (isOn('kasp_aimmark') && addGroup('aim-mark', patchAimMark(code))) {
+            if (isOn('kasp_aimflash')) addGroup('aim-flash', patchAimFlash(code), ['aim-mark']);
+        }
+        if (isOn('kasp_dmgtotal')) addGroup('damage-total', patchDamageTotal(code));
         if (theme !== null) {
             const coloured = patchColours(code, theme);
             if (coloured.count > 0) addGroup(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`, coloured.edits);
         }
+        const joinedAt = performance.now();
         const joined = joinEdits(code, groups, (line) => warn(`${LOG} ${line}`));
+        took.push(['joining the edits', performance.now() - joinedAt]);
+        const slowest = took
+            .filter(([, ms]) => ms >= 20)
+            .sort((a, b) => b[1] - a[1])
+            .map(([label, ms]) => `${label} ${Math.round(ms)}`)
+            .join(', ');
         const went = new Set(joined.went);
         if (lobby !== null && went.has('lobby')) {
             lobbyNames = {
@@ -3360,7 +4024,7 @@ import { GAME_CLASS, dot } from './game_classes';
                 ...(lobby.pass !== null && went.has('lobby-pass') ? { pass: lobby.pass } : {}),
             };
         }
-        return { code: joined.code, hooked: joined.went };
+        return { code: joined.code, hooked: joined.went, slowest };
     }
 
     // An inline script runs while it is added, so its 10 MB of text can go right after.
@@ -3386,7 +4050,13 @@ import { GAME_CLASS, dot } from './game_classes';
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const original = await res.text();
             const started = performance.now();
-            const patched = patchBundle(original);
+            let patched: ReturnType<typeof patchBundle>;
+            try {
+                patched = patchBundle(original);
+            } finally {
+                // the border list holds the game's whole file: let it go, also when a patch threw
+                borders = null;
+            }
             const took = Math.round(performance.now() - started);
             injectorRecord.hooks = patched.hooked;
             injectorRecord.patchMs = took;
@@ -3394,7 +4064,8 @@ import { GAME_CLASS, dot } from './game_classes';
             if (patched.hooked.includes('showroom')) showroomOn();
             if (lobbyNames !== null) lobbyOn(lobbyNames);
             if (patched.hooked.length > 0) done.push(`${LOG} hooks added to the game: ${patched.hooked.join(', ')}`);
-            done.push(`${LOG} patching the game's code took ${took} ms`);
+            // with the parts that took 20 ms or more, slowest first, so a slow hook shows by name
+            done.push(`${LOG} patching the game's code took ${took} ms${patched.slowest === '' ? '' : ` (in ms: ${patched.slowest})`}`);
         } catch (e: unknown) {
             warn(`${LOG} could not fetch the game bundle, starting it without the hook:`, e instanceof Error ? e.message : e);
             injectorRecord.original = true;
@@ -3894,8 +4565,8 @@ import { GAME_CLASS, dot } from './game_classes';
         let from = 0;
         let to = code.length;
         if (style !== undefined) {
-            const registered = new RegExp(`[\\w$]+\\(([\\w$]+),"${style}"`).exec(code);
-            if (registered === null) return null;
+            const registered = allOf(code, new RegExp(`[\\w$]+\\(([\\w$]+),"${style}"`, 'g'))[0];
+            if (registered === undefined) return null;
             to = registered.index;
             from = code.lastIndexOf(`function ${registered[1]}(){`, to);
             if (from < 0) return null;
@@ -3947,7 +4618,7 @@ import { GAME_CLASS, dot } from './game_classes';
             changedText.push([found.index, end]);
         }
         let t = 0;
-        for (const found of code.matchAll(COLOUR_CALL)) {
+        for (const found of allOf(code, COLOUR_CALL)) {
             const end = found.index + found[0].length;
             if (!outside(found.index, end)) continue;
             while (t < changedText.length && (changedText[t] as readonly [number, number])[1] <= found.index) t++;

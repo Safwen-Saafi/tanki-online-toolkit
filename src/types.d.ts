@@ -417,6 +417,11 @@ interface Window {
     // one go (patchDecals); __kaspDecalNote writes what that code reports (its copy of the decal program made, or why it stopped)
     __kaspDecalsFast?: boolean;
     __kaspDecalNote?: (text: string) => void;
+    // The hit flash (39, patchAimFlash), written and read by the game's edited code only: the three flash pictures (hit, crit,
+    // kill) the game loaded with its HUD pictures, and the call its hit handler makes with the kind of hit (0 hit, 1 crit, 2 kill),
+    // defined by the aim dot element when it is made.
+    __kaspAimTextures?: unknown[];
+    __kaspAimHit?: (kind: 0 | 1 | 2) => void;
     // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
     // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows; and
     // page_marks.ts, which tells it each change of the lit garage tab.
@@ -447,6 +452,9 @@ interface Window {
     __kaspSendTankInfo?: (className: string, obj: unknown) => void;
     __kaspSendUserId?: (obj: unknown, idProp: string) => void;
     __kaspSendGarageItem?: (obj: unknown, idProp: string, nameProp: string, categoryProp: string, mountedProp: string) => void;
+    // MAIN world only (src/injector.ts): the player's turret in a battle, for every part that needs it: its id before its upgrades
+    // (SetTankInfo's weaponBaseId) and its plain name from the game's own turret list ("vulcan", '' when the list has no such id).
+    __kaspTurret?: { readonly id: string; readonly plain: string };
     // MAIN world only (src/injector.ts): the category the game keeps as the open settings tab when it is the extension's tab,
     // and the function the patched settings tab list calls to add that tab.
     __kaspSettingsTab?: Record<string, unknown>;
