@@ -289,8 +289,7 @@ interface KaspLobby {
 // What the injector did to the game's code (build-plan 34e), read by __kaspStatus() (core/status.ts): the hooks that went in, how
 // long patching took (null before it is done), whether the game runs from its original file, without our edits (the safety
 // net, or a failed download), and whether the game's main file reached the injector through the network rule (build-plan 34h; null: not yet, or never).
-// gameFile is that file's address (null until it came), which names the game's build: shader_warm.ts builds ahead only the
-// programs learned on the same build (audit F-75).
+// gameFile is that file's address (null until it came), which names the game's build.
 interface KaspInjectorRecord {
     hooks: readonly string[];
     patchMs: number | null;
@@ -408,15 +407,6 @@ interface Window {
     __kaspCombos?: KaspCombosHook;
     // on while the lobby's Combos window waits for the garage: the game's server messages are carried out in slices (injector.ts)
     __kaspSocketSlices?: boolean;
-    // on while the switch kasp_battlespeed is on: the game's trails are aged and shaped by the injector's faster methods (patchTrails)
-    __kaspTrailFast?: boolean;
-    // on while the switch kasp_battlespeed is on: the game's scene walk reuses each object's own matrix while its turn, size and
-    // place stay the same (patchScene)
-    __kaspSceneFast?: boolean;
-    // on while the switch kasp_battlespeed is on: the game's shot marks of the same kind next to each other in its list are drawn in
-    // one go (patchDecals); __kaspDecalNote writes what that code reports (its copy of the decal program made, or why it stopped)
-    __kaspDecalsFast?: boolean;
-    __kaspDecalNote?: (text: string) => void;
     // The hit flash (39, patchAimFlash), written and read by the game's edited code only: the three flash pictures (hit, crit,
     // kill) the game loaded with its HUD pictures, and the call its hit handler makes with the kind of hit (0 hit, 1 crit, 2 kill),
     // defined by the aim dot element when it is made.
