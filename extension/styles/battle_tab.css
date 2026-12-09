@@ -5,6 +5,15 @@
    found by the game's class for it, a header by its place, since the game's headers carry no class. The DM table (festive
    and some pro battles: no teams) is the same code in its own box and gets the same spots (owner 2026-11-27). Measurements and the game's own layout: blueprint/context/battle-stats-table.md. */
 
+/* The tab on a layer of its own (build-plan 42, fix C). Without one, every row the mouse crosses repainted the whole screen's
+   layer, about 7.5 times a second with Tab held (owner's trace, 2026-12-09); on its own layer only the tab repaints. This is the
+   Tab screen's outermost box (the game's `container`: the full screen, in every battle mode). Nothing inside it is fixed in
+   place: the right-click menu goes through the game's portal into #modal-root and our augment box into body, both outside.
+   The cost: one more layer the size of the screen in the graphics card's memory while Tab is open (a few MB). */
+.BattleTabStatisticComponentStyle-container {
+    will-change: transform;
+}
+
 /* The panel is 90em in the game; 96em gives each team table room for the change column after kills/deaths. Capped
    against the window so it can never run off-screen. */
 .BattleTabStatisticComponentStyle-containerInsideTeams {
@@ -24,7 +33,9 @@
     width: 100% !important;
 }
 
-/* visible: the game hides GS and the two icon cells while the mouse is on a row, and the protections otherwise. */
+/* visible: the game hides GS and the two icon cells while the mouse is on a row, and the protections otherwise. The
+   injector's battle-tab-hover hook takes the game's hover state out, so every row is drawn "not hovered" (protections
+   hidden at width 0): this visibility and each cell's width below must stay, or the protections disappear. */
 :is(.BattleTabStatisticComponentStyle-blueTeamTableContainer, .BattleTabStatisticComponentStyle-redTeamTableContainer, .BattleTabStatisticComponentStyle-dmTableContainer) tbody td {
     position: absolute !important;
     top: 0 !important;
