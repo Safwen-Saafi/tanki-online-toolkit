@@ -45,7 +45,7 @@ startBox('settings-tab', (feature) => {
     const DIVIDER_CLASS = GAME_CLASS.settingsBorderLine;
     const DIVIDER_BLOCK_CLASS = GAME_CLASS.settingsBlock;
 
-    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'performance' | 'colour' | 'tabColours' | 'aim' | 'loading';
+    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'colour' | 'tabColours' | 'aim' | 'loading';
 
     interface Track {
         readonly file: string;
@@ -84,7 +84,6 @@ startBox('settings-tab', (feature) => {
         { id: 'search', heading: { EN: 'Battle search', RU: 'Поиск боя' } },
         { id: 'shop', heading: { EN: 'Shop', RU: 'Магазин' } },
         { id: 'interface', heading: { EN: 'Interface', RU: 'Интерфейс' } },
-        { id: 'performance', heading: { EN: 'Performance', RU: 'Производительность' } },
         // No switch: its row of colour circles (THEME_PALETTE).
         { id: 'colour', heading: { EN: 'Game colour', RU: 'Цвет игры' } },
         // Its switch, then the row that opens the colours editor (makeTabColours).
@@ -484,20 +483,6 @@ startBox('settings-tab', (feature) => {
             hint: {
                 EN: 'Skips the "Press any button" screen, so the game opens straight into the lobby. Takes effect the next time the game starts.',
                 RU: 'Пропускает экран «Нажмите любую кнопку», и игра сразу открывает лобби. Работает со следующего запуска игры.',
-            },
-        },
-        // The battle speed-ups (build-plan 36 and 37a, one switch since 37g, record in blueprint/context/battle-performance.md): the
-        // injector's edits of the game's code (patchTrails, patchScene, patchDecals), always in and picked at once through
-        // fast_engine.ts's message, and the two read when a screen makes its drawing context (shader_warm.ts, gl_filter.ts), so those
-        // apply from the next battle, with no reload.
-        {
-            key: 'kasp_battlespeed',
-            group: 'performance',
-            live: true,
-            label: { EN: 'Battle speed-ups', RU: 'Ускорение боя' },
-            hint: {
-                EN: 'Makes battles lighter for the computer, so big fights have fewer FPS drops. Effect tails, the scene update and shot marks take less work, the shaders a battle needs are built early so its start does not freeze, and graphics calls that change nothing are skipped. It looks the same. The first time, the game may freeze for a moment. Works at once; the shaders and graphics calls from the next battle.',
-                RU: 'Бой меньше грузит компьютер, поэтому в больших замесах меньше просадок FPS. Шлейфы эффектов, обновление сцены и следы от выстрелов считаются легче, шейдеры для боя собираются заранее, чтобы начало боя не фризило, а лишние вызовы графики пропускаются. Картинка та же. В первый раз игра может на секунду подвиснуть. Работает сразу, а шейдеры и вызовы графики — со следующего боя.',
             },
         },
         // On: the battle tab takes the colours set in the editor below, whatever the game colour (battle_tab.ts, styles/battle_tab.css).
