@@ -530,6 +530,18 @@ startBox('settings-tab', (feature) => {
                 RU: 'Убирает фризы в начале боя. Расширение запоминает, что игра готовит для боя, и в следующий раз делает это заранее. Работает со следующего боя.',
             },
         },
+        // The graphics call filter (gl_filter.ts, build-plan 37a): read when a screen makes its drawing context, so a change applies from
+        // the next battle, with no reload.
+        {
+            key: 'kasp_glfilter',
+            group: 'performance',
+            live: true,
+            label: { EN: 'Fewer graphics calls', RU: 'Меньше лишних вызовов графики' },
+            hint: {
+                EN: 'For every thing it draws, the game tells the graphics card again what it already knows. This skips the repeats, so big fights have fewer FPS drops. It looks the same. Works from the next battle.',
+                RU: 'Перед каждой отрисовкой игра заново сообщает видеокарте то, что та уже знает. Эта настройка убирает повторы, поэтому в больших замесах меньше просадок FPS. Картинка та же. Работает со следующего боя.',
+            },
+        },
         // On: the battle tab takes the colours set in the editor below, whatever the game colour (battle_tab.ts, styles/battle_tab.css).
         {
             key: 'kasp_tabcolours',

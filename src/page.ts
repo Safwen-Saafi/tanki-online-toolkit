@@ -2,6 +2,7 @@
 // They start in this order: a new page-world script is one import line here, in its place.
 import './modules/core/box';
 import './modules/core/shader_warm';
+import './modules/core/gl_filter';
 import './modules/core/status';
 import './modules/core/page_marks';
 import './modules/core/glide';
