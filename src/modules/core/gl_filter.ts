@@ -423,7 +423,7 @@ const OTHER_UNIFORM_CALLS = [
                 else if (at !== undefined) original.call(gl, location, data, at);
                 else original.call(gl, location, data);
             };
-            const filtered = function (location: unknown, flag: unknown, data: unknown, at: unknown, length: unknown): void {
+            const listCall = function (location: unknown, flag: unknown, data: unknown, at: unknown, length: unknown): void {
                 const list = typeof data === 'object' && data !== null && typeof (data as ArrayLike<number>).length === 'number' ? (data as ArrayLike<number>) : null;
                 const slot = at === undefined && length === undefined && list !== null ? sure(location) : null;
                 if (slot !== null && list !== null && slot.life === slot.program.life && slot.kind === kind && Object.is(slot.a, flag) && sameList(slot.v, list)) {
@@ -441,9 +441,9 @@ const OTHER_UNIFORM_CALLS = [
                 gl,
                 name,
                 matrix
-                    ? filtered
+                    ? listCall
                     : function (location: unknown, data: unknown, at: unknown, length: unknown): void {
-                          filtered(location, undefined, data, at, length);
+                          listCall(location, undefined, data, at, length);
                       },
             );
         }
