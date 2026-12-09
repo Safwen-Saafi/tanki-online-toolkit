@@ -22,7 +22,8 @@
 // What the script remembers is only what it saw sent through the context. From the moment the context is lost until it is given
 // back, nothing is remembered and every call is sent (the game may bind again in its own "given back" handler, before this script
 // hears of it); a context given back starts from nothing known.
-// The switch kasp_glfilter is read when a context is made, so a change applies from the next screen.
+// The switch kasp_battlespeed (all the battle speed-ups, one switch since 37g) is read when a context is made, so a change applies
+// from the next screen.
 // The wrappers on a context are not in the feature's box: once an unbind is held back, the context must keep answering for it. The
 // box holds only the lost and given back listeners.
 // The wrappers run hundreds of times a frame: no closure, array or try per call; each passes on exactly the arguments it takes.
@@ -30,7 +31,7 @@ import { startBox } from './box';
 
 const LOG = '[KI-test][gl-filter]';
 const log = console.log.bind(console);
-const SWITCH = 'kasp_glfilter';
+const SWITCH = 'kasp_battlespeed';
 const ELEMENT_ARRAY_BUFFER = 0x8893;
 const ELEMENT_ARRAY_BUFFER_BINDING = 0x8895;
 const VERTEX_ARRAY_BINDING = 0x85b5;

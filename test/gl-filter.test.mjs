@@ -346,7 +346,7 @@ async function loadPage({ filterSwitch = true, plant = null } = {}) {
     globalThis.WebGL2RenderingContext = WebGL2RenderingContext;
     globalThis.HTMLCanvasElement = HTMLCanvasElement;
     globalThis.window = globalThis;
-    globalThis.__kaspPage = { isOn: (key) => !(key === 'kasp_glfilter' && !filterSwitch) };
+    globalThis.__kaspPage = { isOn: (key) => !(key === 'kasp_battlespeed' && !filterSwitch) };
     let source = code;
     if (plant !== null) {
         assert.equal(source.split(plant[0]).length, 2, `the planted mistake's place is in the built filter once: ${plant[0]}`);

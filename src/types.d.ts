@@ -408,12 +408,12 @@ interface Window {
     __kaspCombos?: KaspCombosHook;
     // on while the lobby's Combos window waits for the garage: the game's server messages are carried out in slices (injector.ts)
     __kaspSocketSlices?: boolean;
-    // on while the switch kasp_trailspeed is on: the game's trails are aged and shaped by the injector's faster methods (patchTrails)
+    // on while the switch kasp_battlespeed is on: the game's trails are aged and shaped by the injector's faster methods (patchTrails)
     __kaspTrailFast?: boolean;
-    // on while the switch kasp_scenespeed is on: the game's scene walk reuses each object's own matrix while its turn, size and
+    // on while the switch kasp_battlespeed is on: the game's scene walk reuses each object's own matrix while its turn, size and
     // place stay the same (patchScene)
     __kaspSceneFast?: boolean;
-    // on while the switch kasp_decalspeed is on: the game's shot marks of the same kind next to each other in its list are drawn in
+    // on while the switch kasp_battlespeed is on: the game's shot marks of the same kind next to each other in its list are drawn in
     // one go (patchDecals); __kaspDecalNote writes what that code reports (its copy of the decal program made, or why it stopped)
     __kaspDecalsFast?: boolean;
     __kaspDecalNote?: (text: string) => void;
