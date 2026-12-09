@@ -1360,6 +1360,49 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return [{ at, length: call.length, text: `${builder}.${make}(${maker})` }];
     }
 
+    // The battle tab rows without the game's hover state (build-plan 42). Each row keeps State(overed=...): its mouseover handler
+    // sets it, its mouseout handler clears it, and each change draws the row again, which restyled the whole page about 26 times
+    // a second with Tab held and the mouse moving (owner's trace, 2026-12-09). The state only changes the visibility and width of
+    // four cells (protections, GS or levels, turret, hull), and battle_tab.css forces all of them visible at fixed widths, so the
+    // re-draw changed nothing on screen. Both handler calls are taken out, both or none, and every row stays "not hovered".
+    // As in build 01e07fd1 (names change per build):
+    //   state: Tn(yk).y7k=function(t){return new yk(t)},Tn(yk).toString=function(){return"State(overed="+this.d1uw_1+")"}
+    //   row:   Tn(rq).rar=function(t){var n=Rk,i=Pn.yv2(n);i.kar("BattleTabStatisticRow_"+this.props.itemKey.w1ut_1.toString()); ...
+    //          var e,u=i.iar();Pa(u,(e=this,function(t){return e.yau(e.xau_1.y7k(!0)),Mn})),
+    //          Ma(u,function(t){return function(n){return t.yau(t.xau_1.y7k(!1)),Mn}}(this)),Ik(this,i,this.xau_1.d1uw_1),t.aar(i.x9m())}
+    const BATTLE_TAB_HOVER_STATE = '«Tn»(«S»).«copy»=function(«t»){return new «S»(«t»)},«Tn»(«S»).toString=function(){return"State(overed="+this.«overed»+")"}';
+    const BATTLE_TAB_HOVER_HANDLERS =
+        'var «e»,«u»=«i».«attrs»();«over»(«u»,(«e»=this,function(«t»){return «e».«set»(«e».«state».«copy»(!0)),«unit»})),' +
+        '«out»(«u»,function(«a»){return function(«b»){return «a».«set»(«a».«state».«copy»(!1)),«unit»}}(this)),«cells»(this,«i»,this.«state».«overed»),';
+    const BATTLE_TAB_ROW_KEY = '"BattleTabStatisticRow_"';
+    const BATTLE_TAB_HOVER_RANGE = 1500;
+
+    function patchBattleTabHover(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the battle tab row ${what} in this bundle, the rows keep the game's hover`);
+            return null;
+        };
+        const state = findShape(code, BATTLE_TAB_HOVER_STATE);
+        if (state === null) return skip('hover state');
+        const key = code.indexOf(BATTLE_TAB_ROW_KEY);
+        if (key < 0 || code.indexOf(BATTLE_TAB_ROW_KEY, key + 1) >= 0) return skip('render');
+        // only the row render's own code, just after its key text
+        const render = code.slice(key, key + BATTLE_TAB_HOVER_RANGE);
+        const known = { copy: state.names['copy'] ?? '', overed: state.names['overed'] ?? '' };
+        const found = findShape(render, BATTLE_TAB_HOVER_HANDLERS, known);
+        if (found === null) return skip('hover handlers');
+        const h = found.names;
+        const over = `${h['over']}(${h['u']},(${h['e']}=this,function(${h['t']}){return ${h['e']}.${h['set']}(${h['e']}.${h['state']}.${known.copy}(!0)),${h['unit']}})),`;
+        const out = `${h['out']}(${h['u']},function(${h['a']}){return function(${h['b']}){return ${h['a']}.${h['set']}(${h['a']}.${h['state']}.${known.copy}(!1)),${h['unit']}}}(this)),`;
+        const overAt = found.text.indexOf(over);
+        const outAt = found.text.indexOf(out);
+        if (overAt < 0 || outAt < 0) return skip('hover handlers');
+        return [
+            { at: key + found.at + overAt, length: over.length, text: '' },
+            { at: key + found.at + outAt, length: out.length, text: '' },
+        ];
+    }
+
     // The turret colours of the battle tab (build-plan 18c). A row's turret cell starts with the turret's icon, which the game
     // draws as a white picture (a CSS background) chosen by the turret's id through a chain of id tests; it is the same picture
     // as that turret's protection. Two edits, both or none: the icon element gets data-kasp-turret with the turret's id, and the
@@ -3954,6 +3997,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         addGroup('settings-tab', patchSettingsTab(code));
         addGroup('battle-tab', patchBattleTab(code));
         addGroup('battle-tab-rows', patchBattleTabRows(code));
+        addGroup('battle-tab-hover', patchBattleTabHover(code));
         addGroup('protection-colours', patchProtectionColours(code));
         addGroup('turret-colours', patchTurretColours(code));
         addGroup('augment-icons', patchAugmentIcons(code));

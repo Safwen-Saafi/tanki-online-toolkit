@@ -426,9 +426,9 @@ startBox('augments', (feature) => {
         return column;
     }
 
-    // Beside the mouse, on the side that keeps the whole box on screen.
-    function placeNearMouse(box: HTMLElement, event: MouseEvent): void {
-        const size = box.getBoundingClientRect();
+    // Beside the mouse, on the side that keeps the whole box on screen. The size is the one measured when the box was filled
+    // (build-plan 42): reading it here, on every mouse move, made the browser work out the page's style and layout each time.
+    function placeNearMouse(box: HTMLElement, event: MouseEvent, size: { readonly width: number; readonly height: number }): void {
         let x = event.clientX + BATTLE_BOX_GAP;
         let y = event.clientY + BATTLE_BOX_GAP;
         if (x + size.width > window.innerWidth) x = event.clientX - size.width - BATTLE_BOX_GAP;
@@ -1491,11 +1491,27 @@ startBox('augments', (feature) => {
         return box;
     }
 
+    // The shown box's size, measured once each time it is filled and shown: the mouse moves only place it. The effect and note
+    // pictures have no fixed width, so one not loaded yet measures again when it loads (once each, not per move).
+    let battleBoxSize = { width: 0, height: 0 };
+
+    function measureBattleBox(box: HTMLElement): void {
+        const { width, height } = box.getBoundingClientRect();
+        battleBoxSize = { width, height };
+    }
+
     function showBattleBox(match: AugmentMatch, event: MouseEvent): void {
         const box = getBattleBox();
         fillSpecBox(box, match);
         box.style.display = 'block';
-        placeNearMouse(box, event);
+        measureBattleBox(box);
+        for (const picture of box.querySelectorAll('img')) {
+            if (picture.complete) continue;
+            feature.onElement(picture, 'load', () => {
+                if (picture.isConnected && box.style.display !== 'none') measureBattleBox(box);
+            }, { once: true });
+        }
+        placeNearMouse(box, event, battleBoxSize);
     }
 
     // The icon the box is showing for. The game removes the whole table when Tab is released, which fires no mouseout, so the
@@ -1507,7 +1523,7 @@ startBox('augments', (feature) => {
     // Added while the box shows and removed when it goes, so a mouse move costs nothing the rest of the time.
     function onBattleMouseMove(event: MouseEvent): void {
         if (battleIcon === null) return;
-        if (battleIcon.isConnected) placeNearMouse(getBattleBox(), event);
+        if (battleIcon.isConnected) placeNearMouse(getBattleBox(), event, battleBoxSize);
         else hideBattleBox();
     }
 
