@@ -164,18 +164,21 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return found;
     }
 
-    // The battle speed-ups (build-plan 36): faster effect tails (patchTrails), faster scene update (patchScene) and shot marks in one
-    // go (patchDecals); each switch at start, then each change the settings tab makes (fast_engine.ts, kasp:fast-engine), at once.
-    window.__kaspTrailFast = isOn('kasp_trailspeed');
-    window.__kaspSceneFast = isOn('kasp_scenespeed');
-    window.__kaspDecalsFast = isOn('kasp_decalspeed');
+    // The battle speed-ups (build-plan 36, one switch since 37g): faster effect tails (patchTrails), faster scene update (patchScene)
+    // and shot marks in one go (patchDecals), all three on the switch kasp_battlespeed; at start, then each change the settings tab
+    // makes (fast_engine.ts, kasp:fast-engine), at once.
+    const battleSpeed = isOn('kasp_battlespeed');
+    window.__kaspTrailFast = battleSpeed;
+    window.__kaspSceneFast = battleSpeed;
+    window.__kaspDecalsFast = battleSpeed;
     window.__kaspDecalNote = (text) => log(`${LOG} shot marks: ${text}`);
     onMessage('kasp:fast-engine', (data) => {
         const on = data['on'];
         if (typeof on !== 'boolean') return;
-        if (data['key'] === 'kasp_trailspeed') window.__kaspTrailFast = on;
-        else if (data['key'] === 'kasp_scenespeed') window.__kaspSceneFast = on;
-        else if (data['key'] === 'kasp_decalspeed') window.__kaspDecalsFast = on;
+        if (data['key'] !== 'kasp_battlespeed') return;
+        window.__kaspTrailFast = on;
+        window.__kaspSceneFast = on;
+        window.__kaspDecalsFast = on;
     });
 
     // Called from inside the game's code, so it must never throw into it.
@@ -2979,7 +2982,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // place, or that same age, is reused; any other gradient (one colour it hands out itself, a random pick) is asked for each corner,
     // as the game asks it. The age's gradient must then be a plain gradient or one colour too: a random pick can hand back the trail's
     // own gradient, whose spare colour the game's multiply then changes under it (found by the same-numbers test,
-    // test/battle-speed.test.mjs, 2026-12-06). window.__kaspTrailFast picks the path for each trail at each frame (the switch kasp_trailspeed, live), so
+    // test/battle-speed.test.mjs, 2026-12-06). window.__kaspTrailFast picks the path for each trail at each frame (the switch kasp_battlespeed, live), so
     // with it off the game runs its own code.
     // Every piece is checked word for word before anything changes (the shapes below, from the game's code with roles for its
     // names): the trail class's walk over its points and its point reader (the corner layout), the ageing pass and its function,
@@ -3113,7 +3116,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // only the product with the parent is done, by the game's own function, every frame. The world matrix is therefore always
     // written as the game writes it, whatever else wrote it before, so no other part of the game needs to be known. An object
     // with no parent is worked out as the game does it. window.__kaspSceneFast picks the walk at each frame (the switch
-    // kasp_scenespeed, live). Every piece is checked word for word before anything changes: the walk, the object's own matrix
+    // kasp_battlespeed, live). Every piece is checked word for word before anything changes: the walk, the object's own matrix
     // (it reads nothing but the nine numbers and writes the same twelve places each time), the matrix product (it reads its two
     // matrices only and writes its third), the one spare matrix used only by the walk (so the four places the object's matrix
     // never writes stay as they were made, and a copy of it has them too), the object class's fields.
@@ -3202,7 +3205,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // and walls (decals) are drawn one by one: for each one the game sets up its decal program (where the mark's box is on screen,
     // the matrix that takes a point of the scene into the mark's box, its fade, then the camera's numbers, its texture, the depth
     // picture, fog, shadow and light, the same for every mark) and draws the mark's box. A big fight leaves hundreds on screen. With
-    // window.__kaspDecalsFast on (the switch kasp_decalspeed, live), marks of the same kind next to each other in the game's list
+    // window.__kaspDecalsFast on (the switch kasp_battlespeed, live), marks of the same kind next to each other in the game's list
     // (same program, texture, sampler, face culling, box and draw mode) are drawn in one call, in the same order, so where two
     // overlap they blend as before. They are drawn with a copy of the game's own decal program, made by the game's own program
     // class from the game's own shader text with one change: the three numbers of each mark come with each copy of the box instead

@@ -13,7 +13,8 @@
 // is passed on to the one built ahead. A program the journal does not hold is built by the game as before and learned for next time.
 // Each program is saved with the game's build it was learned on (the game file's address), and only the current build's are built
 // ahead (audit F-75); entries saved before that have no build and are dropped when the journal is read.
-// The switch kasp_shaderwarm is read when a context is made, so a change applies from the next screen.
+// The switch kasp_battlespeed (all the battle speed-ups, one switch since 37g) is read when a context is made, so a change applies
+// from the next screen.
 // The hand-over layer on a context (the calls passed on) is not in the feature's box: once a program has been handed over, every
 // call about it must keep going to the one built ahead, or that object would stop drawing. The rest (building ahead, the journal,
 // the counts) is in the box, and a failure there only means no more building ahead.
@@ -22,7 +23,7 @@ import { startBox } from './box';
 
 const LOG = '[KI-test][shaders]';
 const log = console.log.bind(console);
-const SWITCH = 'kasp_shaderwarm';
+const SWITCH = 'kasp_battlespeed';
 const DB_NAME = 'kasp-shader-journal';
 const STORE = 'programs';
 // a program not used for this long leaves the journal (a game update changes its shaders)

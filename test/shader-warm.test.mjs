@@ -151,7 +151,7 @@ async function loadPage(disk, { shaderSwitch = true, gameFile = 'https://example
     globalThis.HTMLCanvasElement = HTMLCanvasElement;
     globalThis.indexedDB = standInIndexedDB(disk);
     globalThis.window = globalThis;
-    globalThis.__kaspPage = { isOn: (key) => !(key === 'kasp_shaderwarm' && !shaderSwitch) };
+    globalThis.__kaspPage = { isOn: (key) => !(key === 'kasp_battlespeed' && !shaderSwitch) };
     // the game build, as the injector records the game file's address
     globalThis.__kaspInjector = { hooks: [], patchMs: null, original: false, caughtBy: 'network rule', gameFile };
     // a new address for each load, so Node runs the script again
