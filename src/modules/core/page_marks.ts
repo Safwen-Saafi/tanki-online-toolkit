@@ -35,6 +35,7 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
     const root = document.documentElement;
     const live = (cls: string): HTMLCollectionOf<Element> => document.getElementsByClassName(cls);
     const play = live(GAME_CLASS.playBox);
+    const playOff = live(GAME_CLASS.playDisabled);
     const menu = live(GAME_CLASS.mainMenu);
     const search = live(GAME_CLASS.searchBox);
     const battle = live(GAME_CLASS.battleCanvas);
@@ -179,6 +180,9 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         mark('data-kasp-at-chat', atPlay && on(chat));
         mark('data-kasp-at-friends', atPlay && on(tabBars) && keep(friends, findFriends));
         mark('data-kasp-at-group', (atPlay || atSearch) && keep(group, findGroup));
+        // PLAY greyed by the game: it greys it for a group member who is not the leader (only the leader starts a battle), in a
+        // search and in debt; lobby_ui.css greys the mode tiles with it (owner 2026-12-10)
+        mark('data-kasp-play-off', atPlay && on(playOff));
         const box = garage[0];
         const atGarage = box !== undefined;
         // showroom.css keeps the studio room shown in a battle while the garage is open over it (owner 2026-11-27)

@@ -1,8 +1,8 @@
 // MAIN-world content script (build-plan 26d1): the lobby's 8 battle mode tiles, and the mark on <html> (data-kasp-lobby-ui) that lets
 // lobby_ui.css move the game's own lobby parts to the right side in glass; both only with the "Lobby buttons" switch on (kasp_lobbyui,
 // read once at start). Nothing here watches the page on a clock: the tiles are put on the page once, and the stylesheet (lobby_ui.css)
-// alone shows them only while the game's lobby PLAY is on the page (greyed only while the game searches: a click, the wheel and the
-// arrows then do nothing), and
+// alone shows them only while the game's lobby PLAY is on the page (greyed while the game searches and while PLAY is greyed, as for a
+// group member who is not the leader: a click, the wheel and the arrows then do nothing), and
 // gives each its icon (bundled in extension/lobby/) and its name in the game's language. The code runs on the player's clicks, wheel and
 // keys, at the stylesheet's 1 ms marker animations, and, only while the chat or the friends list is open, on that list's own changes
 // (one MutationObserver each, on that list alone; a closed list gets no changes, and its observer is replaced when the list is drawn
@@ -656,9 +656,10 @@ export const kaspDock: KaspDock | undefined = (function () {
             else row.scrollLeft = Math.max(0, Math.min(end(), row.scrollLeft + delta));
         };
         feature.onElement(row, 'wheel', (event) => {
-            // while the game searches the row is greyed and stays where it is (owner 2026-12-07): the wheel moves nothing, and does
-            // not reach the game (page_marks.ts writes the search mark)
-            if (document.documentElement.hasAttribute('data-kasp-at-search')) {
+            // while the game searches or PLAY is greyed (a group member who is not the leader) the row is greyed and stays where it
+            // is (owner 2026-12-07, 2026-12-10): the wheel moves nothing, and does not reach the game (page_marks.ts writes both marks)
+            const html = document.documentElement;
+            if (html.hasAttribute('data-kasp-at-search') || html.hasAttribute('data-kasp-play-off')) {
                 event.preventDefault();
                 event.stopPropagation();
                 return;

@@ -947,22 +947,22 @@ html[data-kasp-lobby-ui] .FooterComponentStyle-containerMenu > div {
     clip-path: inset(50%);
 }
 
-/* greyed only while a battle search runs (owner 2026-12-07; on 2026-11-26 the tiles were never greyed): the row and its arrows grey
-   and dim at once, like PLAY, nothing lights under the mouse, the arrows take no press (it goes to the tile under them), and the
-   wheel moves nothing (lobby_ui.ts); a tile's click already does nothing then. Other reasons PLAY is greyed (a group) leave it as is.
-   The mark is page_marks.ts's. */
-html[data-kasp-lobby-ui][data-kasp-at-search] :is(.kasp-modes, .kasp-modes-arrow) {
+/* greyed while a battle search runs (owner 2026-12-07; on 2026-11-26 the tiles were never greyed) and while the game greys PLAY:
+   a group member who is not the leader (only the leader starts a battle), or in debt (owner 2026-12-10). The row and its arrows
+   grey and dim at once, like PLAY, nothing lights under the mouse, the arrows take no press (it goes to the tile under them), and
+   the wheel moves nothing (lobby_ui.ts); a tile's click already does nothing then. The marks are page_marks.ts's. */
+html[data-kasp-lobby-ui]:is([data-kasp-at-search], [data-kasp-play-off]) :is(.kasp-modes, .kasp-modes-arrow) {
     filter: grayscale(1);
     opacity: 0.45;
     cursor: default;
 }
 
-html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-modes-arrow {
+html[data-kasp-lobby-ui]:is([data-kasp-at-search], [data-kasp-play-off]) .kasp-modes-arrow {
     pointer-events: none;
 }
 
-html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-mode,
-html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-mode:hover {
+html[data-kasp-lobby-ui]:is([data-kasp-at-search], [data-kasp-play-off]) .kasp-mode,
+html[data-kasp-lobby-ui]:is([data-kasp-at-search], [data-kasp-play-off]) .kasp-mode:hover {
     background: var(--kasp-lu-glass) !important;
     border-color: var(--kasp-lu-edge) !important;
     cursor: default;
