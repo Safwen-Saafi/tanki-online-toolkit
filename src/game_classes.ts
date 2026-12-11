@@ -103,6 +103,9 @@ export const GAME_CLASS = {
     containersScreen: 'ContainerInfoComponentStyle-lootBoxContainer',
     rewardTile: 'RewardCardComponentStyle-imageBlock',
     rewardName: 'ContainerInfoComponentStyle-rewardNameContainer',
+    // the main Containers screen's tab menu (one tab per kind: Common, Rare, Epic, Legendary) and its 4 key pictures, same order
+    containersNav: 'ContainersComponentStyle-navigationBlock',
+    containersKeyImage: 'ContainersComponentStyle-keyImage',
 
     // ---- the settings screen ----
     settingsWindow: 'SettingsComponentStyle-containerBlock',

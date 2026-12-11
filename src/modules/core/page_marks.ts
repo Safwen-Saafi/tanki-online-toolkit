@@ -106,6 +106,44 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         return count >= BAR_TABS ? String(lit) : null;
     }
 
+    // The main Containers screen (build-plan 35a, glass_containers.css): its tab menu holds one tab per kind, always Common, Rare,
+    // Epic, Legendary, each with its key count in a pill; its 4 key pictures stand elsewhere, one per kind in the same order, all
+    // showing one picture set: the active one while the picked kind has keys, the grey one while it has none (read in the game's
+    // code, build main.01e07fd1). The owner's design shows each kind's key picture in its tab, so the picked kind is written on
+    // <html> as data-kasp-container-kind (the name's colour), a tab whose count is 0 gets data-kasp-empty (dimmed), and each tab gets
+    // its kind's key picture in --kasp-cn-key: the game's own address, the active one once seen. Only while that screen is on; a
+    // value is written only when it changes.
+    const cnNav = live(GAME_CLASS.containersNav);
+    const cnKeys = live(GAME_CLASS.containersKeyImage);
+    const KINDS = ['common', 'rare', 'epic', 'legendary'];
+    const keyActive: (string | undefined)[] = [];
+    const keyShown = new WeakMap<Element, string>();
+    function containerKinds(): string | null {
+        const nav = cnNav[0];
+        if (nav === undefined) return null;
+        const tabs = nav.getElementsByClassName(ITEM);
+        const counts: number[] = [];
+        let lit = -1;
+        for (let i = 0; i < tabs.length && i < KINDS.length; i++) {
+            const tab = tabs[i];
+            if (lit < 0 && tab.classList.contains(LIT)) lit = i;
+            const n = parseInt(tab.querySelector(':scope > span')?.textContent ?? '', 10);
+            counts[i] = Number.isNaN(n) ? 0 : n;
+            const empty = counts[i] === 0;
+            if (tab.hasAttribute('data-kasp-empty') !== empty) tab.toggleAttribute('data-kasp-empty', empty);
+        }
+        if (lit >= 0 && counts[lit] > 0) {
+            for (let i = 0; i < KINDS.length; i++) keyActive[i] = cnKeys[i]?.getAttribute('src') ?? keyActive[i];
+        }
+        for (let i = 0; i < tabs.length && i < KINDS.length; i++) {
+            const src = keyActive[i] ?? cnKeys[i]?.getAttribute('src');
+            if (src === undefined || src === null || keyShown.get(tabs[i]) === src) continue;
+            keyShown.set(tabs[i], src);
+            (tabs[i] as HTMLElement).style.setProperty('--kasp-cn-key', `url("${src}")`);
+        }
+        return lit >= 0 ? KINDS[lit] : null;
+    }
+
     // The boxes round PLAY that do not hold the main menu (the ones that slide in with a transform, which would carry the fixed PLAY
     // with them): marked again only when PLAY or the menu is a new element, so a frame with neither changed costs two comparisons.
     const PLAY_BOX = 'data-kasp-play-box';
@@ -180,6 +218,7 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         mark('data-kasp-at-search', atSearch);
         mark('data-kasp-at-battle', on(battle));
         mark('data-kasp-at-containers', on(containers));
+        note('data-kasp-container-kind', containerKinds());
         markPlayBoxes();
         mark('data-kasp-at-loader', atPlay && on(loader));
         mark('data-kasp-at-news', atPlay && on(news));
