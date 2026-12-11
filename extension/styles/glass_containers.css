@@ -542,3 +542,16 @@ html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-possibleRewardsContainer .
 html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-itemsContainer > :first-child {
     margin-left: 2.2em !important;
 }
+
+/* the window's backdrop: the studio light on the picked reward too (owner 2026-12-12: the left too dark, the right lighter, the
+   balance ugly). Every lobby screen's backdrop is the garage studio's calm floor (showroom.css, --kasp-showroom-calm: one still
+   picture in the main pose, the same on every screen, only its colour follows the Game colour), whose light falls on the right,
+   where the tank stands in the garage; the left, under the description, stays dark. A second soft light, in the floor's own colour
+   (the game's blue turned by --kasp-tint, like the floor), is laid over that picture behind the left panel, so the room is lit on
+   both sides and the reward stands in its own light. Only the backdrop changes: the tiles and the panel are drawn over it as before.
+   Only with the studio floor on (the calm picture exists) and only on this window's box (the one holding its lootBoxContainer). */
+html[data-kasp-lobby-ui][data-kasp-showroom-floor] #app-root > div[class="-container"]:has(> .ContainerInfoComponentStyle-lootBoxContainer) {
+    background:
+        radial-gradient(ellipse 30% 55% at 14% 52%, --kasp-tint(hsl(205 75% 62% / 0.26)), --kasp-tint(hsl(205 75% 55% / 0.1)) 55%, transparent 100%),
+        var(--kasp-showroom-calm, none) center / cover no-repeat !important;
+}
