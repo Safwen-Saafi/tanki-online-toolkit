@@ -144,6 +144,27 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         return lit >= 0 ? KINDS[lit] : null;
     }
 
+    // The possible rewards window's rarity filters (build-plan 35a step 4, glass_containers.css): the game draws each with one
+    // generated class for "picked" and one for "not picked", the first one (All) with a class of its own (read in the game's code,
+    // build main.01e07fd1: a 15% white fill on the picked one, no fixed name), so the picked one is the filter after All whose class
+    // differs from the others', or All when none does. It gets data-kasp-lit (lit green like the kinds bar). Only while the window
+    // is open; an attribute is written only when it changes.
+    const rwMenu = live(GAME_CLASS.rewardsMenu);
+    function rewardFilters(): void {
+        const menu = rwMenu[0];
+        if (menu === undefined) return;
+        const tiles: Element[] = [];
+        for (const child of menu.children) if (!child.classList.contains(GAME_CLASS.rewardsMenuHotkey)) tiles.push(child);
+        if (tiles.length < 4) return;
+        const seen = new Map<string, number>();
+        for (let i = 1; i < tiles.length; i++) seen.set(tiles[i].className, (seen.get(tiles[i].className) ?? 0) + 1);
+        let lit = 0;
+        for (let i = 1; i < tiles.length; i++) if (seen.get(tiles[i].className) === 1) lit = i;
+        for (let i = 0; i < tiles.length; i++) {
+            if (tiles[i].hasAttribute('data-kasp-lit') !== (i === lit)) tiles[i].toggleAttribute('data-kasp-lit', i === lit);
+        }
+    }
+
     // The boxes round PLAY that do not hold the main menu (the ones that slide in with a transform, which would carry the fixed PLAY
     // with them): marked again only when PLAY or the menu is a new element, so a frame with neither changed costs two comparisons.
     const PLAY_BOX = 'data-kasp-play-box';
@@ -219,6 +240,7 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         mark('data-kasp-at-battle', on(battle));
         mark('data-kasp-at-containers', on(containers));
         note('data-kasp-container-kind', containerKinds());
+        rewardFilters();
         markPlayBoxes();
         mark('data-kasp-at-loader', atPlay && on(loader));
         mark('data-kasp-at-news', atPlay && on(news));

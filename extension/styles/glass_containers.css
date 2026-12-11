@@ -430,3 +430,115 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponen
 html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem[data-kasp-empty] > span {
     color: rgb(211 219 247 / 0.4) !important;
 }
+
+/* ---------- the possible rewards window: the game's own window, only its details in our style (owner 2026-12-11) ----------
+   Measured (the owner's probe of 2026-12-11, blueprint/reference/containers-rewards-probe.json) and read in the game's code (build
+   main.01e07fd1): under the top bar a 4 em row (navigationBlockForCategories, a 1 px white line at its bottom) holds the rarity
+   filters (rewardsMenu: the Q key box, 7 round 2.5 em filters, All first, each with the game's icon, the picked one with a 15% white
+   fill, a white ring under the mouse, then the E key box) and, at the right, the picked filter's name and count (typeRewardsBlock).
+   The picked filter has no fixed class name: page_marks.ts marks it data-kasp-lit. The tiles, the left panel and the scroll are the
+   game's, untouched, except the strip's ends (below). */
+/* the row: no line under it; it is the box the count is placed in (see the count below) */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlockForCategories {
+    position: relative !important;
+    border-bottom: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-section {
+    margin: 0 !important;
+}
+
+/* the filters in one glass pill; the count is placed beside it */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenu {
+    height: auto !important;
+    padding: 0.35em 0.45em;
+    gap: 0.3em;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 2em !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+    anchor-name: --kasp-rewards-filters;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenu > :not(.ContainerInfoComponentStyle-rewardsMenuHotkey) {
+    margin: 0 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    transition: background-color 0.2s ease;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenu > :not(.ContainerInfoComponentStyle-rewardsMenuHotkey):hover {
+    background-color: var(--kasp-lu-cell-hover) !important;
+}
+
+/* the picked filter lit green, like the kinds bar */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenu > [data-kasp-lit] {
+    background-color: var(--kasp-cn-lit) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-cn-lit-edge) !important;
+}
+
+/* Q and E as plain letters, as in the garage's column and the kinds bar */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenuHotkey {
+    margin: 0 0.5em !important;
+    opacity: 1 !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenuHotkey [class*="-commonBlockForHotKey"] {
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--kasp-cn-icon) !important;
+    font-size: 1.15em !important;
+    font-weight: 700 !important;
+    transition: color 0.2s ease;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenuHotkey:hover [class*="-commonBlockForHotKey"] {
+    color: #fff !important;
+}
+
+/* the picked filter's name and count in a glass pill right beside the filters' pill, the same height on the same line (owner
+   2026-12-11). The game places it at the screen's right (absolute); it is anchored to the filters' pill instead (CSS anchor
+   positioning: the pill comes before it inside the row, the row is its box), so it follows the pill whatever its width. */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-typeRewardsBlock {
+    position-anchor: --kasp-rewards-filters;
+    left: calc(anchor(right) + 0.6em) !important;
+    right: auto !important;
+    top: anchor(top) !important;
+    bottom: anchor(bottom) !important;
+    height: auto !important;
+    padding: 0 1.1em !important;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 2em !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-typeRewardsBlock > p {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+/* the strip's ends in the Augments screen's way (owner 2026-12-12: "the same exact style, the same exact logic"; showroom_lists.css):
+   - no dark fade at either end: the game draws one behind each scroll arrow, a fixed dark purple (rgb(22, 0, 38)) that ended on a
+     straight edge where the strip starts and blended badly with the page (owner 2026-12-11); the arrows stay;
+   - the left panel without background or line;
+   - the tiles fade out over the strip's first 2.2 em, where they pass the left panel, and the first column starts exactly 2.2 em in
+     (the game's 2 em), so at rest no tile is in the fade: it shows only once the strip is scrolled. No fade at the right end (owner
+     2026-12-11), so this replaces showroom_lists.css's fade at both ends (this file comes later in the manifest). */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-possibleRewardsContainer :is(.ScrollBarStyle-leftScrollArrow, .ScrollBarStyle-rightScrollArrow) {
+    background: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-lootBoxDescriptionContainer {
+    background: none !important;
+    border-right: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-possibleRewardsContainer .ScrollBarStyle-itemsWrapper {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 2.2em) !important;
+    mask-image: linear-gradient(to right, transparent 0, #000 2.2em) !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-itemsContainer > :first-child {
+    margin-left: 2.2em !important;
+}

@@ -106,6 +106,9 @@ export const GAME_CLASS = {
     // the main Containers screen's tab menu (one tab per kind: Common, Rare, Epic, Legendary) and its 4 key pictures, same order
     containersNav: 'ContainersComponentStyle-navigationBlock',
     containersKeyImage: 'ContainersComponentStyle-keyImage',
+    // the possible rewards window's rarity filters (All, then the 6 rarities) and its Q and E key boxes among them
+    rewardsMenu: 'ContainerInfoComponentStyle-rewardsMenu',
+    rewardsMenuHotkey: 'ContainerInfoComponentStyle-rewardsMenuHotkey',
 
     // ---- the settings screen ----
     settingsWindow: 'SettingsComponentStyle-containerBlock',
