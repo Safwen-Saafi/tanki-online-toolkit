@@ -8,6 +8,7 @@ const { refusalBox, successBox } = require('./term.js');
 const ROOT = path.join(__dirname, '..');
 const MANIFEST_PATH = path.join(ROOT, 'extension', 'manifest.json');
 const PACKAGE_PATH = path.join(ROOT, 'package.json');
+const LOCK_PATH = path.join(ROOT, 'package-lock.json');
 
 function usageAndExit() {
     console.error('Usage: npm run release -- <patch|minor|major|x.y.z> [--dry-run] [--notes-file <path>]');
@@ -78,9 +79,11 @@ function runPreflightBuild() {
     execSync('npm run build', { cwd: ROOT, stdio: 'inherit' });
 }
 
+// The lockfile keeps the version twice: at its top and on its root package (packages[""]).
 function writeJsonVersion(filePath, version) {
     const json = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     json.version = version;
+    if (json.packages && json.packages['']) json.packages[''].version = version;
     fs.writeFileSync(filePath, JSON.stringify(json, null, 2) + '\n');
 }
 
@@ -91,7 +94,7 @@ function reportHalfDoneRelease(progress, tagName, error) {
         lines.push('[release] nothing was committed; the version files may be half written, check "git status".');
     } else if (!progress.committed) {
         lines.push('[release] the version files are bumped but not committed. To undo:');
-        lines.push('[release]   git restore --staged --worktree extension/manifest.json package.json');
+        lines.push('[release]   git restore --staged --worktree extension/manifest.json package.json package-lock.json');
     } else if (!progress.tagged) {
         lines.push('[release] the release commit exists but there is no tag and nothing was pushed. To undo:');
         lines.push('[release]   git reset --hard HEAD~1   (the commit holds only the version bump)');
@@ -147,7 +150,7 @@ function main() {
 
     console.log(`[release] current version: ${currentVersion}`);
     console.log(`[release] next version:    ${nextVersion}`);
-    console.log('[release] would update:    extension/manifest.json, package.json');
+    console.log('[release] would update:    extension/manifest.json, package.json, package-lock.json');
     console.log(`[release] would commit:    "${commitMessage}"`);
     console.log(`[release] would tag:       ${tagName}`);
     console.log('[release] would push:      main, ' + tagName);
@@ -161,9 +164,10 @@ function main() {
     try {
         writeJsonVersion(MANIFEST_PATH, nextVersion);
         writeJsonVersion(PACKAGE_PATH, nextVersion);
+        writeJsonVersion(LOCK_PATH, nextVersion);
         progress.bumped = true;
 
-        execSync('git add extension/manifest.json package.json', { cwd: ROOT, stdio: 'inherit' });
+        execSync('git add extension/manifest.json package.json package-lock.json',{ cwd: ROOT, stdio: 'inherit' });
         if (notesFile) {
             const notesContent = fs.readFileSync(
                 fs.existsSync(path.join(ROOT, notesFile)) ? path.join(ROOT, notesFile) : notesFile,
