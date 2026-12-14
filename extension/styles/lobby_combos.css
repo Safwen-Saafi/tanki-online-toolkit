@@ -750,10 +750,11 @@ html[data-kasp-lobby-ui][data-kasp-lobby-combos]:not([data-kasp-dock-closing]) :
 }
 
 /* ---------- locked while the game searches for a battle (owner 2026-12-03: equipping during a search is too heavy on the game) ----------
-   page_marks.ts marks the search on <html> (data-kasp-at-search). The bar's Combos button greys out and takes no clicks; the window,
-   if it is open, gets the garage loading's grey cover (under the title bar, so the dock's tabs stay usable) with the words in its
-   middle. lobby_combos.ts and combos.ts refuse an equip and the garage request then too. */
-html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-lc-button {
+   page_marks.ts marks the search on <html> (data-kasp-at-search). The bar's Combos button and the dock's COMBOS tab grey out and take
+   no clicks (owner 2026-12-14: the tab was left white and still opened the window); the window, if it is open, gets the garage
+   loading's grey cover (under the title bar, so the other dock tabs stay usable) with the words in its middle. lobby_combos.ts and
+   combos.ts refuse an equip and the garage request then too. */
+html[data-kasp-lobby-ui][data-kasp-at-search] :is(.kasp-lc-button, .kasp-dock-tab[data-tab="combos"]) {
     opacity: 0.35 !important;
     filter: grayscale(1) !important;
     pointer-events: none !important;
