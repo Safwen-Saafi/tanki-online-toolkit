@@ -612,6 +612,19 @@ export const kaspDock: KaspDock | undefined = (function () {
             watchFriends(event.target);
             return;
         }
+        // The friends' name fields (the search and the add form's name): Chrome's spell check off, as each one is drawn and before
+        // anything is typed in it (owner 2026-12-14: a red wavy line under the names).
+        if (event.animationName === 'kasp-friend-field-seen' && event.target instanceof HTMLInputElement) {
+            event.target.spellcheck = false;
+            return;
+        }
+        // The friends bar's add icon: its address, kept for the add form's grey button when a name is not found (lobby_ui.css). The
+        // address changes with each game build, so it is read from the game's own button.
+        if (event.animationName === 'kasp-friend-add-icon-seen' && event.target instanceof HTMLImageElement) {
+            const src = event.target.currentSrc || event.target.src;
+            if (src !== '') document.documentElement.style.setProperty('--kasp-friend-add-icon', `url(${JSON.stringify(src)})`);
+            return;
+        }
         // The top bar's rank ring (26d2): the progress from the current rank's start to the next rank (owner 2026-11-23). The game's own
         // green line under the name shows exactly that (its filled part), so it is measured, each time the game draws the XP numbers:
         // --kasp-lu-xp (0 to 1) on <html>. The line stays in the page, unseen (lobby_ui.css). Without a line (the top rank): full.

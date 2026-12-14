@@ -2352,6 +2352,21 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuCompone
     background: rgb(0 0 0 / 0.3) !important;
     color: #fff !important;
     outline: none !important;
+    /* one edge only: the game draws its own 1px ring round the field (white, green when the name is found, red when not), which sat
+       outside this border as a second, thin line (owner 2026-12-14); the red is this border's own (below) */
+    box-shadow: none !important;
+    /* tells lobby_ui.ts the field is drawn, which turns Chrome's spell check off in it (names are not words) */
+    animation: kasp-friend-field-seen 1ms !important;
+}
+
+@keyframes kasp-friend-field-seen {
+    from { outline-color: transparent; }
+    to { outline-color: transparent; }
+}
+
+/* the add form's name field while the game shows its error ("invalid nickname"): the border red, the game's own red */
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-friendSearchInput:has(> :not(.SearchInputComponentStyle-searchInput):not(:empty)) .SearchInputComponentStyle-searchInput input {
+    border-color: rgb(255 51 51 / 0.9) !important;
 }
 
 html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .SearchInputComponentStyle-searchInput input:focus {
@@ -2391,6 +2406,14 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuCompone
     width: 1.9em !important;
     height: auto !important;
     margin: 0 !important;
+    /* tells lobby_ui.ts the add icon is drawn: it keeps the icon's address in --kasp-friend-add-icon for the grey button below (the
+       address changes with each game build, so it is read, never written here) */
+    animation: kasp-friend-add-icon-seen 1ms !important;
+}
+
+@keyframes kasp-friend-add-icon-seen {
+    from { outline-color: transparent; }
+    to { outline-color: transparent; }
 }
 
 /* the add form, opened (the game's containerForm: X, the name field, the add button's box): at the bar's right, in the order name
@@ -2406,8 +2429,33 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuCompone
     gap: 0.4em !important;
 }
 
+/* The name field. The game's input box is a column: the field, then its error ("invalid nickname") under it, the box 4.5em tall to
+   leave room for it. Squeezed to the bar's height, the error spilled out under the bar (owner 2026-12-14). Here it is a row, the
+   error left of the field and centred on it: while the form is open the game takes FRIENDS ONLINE out of the bar, so that room is
+   free. The game always draws the error block, empty when there is no error, so an empty one is taken out (no gap). */
 html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm > .FriendListComponentStyle-friendSearchInput {
     order: 1 !important;
+    flex: none !important;
+    width: auto !important;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 0.6em !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm > .FriendListComponentStyle-friendSearchInput > .SearchInputComponentStyle-searchInput {
+    flex: none !important;
+    width: 13em !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm > .FriendListComponentStyle-friendSearchInput > :not(.SearchInputComponentStyle-searchInput) {
+    order: -1 !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm > .FriendListComponentStyle-friendSearchInput > :not(.SearchInputComponentStyle-searchInput):empty {
+    display: none !important;
 }
 
 html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm > .FriendListComponentStyle-buttonCloseAddFriends {
@@ -2426,6 +2474,54 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuCompone
 html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm > .FriendListComponentStyle-containerButtonFriends {
     order: 3 !important;
     margin: 0 !important;
+}
+
+/* The form's last button, by the game's search state: searching (buttonDisableAdd: the add icon, greyed), found (buttonFoundAdd:
+   green, sends the request) and not found (buttonNoFoundUser: a red X that only empties the field, a second X beside the close X;
+   owner 2026-12-14: confusing). One square the X's size in every state, so nothing moves; searching and not found the same grey add
+   button that does nothing (typing a new name already searches again), the error text saying why. */
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm :is(.FriendListComponentStyle-buttonDisableAdd, .FriendListComponentStyle-buttonFoundAdd, .FriendListComponentStyle-buttonNoFoundUser) {
+    flex: none !important;
+    width: auto !important;
+    height: 100% !important;
+    aspect-ratio: 1 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    border-radius: 0.75em !important;
+    /* the icon alone in the middle: the game's button also holds an empty text box after the icon, which with the gap pushed the
+       icon off centre (owner 2026-12-14), and gives the icon side margins */
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 0 !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm :is(.FriendListComponentStyle-buttonDisableAdd, .FriendListComponentStyle-buttonFoundAdd, .FriendListComponentStyle-buttonNoFoundUser) > :not(img) {
+    display: none !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm :is(.FriendListComponentStyle-buttonDisableAdd, .FriendListComponentStyle-buttonFoundAdd, .FriendListComponentStyle-buttonNoFoundUser) > img {
+    margin: 0 !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm :is(.FriendListComponentStyle-buttonDisableAdd, .FriendListComponentStyle-buttonNoFoundUser) {
+    border: 1px solid rgb(255 255 255 / 0.12) !important;
+    background: rgb(255 255 255 / 0.06) !important;
+    box-shadow: none !important;
+    pointer-events: none !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm :is(.FriendListComponentStyle-buttonDisableAdd, .FriendListComponentStyle-buttonNoFoundUser) img {
+    width: 1.5em !important;
+    height: auto !important;
+    margin: 0 !important;
+    opacity: 0.4 !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendListComponentStyle-containerForm .FriendListComponentStyle-buttonNoFoundUser img {
+    content: var(--kasp-friend-add-icon) !important;
 }
 
 /* DECLINE ALL (the requests): a glass button like the chat's channel picker, at the bar's right */
