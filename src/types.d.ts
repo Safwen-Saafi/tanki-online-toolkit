@@ -426,6 +426,9 @@ interface Window {
     // The garage main screen's Paints and Combos buttons (38, garage_buttons.ts): opens 'PAINT' or 'INVISIBLE' (our Combos tab) the
     // way a main screen card opens its screen (patchGarageOpen); false for any other name.
     __kaspGarageOpen?: (name: string) => boolean;
+    // Called by the garage main screen's state function on every store change while it shows (patchGarageOpen): whether the game
+    // has a new paint to point at, the same answer its own cards get for their categories (garage_buttons.ts draws the dot).
+    __kaspPaintsNew?: (hasNew: boolean) => void;
     __kaspShowroom?: KaspShowroom;
     // The garage tank's field names (src/injector.ts, also written by the garage's camera function): the node fields the lobby equip
     // show's spring uses too (31c2).

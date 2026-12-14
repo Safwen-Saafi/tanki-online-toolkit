@@ -3,7 +3,8 @@
 // two messages a main screen card sends (window.__kaspGarageOpen, the injector's garage-open hook), so the back arrow returns to
 // the main screen. page_marks.ts hands over the garage's box while the main screen shows and null when it does not, from the frame
 // check it already runs, so nothing here watches the page; a box the game draws anew is a new handover. Combos only while our
-// Combos tab works.
+// Combos tab works. The Paints button carries the game's new dot (data-new) while the game has a new paint: the main screen's
+// state function tells window.__kaspPaintsNew on every store change (the injector's patchGarageOpen), so nothing here asks.
 import { startBox } from '../core/box';
 import { linkGarageButtons } from '../core/page_marks';
 
@@ -13,6 +14,14 @@ startBox('garage-buttons', (feature) => {
     const EN = { paints: 'Paints', combos: 'Combos' };
     const RU = { paints: 'Краски', combos: 'Комбо' };
     let row: HTMLElement | null = null;
+    let paints: HTMLElement | null = null;
+    let paintsNew = false;
+
+    window.__kaspPaintsNew = feature.guard((hasNew: boolean) => {
+        if (hasNew === paintsNew) return;
+        paintsNew = hasNew;
+        paints?.toggleAttribute('data-new', hasNew);
+    });
 
     function button(kind: 'paints' | 'combos', category: string, label: string): HTMLElement {
         const b = document.createElement('div');
@@ -27,6 +36,7 @@ startBox('garage-buttons', (feature) => {
     function hide(): void {
         row?.remove();
         row = null;
+        paints = null;
     }
 
     function show(box: Element | null): void {
@@ -37,7 +47,9 @@ startBox('garage-buttons', (feature) => {
         const words = window.__kaspPage?.language() === 'RU' ? RU : EN;
         row = document.createElement('div');
         row.id = 'kasp-garage-buttons';
-        row.append(button('paints', 'PAINT', words.paints));
+        paints = button('paints', 'PAINT', words.paints);
+        paints.toggleAttribute('data-new', paintsNew);
+        row.append(paints);
         // Combos while our tab works: its label is '' when it is not in the game or its box has switched off (audit F-78)
         if (hooks.includes('combo-tab') && (window.__kaspCombosTab?.label() ?? '') !== '') row.append(button('combos', 'INVISIBLE', words.combos));
         box.append(row);

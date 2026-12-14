@@ -65,6 +65,24 @@ html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .kasp-gb-combo
     --kasp-gb-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3 2 8l10 5 10-5-10-5Z'/%3E%3Cpath d='m2 12.5 10 5 10-5'/%3E%3Cpath d='m2 17 10 5 10-5'/%3E%3C/svg%3E");
 }
 
+/* the game's new dot while it has a new paint (garage_buttons.ts sets data-new, owner 2026-12-14): its look (10px, round, the
+   game's notification yellow) at the place the glass cards give the game's own dot (showroom_panels.css) */
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .kasp-gb-paints {
+    position: relative;
+}
+
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .kasp-gb-paints[data-new]::after {
+    content: "";
+    position: absolute;
+    top: 0.8125em;
+    right: 0.8125em;
+    width: 0.625em;
+    height: 0.625em;
+    border-radius: 50%;
+    background: rgb(255 238 0);
+    pointer-events: none;
+}
+
 /* locked while the game searches for a battle, like the Combos tab (combos_screen.css): equipping during a search is too heavy */
 html[data-kasp-showroom-floor][data-kasp-at-search] .GarageCommonStyle-garageContainer .kasp-gb-combos {
     opacity: 0.35;

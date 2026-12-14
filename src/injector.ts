@@ -2901,7 +2901,20 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const text =
             `window.__kaspGarageOpen=function(c){var v=c==="PAINT"?${paint.value}:c==="INVISIBLE"?${invisible.value}:null;` +
             `return null!==v&&(${open[1]}(${getter}(),v),!0)};`;
-        return [{ at: open.index + open[0].length, length: 0, text }];
+        const edits: Edit[] = [{ at: open.index + open[0].length, length: 0, text }];
+        // The Paints button's new dot (owner 2026-12-14: a new paint showed no dot on it). The main screen has no Paints card and no
+        // tab bar, so nothing of the game's draws one there. Its state function asks the notification service about each card's
+        // category: {var $t=xt.v(),jt=nt.uso(GH($t));qt.g3($t,jt)}return new JGn(...) (build main.01e07fd1); it runs on every store
+        // change while the main screen shows. Right before its return the same question is asked for PAINT and the answer handed to
+        // window.__kaspPaintsNew (garage_buttons.ts). Not found: the buttons stay, only the dot is missing.
+        const ask = exactlyOne(code, new RegExp(R`\{var (${N})=${N}\.${N}\(\),(${N})=(${N})\.(${N})\((${N})\(\1\)\);${N}\.${N}\(\1,\2\)\}return new ${N}\(`, 'g'));
+        if (ask === null || ask.index === undefined || code.lastIndexOf(MODULE_START, ask.index) !== code.lastIndexOf(MODULE_START, tab.index)) {
+            warn(`${LOG} could not find the garage main screen's notifications in this bundle, the Paints button shows no new dot`);
+        } else {
+            const [, , , service, check, section] = ask;
+            edits.push({ at: ask.index + ask[0].lastIndexOf('return new '), length: 0, text: `window.__kaspPaintsNew&&window.__kaspPaintsNew(!0===${service}.${check}(${section}(${paint.value})));` });
+        }
+        return edits;
     }
 
     function lobbyOn(names: KaspLobbyNames): void {
