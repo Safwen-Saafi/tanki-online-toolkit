@@ -58,10 +58,10 @@ startBox('showroom', (feature) => {
     const DRONE_RIGHT = 296;
     const DRONE_UP = 70;
     const DRONE_FRONT = 20;
-    // The drone's flight in and out (Drones tab, Combos screen, owner's design, build-plan 33): once the camera has stopped in the
-    // new screen's pose it comes straight down from above the screen, slowing into its place; leaving, it waits the same way for the
-    // new screen's camera, then goes straight up, speeding up. Between Drones and Combos it glides to its other place during the
-    // camera's turn. How long a flight takes (500 ms, then 250 ms: players asked for speed, owner 2026-12-07), and how high above its
+    // The drone's flight in and out (Drones tab, Combos screen, owner's design, build-plan 33): as the screen opens it comes straight
+    // down from above the screen, slowing into its place; leaving, it goes straight up at once, speeding up. Both start while the
+    // camera still turns (owner 2026-12-15: they used to wait for it to stop). Between Drones and Combos it glides to its other place
+    // during the camera's turn. How long a flight takes (500 ms, then 250 ms: players asked for speed, owner 2026-12-07), and how high above its
     // place it starts.
     const DRONE_FLY_MS = 250;
     const DRONE_FLY_UP = 900;
@@ -1193,19 +1193,16 @@ startBox('showroom', (feature) => {
             swing.grenade = towards(swing.grenade, goal.grenade, step);
             swing.paints = towards(swing.paints, goal.paints, step);
             // The drone: from one of its two places to the other, a glide with the camera's turn; hidden, it takes the wanted place.
-            // It flies in or out only once every swing has reached its pose; while the camera turns it holds.
+            // It flies in or out at once, while the camera turns (owner 2026-12-15: no wait for the camera to stop).
             const wants = droneShown ? dronePose : null;
             if ((droneSits !== null && wants !== null) || droneIn === 0) droneSits = wants;
-            const settled = (Object.keys(goal) as (keyof typeof goal)[]).every((k) => swing[k] === goal[k]);
-            if (settled) {
-                const coming = droneSits !== null && droneSits === wants;
-                // turned round in the air: carry on from the same height on the other way's curve
-                if (coming !== droneComing && droneIn > 0 && droneIn < 1) droneIn = sameHeight(droneComing ? comeHeight : goHeight, coming ? comeHeight : goHeight, droneIn);
-                droneComing = coming;
-                const before = droneIn;
-                droneIn = towards(droneIn, coming ? 1 : 0, frameMs / DRONE_FLY_MS);
-                if (coming && before < 1 && droneIn === 1) droneLandedAt = now;
-            }
+            const coming = droneSits !== null && droneSits === wants;
+            // turned round in the air: carry on from the same height on the other way's curve
+            if (coming !== droneComing && droneIn > 0 && droneIn < 1) droneIn = sameHeight(droneComing ? comeHeight : goHeight, coming ? comeHeight : goHeight, droneIn);
+            droneComing = coming;
+            const before = droneIn;
+            droneIn = towards(droneIn, coming ? 1 : 0, frameMs / DRONE_FLY_MS);
+            if (coming && before < 1 && droneIn === 1) droneLandedAt = now;
         }
         lastFrame = now;
         droneLift = DRONE_FLY_UP * (droneComing ? comeHeight : goHeight)(droneIn) + droneBob(now);
