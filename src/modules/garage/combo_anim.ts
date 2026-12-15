@@ -488,7 +488,7 @@ export const kaspComboAnim: KaspComboAnim = (function () {
 
     // ---- the sound: the owner's recordings, on the show's clock ----
 
-    const SOUNDS = { hum: 'ufo-hum.ogg', abduction: 'ufo-abduction.mp3', flyby: 'ufo-flyby.mp3', strike: 'ufo-strike.mp3', touchdown: 'ufo-touchdown.mp3' } as const;
+    const SOUNDS = { hum: 'ufo-hum.ogg', abduction: 'ufo-abduction.ogg', flyby: 'ufo-flyby.ogg', strike: 'ufo-strike.mp3', touchdown: 'ufo-touchdown.ogg' } as const;
     type Sound = keyof typeof SOUNDS;
     // each one's loudness once its peak is brought to PEAK (the hum is steady, so it is quieter; the impacts lead)
     const PEAK = 0.9;

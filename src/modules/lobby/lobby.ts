@@ -1744,7 +1744,7 @@ startBox('lobby', (feature) => {
     }
     // Spooky sounds (the probe's hwSoundsTick): an owl, a far wolf and a creak (credits in HALLOWEEN-SOUNDS-CREDITS.txt), each played
     // about every `every` seconds (the creak half as often; the first 4 s to `every` s in), to one side, at % x 0.06 / its loudness.
-    const SPOOKY_FILES: Readonly<Record<'owl' | 'wolf' | 'creak', string>> = { owl: 'halloween-owl.mp3', wolf: 'halloween-wolf.mp3', creak: 'halloween-creak.mp3' };
+    const SPOOKY_FILES: Readonly<Record<'owl' | 'wolf' | 'creak', string>> = { owl: 'halloween-owl.ogg', wolf: 'halloween-wolf.ogg', creak: 'halloween-creak.ogg' };
     const SPOOKY: {
         ctx: AudioContext | null;
         state: 'none' | 'loading' | 'ready';
@@ -1994,7 +1994,7 @@ startBox('lobby', (feature) => {
         }
         if (STORM.next === 0 || now - stormSeenAt > pauseMs()) STORM.next = now + 4000;
         stormSeenAt = now;
-        // one thunder at a time (owner 2026-11-25: they played on top of each other, thunder-medium.mp3 lasting a minute): while the
+        // one thunder at a time (owner 2026-11-25: they played on top of each other, thunder-medium.ogg lasting a minute): while the
         // last strike's thunder is still to come or still sounding, the next strike (its flash and its thunder) waits, and comes
         // THUNDER_GAP seconds after that thunder has ended
         if (thunderPending || thunderPlaying.size > 0) {
@@ -2024,11 +2024,11 @@ startBox('lobby', (feature) => {
         readonly level: () => number;
     }
     const SOUND_LOOPS: Readonly<Record<string, SoundLoop>> = {
-        city: { file: 'day-city.mp3', target: 0.015, skip: 0, level: () => (look.city / 100) * (1 - nightAmount()) },
+        city: { file: 'day-city.ogg', target: 0.015, skip: 0, level: () => (look.city / 100) * (1 - nightAmount()) },
         // the very sunny day's cicadas (26i; credit in DAY-SOUNDS-CREDITS.txt), quieter than the city
-        cicada: { file: 'day-cicada.mp3', target: 0.008, skip: 1.2, level: () => (look.cicadas / 100) * (1 - nightAmount()) },
+        cicada: { file: 'day-cicada.ogg', target: 0.008, skip: 1.2, level: () => (look.cicadas / 100) * (1 - nightAmount()) },
         night: {
-            file: 'night-ambience.mp3',
+            file: 'night-ambience.ogg',
             target: 0.015,
             skip: 0,
             level: () => (look.nightSounds === null ? 0 : look.nightSounds.ambience / 100) * nightAmount(),
@@ -2038,22 +2038,22 @@ startBox('lobby', (feature) => {
         // the snowy looks' wind and falling snow (26j; credits in SNOW-SOUNDS-CREDITS.txt), by day and at night; the wind louder in
         // a snow gust (set with snowGains, a few times a second)
         wind: {
-            file: 'snow-wind.mp3',
+            file: 'snow-wind.ogg',
             target: 0.02,
             skip: 0,
             level: () =>
                 look.snowSounds === null ? 0 : (look.snowSounds.volume / 100) * (look.snowGusts !== null ? 1 + look.snowGusts.sound * SNOWG.level : 1),
         },
-        snowfall: { file: 'snow-fall.mp3', target: 0.012, skip: 0, level: () => (look.snowSounds === null ? 0 : look.snowSounds.fall / 100) },
+        snowfall: { file: 'snow-fall.ogg', target: 0.012, skip: 0, level: () => (look.snowSounds === null ? 0 : look.snowSounds.fall / 100) },
         roof: { file: 'rain-roof.webm', target: 0.14, skip: 0, level: () => (look.rain === null ? 0 : look.roof / 100) },
         // the Christmas fireplace's crackling fire (26l, the probe's v1.88; credit in XMAS-SOUNDS-CREDITS.txt), from its side of the
         // picture (firePan)
-        fire: { file: 'xmas-fire.mp3', target: 0.02, skip: 0, level: () => (look.fireplace === null ? 0 : look.fireplace.sound / 100) },
+        fire: { file: 'xmas-fire.ogg', target: 0.02, skip: 0, level: () => (look.fireplace === null ? 0 : look.fireplace.sound / 100) },
     };
     // where the fireplace's sound comes from, -0.8 (left) to 0.8 (right); set by the frame
     let firePan = 0;
     // the barks in the recording: [start, end] in seconds (two bark groups, each with its short tail)
-    const DOG = { file: 'night-dog-far.mp3', barks: [[0.6, 3.0], [4.3, 6.6]] as ReadonlyArray<readonly [number, number]> };
+    const DOG = { file: 'night-dog-far.ogg', barks: [[0.6, 3.0], [4.3, 6.6]] as ReadonlyArray<readonly [number, number]> };
     const sound: {
         ctx: AudioContext | null;
         state: 'none' | 'loading' | 'ready' | 'failed';
@@ -2254,8 +2254,8 @@ startBox('lobby', (feature) => {
     // changed (no part, no fade, no loudness match). A file that cannot be loaded leaves only its own thunder silent (the lightning and the
     // flicker go on).
     const THUNDERS: ReadonlyArray<{ readonly file: string; readonly start: number; readonly dur: number; readonly level: number; readonly delayK: number; readonly fade: number; readonly asIs?: boolean }> = [
-        { file: 'thunder-soft.mp3', start: 0, dur: 0, level: 0.5, delayK: 1.8, fade: 0, asIs: true },
-        { file: 'thunder-medium.mp3', start: 0, dur: 0, level: 0.8, delayK: 1, fade: 0, asIs: true },
+        { file: 'thunder-soft.ogg', start: 0, dur: 0, level: 0.5, delayK: 1.8, fade: 0, asIs: true },
+        { file: 'thunder-medium.ogg', start: 0, dur: 0, level: 0.8, delayK: 1, fade: 0, asIs: true },
         { file: 'thunder-loud.ogg', start: 3.2, dur: 14, level: 1, delayK: 0.55, fade: 3 },
     ];
     const thunder: { state: 'none' | 'loading' | 'ready' | 'failed'; bufs: Array<{ readonly buf: AudioBuffer; readonly norm: number } | null>; played: number } = {
@@ -2312,7 +2312,7 @@ startBox('lobby', (feature) => {
         }
         thunder.played++;
     }
-    // The thunders still sounding (owner 2026-11-25: thunder-medium.mp3 is a whole minute, its rain went on in the loading screen and
+    // The thunders still sounding (owner 2026-11-25: thunder-medium.ogg is a whole minute, its rain went on in the loading screen and
     // into the battle, because a thunder played to its end; the old parts were 8 to 14 s): when the lobby is no longer drawn they
     // fade out with the rain and the other loops (applySounds) and stop.
     const thunderPlaying = new Set<{ readonly src: AudioBufferSourceNode; readonly gain: GainNode }>();
@@ -3490,13 +3490,13 @@ startBox('lobby', (feature) => {
     }
     const sameList = (a: readonly Bag[], b: readonly Bag[]): boolean => a.length === b.length && a.every((x, i) => x === b[i]);
 
-    // ---- the show's sound: the owner's recording (extension/sounds/equip-beam.mp3, credits in EQUIP-SOUNDS-CREDITS.txt) ----
+    // ---- the show's sound: the owner's recording (extension/sounds/equip-beam.ogg, credits in EQUIP-SOUNDS-CREDITS.txt) ----
     // One force-field sound for the whole show: its swell plays from the press (the beam rising, the skin building), its steady hum
     // through the wait (11 s of it, longer than any show), and at the boom it punches up for a moment, then powers down: its pitch
     // drops, its high sounds close off and it fades out as the beam goes down. Its own sound, made in the Equip click; the file is
     // read the first time the Combos window opens (equipPrepare). At the Lobby sounds slider's loudness (none at 0%), its peak
     // brought to the same level as the others, then set by BEAM_LEVEL.
-    const BEAM_FILE = 'equip-beam.mp3';
+    const BEAM_FILE = 'equip-beam.ogg';
     const BEAM_LEVEL = 0.75;
     let beamAudio: AudioContext | null = null;
     let beamBuffer: { readonly buf: AudioBuffer; readonly norm: number } | 'loading' | 'failed' | null = null;

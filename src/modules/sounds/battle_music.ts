@@ -2,7 +2,7 @@
 // ends. The game sends the time left only once, when the player joins (src/injector.ts posts it as 'kasp:battle-time'),
 // so this script works out when the battle ends from that moment and counts down by itself. The one flag it keeps, that
 // the music already started in this battle, is in sessionStorage so a page reload in the last 50 seconds does not start
-// it again. The music is one loop of 8 bars that ends where it begins (extension/sounds/battle-end.flac, lossless so it has
+// it again. The music is one loop of 8 bars that ends where it begins (extension/sounds/battle-end.ogg, lossless so it has
 // no padding), decoded once and played from memory with loop = true, which repeats it sample for sample; an audio element
 // leaves a small gap at every restart, so it is only the fallback when the sound cannot be decoded. Its switch, set in the
 // extension's settings tab, applies at once: turned off, the music stops, and turned on again before the end, it starts.
@@ -18,7 +18,7 @@ startBox('battle-music', (box) => {
     const LOG = '[KI-test][battle_music]';
     const STATE_KEY = 'kasp_battle_music';
     const SWITCH_KEY = 'kasp_battlemusic';
-    const MUSIC_FILE = 'sounds/battle-end.flac';
+    const MUSIC_FILE = 'sounds/battle-end.ogg';
     const END_MUSIC_SECONDS = 50;
     const MUSIC_VOLUME = 0.7;
     // If the game's end message never comes, the music is stopped this long after the calculated end of the battle.

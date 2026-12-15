@@ -39,9 +39,9 @@ export const kaspSearch: KaspSearch = (function () {
     // long as the search lasts (owner 2026-11-24) and faded out when it ends. level = its loudness after each file is brought to the
     // same peak.
     const SOUNDS = {
-        sonar: { file: 'search-sonar.mp3', level: 0.45 },
-        alarm: { file: 'search-alarm.mp3', level: 0.5 },
-        redalert: { file: 'search-redalert.mp3', level: 0.5 },
+        sonar: { file: 'search-sonar.ogg', level: 0.45 },
+        alarm: { file: 'search-alarm.ogg', level: 0.5 },
+        redalert: { file: 'search-redalert.ogg', level: 0.5 },
     } as const;
     type Pick = keyof typeof SOUNDS;
     const PEAK = 0.9;

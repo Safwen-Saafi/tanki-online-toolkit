@@ -111,7 +111,7 @@ startBox('settings-tab', (feature) => {
         {
             key: 'kasp_deathsounds',
             // one of the taunts in data/killsounds.json
-            track: { file: 'sounds/death-1a.mp3', volume: 0.8 },
+            track: { file: 'sounds/death-1a.ogg', volume: 0.8 },
             group: 'kills',
             live: true,
             label: { EN: 'Death taunts', RU: 'Насмешки при смерти' },
@@ -129,7 +129,7 @@ startBox('settings-tab', (feature) => {
         {
             key: 'kasp_grenadekillsound',
             // the grenade one in data/killsounds.json
-            track: { file: 'sounds/grenade-kill.mp3', volume: 0.8 },
+            track: { file: 'sounds/grenade-kill.ogg', volume: 0.8 },
             group: 'grenade',
             live: true,
             label: { EN: 'Grenade kill', RU: 'Убийство гранатой' },
@@ -139,7 +139,7 @@ startBox('settings-tab', (feature) => {
         {
             key: 'kasp_weaponsounds_magnum',
             // its shot in data/weapon_sounds.json (the game plays these at its own volume)
-            track: { file: 'sounds/magnum-shot.mp3', volume: 0.8 },
+            track: { file: 'sounds/magnum-shot.ogg', volume: 0.8 },
             group: 'weapons',
             live: false,
             label: { EN: 'Magnum', RU: 'Магнум' },
@@ -148,7 +148,7 @@ startBox('settings-tab', (feature) => {
         {
             key: 'kasp_weaponsounds_striker',
             // its first shot in data/weapon_sounds.json
-            track: { file: 'sounds/striker-shot-1.mp3', volume: 0.8 },
+            track: { file: 'sounds/striker-shot-1.ogg', volume: 0.8 },
             group: 'weapons',
             live: false,
             label: { EN: 'Striker', RU: 'Страйкер' },
@@ -157,7 +157,7 @@ startBox('settings-tab', (feature) => {
         {
             key: 'kasp_weaponsounds_gauss',
             // its shot in data/weapon_sounds.json
-            track: { file: 'sounds/gauss-shot.mp3', volume: 0.8 },
+            track: { file: 'sounds/gauss-shot.ogg', volume: 0.8 },
             group: 'weapons',
             live: false,
             label: { EN: 'Gauss', RU: 'Гаусс' },
@@ -170,7 +170,7 @@ startBox('settings-tab', (feature) => {
             label: { EN: 'End of battle music', RU: 'Музыка в конце битвы' },
             hint: { EN: 'Plays music during the last 50 seconds of a battle.', RU: 'Играет музыку в последние 50 секунд боя.' },
             // the same file battle_music.ts plays, at its volume
-            track: { file: 'sounds/battle-end.flac', volume: 0.7 },
+            track: { file: 'sounds/battle-end.ogg', volume: 0.7 },
         },
         {
             key: 'kasp_protectioncolours',

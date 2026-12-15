@@ -1,22 +1,22 @@
 {
   "replace": [
     {
-      "file": "magnum-shot.mp3", "weapon": "magnum",
+      "file": "magnum-shot.ogg", "weapon": "magnum",
       "numbers": ["0/16723/73/223", "0/16723/73/224", "0/16723/73/225", "0/16723/73/226"]
     },
-    { "file": "striker-shot-1.mp3", "weapon": "striker", "numbers": ["0/16723/40/370"] },
-    { "file": "striker-shot-2.mp3", "weapon": "striker", "numbers": ["0/16723/40/371"] },
-    { "file": "gauss-power-shot.mp3", "weapon": "gauss", "numbers": ["552/152215/55/70"] },
-    { "file": "gauss-power-shot-layer.mp3", "weapon": "gauss", "numbers": ["552/152214/315/221"] },
-    { "file": "gauss-shot.mp3", "weapon": "gauss", "numbers": ["552/152214/210/70"] },
-    { "file": "gauss-secondary.mp3", "weapon": "gauss", "numbers": ["552/152213/325/350"] },
-    { "file": "gauss-lock.mp3", "weapon": "gauss", "numbers": ["0/16723/40/375"], "turret": "gauss" },
-    { "file": "gauss-lost.mp3", "weapon": "gauss", "numbers": ["0/16723/40/376"], "turret": "gauss" },
-    { "file": "gauss-complete.mp3", "weapon": "gauss", "numbers": ["0/16723/40/377"], "turret": "gauss" }
+    { "file": "striker-shot-1.ogg", "weapon": "striker", "numbers": ["0/16723/40/370"] },
+    { "file": "striker-shot-2.ogg", "weapon": "striker", "numbers": ["0/16723/40/371"] },
+    { "file": "gauss-power-shot.ogg", "weapon": "gauss", "numbers": ["552/152215/55/70"] },
+    { "file": "gauss-power-shot-layer.ogg", "weapon": "gauss", "numbers": ["552/152214/315/221"] },
+    { "file": "gauss-shot.ogg", "weapon": "gauss", "numbers": ["552/152214/210/70"] },
+    { "file": "gauss-secondary.ogg", "weapon": "gauss", "numbers": ["552/152213/325/350"] },
+    { "file": "gauss-lock.ogg", "weapon": "gauss", "numbers": ["0/16723/40/375"], "turret": "gauss" },
+    { "file": "gauss-lost.ogg", "weapon": "gauss", "numbers": ["0/16723/40/376"], "turret": "gauss" },
+    { "file": "gauss-complete.ogg", "weapon": "gauss", "numbers": ["0/16723/40/377"], "turret": "gauss" }
   ],
   "far": [
-    { "file": "gauss-power-shot-far.mp3", "weapon": "gauss" },
-    { "file": "magnum-shot-far.mp3", "weapon": "magnum" }
+    { "file": "gauss-power-shot-far.ogg", "weapon": "gauss" },
+    { "file": "magnum-shot-far.ogg", "weapon": "magnum" }
   ],
   "turrets": {
     "gauss": ["920009631157", "920009631151"]
