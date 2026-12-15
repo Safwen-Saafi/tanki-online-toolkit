@@ -2663,6 +2663,43 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return [{ at: found.index + found[0].lastIndexOf('if(null==e)'), length: 0, text }];
     }
 
+    // F11 is the browser's own full screen again (owner 2026-12-15). The game takes F11 with two shortcuts, one always on (the
+    // lobby's) and one in a battle (the pause menu's): each blocks the browser's F11 and starts the page's own full screen, which the
+    // browser always ends on Esc, so the Esc that opens the battle's exit menu also dropped the full screen (probe of 2026-12-15: F11
+    // blocked by the game, requestFullscreen from it, then Esc ended it before the game saw the key). Neither shortcut is put in the
+    // key list any more (0&& before each), so F11 reaches the browser, whose full screen only F11 ends. The game's full screen button
+    // still uses the page's own.
+    //   lobby:  i.t2l(this.t1mi_1,r,Pq,Pq,Pq,Pq,(n=this,function(t){return t.preventDefault(),lKt(n),Mq}))
+    //           function lKt(t){t.xau_1.l1mi_1?document.exitFullscreen():document.documentElement.requestFullscreen()}
+    //   battle: this.l1u8_1=function(t){var n=function(n){var i;return i=t,n.preventDefault(),Yh(i),Mn};return n.callableName="onFullscreenKey",n}(this)
+    //           Ph(t).t2l(t.c1u8_1,Gi(),Qn,Qn,Qn,Qn,t.l1u8_1)
+    function patchBrowserFullscreenKey(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const TOGGLE = R`\(${N}\)\{${N}\.${N}\.${N}\?document\.exitFullscreen\(\):document\.documentElement\.requestFullscreen\(\)\}`;
+        const lobby = exactlyOne(
+            code,
+            new RegExp(R`${N}\.${N}\(this\.${N},${N},(${N}),\1,\1,\1,\((${N})=this,function\((${N})\)\{return \3\.preventDefault\(\),(${N})\(\2\),${N}\}\)\)`, 'g'),
+        );
+        const lobbyToggle = lobby === null ? null : exactlyOne(code, new RegExp(R`function ${asPattern(lobby[4])}${TOGGLE}`, 'g'));
+        const handler = exactlyOne(
+            code,
+            new RegExp(R`this\.(${N})=function\(${N}\)\{var ${N}=function\((${N})\)\{var ${N};return [^;{}]{0,40}\2\.preventDefault\(\),${N}\(${N}\),${N}\};return ${N}\.callableName="onFullscreenKey"`, 'g'),
+        );
+        const battle = handler === null ? null : exactlyOne(
+            code,
+            new RegExp(R`${N}\((${N})\)\.${N}\(\1\.${N},${N}\(\),(${N}),\2,\2,\2,\1\.${asPattern(handler[1])}\)`, 'g'),
+        );
+        if (lobby?.index === undefined || lobbyToggle === null || battle?.index === undefined) {
+            warn(`${LOG} could not find the game's F11 shortcuts in this bundle, F11 stays the game's full screen, which Esc ends`);
+            return null;
+        }
+        return [
+            { at: lobby.index, length: 0, text: '0&&' },
+            { at: battle.index, length: 0, text: '0&&' },
+        ];
+    }
+
     // lobby.css and the later lobby parts wait for this mark on <html>, put there only once the lobby edit went into the bundle.
     // The combo manager (build-plan 31a): window.__kaspCombos, added to the game's garage module, gives the garage state, the game's
     // names for it, and the game's own actions to equip a combo, each given to the game's own store as a click gives it, so every check
@@ -3637,6 +3674,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         addGroup('chat-translation', patchChat(code));
         addGroup('chat-tab-key', patchChatTabKey(code));
         addGroup('browser-tab-key', patchBrowserTabKey(code));
+        addGroup('browser-fullscreen-key', patchBrowserFullscreenKey(code));
         if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));
         if (isOn('kasp_showroom')) {
             const showroom = patchShowroom(code);
