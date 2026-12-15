@@ -58,6 +58,8 @@ export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRu
         { key: 'kasp_protectioncolours', plain: 'data-kasp-plain-protections' },
         { key: 'kasp_turretcolours', plain: 'data-kasp-plain-turrets' },
     ] as const;
+    // Compact modules: two protection slots per row, all of them under the mouse (off by default, switches.ts OFF_BY_DEFAULT).
+    const PROTECTION_COMPACT = 'kasp_protectioncompact';
 
     // The battle tab's own colours (owner, 2026-11-11): while the switch is on, the root element carries data-kasp-tab-colours and
     // the stylesheet gives the Tab screen these colours; each saved one is written as a variable on the root element, and one
@@ -211,6 +213,12 @@ export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRu
             apply(kaspSwitches.isOn(key));
             kaspSwitches.onChange(key, box.guard(apply));
         }
+        // Compact modules (owner 2026-12-15, off by default): battle_tab.css narrows each row's protections to two slots
+        const protectionCompact = (on: boolean): void => {
+            document.documentElement.toggleAttribute('data-kasp-protection-compact', on);
+        };
+        protectionCompact(kaspSwitches.isOn(PROTECTION_COMPACT));
+        kaspSwitches.onChange(PROTECTION_COMPACT, box.guard(protectionCompact));
         ownColours(kaspSwitches.isOn(TAB_SWITCH));
         kaspSwitches.onChange(TAB_SWITCH, box.guard(ownColours));
         for (const { key, variable, mark } of TAB_COLOURS) {

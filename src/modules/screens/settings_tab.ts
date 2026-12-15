@@ -209,6 +209,16 @@ startBox('settings-tab', (feature) => {
             media: 'battle_augment_info.webm',
         },
         {
+            key: 'kasp_protectioncompact',
+            group: 'battle',
+            live: true,
+            label: { EN: 'Compact modules', RU: 'Компактные модули' },
+            hint: {
+                EN: "In the battle tab, each player shows only two protection modules: the one against your turret (or against all turrets) and the one against critical hits. A dash means the player has none. Point at them to see all of the player's modules.",
+                RU: 'В таблице боя у каждого игрока видны только два модуля защиты: от вашей пушки (или от всех пушек сразу) и от критов. Прочерк значит, что такого модуля нет. Наведите на них, чтобы увидеть все модули игрока.',
+            },
+        },
+        {
             key: 'kasp_chattranslate',
             media: 'chat_translate.webm',
             group: 'chat',
