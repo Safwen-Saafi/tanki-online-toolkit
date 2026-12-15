@@ -1,8 +1,12 @@
 type KaspLanguageCode = "EN" | "RU";
 
+// One action of the game's battle log, posted by src/injector.ts.
 interface KaspUserActionMessage {
     readonly type: "kasp:useraction";
-    readonly detail: string[];
+    // the player's nickname, as the battle tab writes it in data-kasp-change
+    readonly uid: string;
+    // the action, as the game names it (CHANGE_EQUIPMENT is the one change_counter.ts reads)
+    readonly action: string;
 }
 
 // One kill of the game's kill feed, posted by src/injector.ts. userId is a decimal string because the game's ids go

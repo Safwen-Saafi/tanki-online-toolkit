@@ -86,34 +86,17 @@ startBox('change-counter', (box) => {
             !!data &&
             typeof data === 'object' &&
             (data as { type?: unknown }).type === 'kasp:useraction' &&
-            Array.isArray((data as { detail?: unknown }).detail)
+            typeof (data as { uid?: unknown }).uid === 'string' &&
+            typeof (data as { action?: unknown }).action === 'string'
         );
     }
 
-    // The game's equipment-change action carries the nickname as one of several plain strings and does not label it, so
-    // the nickname is the first string that is none of the known tokens, has a letter, is not a "-..." number and fits
-    // a nickname's length (the injector only forwards strings of 2 to 29 characters, see src/injector.ts).
-    function findNickname(detail: readonly unknown[]): string | undefined {
-        const found = detail.find((item) =>
-            typeof item === 'string' &&
-            item !== 'TankUserActionLog' &&
-            item !== 'CHANGE_EQUIPMENT' &&
-            item !== 'ALLY' &&
-            item !== 'ENEMIES' &&
-            !item.startsWith('-') &&
-            /[a-zA-Z]/.test(item) &&
-            item.length >= 2 && item.length < 30
-        );
-        return typeof found === 'string' ? found : undefined;
-    }
-
+    // The injector reads the nickname from the game's own text of the action (its uid=...), the same text the battle tab's
+    // cell takes it from, so the two always match, digits-only nicknames included.
     kaspMessages.on('kasp:useraction', box.guard((data) => {
-        if (!isKaspUserActionMessage(data)) return;
-        const detail = data.detail;
-        if (detail[0] !== 'TankUserActionLog' || !detail.includes('CHANGE_EQUIPMENT')) return;
-
-        const nickname = findNickname(detail);
-        if (!nickname || changedPlayers.has(nickname)) return;
+        if (!isKaspUserActionMessage(data) || data.action !== 'CHANGE_EQUIPMENT') return;
+        const nickname = data.uid;
+        if (nickname === '' || changedPlayers.has(nickname)) return;
 
         changedPlayers.add(nickname);
         saveCache();

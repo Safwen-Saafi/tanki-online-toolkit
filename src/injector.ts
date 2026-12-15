@@ -1,6 +1,6 @@
 // MAIN-world content script, the only one allowed to touch the page's own JavaScript. It holds back the game's main
 // bundle, fetches it, adds one call to the constructor of six of the game's classes and one to a handler, and runs the
-// patched copy. TankUserActionLog's call (window.__kaspSendAction) posts the strings of each equipment action, which is how
+// patched copy. TankUserActionLog's call (window.__kaspSendAction) posts the nickname of each battle log action, which is how
 // change_counter.ts learns who changed equipment. TankDestroyActionLog's call (window.__kaspSendKill) posts each kill of
 // the game's kill feed, which is how kill_sounds.ts learns who killed whom. BattleStatistics's call
 // (window.__kaspSendBattleTime) posts the battle's time, which is how battle_music.ts knows the end is near. The
@@ -46,12 +46,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     const ORIGINAL = '?kasp-original';
     // A download that hangs would leave the game waiting, so after this long the original script address is used instead.
     const BUNDLE_TIMEOUT_MS = 30000;
-    // How deep into the action object strings are collected, and how long one may be. change_counter.ts reads
-    // nicknames out of this range, so the two files go together.
-    const MAX_DEPTH = 2;
-    const MIN_STRING_LENGTH = 2;
-    const MAX_STRING_LENGTH = 29;
-
     // The page's world's reader of the extension's saved settings (audit 2026-11-30, F-77). switches.ts is the one place that knows
     // how a switch is saved, but it runs in the extension's world, out of this world's reach, so this world's scripts each copied its
     // rule by hand; they all read it here now (this is the first script of this world, so every later one finds it):
@@ -129,41 +123,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         }
     });
 
-    // The strings and numbers inside an object, to MAX_DEPTH levels, as short trimmed strings.
-    function collectStrings(root: unknown): string[] {
-        const found: string[] = [];
-        const seen = new Set<object>();
-
-        function walk(value: unknown, depth: number): void {
-            if (depth > MAX_DEPTH || !value || typeof value !== 'object' || seen.has(value)) return;
-            seen.add(value);
-            let keys: string[];
-            try {
-                keys = Object.keys(value);
-            } catch {
-                return;
-            }
-            for (const key of keys) {
-                let child: unknown;
-                try {
-                    child = (value as Record<string, unknown>)[key];
-                } catch {
-                    continue;
-                }
-                if (child === null || child === undefined) continue;
-                if (typeof child === 'string' || typeof child === 'number') {
-                    const text = String(child).trim();
-                    if (text.length >= MIN_STRING_LENGTH && text.length <= MAX_STRING_LENGTH) found.push(text);
-                } else if (typeof child === 'object' && depth < MAX_DEPTH) {
-                    walk(child, depth + 1);
-                }
-            }
-        }
-
-        walk(root, 0);
-        return found;
-    }
-
     // The shader journal of the removed battle speed-ups (build-plan 36, removed in 43): the game's shader texts it kept in the
     // game site's storage, deleted at start (nothing when it is already gone). Can leave once every player has started this version.
     try {
@@ -171,16 +130,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     } catch {
         // storage the browser refuses here: nothing to delete
     }
-
-    // Called from inside the game's code, so it must never throw into it.
-    window.__kaspSendAction = function (className: string, obj: unknown): void {
-        try {
-            const message: KaspUserActionMessage = { type: 'kasp:useraction', detail: [className, ...collectStrings(obj)] };
-            window.postMessage(message, window.location.origin);
-        } catch {
-            // a missed action only means one marker is not lit
-        }
-    };
 
     // What the game prints for a kill, from its Kotlin data classes (the nickname and the clan tag are plain text):
     // TankDestroyActionLog(userLabelData=UserLabelData(userId=1, uid=a, rank=31, hasPremium=false, clanTag=null, teamRelation=ALLY),
@@ -219,6 +168,31 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             window.postMessage(message, window.location.origin);
         } catch {
             // a missed event only means one missed sound
+        }
+    };
+
+    // What the game prints for a player's action in the battle log, in the same form (the nickname is plain text, digits only
+    // too: owner 2026-12-15, a nickname of "2093" was skipped for the clan tag when the nickname was guessed as the first string
+    // with a letter): TankUserActionLog(userLabelData=UserLabelData(userId=1, uid=a, ...), type=CHANGE_EQUIPMENT).
+    const ACTION_PATTERN = new RegExp(`^TankUserActionLog\\(userLabelData=${LABEL}, type=(\\w+)\\)$`);
+    let warnedAction = false;
+
+    // Called from inside the game's code, so it must never throw into it.
+    window.__kaspSendAction = function (_className: string, obj: unknown): void {
+        try {
+            const text = String(obj);
+            const match = ACTION_PATTERN.exec(text);
+            if (match === null) {
+                if (!warnedAction) {
+                    warnedAction = true;
+                    warn(`${LOG} a battle log action was not understood, its change marker is skipped: ${text.slice(0, 300)}`);
+                }
+                return;
+            }
+            const message: KaspUserActionMessage = { type: 'kasp:useraction', uid: match[2], action: match[5] };
+            window.postMessage(message, window.location.origin);
+        } catch {
+            // a missed action only means one marker is not lit
         }
     };
 

@@ -18,3 +18,4 @@
 :root[data-kasp-blink-off] [data-kasp-change]::after {
     opacity: 0;
 }
+
