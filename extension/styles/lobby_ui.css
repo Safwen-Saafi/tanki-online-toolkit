@@ -1850,6 +1850,14 @@ html[data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat]) .FooterCom
     z-index: 103 !important;
 }
 
+/* ... and the game's pop-ups come over the bar (owner 2026-12-15: the daily rubies and tankoins window, which opens at the start, showed
+   the bar over it while the news was open). The game puts each pop-up in its own box in #modal-root (no layer of its own) with its layer
+   written on the box, DIALOG and MODAL 60 for its windows (premium, ruby exchange, the daily reward), under the bar's 103 and the chat's
+   102; one over 103 puts them over the dock while news or chat is open. Only the boxes on 60: ON_TOP (999) keeps its own. */
+html[data-kasp-lobby-ui]:is([data-kasp-at-news], [data-kasp-at-chat]) #modal-root > div[style*="z-index: 60;"] {
+    z-index: 104 !important;
+}
+
 /* the title bars, one height, the tabs at their left: the news title gives its place to the tabs (they say NEWS), the chat's channel
    picker and clan chat move right of them */
 html[data-kasp-lobby-ui] :is(.NewsComponentStyle-header, .ChatComponentStyle-upMenu) {
