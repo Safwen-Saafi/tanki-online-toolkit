@@ -32,9 +32,10 @@ export const kaspSwitches: KaspSwitches = (function () {
     const LOG = '[KI-test][switches]';
     const OFF = '0';
     const ON = '1';
-    // The Birthday banners in the lobby (build-plan 26e, owner 2026-11-21: there only if the player wants them). The page's world
+    // The Birthday banners in the lobby (build-plan 26e, owner 2026-11-21: there only if the player wants them) and the lobby sounds'
+    // mute when away (owner 2026-12-14: off by default, the sounds play on in the background as before). The page's world
     // reads switches with the same rule and its own copy of this list (window.__kaspPage in injector.ts): change both together.
-    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners']);
+    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway']);
     const actions = new Map<string, Array<(on: boolean) => void>>();
     const choiceActions = new Map<string, Array<(value: string | null) => void>>();
 

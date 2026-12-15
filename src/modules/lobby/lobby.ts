@@ -1726,9 +1726,14 @@ startBox('lobby', (feature) => {
     // the instant the lobby showed again (owner 2026-11-26: the Halloween lamps went dark on every return; the lightning had the same
     // bug, fixed in stormNow on 2026-11-25). After a pause of more than a second each is booked again from that moment, as when the
     // look first shows; one already running at that moment ends as it would.
+    // What counts as a pause between two lobby frames: more than a second, or 3 s while the tab is hidden. Out of sight the game
+    // draws from a 33 ms timer (its backgroundTimerCallback) that Chrome may slow to once a second; at 1 s every frame was a pause
+    // and "the lobby is not drawn", so the gusts and the thunder were booked again on every frame and never came, and the sound
+    // went on and off each second: the rain's bare hiss in short bursts (owner 2026-12-14: one part of the rain kept repeating).
+    const pauseMs = (): number => (document.hidden ? 3000 : 1000);
     let lookSeenAt = 0;
     function rebookAfterPause(now: number): void {
-        if (lookSeenAt !== 0 && now - lookSeenAt > 1000) {
+        if (lookSeenAt !== 0 && now - lookSeenAt > pauseMs()) {
             HAUNT.next = 0;
             BAT.next = 0;
             MET.next = 0;
@@ -1978,8 +1983,8 @@ startBox('lobby', (feature) => {
     }
     // The strike timer and how bright the flash is now (0 = none, at most 1.4 x the look's flash). The timer runs only while the lobby
     // is drawn, but its next strike is a clock time: after a pause (a battle, the page out of sight) that time had passed, so a strike
-    // came the very moment the lobby showed again, a full flash in the player's face (owner 2026-11-25). So after a pause of more than
-    // a second the next strike is booked again from that moment, as when the stormy lobby first shows (4 s).
+    // came the very moment the lobby showed again, a full flash in the player's face (owner 2026-11-25). So after a pause (pauseMs)
+    // the next strike is booked again from that moment, as when the stormy lobby first shows (4 s).
     let stormSeenAt = 0;
     function stormNow(now: number): number {
         const K = look.storm;
@@ -1987,7 +1992,7 @@ startBox('lobby', (feature) => {
             STORM.next = 0;
             return 0;
         }
-        if (STORM.next === 0 || now - stormSeenAt > 1000) STORM.next = now + 4000;
+        if (STORM.next === 0 || now - stormSeenAt > pauseMs()) STORM.next = now + 4000;
         stormSeenAt = now;
         // one thunder at a time (owner 2026-11-25: they played on top of each other, thunder-medium.mp3 lasting a minute): while the
         // last strike's thunder is still to come or still sounding, the next strike (its flash and its thunder) waits, and comes
@@ -2060,12 +2065,14 @@ startBox('lobby', (feature) => {
         next: number;
         barks: number;
     } = { ctx: null, state: 'none', loops: new Map(), dog: null, dogBus: null, rain: null, firePanner: null, next: 0, barks: 0 };
-    // The rain's hiss (the probe's rainSound, its numbers): 4 seconds of pink-ish noise per channel (its own seed, so the same every
+    // The rain's hiss (the probe's rainSound, its numbers): 15 seconds of pink-ish noise per channel (its own seed, so the same every
     // time) with about 180 short ticks a second like drops, its last 0.1 s faded into its start (a seamless loop), brought to one
     // loudness, then a high-pass at 200 Hz and a low-pass at 4500 Hz, as if heard from inside the hangar. Its gain starts at 0.
+    // The probe's 4 s loop came round so often that, heard without the gusts and the thunder over it, the same drops were heard
+    // again and again (owner 2026-12-14); 15 s is about 5.8 MB of samples, made once when the rain starts.
     function rainHiss(ctx: AudioContext): GainNode {
         const rate = ctx.sampleRate;
-        const secs = 4;
+        const secs = 15;
         const n = Math.round(rate * secs);
         const lap = Math.round(rate * 0.1);
         const buffer = ctx.createBuffer(2, n, rate);
@@ -2359,7 +2366,15 @@ startBox('lobby', (feature) => {
     // the sound sleeps once its loops have faded.
     const volumeNow = (): number => window.__kaspPage?.volume('kasp_lobby_volume') ?? 1;
     let volume = volumeNow();
-    const soundWanted = (): boolean => volume > 0 && !broken && !passBroken && passScene !== null && performance.now() - lobbyTickAt < 1000;
+    // Mute when away (owner 2026-12-14, off by default): while the game's window has no focus (another tab, another app), as the
+    // game's own "mute when inactive" option does (it follows the window's focus and blur too), the lobby's sounds are not wanted:
+    // the bus fades out in about half a second, and after QUIET_PAUSE_MS the sound sleeps; focus back, they come back. Read with
+    // the volume twice a second, and at once on blur and focus. The search sound (lobby_search.ts) is not part of it (owner).
+    const MUTE_AWAY = 'kasp_lobbymuteaway';
+    const awayNow = (): boolean => (window.__kaspPage?.isOn(MUTE_AWAY) ?? false) && !document.hasFocus();
+    let away = awayNow();
+    const soundWanted = (): boolean =>
+        volume > 0 && !away && !broken && !passBroken && passScene !== null && performance.now() - lobbyTickAt < pauseMs();
     // The rain's sounds, louder with the gust of this moment (26g3; the probe's applyRainSound and applyRoof): the hiss at its % x 0.6,
     // the roof at its % x the recording's loudness, both eased over 0.4 s. Also sent
     // from the frame every 120 ms while gusts blow, so they swell smoothly with each gust.
@@ -2393,7 +2408,8 @@ startBox('lobby', (feature) => {
     // the bus to its level now (each half-second tick, and at an equip show's start and end so the dip follows the show at once)
     function busNow(): void {
         const ctx = sound.ctx;
-        if (ctx !== null) busOf(ctx).gain.setTargetAtTime(duckLevel() * volume, ctx.currentTime, 0.3);
+        // away: down in about half a second, as the game's own mute (its 0.5 s ramp)
+        if (ctx !== null) busOf(ctx).gain.setTargetAtTime(away ? 0 : duckLevel() * volume, ctx.currentTime, away ? 0.12 : 0.3);
     }
     // Off the lobby, how long the loops get to fade out (0.8 s to a third, so 4 s is silence) before the sound is paused.
     const QUIET_PAUSE_MS = 4000;
@@ -2402,6 +2418,7 @@ startBox('lobby', (feature) => {
     function applySounds(): void {
         const ctx = sound.ctx;
         volume = volumeNow();
+        away = awayNow();
         const want = soundWanted();
         if (want && ctx === null && sound.state === 'none' && unlocked) {
             try {
@@ -2456,6 +2473,9 @@ startBox('lobby', (feature) => {
         };
         unlockOff = [feature.listen(window, 'pointerdown', unlock, true), feature.listen(window, 'keydown', unlock, true)];
         feature.interval(applySounds, 500);
+        // Mute when away follows the window's focus at once, not at the next half-second tick
+        feature.listen(window, 'blur', applySounds);
+        feature.listen(window, 'focus', applySounds);
     }
 
     // One frame of the pass (the probe's buildFrame, the groups of the day normal look).

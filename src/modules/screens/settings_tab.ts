@@ -387,6 +387,19 @@ startBox('settings-tab', (feature) => {
             },
             clip: { EN: 'The lobby screen, clicking a mode tile, opening the chat dock', RU: 'Экран лобби, нажатие плитки режима, открытие панели чата' },
         },
+        // Read by lobby.ts twice a second and on every window focus and blur (owner 2026-12-14, off by default): the lobby's sounds
+        // fade out while the game's window has no focus, as the game's own mute option does; the search sound plays on.
+        {
+            key: 'kasp_lobbymuteaway',
+            group: 'lobby',
+            live: true,
+            label: { EN: 'Mute lobby sounds in the background', RU: 'Выключать звуки лобби в фоне' },
+            hint: {
+                EN: "When you switch to another tab or app, the lobby sounds (the weather, the city, the night and holiday sounds) fade out, and come back when you return to the game, like the mute option in the game's own sound settings. The battle search sound keeps playing.",
+                RU: 'При переходе на другую вкладку или в другую программу звуки лобби (погода, город, ночные и праздничные звуки) плавно затихают и возвращаются, когда вы снова в игре, как при отключении звука в настройках самой игры. Звук поиска боя продолжает играть.',
+            },
+            needs: 'kasp_lobby',
+        },
         // Read by lobby_search.ts at each search start (26d step 9): the camera, drone and light need "Lobby camera and look" (and the
         // drone "Drone flight"), the sonar's pings with the radar "Lobby buttons" (the radar is on its PLAY card).
         {
