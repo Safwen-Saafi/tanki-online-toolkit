@@ -2607,6 +2607,88 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return [{ at: found.index, length: whole.length, text }];
     }
 
+    // The lobby chat's Tab key (owner 2026-12-15). The game gives the key to one small part, drawn on every screen out of a battle
+    // and drawn anew after each battle; it checks only that the chat is allowed, never the screen, and its key handler stops the
+    // browser's own Tab and opens or closes the chat:
+    //   function Cyt(t){return t.preventDefault(),G2t().iat().oas(HA()),Mq}function Eyt(t){return Mq}
+    //   function Tyt(){H2t(Syt,this),this.l1l7_1=new Wq(Vq(Hq),null),this.m1l7_1=yyt(this).q2l(),this.n1l7_1=Cyt}
+    //   Nq(Tyt).o1l7=function(t,n){t.g1l7_1!==n.g1l7_1&&(t.g1l7_1?yyt(this).t2l(this.m1l7_1,YA(),Pq,Pq,Pq,Pq,this.n1l7_1):this.m1l7_1.m2l())
+    //   Nq(Tyt).rar=function(t){if(!this.a1jg_1.g1l7_1||...
+    // Two changes:
+    // - Main lobby only (Tab opened the chat on every screen: the garage, the settings, Containers): the chat opens or closes only with
+    //   PLAY on the page (page_marks.ts writes data-kasp-at-play, whatever the switches); off it the key does nothing (the browser's
+    //   own Tab stays stopped, so no focus ring jumps between the buttons).
+    // - Right after a battle (Tab did nothing for many presses, probe of 2026-12-15: "the game's chat Tab is not switched on"): the
+    //   part switches its key on only when the chat goes from not allowed to allowed (o1l7, on a state change). Drawn anew after a
+    //   battle with the chat already allowed, it never saw that change, so the key stayed off until the chat dropped and came back.
+    //   Its constructor now switches the key on when the chat is already allowed, with the game's own line; a later change still
+    //   switches it off and on as before (off takes every key of the part away, so it is never on twice).
+    function patchChatTabKey(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the lobby chat's ${what} in this bundle, Tab opens the chat on every screen and can stay dead after a battle`);
+            return null;
+        };
+        const found = exactlyOne(
+            code,
+            new RegExp(
+                R`function (${N})\(t\)\{return t\.preventDefault\(\),(${N}\(\)\.${N}\(\)\.${N}\(${N}\(\)\)),(${N})\}function ${N}\(t\)\{return \3\}` +
+                    R`function (${N})\(\)\{${N}\(${N},this\),this\.${N}=new ${N}\(${N}\(${N}\),null\),this\.${N}=${N}\(this\)\.${N}\(\),this\.${N}=\1\}`,
+                'g',
+            ),
+        );
+        if (found === null || found.index === undefined) return skip('Tab key');
+        const [whole, , toggle, , part] = found;
+        const partName = part.replace(/\$/g, '\\$');
+        const onChange = exactlyOne(
+            code,
+            new RegExp(
+                R`${N}\(${partName}\)\.${N}=function\(t,n\)\{t\.(${N})!==n\.\1&&\(t\.\1\?(${N}\(this\)\.${N}\(this\.${N},${N}\(\),${N},${N},${N},${N},this\.${N}\)):this\.${N}\.${N}\(\)\)`,
+                'g',
+            ),
+        );
+        if (onChange === null) return skip('Tab switch');
+        const [, allowed, switchOn] = onChange;
+        const drawn = exactlyOne(code, new RegExp(R`${N}\(${partName}\)\.${N}=function\(t\)\{if\(!this\.(${N})\.${allowed}\|\|`, 'g'));
+        if (drawn === null) return skip('state');
+        const state = drawn[1];
+        return [
+            { at: found.index + whole.indexOf(toggle), length: 0, text: 'document.documentElement.hasAttribute("data-kasp-at-play")&&' },
+            { at: found.index + whole.length - 1, length: 0, text: `,this.${state}.${allowed}&&${switchOn}` },
+        ];
+    }
+
+    // The browser's own Tab, which moves the focus from button to button (owner 2026-12-15). Out of a battle the lobby chat's Tab
+    // (patchChatTabKey) blocks it on every screen, but only once the game has switched that key on: right after a battle, until it
+    // is on, Tab walked through the lobby's buttons (the greyed mode tiles and the rest). In a battle no game shortcut takes Tab and
+    // the battle's key code blocks it itself, but that code is paused while the garage (or anything else) is open over the battle,
+    // so Tab lit the browser's own bar there (probe of 2026-12-15: blocked in the battle, not in its garage). The game's key catcher
+    // (on the document, always on) now blocks it whenever no game shortcut takes Tab: always in a battle (page_marks.ts's
+    // data-kasp-at-battle, on in the garage opened from one), and out of one unless the key is typed in a text field, so the login
+    // form's fields still go from one to the next. The game never reads whether a key was blocked, so the battle's own Tab (the score
+    // table) is untouched.
+    //   function Xh(t,n,i){var r=t.v2k_1;if(null!=r)return r(n),gr;var e=function(t,n,i){...}(t,n,i);if(null==e)return gr;
+    function patchBrowserTabKey(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const found = exactlyOne(
+            code,
+            new RegExp(
+                R`function ${N}\(t,n,i\)\{var r=t\.${N};if\(null!=r\)return r\(n\),(${N});var e=function\(t,n,i\)\{var r=${N}\(t\.${N}\);[^]{0,300}?\}\(t,n,i\);if\(null==e\)return \1;`,
+                'g',
+            ),
+        );
+        if (found === null || found.index === undefined) {
+            warn(`${LOG} could not find the game's key catcher in this bundle, Tab moves the focus over the lobby's buttons until the chat's Tab is on, and lights the browser's bar in the garage opened from a battle`);
+            return null;
+        }
+        const text =
+            'null==e&&"Tab"===n.code&&"keydown"===n.type&&(document.documentElement.hasAttribute("data-kasp-at-battle")||' +
+            '!(n.target instanceof HTMLInputElement||n.target instanceof HTMLTextAreaElement))&&n.preventDefault();';
+        return [{ at: found.index + found[0].lastIndexOf('if(null==e)'), length: 0, text }];
+    }
+
     // lobby.css and the later lobby parts wait for this mark on <html>, put there only once the lobby edit went into the bundle.
     // The combo manager (build-plan 31a): window.__kaspCombos, added to the game's garage module, gives the garage state, the game's
     // names for it, and the game's own actions to equip a combo, each given to the game's own store as a click gives it, so every check
@@ -3579,6 +3661,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         addGroup('grenade-sounds', patchGrenadeThrow(code));
         addGroup('far-sounds', patchFarSounds(code));
         addGroup('chat-translation', patchChat(code));
+        addGroup('chat-tab-key', patchChatTabKey(code));
+        addGroup('browser-tab-key', patchBrowserTabKey(code));
         if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));
         if (isOn('kasp_showroom')) {
             const showroom = patchShowroom(code);
