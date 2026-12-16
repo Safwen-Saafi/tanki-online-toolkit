@@ -120,6 +120,8 @@ export const GAME_CLASS = {
 
     // ---- the loading screens ----
     appLoader: 'ApplicationLoaderComponentStyle-container',
+    // the content of "Press any button to start", inside the frame the login and sign-up screens use too: only the start screen has it
+    startScreen: 'StartScreenComponentStyle-mainContainer',
 } as const;
 
 // ".name": an element with exactly this class.

@@ -4,13 +4,16 @@
 //     (the logo, ring, tip, "Next hint" and bottom fade sit in another layer above it and stay the game's);
 //   - the plain gradient screen shown during lobby screen changes: .LobbyLoaderComponentStyle-container, and the play page's own
 //     first loading screen, #preloader, which looks the same;
-//   - the entrance frame, .-entranceBackground (a class of a style object with no name): the forest picture behind "Press any button to
-//     start" and behind the login and sign-up screens, which use the same frame (seen live and read in the game's code, 2026-11-12:
-//     the game has only those two users of it). Its dark top fade, a layer inside it, stays.
+//   - the start screen's frame, .-entranceBackground (a class of a style object with no name): the picture behind "Press any button
+//     to start". The login and sign-up screens use the same frame and are never touched (owner 2026-12-16): the rule is for the
+//     frame holding the start screen's own content only. Its dark top fade, a layer inside it, stays; while the start screen is
+//     skipped it shows for one frame at most, so its picture is not used then.
 // At document_start this script reads the three saved pictures once and writes one style element of its own with the rules for the
 // pictures that are set. Nothing watches the page and nothing is rewritten while playing: a new or removed picture applies at the
 // next start (the settings tab reloads the game when settings close). It also exports kaspLoadingScreens for the settings
 // tab, which makes the picture from the player's file with fromFile and checks a saved value with isPicture.
+// A row of the settings tab may also hold a video (loading_videos.ts, owner 2026-12-16): a screen shows one of the two, never both.
+// While its video comes first (videoFirst), the screen's picture stays saved but its rule is not written, so nothing is under the video.
 // The Random Tanki loading screens switch (build-plan 30) puts a picture of the bundled pack (extension/loading_art/, listed in
 // data/loading_art.json) on the battle and plain screens, a new one each time; while it is on, the player's own pictures for
 // those two screens are not used: see startArt.
@@ -28,9 +31,19 @@ type KaspLoadingPicture =
     | { readonly ok: true; readonly value: string }
     | { readonly ok: false; readonly reason: 'notImage' | 'tooBig' };
 
+// The three screens a picture or a video can go on.
+export type KaspLoadingScreenKey = 'battle' | 'plain' | 'start';
+
+// videoCanPlay: the screen can play a video now (the random pictures take the battle and plain screens; a skipped start screen is
+// never shown). videoFirst: the screen's video, if one is saved, is the one it shows. putVideoFirst saves which of the two comes first.
 interface KaspLoadingScreens {
     readonly fromFile: (file: Blob) => Promise<KaspLoadingPicture>;
     readonly isPicture: (value: string | null) => boolean;
+    readonly pictureKey: (screen: KaspLoadingScreenKey) => string;
+    readonly videoKey: (screen: KaspLoadingScreenKey) => string;
+    readonly videoCanPlay: (screen: KaspLoadingScreenKey) => boolean;
+    readonly videoFirst: (screen: KaspLoadingScreenKey) => boolean;
+    readonly putVideoFirst: (screen: KaspLoadingScreenKey, first: boolean) => boolean;
 }
 
 export const kaspLoadingScreens: KaspLoadingScreens = (function () {
@@ -45,6 +58,16 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
     const STYLE_ID = 'kasp-loading-screens';
     // The Random Tanki loading screens switch (build-plan 30; settings_tab.ts has the same key).
     const ART_KEY = 'kasp_loadingart';
+    // The Skip the start screen switch (injector.ts and settings_tab.ts have the same key).
+    const SKIP_START_KEY = 'kasp_skipstart';
+    // Each screen's saved picture, its note that the video comes first when both are saved (VIDEO_FIRST, no key when the picture
+    // does), and the switch that stops its video.
+    const SCREENS: Record<KaspLoadingScreenKey, { readonly picture: string; readonly video: string; readonly videoStop: string }> = {
+        battle: { picture: BATTLE_KEY, video: 'kasp_loadvid_battle', videoStop: ART_KEY },
+        plain: { picture: PLAIN_KEY, video: 'kasp_loadvid_plain', videoStop: ART_KEY },
+        start: { picture: START_KEY, video: 'kasp_loadvid_start', videoStop: SKIP_START_KEY },
+    };
+    const VIDEO_FIRST = '1';
 
     // A picture is at most this long as text (about 900 KB of image); the file picked may be up to MAX_FILE_BYTES.
     const MAX_TEXT_LENGTH = 1_200_000;
@@ -60,6 +83,20 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         return value !== null && value.length <= MAX_READ_LENGTH && PICTURE_ADDRESS.test(value);
     }
 
+    const pictureKey = (screen: KaspLoadingScreenKey): string => SCREENS[screen].picture;
+    const videoKey = (screen: KaspLoadingScreenKey): string => SCREENS[screen].video;
+    const videoCanPlay = (screen: KaspLoadingScreenKey): boolean => !kaspSwitches.isOn(SCREENS[screen].videoStop);
+
+    // The video comes first when it can play and the player picked it last, or when there is no picture to show.
+    function videoFirst(screen: KaspLoadingScreenKey): boolean {
+        if (!videoCanPlay(screen)) return false;
+        return kaspSwitches.getChoice(SCREENS[screen].video) === VIDEO_FIRST || !isPicture(kaspSwitches.getChoice(SCREENS[screen].picture));
+    }
+
+    function putVideoFirst(screen: KaspLoadingScreenKey, first: boolean): boolean {
+        return kaspSwitches.setChoice(SCREENS[screen].video, first ? VIDEO_FIRST : null);
+    }
+
     // The picture fills the screen, its edges cropped. !important, because the game's own rules also set a background.
     function rule(selector: string, picture: string): string {
         return `${selector} { background: url("${picture}") center / cover no-repeat !important; }`;
@@ -72,9 +109,15 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         const rules: string[] = [];
         // While the random pictures are on, the player's own battle and plain pictures are not used (owner 2026-11-29: one of the two).
         const art = kaspSwitches.isOn(ART_KEY);
-        if (!art && isPicture(battle)) rules.push(rule(`${dot(GAME_CLASS.appLoader)}.-background`, battle));
-        if (!art && isPicture(plain)) rules.push(rule(`${dot(GAME_CLASS.lobbyLoader)}, #preloader`, plain));
-        if (isPicture(entrance)) rules.push(rule('.-entranceBackground', entrance));
+        const skipStart = kaspSwitches.isOn(SKIP_START_KEY);
+        // A screen whose video comes first gets no picture. The page's own first screen, #preloader, never plays a video (owner
+        // 2026-12-16: it shows while the game's code is being prepared, too busy a time for a video to start), so it always gets
+        // the plain picture.
+        if (!art && isPicture(battle) && !videoFirst('battle')) rules.push(rule(`${dot(GAME_CLASS.appLoader)}.-background`, battle));
+        if (!art && isPicture(plain)) rules.push(rule(videoFirst('plain') ? '#preloader' : `${dot(GAME_CLASS.lobbyLoader)}, #preloader`, plain));
+        if (!skipStart && isPicture(entrance) && !videoFirst('start')) {
+            rules.push(rule(`.-entranceBackground:has(${dot(GAME_CLASS.startScreen)})`, entrance));
+        }
         if (rules.length === 0) return;
         const style = document.createElement('style');
         style.id = STYLE_ID;
@@ -211,5 +254,5 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         start();
         box.guard(startArt)(box);
     });
-    return { fromFile, isPicture };
+    return { fromFile, isPicture, pictureKey, videoKey, videoCanPlay, videoFirst, putVideoFirst };
 })();

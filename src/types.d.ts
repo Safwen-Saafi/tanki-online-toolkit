@@ -55,6 +55,14 @@ interface KaspMountedMessage {
     readonly baseId?: string;
 }
 
+interface KaspLoadingScreenMessage {
+    readonly type: "kasp:loading-screen";
+    // which screen: the battle loading screen or the start screen
+    readonly screen: "battle" | "start" | "plain";
+    // true when it opened, false when it closed
+    readonly open: boolean;
+}
+
 interface KaspGrenadeThrowMessage {
     readonly type: "kasp:grenade-throw";
     // The reload time the game's event carries, in milliseconds (the game's own number is in seconds), 0 when it could not be read.
@@ -444,6 +452,8 @@ interface Window {
     __kaspGameRan?: number;
     __kaspSendBattleTime?: (className: string, obj: unknown) => void;
     __kaspSendGrenadeThrow?: (reload?: unknown) => void;
+    // MAIN world only (src/injector.ts): the battle loading screen and the start screen call it when they open and close (patchLoadingScreens).
+    __kaspLoadingScreen?: (screen: unknown, open: unknown) => void;
     // MAIN world only (src/injector.ts): the game's getter of each far shot sound hands its sound resource here (patchFarSounds).
     __kaspFarSound?: (weapon: string, resource: unknown) => void;
     __kaspSendTankInfo?: (className: string, obj: unknown) => void;

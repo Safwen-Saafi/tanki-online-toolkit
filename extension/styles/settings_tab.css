@@ -555,6 +555,11 @@
     display: block;
 }
 
+/* a row's preview holds a picture and a video; only the one the screen shows is drawn */
+.kasp-loadpic-has .kasp-loadpic-image[hidden] {
+    display: none;
+}
+
 .kasp-loadpic-none {
     display: flex;
     align-items: center;
@@ -579,6 +584,59 @@
 
 .kasp-loadpic-buttons .kasp-pick-default {
     margin-left: 0;
+}
+
+/* Default, then the Picture / Video switch on the same line */
+.kasp-loadpic-lower {
+    display: flex;
+    align-items: center;
+    gap: 0.75em;
+}
+
+/* Two halves in the buttons' frame; the one shown in the switches' on green, a side with nothing saved faded */
+.kasp-loadpic-pick {
+    display: flex;
+    box-sizing: border-box;
+    height: 2em;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    border-radius: 0.25em;
+}
+
+.kasp-loadpic-pick-option {
+    display: flex;
+    align-items: center;
+    padding: 0 0.75em;
+    color: rgba(255, 255, 255, 0.5);
+    font-family: BaseFontRegular, FallbackFontRegular;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s, opacity 0.2s;
+}
+
+.kasp-loadpic-pick-option + .kasp-loadpic-pick-option {
+    border-left: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+.kasp-loadpic-pick-option:hover {
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.kasp-loadpic-pick-option:focus-visible {
+    outline: 2px solid rgba(255, 255, 255, 0.6);
+    outline-offset: -2px;
+}
+
+.kasp-loadpic-pick-option.kasp-loadpic-pick-chosen {
+    background: rgba(118, 255, 51, 0.25);
+    color: #fff;
+    cursor: default;
+}
+
+.kasp-loadpic-pick-option.kasp-loadpic-pick-missing {
+    opacity: 0.35;
+    background: none;
+    cursor: default;
 }
 
 .kasp-loadpic-message {

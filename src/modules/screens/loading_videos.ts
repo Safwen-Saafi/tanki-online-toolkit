@@ -1,0 +1,162 @@
+// Isolated-world content script: plays the player's own loading videos (owner 2026-12-16), saved by the settings tab in the site's
+// IndexedDB (loading_videos_store.ts), on three screens: the big loading screen (battle row: joining a battle and the game's first
+// load), the small loading screen (plain row: lobby screen changes; never the page's own first screen, #preloader, which keeps the
+// plain picture: owner 2026-12-16) and "Press any button to start" (start row; never the login and sign-up screens, which share its
+// frame).
+// A screen plays its video only when the video comes first (kaspLoadingScreens.videoFirst, read once at the start, like the
+// pictures; then loading_screens.ts writes no picture for it). Each such video is made ready when the page starts: read, loaded and
+// its first frame decoded while nothing shows it, so a screen has its video from its first frame. Once a video is ready, the game's
+// own picture of its screen is not drawn either (the covers style), so nothing is ever under it and nothing flashes before it.
+// The game's battle loading screen, its small loading screen and its start screen say when they open ('kasp:loading-screen', from
+// the injector's patchLoadingScreens); nothing watches the page. On open the video is put, silent and looping, in the screen's
+// picture layer, under the logo, the tips, the loading ring and the dark fade, and plays. The game takes it out with the screen;
+// the browser then pauses it, and it goes back to its start unless the screen opened again right away (the game closes and opens
+// its big loading screen once during some first loads: the video goes on there).
+import { GAME_CLASS, dot } from '../../game_classes';
+import { startBox } from '../core/box';
+import { kaspMessages } from '../core/messages';
+import { kaspLoadingScreens } from './loading_screens';
+import { getLoadingVideo } from './loading_videos_store';
+import type { KaspLoadingVideoKey } from './loading_videos_store';
+
+// For the settings tab: a screen's saved video was changed or removed, so its ready video is made again from what is saved now.
+interface KaspLoadingVideos {
+    readonly changed: (key: KaspLoadingVideoKey) => void;
+}
+
+let changedNow: (key: KaspLoadingVideoKey) => void = () => undefined;
+export const kaspLoadingVideos: KaspLoadingVideos = { changed: (key) => changedNow(key) };
+
+startBox('loading-videos', (box) => {
+    'use strict';
+
+    const LOG = '[KI-test][loading-videos]';
+    // The start screen's frame: the frame the login and sign-up screens use too, holding the start screen's own content.
+    const START_FRAME = `.-entranceBackground:has(${dot(GAME_CLASS.startScreen)})`;
+    // Sent to ourselves after a video was taken out with its screen; it arrives after any open already on its way.
+    const REWIND = 'kasp:loading-video-rewind';
+    // Each screen: the layer its picture is drawn on (also where the video goes), every element whose own picture is not drawn
+    // while the video is ready, and where the video goes in its layer's stacking. The battle screen's picture layer is its own
+    // element, with the logo and the tips in a later sibling, so the video is simply its child. The small loading screen and the
+    // start frame hold their text inside them and make their own stacking (they have a z-index): -1 puts the video over the layer's
+    // own background and under everything in it.
+    const SCREENS: Record<KaspLoadingVideoKey, { readonly layer: string; readonly covers: string; readonly zIndex: string }> = {
+        battle: { layer: `${dot(GAME_CLASS.appLoader)}.-background`, covers: `${dot(GAME_CLASS.appLoader)}.-background`, zIndex: 'auto' },
+        plain: { layer: dot(GAME_CLASS.lobbyLoader), covers: dot(GAME_CLASS.lobbyLoader), zIndex: '-1' },
+        start: { layer: START_FRAME, covers: START_FRAME, zIndex: '-1' },
+    };
+    const KEYS: readonly KaspLoadingVideoKey[] = ['battle', 'plain', 'start'];
+
+    // Read once, like the pictures: which screens show their video.
+    const first = new Set(KEYS.filter((key) => kaspLoadingScreens.videoFirst(key)));
+    // The videos with their first frame ready, and the screens open now.
+    const ready = new Map<KaspLoadingVideoKey, HTMLVideoElement>();
+    const open = new Set<KaspLoadingVideoKey>();
+    // counts each making of a screen's video, so an older one that ends late is thrown away
+    const makings = new Map<KaspLoadingVideoKey, number>();
+
+    const covers = document.createElement('style');
+    covers.id = 'kasp-loading-videos';
+    function writeCovers(): void {
+        covers.textContent = [...ready.keys()].map((key) => `${SCREENS[key].covers} { background: none !important; }`).join('\n');
+        if (!covers.isConnected) document.documentElement.appendChild(covers);
+    }
+
+    function warn(text: string, error?: unknown): void {
+        if (error === undefined) console.warn(LOG, text);
+        else console.warn(LOG, text, error instanceof Error ? error.message : error);
+    }
+
+    function put(key: KaspLoadingVideoKey, video: HTMLVideoElement, layer: HTMLElement): void {
+        if (video.parentElement !== layer) {
+            video.style.zIndex = SCREENS[key].zIndex;
+            layer.prepend(video);
+        }
+        video.play().catch((error: unknown) => warn(`the ${key} video did not play:`, error));
+    }
+
+    function show(key: KaspLoadingVideoKey): void {
+        const video = ready.get(key);
+        if (video === undefined) return;
+        const layer = document.querySelector(SCREENS[key].layer);
+        if (layer instanceof HTMLElement) put(key, video, layer);
+        else warn(`the ${key} screen's picture layer was not found, its video does not play`);
+    }
+
+    function drop(key: KaspLoadingVideoKey): void {
+        const video = ready.get(key);
+        if (video === undefined) return;
+        ready.delete(key);
+        const address = video.src;
+        video.pause();
+        video.remove();
+        video.removeAttribute('src');
+        video.load();
+        URL.revokeObjectURL(address);
+        writeCovers();
+    }
+
+    async function make(key: KaspLoadingVideoKey): Promise<void> {
+        const making = (makings.get(key) ?? 0) + 1;
+        makings.set(key, making);
+        const saved = await getLoadingVideo(key);
+        if (makings.get(key) !== making) return;
+        drop(key);
+        if (saved === null) return;
+        const video = document.createElement('video');
+        video.className = 'kasp-loading-video';
+        video.muted = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.preload = 'auto';
+        video.setAttribute('aria-hidden', 'true');
+        video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none';
+        const address = URL.createObjectURL(saved.blob);
+        box.onElement(video, 'loadeddata', () => {
+            if (makings.get(key) !== making || ready.has(key)) return;
+            ready.set(key, video);
+            writeCovers();
+            if (open.has(key)) show(key);
+        }, { once: true });
+        box.onElement(video, 'error', () => {
+            if (makings.get(key) !== making) return;
+            warn(`the ${key} video could not be loaded, the screen keeps the game's own picture`);
+            URL.revokeObjectURL(address);
+        }, { once: true });
+        // taken out with its screen (the browser pauses a video that leaves the page)
+        box.onElement(video, 'pause', () => {
+            if (!video.isConnected) window.postMessage({ type: REWIND, screen: key }, location.origin);
+        });
+        video.src = address;
+        video.load();
+    }
+
+    box.listen(window, 'message', (event: MessageEvent) => {
+        const data: unknown = event.data;
+        if (event.source !== window || typeof data !== 'object' || data === null) return;
+        const { type, screen } = data as { type?: unknown; screen?: unknown };
+        if (type !== REWIND || (screen !== 'battle' && screen !== 'plain' && screen !== 'start')) return;
+        const video = ready.get(screen);
+        // put back on a screen in the meantime: it goes on from where it was
+        if (video !== undefined && !video.isConnected) video.currentTime = 0;
+    });
+
+    kaspMessages.on('kasp:loading-screen', box.guard((data) => {
+        const screen = data.screen;
+        if (screen !== 'battle' && screen !== 'start' && screen !== 'plain') return;
+        if (data.open !== true) {
+            // the game takes the video out with its screen (the small one only after its fade)
+            open.delete(screen);
+            return;
+        }
+        open.add(screen);
+        if (first.has(screen)) show(screen);
+    }));
+
+    changedNow = box.guard((key: KaspLoadingVideoKey) => {
+        if (!first.has(key)) return;
+        make(key).catch((error: unknown) => warn(`the ${key} video could not be read:`, error));
+    });
+
+    for (const key of first) make(key).catch((error: unknown) => warn(`the ${key} video could not be read:`, error));
+});

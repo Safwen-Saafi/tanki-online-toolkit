@@ -268,6 +268,23 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         }
     };
 
+    // The battle loading screen and the start screen tell when they open and close (patchLoadingScreens), for the player's own loading
+    // videos (loading_videos.ts). Called from inside the game's code, so it must never throw into it.
+    // The plain loading screen reports its state at each of its updates, so only a change is posted.
+    const loadingShown = new Map<string, boolean>();
+    window.__kaspLoadingScreen = function (screen: unknown, open: unknown): void {
+        try {
+            if (screen !== 'battle' && screen !== 'start' && screen !== 'plain') return;
+            const shown = open === true;
+            if (loadingShown.get(screen) === shown) return;
+            loadingShown.set(screen, shown);
+            const message: KaspLoadingScreenMessage = { type: 'kasp:loading-screen', screen, open: shown };
+            window.postMessage(message, window.location.origin);
+        } catch {
+            // a missed message only means a video that does not start or stop
+        }
+    };
+
     // The game builds a GarageItem for each item of the garage (a turret, a hull, a paint) when the garage is first opened
     // (not at load) and again whenever one changes, and each carries its name, its category and whether it is mounted. A mounted
     // turret is announced once (and again only when it is another turret), so a receiver learns the player's turret at load
@@ -2709,6 +2726,77 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         ];
     }
 
+    // The player's own loading videos (owner 2026-12-16): the two screens they play on call window.__kaspLoadingScreen when they open
+    // and close, at the start of the game's own open and close work. Each is a component of the game with those two moments:
+    //   battle loading screen: the component whose drawing starts with the ApplicationLoaderComponentStyle container and the shared
+    //     background class (its picture layer, the one the loading pictures paint), opened by componentDidMount, closed by
+    //     componentWillUnmount (also shown once while the game first loads, in the entrance frame, like the pictures);
+    //       Nq(e9t).componentDidMount=function(){return this.b1ie()} ... Nq(e9t).b1ie=function(){M5t(this),P5t(this)}
+    //       Nq(e9t).componentWillUnmount=function(){return this.rav()} ... Nq(e9t).rav=function(){this.y1n1_1.m2l(),...}
+    //   start screen ("Press any button"): the component that leaves at once with window.skipEntranceAnyKey, opened by its
+    //     componentDidMount, closed by its own clean-up (the one with clearTimeout), which its base class runs on unmount.
+    //       zt(Is).b1ie=function(){this.props.runLoader||(1==window.skipEntranceAnyKey||...)&&bs(this)}
+    //       zt(Is).sav=function(){gs(this).p2l();var t=window;En(t,"click",this.n1xr_1),clearTimeout(this.o1xr_1)}
+    //   plain loading screen: always in the page; its state START, RUNNING, FINISH (fading out) or STOPPED (drawn as nothing),
+    //     read at each update, the first two being shown. Its component draws the LobbyLoaderComponentStyle container.
+    //       Nq(DYt).h1mn=function(t,n,i){var r,e,u=this.state.loaderState;switch(null==u?-1:u.k3_1){case 0:...
+    //       Nq(DYt).rar=function(t){if(l$(this.state.loaderState,OYt()))return Mq;var n=RYt,i=Yq.yv2(n),r=i.uv4();r.ppf(VYt().c1ii()),...
+    function patchLoadingScreens(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const fail = (what: string): null => {
+            warn(`${LOG} could not find the game's ${what} in this bundle, the loading videos do not play there`);
+            return null;
+        };
+        const style = exactlyOne(code, new RegExp(R`${N}\((${N}),"ApplicationLoaderComponentStyle"`, 'g'));
+        if (style === null) return fail('battle loading screen');
+        const getter = exactlyOne(code, new RegExp(R`function (${N})\(\)\{return null==(${N})&&new ${asPattern(style[1])},\2\}`, 'g'));
+        if (getter === null) return fail('battle loading screen');
+        const drawn = exactlyOne(
+            code,
+            new RegExp(R`(${N})\((${N})\)\.${N}=function\(${N}\)\{var ${N}=${N},(${N})=${N}\.${N}\(${N}\),(${N})=\3\.${N}\(\);\4\.${N}\(${asPattern(getter[1])}\(\)\.${N}\(\)\),\4\.${N}\(${N}\(\)\.${N}\(\)\)`, 'g'),
+        );
+        if (drawn === null) return fail('battle loading screen');
+        const owner = R`${asPattern(drawn[1])}\(${asPattern(drawn[2])}\)`;
+        const lifecycle = (hook: string): RegExpMatchArray | null => {
+            const mapped = exactlyOne(code, new RegExp(R`${owner}\.${hook}=function\(\)\{return this\.(${N})\(\)\}`, 'g'));
+            return mapped === null ? null : exactlyOne(code, new RegExp(R`${owner}\.${asPattern(mapped[1])}=function\(\)\{`, 'g'));
+        };
+        const battleOpen = lifecycle('componentDidMount');
+        const battleClose = lifecycle('componentWillUnmount');
+        if (battleOpen?.index === undefined || battleClose?.index === undefined) return fail('battle loading screen');
+        const startOpen = exactlyOne(code, new RegExp(R`(${N})\((${N})\)\.${N}=function\(\)\{(?=this\.props\.runLoader\|\|\(1==window\.skipEntranceAnyKey)`, 'g'));
+        if (startOpen?.index === undefined) return fail('start screen');
+        const startClose = exactlyOne(
+            code,
+            new RegExp(R`${asPattern(startOpen[1])}\(${asPattern(startOpen[2])}\)\.${N}=function\(\)\{(?=[^{}]*clearTimeout\(this\.${N}\)\})`, 'g'),
+        );
+        if (startClose?.index === undefined) return fail('start screen');
+        const plainStyle = exactlyOne(code, new RegExp(R`${N}\((${N}),"LobbyLoaderComponentStyle"`, 'g'));
+        // Another module has a class and a getter of the same short names (HYt, VYt in this build), so the getter is looked for by
+        // name: every getter of a class named like the style class, which must all have one name.
+        const plainGetters = plainStyle === null
+            ? []
+            : [...code.matchAll(new RegExp(R`function (${N})\(\)\{return null==(${N})&&new ${asPattern(plainStyle[1])},\2\}`, 'g'))].map((found) => found[1]);
+        const plainGetter = new Set(plainGetters).size === 1 ? plainGetters[0] : undefined;
+        const plainDrawn = plainGetter === undefined
+            ? null
+            : exactlyOne(code, new RegExp(R`(${N})\((${N})\)\.${N}=function\(${N}\)\{if\(${N}\(this\.state\.loaderState,${N}\(\)\)\)return ${N};var ${N}=${N},${N}=${N}\.${N}\(${N}\),(${N})=${N}\.${N}\(\);\3\.${N}\(${asPattern(plainGetter)}\(\)\.${N}\(\)\)`, 'g'));
+        const plainState = plainDrawn === null
+            ? null
+            : exactlyOne(code, new RegExp(R`${asPattern(plainDrawn[1])}\(${asPattern(plainDrawn[2])}\)\.${N}=function\(${N},${N},${N}\)\{var ${N},${N},(${N})=this\.state\.loaderState;(?=switch\(null==\1\?-1:\1\.(${N})\))`, 'g'));
+        if (plainState?.index === undefined) return fail('plain loading screen');
+        const call = (screen: string, open: boolean): string => `window.__kaspLoadingScreen("${screen}",${open ? '!0' : '!1'});`;
+        return [
+            { at: battleOpen.index + battleOpen[0].length, length: 0, text: call('battle', true) },
+            { at: battleClose.index + battleClose[0].length, length: 0, text: call('battle', false) },
+            { at: startOpen.index + startOpen[0].length, length: 0, text: call('start', true) },
+            { at: startClose.index + startClose[0].length, length: 0, text: call('start', false) },
+            // START and RUNNING are shown
+            { at: plainState.index + plainState[0].length, length: 0, text: `null!=${plainState[1]}&&window.__kaspLoadingScreen("plain",${plainState[1]}.${plainState[2]}<2);` },
+        ];
+    }
+
     // lobby.css and the later lobby parts wait for this mark on <html>, put there only once the lobby edit went into the bundle.
     // The combo manager (build-plan 31a): window.__kaspCombos, added to the game's garage module, gives the garage state, the game's
     // names for it, and the game's own actions to equip a combo, each given to the game's own store as a click gives it, so every check
@@ -3679,6 +3767,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         addGroup('turret-colours', patchTurretColours(code));
         addGroup('augment-icons', patchAugmentIcons(code));
         addGroup('grenade-sounds', patchGrenadeThrow(code));
+        addGroup('loading-videos', patchLoadingScreens(code));
         addGroup('far-sounds', patchFarSounds(code));
         addGroup('chat-translation', patchChat(code));
         addGroup('chat-tab-key', patchChatTabKey(code));

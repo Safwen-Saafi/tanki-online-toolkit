@@ -18,6 +18,9 @@ import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
 import { kaspTabEditor } from './battle_tab_editor';
 import { kaspLoadingScreens } from './loading_screens';
+import type { KaspLoadingScreenKey } from './loading_screens';
+import { kaspLoadingVideos } from './loading_videos';
+import { checkLoadingVideo, getLoadingVideo, removeLoadingVideo, saveLoadingVideo } from './loading_videos_store';
 import type { KaspRowLook } from '../battle/battle_tab';
 
 startBox('settings-tab', (feature) => {
@@ -90,7 +93,7 @@ startBox('settings-tab', (feature) => {
         { id: 'tabColours', heading: { EN: 'Battle tab colours', RU: 'Цвета таблицы боя' } },
         // Its switch, the mark dropdown, the colour circles (AIM_PALETTE), the hit flash switch (build-plan 39).
         { id: 'aim', heading: { EN: 'Aim mark', RU: 'Прицел' } },
-        // Its switch (the random pictures), then its three picture rows (LOADING_PICTURES).
+        // Its switch (the random pictures), then its three picture or video rows (LOADING_PICTURES).
         { id: 'loading', heading: { EN: 'Loading screens', RU: 'Экраны загрузки' } },
     ];
 
@@ -867,33 +870,36 @@ startBox('settings-tab', (feature) => {
         'kasp_tabcolour_solid', 'kasp_tabcolour_frost',
     ];
 
-    // The player's own pictures for the game's loading screens and its entrance frame (build-plan 23). The picture work and the drawing are
-    // src/modules/screens/loading_screens.ts's: it reads the keys once when the page starts, so a new or removed picture applies at the next
-    // start (the game reloads when the settings close, like the game colour). The keys are also written there; change both together.
-    // excludedBy: the switch that puts its own pictures on this screen; while it is on, this row is greyed and locked and its saved
-    // picture is not used (owner 2026-11-29: the random pictures or the player's own, one of the two).
-    const LOADING_PICTURES: ReadonlyArray<{
-        key: string;
-        label: Record<KaspLanguageCode, string>;
-        hint: Record<KaspLanguageCode, string>;
-        excludedBy?: string;
-    }> = [
+    // The player's own loading screens, one row per screen: a picture (saved in localStorage, loading_screens.ts) or a video (owner
+    // 2026-12-16: saved in the site's IndexedDB, loading_videos_store.ts), never both on screen. Both may be saved: a new file is
+    // the one shown, the row's Picture / Video switch picks the one shown, and Default removes the one shown, so the other comes back. Which one a screen shows is read once when the page starts,
+    // so a change applies at the next start (the game reloads when the settings close, like the game colour). excludedBy: the switch that puts its own pictures on this
+    // screen; while it is on, this row is greyed and locked and its picture and video are not used (owner 2026-11-29: the random
+    // pictures or the player's own, one of the two; owner 2026-12-16: a skipped start screen shows nothing to put them on).
+    interface LoadingEntry {
+        readonly screen: KaspLoadingScreenKey;
+        readonly label: Record<KaspLanguageCode, string>;
+        readonly hint: Record<KaspLanguageCode, string>;
+        readonly excludedBy?: string;
+    }
+    const LOADING_PICTURES: ReadonlyArray<LoadingEntry> = [
         {
-            key: 'kasp_loadpic_battle',
+            screen: 'battle',
             excludedBy: 'kasp_loadingart',
-            label: { EN: 'Battle loading picture', RU: 'Картинка загрузки боя' },
+            label: { EN: 'Battle loading screen', RU: 'Экран загрузки боя' },
             hint: { EN: 'Behind the tips while a battle loads', RU: 'Под подсказками, пока загружается бой' },
         },
         {
-            key: 'kasp_loadpic_plain',
+            screen: 'plain',
             excludedBy: 'kasp_loadingart',
             label: { EN: 'Plain loading screen', RU: 'Простой экран загрузки' },
             hint: { EN: 'Behind "Loading" when the lobby changes screen and when the game opens', RU: 'Под надписью «Загрузка» при смене экрана лобби и при запуске игры' },
         },
         {
-            key: 'kasp_loadpic_start',
-            label: { EN: 'Start and login screens', RU: 'Стартовый экран и вход' },
-            hint: { EN: 'Behind "Press any button to start" and the login and sign-up screens', RU: 'Под надписью «Нажмите любую кнопку» и на экранах входа и регистрации' },
+            screen: 'start',
+            excludedBy: 'kasp_skipstart',
+            label: { EN: 'Start screen', RU: 'Стартовый экран' },
+            hint: { EN: 'Behind "Press any button to start"', RU: 'Под надписью «Нажмите любую кнопку»' },
         },
     ];
 
@@ -923,7 +929,16 @@ startBox('settings-tab', (feature) => {
         | 'colourHint'
         | 'aimColour'
         | 'aimColourHint'
-        | 'pictureHint'
+        | 'mediaHint'
+        | 'chooseMedia'
+        | 'picture'
+        | 'video'
+        | 'notMedia'
+        | 'checkingVideo'
+        | 'notVideo'
+        | 'videoTooBig'
+        | 'videoTooLarge'
+        | 'noRoomVideo'
         | 'enlarge'
         | 'closeZoom'
         | 'play'
@@ -967,10 +982,28 @@ startBox('settings-tab', (feature) => {
             EN: "Paints the game's blue look in the colour you pick.",
             RU: 'Перекрашивает синий цвет игры в выбранный.',
         },
-        pictureHint: {
-            EN: 'Choose a picture from your computer; Default gives the game\'s own back.',
-            RU: 'Выберите картинку с компьютера; «Сбросить» возвращает картинку игры.',
+        mediaHint: {
+            EN: 'Choose a picture or a video from your computer. A video plays without sound: MP4 or WebM, up to 50 MB and full HD. Both can be kept: Picture or Video picks the one shown. Default removes the one shown',
+            RU: 'Выберите картинку или видео с компьютера. Видео играет без звука: MP4 или WebM, до 50 МБ и Full HD. Можно сохранить и то и другое: «Картинка» или «Видео» выбирает, что показывать. «Сбросить» убирает то, что сейчас показано',
         },
+        chooseMedia: { EN: 'Choose picture or video', RU: 'Выбрать картинку или видео' },
+        picture: { EN: 'Picture', RU: 'Картинка' },
+        video: { EN: 'Video', RU: 'Видео' },
+        notMedia: {
+            EN: 'The browser cannot open this file as a picture or a video.',
+            RU: 'Браузер не может открыть этот файл как картинку или видео.',
+        },
+        checkingVideo: { EN: 'Checking the video...', RU: 'Проверяю видео...' },
+        notVideo: {
+            EN: 'The browser cannot play this video. MP4 and WebM work best.',
+            RU: 'Браузер не может воспроизвести это видео. Лучше всего подходят MP4 и WebM.',
+        },
+        videoTooBig: { EN: 'This video is over 50 MB. Pick a smaller one.', RU: 'Это видео больше 50 МБ. Выберите поменьше.' },
+        videoTooLarge: {
+            EN: 'This video is bigger than full HD (1920×1080). Pick a smaller one.',
+            RU: 'У этого видео разрешение больше Full HD (1920×1080). Выберите поменьше.',
+        },
+        noRoomVideo: { EN: 'The browser has no room left for this video.', RU: 'В браузере не осталось места для этого видео.' },
         reset: { EN: 'reset all', RU: 'сбросить всё' },
         defaultColour: { EN: 'Default', RU: 'Сбросить' },
         afterReload: { EN: 'Applies after a reload', RU: 'Применится после перезагрузки' },
@@ -1006,8 +1039,12 @@ startBox('settings-tab', (feature) => {
     // for the next start too.
     const palettesAtStart = new Map([THEME_PALETTE, AIM_PALETTE].map((entry) => [entry.key, kaspSwitches.getChoice(entry.key)]));
 
-    // The loading pictures are read when the page starts (loading_screens.ts), so a change waits for the next start too.
-    const picturesAtStart = new Map(LOADING_PICTURES.map((entry) => [entry.key, kaspSwitches.getChoice(entry.key)]));
+    // The loading pictures, and which screens show their video instead, are read when the page starts (loading_screens.ts,
+    // loading_videos.ts), so a change waits for the next start too.
+    const picturesAtStart = new Map(
+        LOADING_PICTURES.flatMap((entry) => [kaspLoadingScreens.pictureKey(entry.screen), kaspLoadingScreens.videoKey(entry.screen)])
+            .map((key) => [key, kaspSwitches.getChoice(key)]),
+    );
 
     // True when closing settings will reload: a reload switch, or the game colour, differs from how it was at start, so flipping
     // one off and on again waits for nothing.
@@ -1350,78 +1387,195 @@ startBox('settings-tab', (feature) => {
         return { node, refresh };
     }
 
-    // One loading screen's picture: its name and a line saying where it shows, a preview of the saved picture (or "The game's own"),
-    // a Choose picture button that opens the file picker, and a Default button that removes the picture (greyed while there is none).
-    // The file is shrunk by loading_screens.ts; a message line under the row says why a file was not taken. A new picture applies at
-    // the next start, so changed (the notice's check) runs after every saved change.
-    function makeLoadingPicture(
-        entry: { key: string; label: Record<KaspLanguageCode, string>; hint: Record<KaspLanguageCode, string> },
-        language: KaspLanguageCode,
-        changed: () => void,
-    ): Choice {
+    // One loading screen's row: its name and a line saying where it shows, a preview of what the screen shows (the picture, or the
+    // video's first frame, which plays while the mouse is on it, or "The game's own"), a Choose button that opens the file picker,
+    // a Default button that removes the one shown (greyed while there is none), and a Picture / Video switch that picks the one shown
+    // (a side is greyed while it has nothing saved). A picture is shrunk by loading_screens.ts, a
+    // video is checked by loading_videos_store.ts; a message line under the row says why a file was not taken. While the screen
+    // cannot play a video (the start screen is skipped), the button takes pictures only and a saved video stays hidden. A change
+    // applies at the next start, so changed (the notice's check) runs after every saved change.
+    function makeLoadingScreen(entry: LoadingEntry, language: KaspLanguageCode, changed: () => void): Choice {
+        const screen = entry.screen;
+        const pictureKey = kaspLoadingScreens.pictureKey(screen);
         const node = element('div', 'kasp-choice kasp-loadpic');
         const preview = element('div', 'kasp-loadpic-preview');
         const picture = document.createElement('img');
         picture.className = 'kasp-loadpic-image';
         picture.alt = '';
+        const video = document.createElement('video');
+        video.className = 'kasp-loadpic-image';
+        video.muted = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.preload = 'auto';
         const none = element('span', 'kasp-loadpic-none', TEXT.gameOwn[language]);
-        preview.append(picture, none);
-        const choose = element('div', 'kasp-pick-default kasp-loadpic-choose', TEXT.choosePicture[language]);
+        preview.append(picture, video, none);
+        const choose = element('div', 'kasp-pick-default kasp-loadpic-choose');
         choose.setAttribute('role', 'button');
-        choose.setAttribute('aria-label', `${TEXT.choosePicture[language]}: ${entry.label[language]}`);
         const back = element('div', 'kasp-pick-default', TEXT.defaultColour[language]);
         back.setAttribute('role', 'button');
         back.setAttribute('aria-label', `${TEXT.defaultColour[language]}: ${entry.label[language]}`);
+        const pick = element('div', 'kasp-loadpic-pick');
+        pick.setAttribute('role', 'radiogroup');
+        pick.setAttribute('aria-label', entry.label[language]);
+        const pickPicture = element('div', 'kasp-loadpic-pick-option', TEXT.picture[language]);
+        const pickVideo = element('div', 'kasp-loadpic-pick-option', TEXT.video[language]);
+        for (const option of [pickPicture, pickVideo]) option.setAttribute('role', 'radio');
+        pick.append(pickPicture, pickVideo);
+        const lower = element('div', 'kasp-loadpic-lower');
+        lower.append(back, pick);
         const buttons = element('div', 'kasp-loadpic-buttons');
-        buttons.append(choose, back);
+        buttons.append(choose, lower);
         const row = element('div', 'kasp-loadpic-row');
         row.append(preview, buttons);
         const message = element('p', 'kasp-loadpic-message');
         message.setAttribute('role', 'status');
         const input = document.createElement('input');
         input.type = 'file';
-        input.accept = 'image/*';
         input.hidden = true;
         node.append(element('h3', 'kasp-choice-title', entry.label[language]), element('p', 'kasp-loadpic-hint', entry.hint[language]), row, message, input);
 
-        const refresh = (): void => {
-            const value = kaspSwitches.getChoice(entry.key);
-            const has = value !== null && kaspLoadingScreens.isPicture(value);
-            if (has) picture.src = value;
+        // what the preview shows now, and the saved video (read from IndexedDB on each refresh)
+        let shown: 'picture' | 'video' | null = null;
+        let savedVideo: Blob | null = null;
+        let videoAddress: string | null = null;
+        // counts each refresh, so an older read that ends late draws nothing
+        let reads = 0;
+
+        const draw = (): void => {
+            const value = kaspSwitches.getChoice(pictureKey);
+            const hasPicture = kaspLoadingScreens.isPicture(value);
+            const canPlay = kaspLoadingScreens.videoCanPlay(screen);
+            shown = canPlay && savedVideo !== null && kaspLoadingScreens.videoFirst(screen) ? 'video' : hasPicture ? 'picture' : null;
+            if (shown === 'picture' && value !== null) picture.src = value;
             else picture.removeAttribute('src');
-            preview.classList.toggle('kasp-loadpic-has', has);
-            back.classList.toggle('kasp-at-default', !has);
-            back.setAttribute('aria-disabled', String(!has));
-            message.textContent = '';
+            if (videoAddress !== null) {
+                URL.revokeObjectURL(videoAddress);
+                videoAddress = null;
+            }
+            if (shown === 'video' && savedVideo !== null) {
+                videoAddress = URL.createObjectURL(savedVideo);
+                video.src = videoAddress;
+            } else {
+                video.removeAttribute('src');
+                video.load();
+            }
+            picture.hidden = shown !== 'picture';
+            video.hidden = shown !== 'video';
+            preview.classList.toggle('kasp-loadpic-has', shown !== null);
+            back.classList.toggle('kasp-at-default', shown === null);
+            back.setAttribute('aria-disabled', String(shown === null));
+            const sides: ReadonlyArray<[HTMLElement, boolean, boolean]> = [
+                [pickPicture, hasPicture, shown === 'picture'],
+                [pickVideo, canPlay && savedVideo !== null, shown === 'video'],
+            ];
+            for (const [option, saved, chosen] of sides) {
+                option.classList.toggle('kasp-loadpic-pick-missing', !saved);
+                option.classList.toggle('kasp-loadpic-pick-chosen', chosen);
+                option.setAttribute('aria-disabled', String(!saved));
+                option.setAttribute('aria-checked', String(chosen));
+            }
+            const label = canPlay ? TEXT.chooseMedia[language] : TEXT.choosePicture[language];
+            choose.textContent = label;
+            choose.setAttribute('aria-label', `${label}: ${entry.label[language]}`);
+            input.accept = canPlay ? 'image/*,video/*' : 'image/*';
         };
-        const take = async (file: File): Promise<void> => {
+        const refresh = (): void => {
+            message.textContent = '';
+            const read = ++reads;
+            const done = (blob: Blob | null): void => {
+                if (read !== reads) return;
+                savedVideo = blob;
+                // a note left from a video the browser no longer has: the picture comes back
+                if (blob === null && kaspSwitches.getChoice(kaspLoadingScreens.videoKey(screen)) !== null) {
+                    kaspLoadingScreens.putVideoFirst(screen, false);
+                    changed();
+                }
+                draw();
+            };
+            getLoadingVideo(screen).then(
+                (saved) => done(saved?.blob ?? null),
+                () => done(null),
+            );
+        };
+        // The video goes first when there is a picture to go before; with none it plays anyway (videoFirst), and no note means no
+        // reload is asked for.
+        const takeVideo = async (file: File): Promise<void> => {
+            message.textContent = TEXT.checkingVideo[language];
+            const checked = await checkLoadingVideo(file);
+            if (!checked.ok) {
+                message.textContent = TEXT[checked.reason][language];
+                return;
+            }
+            try {
+                await saveLoadingVideo(screen, checked.video);
+            } catch {
+                message.textContent = TEXT.noRoomVideo[language];
+                return;
+            }
+            kaspLoadingScreens.putVideoFirst(screen, kaspLoadingScreens.isPicture(kaspSwitches.getChoice(pictureKey)));
+            kaspLoadingVideos.changed(screen);
+            refresh();
+            changed();
+        };
+        const takePicture = async (file: File, canPlay: boolean): Promise<void> => {
             message.textContent = TEXT.making[language];
             const made = await kaspLoadingScreens.fromFile(file);
             if (!made.ok) {
-                message.textContent = TEXT[made.reason][language];
+                message.textContent = made.reason === 'notImage' && canPlay ? TEXT.notMedia[language] : TEXT[made.reason][language];
                 return;
             }
-            if (!kaspSwitches.setChoice(entry.key, made.value)) {
+            if (!kaspSwitches.setChoice(pictureKey, made.value)) {
                 message.textContent = TEXT.noRoom[language];
                 return;
             }
+            kaspLoadingScreens.putVideoFirst(screen, false);
             refresh();
             changed();
         };
         feature.onElement(input, 'change', () => {
             const file = input.files?.[0];
             input.value = '';
-            if (file !== undefined) feature.guard(take)(file);
+            if (file === undefined) return;
+            const canPlay = kaspLoadingScreens.videoCanPlay(screen);
+            if (canPlay && file.type.startsWith('video/')) feature.guard(takeVideo)(file);
+            else feature.guard(takePicture)(file, canPlay);
         });
         onPress(choose, () => {
             if (!node.classList.contains(BLOCKED)) input.click();
         });
         onPress(back, () => {
-            if (node.classList.contains(BLOCKED) || back.classList.contains('kasp-at-default')) return;
-            if (!kaspSwitches.setChoice(entry.key, null)) return;
-            refresh();
-            changed();
+            if (node.classList.contains(BLOCKED) || shown === null) return;
+            if (shown === 'picture') {
+                if (!kaspSwitches.setChoice(pictureKey, null)) return;
+                refresh();
+                changed();
+                return;
+            }
+            removeLoadingVideo(screen).then(
+                () => {
+                    kaspLoadingScreens.putVideoFirst(screen, false);
+                    kaspLoadingVideos.changed(screen);
+                    refresh();
+                    changed();
+                },
+                () => undefined,
+            );
         });
+        // Picking a side that has nothing saved, or the one shown, does nothing.
+        const pickSide = (side: 'picture' | 'video', option: HTMLElement): void => {
+            if (node.classList.contains(BLOCKED) || shown === side || option.classList.contains('kasp-loadpic-pick-missing')) return;
+            if (!kaspLoadingScreens.putVideoFirst(screen, side === 'video')) return;
+            message.textContent = '';
+            draw();
+            changed();
+        };
+        onPress(pickPicture, () => pickSide('picture', pickPicture));
+        onPress(pickVideo, () => pickSide('video', pickVideo));
+        feature.onElement(preview, 'pointerenter', () => {
+            if (shown === 'video') video.play().catch(() => undefined);
+        });
+        feature.onElement(preview, 'pointerleave', () => video.pause());
         refresh();
         return { node, refresh };
     }
@@ -1707,7 +1861,7 @@ startBox('settings-tab', (feature) => {
         const choices: Array<[ChoiceEntry, Choice]> = [];
         const palettes: Array<[PaletteEntry, Choice]> = [];
         let tabColours: Choice | null = null;
-        const loadings: Array<[string, Choice]> = [];
+        const loadings: Array<[KaspLoadingScreenKey, Choice]> = [];
         const sliders: Array<[string, Choice]> = [];
 
         const legend = element('p', 'kasp-legend');
@@ -1754,6 +1908,8 @@ startBox('settings-tab', (feature) => {
             refreshNotice();
             greyOut();
             preview.refresh();
+            // a loading screen row takes videos only while its screen can play one (the start screen not skipped)
+            for (const [, row] of loadings) row.refresh();
         };
         preview.watch(panel);
 
@@ -1854,18 +2010,18 @@ startBox('settings-tab', (feature) => {
             }
             if (group.id === 'loading') {
                 for (const entry of LOADING_PICTURES) {
-                    const picture = makeLoadingPicture(entry, language, refreshNotice);
-                    loadings.push([entry.key, picture]);
+                    const row = makeLoadingScreen(entry, language, refreshNotice);
+                    loadings.push([entry.screen, row]);
                     const excludedBy = entry.excludedBy;
-                    if (excludedBy !== undefined) excluded.push([picture.node, excludedBy]);
-                    preview.add(picture.node, () => ({
+                    if (excludedBy !== undefined) excluded.push([row.node, excludedBy]);
+                    preview.add(row.node, () => ({
                         group: groupName,
                         title: entry.label[language],
-                        text: `${entry.hint[language]}. ${TEXT.pictureHint[language]}`,
+                        text: `${entry.hint[language]}. ${TEXT.mediaHint[language]}.`,
                         reload: true,
                         turnOff: excludedBy !== undefined && isOn(excludedBy) ? switchLabel(excludedBy, language) : undefined,
                     }));
-                    section.appendChild(picture.node);
+                    section.appendChild(row.node);
                 }
             }
             if (group.id === 'colour') {
@@ -1899,9 +2055,14 @@ startBox('settings-tab', (feature) => {
             }
             for (const key of TAB_COLOUR_KEYS) kaspSwitches.setChoice(key, null);
             tabColours?.refresh();
-            for (const [key, picture] of loadings) {
-                kaspSwitches.setChoice(key, null);
-                picture.refresh();
+            for (const [screen, row] of loadings) {
+                kaspSwitches.setChoice(kaspLoadingScreens.pictureKey(screen), null);
+                kaspLoadingScreens.putVideoFirst(screen, false);
+                const done = (): void => {
+                    kaspLoadingVideos.changed(screen);
+                    row.refresh();
+                };
+                removeLoadingVideo(screen).then(done, done);
             }
             for (const [key, slider] of sliders) {
                 kaspSwitches.setChoice(key, null);
