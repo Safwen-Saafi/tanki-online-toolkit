@@ -1446,7 +1446,15 @@ startBox('settings-tab', (feature) => {
             const value = kaspSwitches.getChoice(pictureKey);
             const hasPicture = kaspLoadingScreens.isPicture(value);
             const canPlay = kaspLoadingScreens.videoCanPlay(screen);
-            shown = canPlay && savedVideo !== null && kaspLoadingScreens.videoFirst(screen) ? 'video' : hasPicture ? 'picture' : null;
+            // While its switch is on, the row shows what the screen shows then, never the player's file (owner 2026-12-16): the
+            // game's own picture for a skipped start screen, the random pictures' switch for the others. The file stays saved.
+            const blockedBy = entry.excludedBy !== undefined && isOn(entry.excludedBy) ? entry.excludedBy : undefined;
+            none.textContent = blockedBy === undefined || blockedBy === 'kasp_skipstart'
+                ? TEXT.gameOwn[language]
+                : (switchLabel(blockedBy, language) ?? TEXT.gameOwn[language]);
+            shown = blockedBy !== undefined
+                ? null
+                : canPlay && savedVideo !== null && kaspLoadingScreens.videoFirst(screen) ? 'video' : hasPicture ? 'picture' : null;
             if (shown === 'picture' && value !== null) picture.src = value;
             else picture.removeAttribute('src');
             if (videoAddress !== null) {

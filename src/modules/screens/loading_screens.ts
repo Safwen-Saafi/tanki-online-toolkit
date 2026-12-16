@@ -110,11 +110,11 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         // While the random pictures are on, the player's own battle and plain pictures are not used (owner 2026-11-29: one of the two).
         const art = kaspSwitches.isOn(ART_KEY);
         const skipStart = kaspSwitches.isOn(SKIP_START_KEY);
-        // A screen whose video comes first gets no picture. The page's own first screen, #preloader, never plays a video (owner
-        // 2026-12-16: it shows while the game's code is being prepared, too busy a time for a video to start), so it always gets
-        // the plain picture.
+        // A screen whose video comes first gets no picture, and neither does the page's own first screen, #preloader, while the
+        // plain video comes first: it never plays a video (owner 2026-12-16: it shows while the game's code is being prepared, too
+        // busy a time for a video to start), so it keeps the game's own look then.
         if (!art && isPicture(battle) && !videoFirst('battle')) rules.push(rule(`${dot(GAME_CLASS.appLoader)}.-background`, battle));
-        if (!art && isPicture(plain)) rules.push(rule(videoFirst('plain') ? '#preloader' : `${dot(GAME_CLASS.lobbyLoader)}, #preloader`, plain));
+        if (!art && isPicture(plain) && !videoFirst('plain')) rules.push(rule(`${dot(GAME_CLASS.lobbyLoader)}, #preloader`, plain));
         if (!skipStart && isPicture(entrance) && !videoFirst('start')) {
             rules.push(rule(`.-entranceBackground:has(${dot(GAME_CLASS.startScreen)})`, entrance));
         }
