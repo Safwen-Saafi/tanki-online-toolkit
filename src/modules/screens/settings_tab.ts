@@ -1693,6 +1693,9 @@ startBox('settings-tab', (feature) => {
 
     // The preview of the panel on the page now, or null.
     let previewNode: HTMLElement | null = null;
+    // How far down our panel was scrolled when last seen (owner 2026-12-16): our tab opens there again until the page reloads. Only
+    // in this page's memory, so a reload or a new game starts at the top.
+    let panelScroll = 0;
 
     // Our panel, in the classes the game's own panels use inside the box: the legend, one section per group, the game's line between
     // two sections and none above the first, then the notice and RESET ALL. It is made each time our tab opens, so it always shows
@@ -1710,6 +1713,8 @@ startBox('settings-tab', (feature) => {
         const legend = element('p', 'kasp-legend');
         legend.append(makeMark(), ` ${TEXT.afterReload[language]}. ${TEXT.reloadsOnClose[language]}.`);
         panel.appendChild(legend);
+        // the panel is the game's scrolling box (its settingsScrollMenu class); its own scroll only, not a dropdown list's inside it
+        feature.onElement(panel, 'scroll', () => (panelScroll = panel.scrollTop), { passive: true });
 
         // Shown while closing settings will reload; it keeps its place when hidden, so nothing moves.
         const notice = element('span', 'kasp-notice');
@@ -1948,6 +1953,7 @@ startBox('settings-tab', (feature) => {
                 if (box.children.length === 0) {
                     const made = makePanel();
                     box.appendChild(made);
+                    made.scrollTop = panelScroll;
                     showPreview(made);
                 }
             }
