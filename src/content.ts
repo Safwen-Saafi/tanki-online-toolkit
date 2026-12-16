@@ -4,6 +4,7 @@ import './modules/core/box';
 import './modules/core/language';
 import './modules/core/switches';
 import './modules/lobby/hangar_files_base';
+import './modules/screens/loading_pictures_store';
 import './modules/screens/loading_screens';
 import './modules/screens/debug_line';
 import './modules/core/messages';

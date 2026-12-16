@@ -19,6 +19,7 @@ import { kaspSwitches } from '../core/switches';
 import { kaspTabEditor } from './battle_tab_editor';
 import { kaspLoadingScreens } from './loading_screens';
 import type { KaspLoadingScreenKey } from './loading_screens';
+import { addLoadingPicture, clearLoadingPictures, countLoadingPictures, type KaspLoadingThumb, loadingThumbs, MAX_LOADING_PICTURES, removeLoadingPicture } from './loading_pictures_store';
 import { kaspLoadingVideos } from './loading_videos';
 import { checkLoadingVideo, getLoadingVideo, removeLoadingVideo, saveLoadingVideo } from './loading_videos_store';
 import type { KaspRowLook } from '../battle/battle_tab';
@@ -568,15 +569,16 @@ startBox('settings-tab', (feature) => {
                 RU: 'Больше эффектов для суммарного урона. При крите число вспыхивает оранжевым и подпрыгивает сильнее. Оно растёт вместе с суммой, а на каждой 1000 подпрыгивает со вспышкой. Лечение союзников тоже складывается в одно число, зелёным. Если сумма побьёт ваш рекорд за бой, она станет золотой и покажет BEST. Если один выстрел уничтожит два танка или больше, их числа подпрыгнут вместе, а у последнего будет ×2 (×3...). Если игра засчитает вам помощь в уничтожении (врага, по которому вы попали, добил союзник), ваше число вернётся фиолетовым с надписью ASSIST.',
             },
         },
-        // Read by loading_screens.ts when the page starts (build-plan 30); drawn above the three picture rows.
+        // Read by loading_screens.ts when the page starts (build-plan 30; its pictures are the player's own since 44); drawn above
+        // the player's picture list and the three rows.
         {
             key: 'kasp_loadingart',
             group: 'loading',
             live: false,
-            label: { EN: 'Random Tanki loading screens', RU: 'Случайные экраны загрузки' },
+            label: { EN: 'Random loading screens', RU: 'Случайные экраны загрузки' },
             hint: {
-                EN: 'Shows a random Tanki Online picture on the battle loading screen and on the plain loading screen, a new one each time. While it is on, your own pictures for these two screens below are greyed out and not used; turn it off to use them. Official art by Alternativa Games.',
-                RU: 'Показывает случайную картинку из Танков Онлайн на экране загрузки боя и на простом экране загрузки, каждый раз новую. Пока он включён, ваши картинки для этих двух экранов ниже недоступны и не показываются; выключите его, чтобы их вернуть. Официальные арты Alternativa Games.',
+                EN: 'Shows one of your pictures (add them below) on the battle loading screen and on the plain loading screen, a new one each time. While it is on, the battle and plain rows below are greyed out and not used; turn it off to use them.',
+                RU: 'Показывает одну из ваших картинок (добавьте их ниже) на экране загрузки боя и на простом экране загрузки, каждый раз новую. Пока он включён, строки боя и простого экрана ниже недоступны и не используются; выключите его, чтобы их вернуть.',
             },
         },
     ];
@@ -882,6 +884,9 @@ startBox('settings-tab', (feature) => {
         readonly hint: Record<KaspLanguageCode, string>;
         readonly excludedBy?: string;
     }
+    // The random loading screens switch; the player's picture list under it needs it on (build-plan 44).
+    const RANDOM_PICTURES_SWITCH = 'kasp_loadingart';
+
     const LOADING_PICTURES: ReadonlyArray<LoadingEntry> = [
         {
             screen: 'battle',
@@ -930,6 +935,19 @@ startBox('settings-tab', (feature) => {
         | 'aimColour'
         | 'aimColourHint'
         | 'mediaHint'
+        | 'yourPictures'
+        | 'yourPicturesHint'
+        | 'addPictures'
+        | 'removePicture'
+        | 'removeAllPictures'
+        | 'noPicturesYet'
+        | 'picturesCount'
+        | 'makingPictures'
+        | 'picturesAdded'
+        | 'picturesNotImage'
+        | 'picturesTooBig'
+        | 'picturesTooMany'
+        | 'picturesNoRoom'
         | 'chooseMedia'
         | 'picture'
         | 'video'
@@ -987,6 +1005,26 @@ startBox('settings-tab', (feature) => {
             RU: 'Выберите картинку или видео с компьютера. Видео играет без звука: MP4 или WebM, до 50 МБ и Full HD. Можно сохранить и то и другое: «Картинка» или «Видео» выбирает, что показывать. «Сбросить» убирает то, что сейчас показано',
         },
         chooseMedia: { EN: 'Choose picture or video', RU: 'Выбрать картинку или видео' },
+        yourPictures: { EN: 'Your pictures', RU: 'Ваши картинки' },
+        yourPicturesHint: {
+            EN: 'One of them shows on the battle and plain loading screens, a new one each time',
+            RU: 'Одна из них показывается на экране загрузки боя и на простом экране загрузки, каждый раз новая',
+        },
+        addPictures: { EN: 'Add pictures', RU: 'Добавить картинки' },
+        removePicture: { EN: 'Remove picture', RU: 'Убрать картинку' },
+        removeAllPictures: { EN: 'Remove all', RU: 'Убрать все' },
+        noPicturesYet: { EN: 'No pictures yet', RU: 'Картинок пока нет' },
+        // {n} and {max} are put in
+        picturesCount: { EN: '{n} of {max}', RU: '{n} из {max}' },
+        makingPictures: { EN: 'Making the pictures... {n} of {max}', RU: 'Готовлю картинки... {n} из {max}' },
+        picturesAdded: { EN: 'Added: {n}.', RU: 'Добавлено: {n}.' },
+        picturesNotImage: { EN: 'Not pictures: {n}.', RU: 'Не картинки: {n}.' },
+        picturesTooBig: { EN: 'Too big: {n}.', RU: 'Слишком большие: {n}.' },
+        picturesTooMany: {
+            EN: 'You picked {n} pictures, but only {left} more fit (the limit is {max}). Nothing was added: pick fewer.',
+            RU: 'Выбрано картинок: {n}, а места осталось только для {left} (лимит — {max}). Ничего не добавлено, выберите меньше.',
+        },
+        picturesNoRoom: { EN: 'No room left in the browser: {n}.', RU: 'Нет места в браузере: {n}.' },
         picture: { EN: 'Picture', RU: 'Картинка' },
         video: { EN: 'Video', RU: 'Видео' },
         notMedia: {
@@ -1384,6 +1422,195 @@ startBox('settings-tab', (feature) => {
             kaspTabEditor.open(language, refresh);
         });
         refresh();
+        return { node, refresh };
+    }
+
+    // A pick of pictures being made (build-plan 44). It lives here, out of the panel, so leaving the settings does not stop it: the
+    // panel opened next shows its progress and fills its strip as the pictures arrive, and the end's summary shows in the open panel,
+    // or in the next one opened if none was (owner 2026-12-16). tooMany: the pick did not fit and nothing was made.
+    interface PictureUpload {
+        running: boolean;
+        done: number;
+        total: number;
+        tooMany: number | null;
+        readonly tally: { added: number; notImage: number; tooBig: number; noRoom: number };
+    }
+    let upload: PictureUpload | null = null;
+    // The last panel opened: told after each saved picture and at the end. A closed panel's is told too, which changes nothing seen.
+    let uploadView: { saved(key: number, thumb: string): void; show(): void } | null = null;
+
+    // The limit is checked before any picture is made: a pick bigger than the room left adds nothing (owner 2026-12-16). The
+    // browser's file picker has no limit of its own, so this is the first moment the count is known.
+    async function takePictures(files: File[]): Promise<void> {
+        if (upload?.running === true) return;
+        const state: PictureUpload = { running: true, done: 0, total: files.length, tooMany: null, tally: { added: 0, notImage: 0, tooBig: 0, noRoom: 0 } };
+        upload = state;
+        try {
+            const left = MAX_LOADING_PICTURES - (await countLoadingPictures());
+            if (files.length > left) {
+                state.tooMany = Math.max(0, left);
+                return;
+            }
+            uploadView?.show();
+            for (const file of files) {
+                const made = await kaspLoadingScreens.fromFileWithThumb(file);
+                if (made.ok) {
+                    try {
+                        const key = await addLoadingPicture(made.value, made.thumb);
+                        state.tally.added += 1;
+                        uploadView?.saved(key, made.thumb);
+                    } catch {
+                        state.tally.noRoom += files.length - state.done;
+                        break;
+                    }
+                } else {
+                    state.tally[made.reason] += 1;
+                }
+                state.done += 1;
+                uploadView?.show();
+            }
+        } finally {
+            state.running = false;
+            if (state.tally.added > 0) kaspLoadingScreens.picturesChanged();
+            uploadView?.show();
+        }
+    }
+
+    // The player's pictures for the random loading screens (build-plan 44): Add pictures (the file picker takes several) and Remove
+    // all, the strip of their small copies with a × on each, the count, and a line under it: the progress while a pick is made, then
+    // how many were added and how many were not taken, by reason. A bad file never stops the good ones of the same pick; a browser
+    // with no room stops the rest. While a pick is made the buttons are locked. The screens read the list when they need a picture
+    // (loading_screens.ts), so nothing waits for a reload.
+    function makeRandomPictures(language: KaspLanguageCode): Choice {
+        const fill = (text: string, values: Record<string, number>): string =>
+            text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in values ? String(values[name]) : whole));
+        const node = element('div', 'kasp-choice kasp-loadpic kasp-randpics');
+        const add = element('div', 'kasp-pick-default kasp-loadpic-choose', TEXT.addPictures[language]);
+        add.setAttribute('role', 'button');
+        const clear = element('div', 'kasp-pick-default', TEXT.removeAllPictures[language]);
+        clear.setAttribute('role', 'button');
+        const count = element('span', 'kasp-randpics-count');
+        const top = element('div', 'kasp-randpics-top');
+        top.append(add, clear, count);
+        const strip = element('div', 'kasp-randpics-strip');
+        const none = element('span', 'kasp-loadpic-none', TEXT.noPicturesYet[language]);
+        const message = element('p', 'kasp-loadpic-message');
+        message.setAttribute('role', 'status');
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'image/*';
+        input.multiple = true;
+        input.hidden = true;
+        node.append(element('h3', 'kasp-choice-title', TEXT.yourPictures[language]), element('p', 'kasp-loadpic-hint', TEXT.yourPicturesHint[language]), top, strip, message, input);
+
+        const running = (): boolean => upload?.running === true;
+        const locked = (): boolean => node.classList.contains(BLOCKED) || running();
+        // the pictures in the strip, in its order
+        let shown: KaspLoadingThumb[] = [];
+        // the pictures saved since the last read of the list began: one saved while the read is under way may be missing from it
+        const extras = new Map<number, string>();
+        // nothing is painted before the list's first read, so an empty count never flashes
+        let drawn = false;
+        const paint = (): void => {
+            if (!drawn) return;
+            if (shown.length === 0) strip.appendChild(none);
+            else none.remove();
+            count.textContent = fill(TEXT.picturesCount[language], { n: shown.length, max: MAX_LOADING_PICTURES });
+            add.classList.toggle('kasp-at-default', running() || shown.length >= MAX_LOADING_PICTURES);
+            clear.classList.toggle('kasp-at-default', running() || shown.length === 0);
+        };
+        const item = ({ key, thumb }: KaspLoadingThumb): HTMLElement => {
+            const box = element('div', 'kasp-randpics-item');
+            const picture = document.createElement('img');
+            picture.alt = '';
+            picture.src = thumb;
+            const remove = element('div', 'kasp-randpics-remove', '×');
+            remove.setAttribute('role', 'button');
+            remove.setAttribute('aria-label', TEXT.removePicture[language]);
+            onPress(remove, () => {
+                if (!locked()) removeLoadingPicture(key).finally(() => kaspLoadingScreens.picturesChanged(key)).then(draw, draw);
+            });
+            box.append(picture, remove);
+            return box;
+        };
+        // counts each drawing, so an older read that ends late draws nothing
+        let draws = 0;
+        const draw = (): void => {
+            const drawing = ++draws;
+            extras.clear();
+            loadingThumbs().then(
+                (thumbs) => {
+                    if (drawing !== draws) return;
+                    const read = new Set(thumbs.map((thumb) => thumb.key));
+                    drawn = true;
+                    shown = [...thumbs, ...[...extras].filter(([key]) => !read.has(key)).map(([key, thumb]) => ({ key, thumb }))];
+                    strip.replaceChildren(...shown.map(item));
+                    paint();
+                },
+                () => undefined,
+            );
+        };
+        const say = (text: string, info: boolean): void => {
+            message.textContent = text;
+            message.classList.toggle('kasp-info', info);
+        };
+        // The line for the pick: its progress, or how it ended. An end is shown once: in the panel open then, or else in the next one.
+        const show = (opening: boolean): void => {
+            const state = upload;
+            paint();
+            if (state === null) return;
+            if (state.running) {
+                say(fill(TEXT.makingPictures[language], { n: Math.min(state.done + 1, state.total), max: state.total }), true);
+                return;
+            }
+            if (!opening && !node.isConnected) return;
+            upload = null;
+            if (state.tooMany !== null) {
+                say(fill(TEXT.picturesTooMany[language], { n: state.total, left: state.tooMany, max: MAX_LOADING_PICTURES }), false);
+                return;
+            }
+            const { tally } = state;
+            const lines = [fill(TEXT.picturesAdded[language], { n: tally.added })];
+            if (tally.notImage > 0) lines.push(fill(TEXT.picturesNotImage[language], { n: tally.notImage }));
+            if (tally.tooBig > 0) lines.push(fill(TEXT.picturesTooBig[language], { n: tally.tooBig }));
+            if (tally.noRoom > 0) lines.push(fill(TEXT.picturesNoRoom[language], { n: tally.noRoom }));
+            say(lines.join(' '), lines.length === 1);
+        };
+        uploadView = {
+            saved(key, thumb) {
+                extras.set(key, thumb);
+                if (shown.some((picture) => picture.key === key)) return;
+                const picture = { key, thumb };
+                shown.push(picture);
+                strip.appendChild(item(picture));
+                paint();
+            },
+            show: () => show(false),
+        };
+        feature.onElement(input, 'change', () => {
+            const files = [...(input.files ?? [])];
+            input.value = '';
+            if (files.length > 0) feature.guard(takePictures)(files);
+        });
+        // every picture at once, with no confirm window, as RESET ALL
+        onPress(clear, () => {
+            if (locked() || clear.classList.contains('kasp-at-default')) return;
+            say('', true);
+            clearLoadingPictures().finally(() => kaspLoadingScreens.picturesChanged()).then(draw, draw);
+        });
+        onPress(add, () => {
+            if (!locked() && !add.classList.contains('kasp-at-default')) input.click();
+        });
+        // a switch flipped or RESET ALL: the list read again, and a finished pick's line cleared
+        const refresh = (): void => {
+            if (!running()) {
+                upload = null;
+                say('', true);
+            }
+            draw();
+        };
+        show(true);
+        draw();
         return { node, refresh };
     }
 
@@ -1870,6 +2097,7 @@ startBox('settings-tab', (feature) => {
         const palettes: Array<[PaletteEntry, Choice]> = [];
         let tabColours: Choice | null = null;
         const loadings: Array<[KaspLoadingScreenKey, Choice]> = [];
+        let randomPictures: Choice | null = null;
         const sliders: Array<[string, Choice]> = [];
 
         const legend = element('p', 'kasp-legend');
@@ -2017,6 +2245,17 @@ startBox('settings-tab', (feature) => {
                 section.appendChild(slider.node);
             }
             if (group.id === 'loading') {
+                const list = makeRandomPictures(language);
+                randomPictures = list;
+                dependents.push([list.node, RANDOM_PICTURES_SWITCH]);
+                preview.add(list.node, () => ({
+                    group: groupName,
+                    title: TEXT.yourPictures[language],
+                    text: `${TEXT.yourPicturesHint[language]}.`,
+                    needs: switchLabel(RANDOM_PICTURES_SWITCH, language),
+                    turnOn: turnOn(RANDOM_PICTURES_SWITCH),
+                }));
+                section.appendChild(list.node);
                 for (const entry of LOADING_PICTURES) {
                     const row = makeLoadingScreen(entry, language, refreshNotice);
                     loadings.push([entry.screen, row]);
@@ -2063,6 +2302,10 @@ startBox('settings-tab', (feature) => {
             }
             for (const key of TAB_COLOUR_KEYS) kaspSwitches.setChoice(key, null);
             tabColours?.refresh();
+            if (randomPictures !== null) {
+                const list = randomPictures;
+                clearLoadingPictures().finally(() => kaspLoadingScreens.picturesChanged()).then(list.refresh, list.refresh);
+            }
             for (const [screen, row] of loadings) {
                 kaspSwitches.setChoice(kaspLoadingScreens.pictureKey(screen), null);
                 kaspLoadingScreens.putVideoFirst(screen, false);
