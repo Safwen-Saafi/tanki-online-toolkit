@@ -50,8 +50,9 @@ interface KaspLoadingScreens {
     readonly videoCanPlay: (screen: KaspLoadingScreenKey) => boolean;
     readonly videoFirst: (screen: KaspLoadingScreenKey) => boolean;
     readonly putVideoFirst: (screen: KaspLoadingScreenKey, first: boolean) => boolean;
-    // the settings changed the random pictures' list: the screens pick from it again (build-plan 44)
-    readonly picturesChanged: () => void;
+    // the settings changed the random pictures' list (build-plan 44): with removed, only that picture went, and only what showed it
+    // is picked again; without, the screens pick from the whole list again
+    readonly picturesChanged: (removed?: number) => void;
 }
 
 export const kaspLoadingScreens: KaspLoadingScreens = (function () {
@@ -231,33 +232,47 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
     const FIRST_NUMBER_KEY = 'kasp_loadingart_first_key';
     const FIRST_STYLE_ID = 'kasp-loading-art-first';
 
+    function dropFirst(): void {
+        kaspSwitches.setChoice(FIRST_PICTURE_KEY, null);
+        kaspSwitches.setChoice(FIRST_NUMBER_KEY, null);
+    }
+
     // Picks the picture for the next start's #preloader among the saved ones (another than avoid when there are two or more) and
-    // keeps it in localStorage; with none saved, removes it.
+    // keeps it in localStorage; with none saved, or the switch off, removes it, so the space is not held for nothing.
     async function pickFirst(avoid: number | null): Promise<void> {
+        if (!kaspSwitches.isOn(ART_KEY)) {
+            dropFirst();
+            return;
+        }
         const keys = await loadingPictureKeys();
         const others = keys.filter((key) => key !== avoid);
         const from = others.length > 0 ? others : keys;
         const key = from.length === 0 ? null : from[Math.floor(Math.random() * from.length)];
         const picture = key === null ? null : await loadingPicture(key);
-        if (key === null || !isPicture(picture)) {
-            kaspSwitches.setChoice(FIRST_PICTURE_KEY, null);
-            kaspSwitches.setChoice(FIRST_NUMBER_KEY, null);
+        // the switch turned off while the picture was read
+        if (key === null || !isPicture(picture) || !kaspSwitches.isOn(ART_KEY)) {
+            dropFirst();
             return;
         }
         if (kaspSwitches.setChoice(FIRST_PICTURE_KEY, picture) && kaspSwitches.setChoice(FIRST_NUMBER_KEY, String(key))) return;
         console.warn(`${LOG} no room in localStorage for the first screen's picture, the game's own stays there`);
-        kaspSwitches.setChoice(FIRST_PICTURE_KEY, null);
-        kaspSwitches.setChoice(FIRST_NUMBER_KEY, null);
+        dropFirst();
     }
+    // The switch flipped in the settings: on, a first picture is saved at once, so the next start already shows one; off, it is removed.
+    kaspSwitches.onChange(ART_KEY, (on) => {
+        if (on) pickFirst(null).catch(() => undefined);
+        else dropFirst();
+    });
     // How many saved pictures one pick may skip (removed since the keys were read, or not a picture) before the screen keeps what it has.
     const ART_TRIES = 5;
 
     // Set by startArt while the switch is on: the settings tell it the list changed (a pick ended, a picture removed, all removed).
-    let artChanged: () => void = () => undefined;
-    // the next start's first picture is picked again too, even with the switch off, so a removed picture is never kept there
-    const picturesChanged = (): void => {
-        artChanged();
-        pickFirst(null).catch(() => undefined);
+    let artChanged: (removed?: number) => void = () => undefined;
+    // The next start's first picture is picked again too: for a removed picture only when it was that one, so a × costs nothing more
+    // than the removal itself unless the picture was in use.
+    const picturesChanged = (removed?: number): void => {
+        artChanged(removed);
+        if (removed === undefined || kaspSwitches.getChoice(FIRST_NUMBER_KEY) === String(removed)) pickFirst(removed ?? null).catch(() => undefined);
     };
 
     async function startArt(box: KaspBox): Promise<void> {
@@ -299,7 +314,7 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
         // The picture waiting for each screen, kept loaded (the element is held so the browser keeps it), and the screen's own style
         // element: a picture is about a megabyte of text, so a screen shown rewrites only its own. A screen with none waiting has no
         // style element, so the game draws it.
-        const waiting = new Map<string, { value: string; image: HTMLImageElement }>();
+        const waiting = new Map<string, { key: number; value: string; image: HTMLImageElement }>();
         const styles = new Map<string, HTMLStyleElement>();
         function write(mark: string, rules: string | null): void {
             let style = styles.get(mark);
@@ -322,11 +337,15 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
             const pick = (picks.get(screen.mark) ?? 0) + 1;
             picks.set(screen.mark, pick);
             let picture: string | null = null;
+            let pictureKey = 0;
             for (let tries = 0; tries < ART_TRIES && picture === null; tries++) {
                 const key = await nextKey();
                 if (key === null) break;
                 const read = await loadingPicture(key).catch(() => null);
-                if (isPicture(read)) picture = read;
+                if (isPicture(read)) {
+                    picture = read;
+                    pictureKey = key;
+                }
             }
             if (picks.get(screen.mark) !== pick) return;
             if (picture === null) {
@@ -344,7 +363,7 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
                 `${screen.selectors.map((one) => `${one}::after`).join(', ')} { content: ''; position: absolute; width: 0; height: 0; animation: ${screen.mark} 1ms; }`,
                 `@keyframes ${screen.mark} { from { opacity: 1; } to { opacity: 1; } }`,
             ].join('\n');
-            waiting.set(screen.mark, { value, image });
+            waiting.set(screen.mark, { key: pictureKey, value, image });
             write(screen.mark, rules);
         }
 
@@ -355,7 +374,15 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
             event.target.style.setProperty(`--${screen.mark}`, shown.value);
             box.guard(prepare)(screen);
         }, true);
-        artChanged = () => {
+        // A picture removed leaves the round and the list; only a screen it was waiting for picks again. Any other change starts a
+        // new round from the whole list, read again.
+        artChanged = (removed) => {
+            if (removed !== undefined) {
+                keys = keys.filter((key) => key !== removed);
+                order = order.filter((key) => key !== removed);
+                for (const screen of screens) if (waiting.get(screen.mark)?.key === removed) box.guard(prepare)(screen);
+                return;
+            }
             order = [];
             keysFresh = false;
             for (const screen of screens) box.guard(prepare)(screen);

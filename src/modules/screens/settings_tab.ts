@@ -1528,7 +1528,7 @@ startBox('settings-tab', (feature) => {
             remove.setAttribute('role', 'button');
             remove.setAttribute('aria-label', TEXT.removePicture[language]);
             onPress(remove, () => {
-                if (!locked()) removeLoadingPicture(key).finally(kaspLoadingScreens.picturesChanged).then(draw, draw);
+                if (!locked()) removeLoadingPicture(key).finally(() => kaspLoadingScreens.picturesChanged(key)).then(draw, draw);
             });
             box.append(picture, remove);
             return box;
@@ -1596,7 +1596,7 @@ startBox('settings-tab', (feature) => {
         onPress(clear, () => {
             if (locked() || clear.classList.contains('kasp-at-default')) return;
             say('', true);
-            clearLoadingPictures().finally(kaspLoadingScreens.picturesChanged).then(draw, draw);
+            clearLoadingPictures().finally(() => kaspLoadingScreens.picturesChanged()).then(draw, draw);
         });
         onPress(add, () => {
             if (!locked() && !add.classList.contains('kasp-at-default')) input.click();
@@ -2304,7 +2304,7 @@ startBox('settings-tab', (feature) => {
             tabColours?.refresh();
             if (randomPictures !== null) {
                 const list = randomPictures;
-                clearLoadingPictures().finally(kaspLoadingScreens.picturesChanged).then(list.refresh, list.refresh);
+                clearLoadingPictures().finally(() => kaspLoadingScreens.picturesChanged()).then(list.refresh, list.refresh);
             }
             for (const [screen, row] of loadings) {
                 kaspSwitches.setChoice(kaspLoadingScreens.pictureKey(screen), null);
