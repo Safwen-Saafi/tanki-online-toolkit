@@ -2871,6 +2871,8 @@ startBox('lobby', (feature) => {
                           lim: [(L.drips?.left ?? -1000) - 60, (L.drips?.right ?? 780) + 60, Math.max(1, mixN('feather'))],
                           sky: (O !== null ? fromHex(O.tint) : [0.72, 0.8, 0.9]).map((x, i) => x * Math.max(0.15, outLight[i]) * 1.15),
                           flash,
+                          // The real mirror: the game's town, room and sky (the grey one when the look has it), drawn flipped
+                          mirror: std !== null ? { town: std.town, room: std.std, sky: skyAsset ?? std.sky, streetZ: std.streetZ } : null,
                       }
                     : null,
             // the door drips (26g5): from the door's top edge, falling faster and faster, a ring where each lands; in the rain's colour
