@@ -117,10 +117,11 @@ startBox('showroom', (feature) => {
     // On Supplies (25f4, owner 2026-11-15): the camera straight in front of the tank (the tank's front is +y, so a quarter turn),
     // at the main pose's distance, height and sideways push, so the tank stays left of the column on the right.
     const FRONT_POSE = { turn: Math.PI / 2 };
-    // On Paints (25d1, owner 2026-11-16): the tank further left (side) and in the middle of the screen's height (look), a sixth eased
+    // On Paints (25d1, owner 2026-11-16; side 140 to 165 on 2026-12-17, the wider paints column covered the tank's right edge): the
+    // tank further left (side) and in the middle of the screen's height (look), a sixth eased
     // move; dragging turns the whole view round the tank, as far as the player likes, PAINTS_DRAG radians a pixel, eased over
     // PAINTS_EASE_MS (the floor's camera follows the answer, so the tank, the floor and its light turn together).
-    const PAINTS_POSE = { side: 140, look: 163 };
+    const PAINTS_POSE = { side: 165, look: 163 };
     const PAINTS_DRAG = 0.01;
     const PAINTS_EASE_MS = 70;
     // A drag up or down (owner 2026-12-02) moves the camera over the tank on a half sphere round the point it looks at, by the same
@@ -139,12 +140,12 @@ startBox('showroom', (feature) => {
     const PAINTS_ROOM_MARGIN = 0.6;
     // a wheel in lines (deltaMode 1) instead of pixels
     const WHEEL_LINE_PX = 33;
-    // Where a drag may start: in the garage, under the header (6.04em, the game's) and left of the paints column (25d2: 14em from the
-    // right edge, 27.5em wide), never on one of these (cards, buttons, links, fields, the paints screen's blocks and list, the tabs
-    // column, our round button).
+    // Where a drag may start: in the garage, under the header (6.04em, the game's) and left of the paints column (9em from the
+    // right edge, 34em wide since 2026-12-17 for 4 paints a row; showroom_paints.css holds the same numbers), never on one of these
+    // (cards, buttons, links, fields, the paints screen's blocks and list, the tabs column, our round button).
     const HEADER_EM = 6.04;
-    const PAINTS_COLUMN_RIGHT_EM = 14;
-    const PAINTS_COLUMN_WIDTH_EM = 27.5;
+    const PAINTS_COLUMN_RIGHT_EM = 9;
+    const PAINTS_COLUMN_WIDTH_EM = 34;
     const NO_DRAG = [
         '.garage-item', 'button', 'a', 'input',
         ...[GAME_CLASS.paintHeadline, GAME_CLASS.paintFullDescription, GAME_CLASS.paintCollection, GAME_CLASS.paintCaption,

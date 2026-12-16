@@ -4,8 +4,8 @@
      showroom/turn-360.svg used as a shape (showroom.ts writes its address in --kasp-showroom-turn-icon), coloured like the garage's
      pale icon blue turned to the Game colour, under the tank in the middle of the drag area, dimmer while dragging;
    - the round arrow button that turns the view back, in the main screen's frosted glass, at the drag area's bottom left.
-   The drag area is everything under the header and left of the paints column (25d2: 14em from the right edge, 27.5em wide, so
-   41.5em; showroom.ts holds the same numbers). Places are in the game's em: both live inside the garage's box, which carries it.
+   The drag area is everything under the header and left of the paints column (9em from the right edge, 34em wide, so 43em;
+   showroom.ts holds the same numbers). Places are in the game's em: both live inside the garage's box, which carries it.
    Neither slides, and nothing here blurs. The glass colours are showroom_panels.css's --kasp-gl-*.
    The second part (25d2, further down) is the paints column itself. */
 #kasp-showroom-turn,
@@ -17,7 +17,7 @@ html[data-kasp-showroom-floor][data-kasp-showroom-paints] .GarageCommonStyle-gar
     display: block;
     position: fixed;
     z-index: 2;
-    left: calc((100vw - 41.5em) / 2 - 2.3em);
+    left: calc((100vw - 43em) / 2 - 2.3em);
     top: calc(97vh - 4.3em);
     width: 4.6em;
     height: 3.26em;
@@ -75,13 +75,21 @@ html[data-kasp-showroom-floor][data-kasp-showroom-paints] .GarageCommonStyle-gar
     pointer-events: none;
 }
 
-/* ---------- 25d2, the paints column (the layout probe v1.2, approved by the owner on 2026-11-16) ----------
-   The game's own Paints pieces moved into one glass column on the right, at the Drones and Supplies place: 14em from the right
-   edge, 7.3em from the top, 27.5em wide, 2em above the bottom (showroom.ts's drag area stops at its left edge: change both
-   together). Three glass blocks: (1) the paint's name and rarity with the game's Equip / Equipped / Buy button under them (no
-   description, owner); (2) the rarity filter; (3) the paint cards, 3 in a row, in a list that scrolls down (the browser's own
-   scrolling: the game's wheel code runs through React and cannot stop it). Keyed to the Paints screen itself
-   (PaintsCollectionComponentStyle-containerPaints), never to the lit tab. */
+/* ---------- 25d2, the paints blocks (the layout probe v1.2 of 2026-11-16, laid out again by the owner on 2026-12-17:
+   blueprint/reference/paints-layout-ideas/idea-final.png) ----------
+   The game's own Paints pieces in three glass blocks: (1) the paint's name and rarity with the game's Equip / Equipped / Buy button
+   under them (no description, owner), a card at the top left under the back button; (2) the rarity filter and (3) the paint cards,
+   4 in a row, in a list that scrolls down (the browser's own scrolling: the game's wheel code runs through React and cannot stop
+   it), one block on the right 9em from the right edge (14em until the owner moved it right, 2026-12-17) and 34em wide
+   (showroom.ts's drag area stops at its left edge: change both together), its top level with the tabs column's top and its bottom with the column's bottom. The tabs column sits in a game box
+   that moves where a fixed block is placed from (and carries another em), so its edges are read from it with CSS anchor
+   positioning, as the Combos screen does; without the anchor, the column's own numbers in our em. Keyed to the Paints screen
+   itself (PaintsCollectionComponentStyle-containerPaints), never to the lit tab. */
+
+/* the tabs column, while the Paints screen is up: the anchor the filter and the list are placed from */
+html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .MenuComponentStyle-blockButtonsQECommunity {
+    anchor-name: --kasp-paints-tabs;
+}
 
 /* the boxes that hold the column never slide or move: while a box slides, a fixed block inside it is placed from that box */
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .PaintsCollectionComponentStyle-containerPaints,
@@ -97,14 +105,19 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     to { opacity: 1; translate: 0 0; }
 }
 
-/* 1. the name block, at the top of the column */
+@keyframes kasp-showroom-paints-in-left {
+    from { opacity: 0; translate: -5vw 0; }
+    to { opacity: 1; translate: 0 0; }
+}
+
+/* 1. the name card, at the top left under the back button (the round button's left edge) */
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .PaintsCollectionComponentStyle-descriptionBlockCollection {
     position: fixed !important;
-    right: 14em !important;
-    left: auto !important;
+    left: calc(1vw + 1em) !important;
+    right: auto !important;
     top: 7.3em !important;
     bottom: auto !important;
-    width: 27.5em !important;
+    width: 24em !important;
     height: 9.6em !important;
     margin: 0 !important;
     padding: 1.2em 1.4em !important;
@@ -119,7 +132,7 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     flex-direction: column !important;
     justify-content: flex-start !important;
     z-index: 2 !important;
-    animation: kasp-showroom-paints-in 200ms ease-out both !important;
+    animation: kasp-showroom-paints-in-left 200ms ease-out both !important;
 }
 
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .PaintsCollectionComponentStyle-commonBlockDescriptionCollection {
@@ -140,14 +153,14 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     display: none !important;
 }
 
-/* the game's big button (Equip, Equipped or Buy) in the name block's lower part, sliding in with it */
+/* the game's big button (Equip, Equipped or Buy) in the name card's lower part, sliding in with it */
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .TanksPartComponentStyle-tankPartUpgrades {
     position: fixed !important;
-    right: calc(14em + 1.4em + 2px) !important;
-    left: auto !important;
+    left: calc(1vw + 1em + 1.4em + 2px) !important;
+    right: auto !important;
     top: calc(7.3em + 4.8em) !important;
     bottom: auto !important;
-    width: calc(27.5em - 2.8em - 4px) !important;
+    width: calc(24em - 2.8em - 4px) !important;
     height: 3.6em !important;
     min-height: 0 !important;
     margin: 0 !important;
@@ -159,7 +172,7 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     -webkit-backdrop-filter: none !important;
     z-index: 3 !important;
     transition: none !important;
-    animation: kasp-showroom-paints-in 200ms ease-out both !important;
+    animation: kasp-showroom-paints-in-left 200ms ease-out both !important;
 }
 
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .TanksPartComponentStyle-tankPartUpgrades > * {
@@ -193,14 +206,14 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     height: 2.2em !important;
 }
 
-/* 2. the rarity filter, a glass bar under the name block */
+/* 2. the rarity filter, a glass bar at the top of the right block, level with the tabs column's top */
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .PaintsCollectionComponentStyle-commonBlockFOrInfoAndCaptionCategory {
     position: fixed !important;
-    right: 14em !important;
+    right: 9em !important;
     left: auto !important;
-    top: calc(7.3em + 10.2em) !important;
+    top: anchor(--kasp-paints-tabs top, 7.3em) !important;
     bottom: auto !important;
-    width: 27.5em !important;
+    width: 34em !important;
     height: 3.2em !important;
     margin: 0 !important;
     padding: 0 0.4em 0 1em !important;
@@ -271,8 +284,8 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
 }
 
 /* 3. the cards. The game's outer list box takes no box of its own (as a fixed box it started at the window's top and grew to all
-   its cards' height, over the name block and the filter); the inner box that holds the cards is the glass list itself, its height
-   worked out from the window. */
+   its cards' height, over the name block and the filter); the inner box that holds the cards is the glass list itself, from just
+   under the filter down to the tabs column's bottom. 4 cards a row at zoom 0.56 (0.62 held 3 in 27.5em). */
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsListContainer {
     display: contents !important;
     animation: none !important;
@@ -286,13 +299,13 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
 
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer {
     position: fixed !important;
-    right: 14em !important;
+    right: 9em !important;
     left: auto !important;
-    top: calc(7.3em + 14em) !important;
-    bottom: auto !important;
-    width: 27.5em !important;
-    height: calc(100vh - 7.3em - 14em - 2em) !important;
-    max-height: calc(100vh - 7.3em - 14em - 2em) !important;
+    top: calc(anchor(--kasp-paints-tabs top, 7.3em) + 3.8em) !important;
+    bottom: anchor(--kasp-paints-tabs bottom, 13em) !important;
+    width: 34em !important;
+    height: auto !important;
+    max-height: none !important;
     min-height: 0 !important;
     margin: 0 !important;
     padding: 1em 0.6em 1em 1em !important;
@@ -304,7 +317,7 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     -webkit-backdrop-filter: none !important;
     box-sizing: border-box !important;
     display: grid !important;
-    grid-template-columns: repeat(3, min-content) !important;
+    grid-template-columns: repeat(4, min-content) !important;
     grid-auto-rows: min-content !important;
     justify-content: space-between !important;
     align-content: start !important;
@@ -329,7 +342,7 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
    animated all 80+ cards at once and made the tab stutter on opening (two owner recordings, 2026-12-06); the hover's gradients
    cannot fade anyway. The same on the other screens' cards. */
 html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer .garage-item {
-    zoom: 0.62 !important;
+    zoom: 0.56 !important;
     margin: 0 !important;
     flex: none !important;
     background: linear-gradient(var(--kasp-gl-inner-light), var(--kasp-gl-inner-light)) top / 100% 1px no-repeat, linear-gradient(180deg, var(--kasp-gl-fill-top), var(--kasp-gl-fill) 45%), var(--kasp-gl-shade) !important;
