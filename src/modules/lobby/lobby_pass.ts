@@ -90,6 +90,11 @@ export interface KaspLobbyStandard {
     readonly lamps: ReadonlyArray<readonly number[]>;
     // The platform's and the lamp ring's measures for the lobby equip show (31c2); null when the model lacks one of them.
     readonly rings: KaspLobbyRings | null;
+    // The real mirror: the whole town (bg0), the game's own sky mesh, and the street's height in the model's units (the
+    // area-weighted middle height of the road's flat ground), for the wet street's flipped copy.
+    readonly town: KaspLobbyAsset;
+    readonly sky: KaspLobbyAsset | null;
+    readonly streetZ: number;
 }
 
 // One frame of the lobby equip show (31c2, lobby.ts for lobby_pass.ts), in the model's units: the rings, b = (the beam's top, how
@@ -428,6 +433,14 @@ export interface KaspLobbyWet {
     readonly lim: readonly number[];
     readonly sky: readonly number[];
     readonly flash: number;
+    // The real mirror: the pieces drawn flipped under the street (town, sky) and under the floor (room, town, sky); streetZ in
+    // the model's units; null = the old screen mirror only.
+    readonly mirror: {
+        readonly town: KaspLobbyAsset;
+        readonly room: KaspLobbyAsset;
+        readonly sky: KaspLobbyAsset | null;
+        readonly streetZ: number;
+    } | null;
 }
 
 // n drops along the door's top edge (top) at `at` along o, across span; g = gravity; ground = the floor's top; splash = the rings.
@@ -1464,6 +1477,9 @@ void main(){vec3 d=normalize(vW-uCam);float az=atan(dot(d.xy,uLat),dot(d.xy,uOut
 ${DEPTH_GLSL}
 uniform sampler2D uCol;uniform mat4 uVP;uniform vec2 uLat;uniform vec3 uLim,uSky,uFlashCol;
 uniform float uAmt,uDepthW,uPud,uShine,uFloorZ,uFlash,uTime,uHasCol,uRings;out vec4 o;
+uniform sampler2D uMir;uniform float uHasMir;
+// The real mirror: the flipped copy, street below (half 0), floor above (half .5)
+vec3 mirAt(vec2 uv,float h){uv=clamp(uv,vec2(.002),vec2(.998));return texture(uMir,vec2(uv.x,uv.y*.5+h)).rgb;}
 void main(){
  Px x=look();if(x.d>=.99999)discard;
  float s=dot(x.p.xy,uOut);
@@ -1483,10 +1499,14 @@ void main(){
  float pud=smoothstep(.52,.66,pn)*uPud*smoothstep(reach,reach+300.,s);
  float F=.04+.96*pow(1.-abs(x.dir.z),5.);
  vec3 rd=vec3(x.dir.xy,-x.dir.z);
- rd.xy+=(vec2(noise3(vec3(x.p.xy/16.,uTime*1.3)),noise3(vec3(x.p.xy/16.+7.,uTime*1.3)))-.5)*mix(.06,.02,pud);
+ vec2 rip=(vec2(noise3(vec3(x.p.xy/16.,uTime*1.3)),noise3(vec3(x.p.xy/16.+7.,uTime*1.3)))-.5)*mix(.06,.02,pud);
+ rd.xy+=rip;
  rd=normalize(rd);
- vec3 rc=uSky;
- if(uHasCol>.5){
+ bool useMir=uHasMir>.5;
+ vec2 suv=gl_FragCoord.xy/uViewport+rip*.2;
+ vec3 mS=useMir?mirAt(suv,0.):uSky;
+ vec3 rc=useMir?mirAt(suv,.5):uSky;
+ if(uHasCol>.5&&(!useMir||x.k<.999)){
   vec3 q=x.p+vec3(0.,0.,1.);float stepL=25.;
   for(int i=0;i<40;i++){
    q+=rd*stepL;stepL*=1.09;
@@ -1499,10 +1519,11 @@ void main(){
     float gap=distance(uCam,q)-distance(uCam,wp.xyz/wp.w);
     if(gap<stepL*1.5+40.){
      float edge=1.-smoothstep(.8,1.,max(abs(ss.x),abs(ss.y)));
-     rc=mix(uSky,texture(uCol,uv).rgb,edge);}
+     rc=mix(rc,texture(uCol,uv).rgb,edge);}
     break;}
   }
  }
+ if(useMir)rc=mix(rc,mS,x.k);
  rc+=uFlashCol*uFlash*1.2;
  float ring=0.;
  if(uRings>0.&&pud>.05){
@@ -1519,6 +1540,23 @@ void main(){
  float dark=w*(.3+.25*pud);
  o=vec4(rc*refl+uSky*ring*.5*w,dark);
 }`;
+    // The real mirror: hangar pieces drawn flipped under a flat plane (uPlane, the street or the floor) into a hidden picture,
+    // which the wet floor reads; what lies at or under the plane (the ground itself, kerbs) is left out, and each point gets the
+    // time of day colour it gets when seen directly (stage 1's rule).
+    const MIRROR_VS = `#version 300 es
+precision highp float;
+in vec3 aP;in vec2 aT;uniform mat4 uVP;uniform vec3 uOff;uniform float uPlane;out vec2 vT;out vec3 vW;
+void main(){vT=aT;vec3 p=aP+uOff;vW=p;gl_Position=uVP*vec4(p.xy,2.*uPlane-p.z,1.);}`;
+    const MIRROR_FS = `#version 300 es
+precision highp float;
+in vec2 vT;in vec3 vW;uniform sampler2D uTex;uniform int uMode;uniform float uPlane,uWall,uDoorIn,uDoorOut;uniform vec2 uOut;
+uniform vec3 uCam,uIn,uHor,uZen;out vec4 o;
+void main(){
+ if(vW.z<uPlane+1.)discard;
+ vec3 n=cross(dFdx(vW),dFdy(vW));if(vW.z<uPlane+40.&&abs(n.z)>.9*max(length(n),1e-5))discard;
+ vec4 c=texture(uTex,vT);if(uMode==1&&c.a<.5)discard;
+ vec3 d=normalize(vW-uCam);float k=smoothstep(uWall-uDoorIn,uWall+uDoorOut,dot(vW.xy,uOut));
+ o=vec4(c.rgb*mix(uIn,mix(uHor,uZen,smoothstep(-.02,.35,d.z)),k),1.);}`;
     // 26g5: the door drips (the probe's DRIP_VS / DRIP_FS, as text): each drop lets go from a spot on the door's top edge now and then,
     // falls faster and faster (a streak that gets longer as it speeds up), and makes a small ring on the floor where it lands.
     const DRIP_VS = `#version 300 es
@@ -2133,12 +2171,38 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const lamps = findLamps(model);
         const stdBatches = batchesOf(model, ['room0', 'floor0'], fileOf);
         const groundBatches = batchesOf(model, ['bg0'], fileOf, (_name, _c, n, zTop) => zTop < 160 && Math.abs(n[2]) > 0.6).filter((b) => b.mode !== 2);
-        const [stdPics, groundPics] = await Promise.all([pictures(stdBatches), pictures(batchesOf(model, ['bg0'], fileOf))]);
+        const townBatches = batchesOf(model, ['bg0'], fileOf).filter((b) => b.mode !== 2);
+        const skyBatches = batchesOf(model, ['Sky0'], fileOf);
+        const [stdPics, groundPics, skyPics] = await Promise.all([pictures(stdBatches), pictures(batchesOf(model, ['bg0'], fileOf)), pictures(skyBatches)]);
+        // The real mirror: the street's height = the area-weighted middle height of the road's flat ground
+        const zs: Array<[number, number]> = [];
+        for (const b of groundBatches)
+            for (let i = 0; i + 8 < b.pos.length; i += 9) {
+                const P = b.pos;
+                const ax = P[i + 3] - P[i], ay = P[i + 4] - P[i + 1], az = P[i + 5] - P[i + 2];
+                const bx = P[i + 6] - P[i], by = P[i + 7] - P[i + 1], bz = P[i + 8] - P[i + 2];
+                const area = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2;
+                if (area > 0) zs.push([(P[i + 2] + P[i + 5] + P[i + 8]) / 3, area]);
+            }
+        zs.sort((a, b) => a[0] - b[0]);
+        const half = zs.reduce((a, z) => a + z[1], 0) / 2;
+        let acc = 0;
+        let streetZ = zs.length > 0 ? zs[zs.length - 1][0] : 0;
+        for (const [z, a] of zs) {
+            acc += a;
+            if (acc >= half) {
+                streetZ = z;
+                break;
+            }
+        }
         return {
             lamps,
             rings: findRings(model, lamps),
             std: { key: 'standard', batches: stdBatches, pics: stdPics },
             ground: { key: 'standard:ground', batches: groundBatches, pics: groundPics, back: 600, fwd: 6200 },
+            town: { key: 'standard:town', batches: townBatches, pics: groundPics },
+            sky: skyBatches.length > 0 ? { key: 'standard:sky', batches: skyBatches, pics: skyPics } : null,
+            streetZ,
         };
     }
 
@@ -2968,7 +3032,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         ]);
         const wetProg = program(FULL_VS, WET_FS, [
             ...DEPTH_U, 'uCol', 'uVP', 'uLat', 'uLim', 'uSky', 'uFlashCol', 'uAmt', 'uDepthW', 'uPud', 'uShine', 'uFloorZ', 'uFlash', 'uTime', 'uHasCol',
-            'uRings',
+            'uRings', 'uMir', 'uHasMir',
         ]);
         const dripProg = program(DRIP_VS, DRIP_FS, [
             'uVP', 'uCam', 'uViewport', 'uTime', 'uG', 'uTop', 'uGround', 'uAt', 'uWidth', 'uBright', 'uWind', 'uSplash', 'uOut', 'uLat', 'uSpan', 'uColor',
@@ -2996,6 +3060,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const splashProg = program(FULL_VS, SPLASH_FS, ['uDepth', 'uInv', 'uCam', 'uViewport', 'uTime', 'uRate', 'uBright', 'uWall', 'uOut', 'uColor']);
         const PIECE_ATTRIBS: ReadonlyArray<readonly [number, string]> = [[0, 'aP'], [1, 'aT']];
         const meshProg = program(MESH_VS, MESH_FS, ['uVP', 'uOff', 'uTex', 'uMode', 'uBright', 'uAmt', 'uAlpha', 'uXr', 'uXs', 'uXt'], PIECE_ATTRIBS);
+        const mirrorProg = program(MIRROR_VS, MIRROR_FS, ['uVP', 'uOff', 'uPlane', 'uTex', 'uMode', 'uWall', 'uDoorIn', 'uDoorOut', 'uOut', 'uCam', 'uIn', 'uHor', 'uZen'], PIECE_ATTRIBS);
         const boltProg = program(BOLT_VS, BOLT_FS, ['uVP', 'uOff', 'uBoltTex', 'uCam', 'uOut', 'uLat', 'uBolt', 'uFlash', 'uTop'], PIECE_ATTRIBS);
         const mixProg = program(MIX_VS, MIX_FS, ['uVP', 'uOff', 'uMap', 'uOut', 'uLat', 'uWall', 'uDepth', 'uAmt', 'uBox', 'uTint', 'uTintIn', 'uTone', 'uLim', 'uOutR', 'uFade', 'uInside'], PIECE_ATTRIBS);
         const aP = 0;
@@ -3500,6 +3565,101 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             return !colBroken;
         }
 
+        // The real mirror: the hidden picture (half size; the street's flipped copy in its bottom half, the floor's in its top half)
+        // and its depth; the unit it is read from in the wet floor step, whose own binding is put back after.
+        const MIR = Math.max(0, UNIT - 2);
+        let mirTex: WebGLTexture | null = null;
+        let mirFbo: WebGLFramebuffer | null = null;
+        let mirRb: WebGLRenderbuffer | null = null;
+        let mW = 0;
+        let mH = 0;
+        let mirBroken = false;
+        function drawMirror(f: KaspLobbyPassFrame, M: NonNullable<KaspLobbyWet['mirror']>, W: number, H: number): boolean {
+            if (mirBroken) return false;
+            const w = Math.max(1, W >> 1);
+            const h = Math.max(1, H >> 1);
+            if (mirTex === null || mW !== w || mH !== h) {
+                if (mirTex !== null) gl.deleteTexture(mirTex);
+                if (mirFbo !== null) gl.deleteFramebuffer(mirFbo);
+                if (mirRb !== null) gl.deleteRenderbuffer(mirRb);
+                mirTex = makeTexture();
+                mW = w;
+                mH = h;
+                gl.activeTexture(gl.TEXTURE0 + PANO);
+                gl.bindTexture(gl.TEXTURE_2D, mirTex);
+                gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h * 2);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                mirRb = gl.createRenderbuffer();
+                gl.bindRenderbuffer(gl.RENDERBUFFER, mirRb);
+                gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h * 2);
+                mirFbo = gl.createFramebuffer();
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, mirFbo);
+                gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, mirTex, 0);
+                gl.framebufferRenderbuffer(gl.DRAW_FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, mirRb);
+                gl.activeTexture(gl.TEXTURE0 + UNIT);
+                if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+                    mirBroken = true;
+                    return false;
+                }
+            }
+            gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, mirFbo);
+            const blendWas = gl.isEnabled(gl.BLEND);
+            gl.disable(gl.BLEND);
+            gl.colorMask(true, true, true, true);
+            gl.enable(gl.DEPTH_TEST);
+            gl.depthFunc(gl.LEQUAL);
+            gl.depthMask(true);
+            const sky = f.wet?.sky ?? [0.5, 0.5, 0.5];
+            gl.viewport(0, 0, w, h * 2);
+            gl.clearBufferfv(gl.COLOR, 0, [sky[0], sky[1], sky[2], 1]);
+            gl.clearBufferfv(gl.DEPTH, 0, [1]);
+            gl.useProgram(mirrorProg.p);
+            const g = f.grade ?? { inn: [1, 1, 1], hor: [1, 1, 1], zen: [1, 1, 1] };
+            gl.uniformMatrix4fv(uni(mirrorProg, 'uVP'), false, f.vp);
+            gl.uniform3fv(uni(mirrorProg, 'uOff'), f.offset);
+            gl.uniform1i(uni(mirrorProg, 'uTex'), PANO);
+            gl.uniform1f(uni(mirrorProg, 'uWall'), f.box.wall);
+            gl.uniform1f(uni(mirrorProg, 'uDoorIn'), f.doorIn);
+            gl.uniform1f(uni(mirrorProg, 'uDoorOut'), f.doorOut);
+            gl.uniform2f(uni(mirrorProg, 'uOut'), f.box.o[0], f.box.o[1]);
+            gl.uniform3fv(uni(mirrorProg, 'uCam'), f.cam);
+            gl.uniform3fv(uni(mirrorProg, 'uIn'), g.inn);
+            gl.uniform3fv(uni(mirrorProg, 'uHor'), g.hor);
+            gl.uniform3fv(uni(mirrorProg, 'uZen'), g.zen);
+            gl.activeTexture(gl.TEXTURE0 + PANO);
+            gl.bindSampler(PANO, null);
+            const pieces = (a: KaspLobbyAsset): void => {
+                for (const p of piecesOf(a)) {
+                    if (p.mode === 2) continue;
+                    gl.uniform1i(uni(mirrorProg, 'uMode'), p.mode);
+                    gl.bindTexture(gl.TEXTURE_2D, p.tex);
+                    gl.bindVertexArray(p.vao);
+                    gl.drawArrays(gl.TRIANGLES, 0, p.count);
+                }
+            };
+            // the street's copy (bottom half): the town and the sky flipped under the street
+            gl.viewport(0, 0, w, h);
+            gl.uniform1f(uni(mirrorProg, 'uPlane'), M.streetZ + f.offset[2]);
+            pieces(M.town);
+            if (M.sky !== null) pieces(M.sky);
+            // the floor's copy (top half): the room, the town and the sky flipped under the hangar floor
+            gl.viewport(0, h, w, h);
+            gl.uniform1f(uni(mirrorProg, 'uPlane'), f.box.floorZ);
+            pieces(M.room);
+            pieces(M.town);
+            if (M.sky !== null) pieces(M.sky);
+            gl.bindVertexArray(vao);
+            gl.activeTexture(gl.TEXTURE0 + UNIT);
+            gl.disable(gl.DEPTH_TEST);
+            gl.depthMask(false);
+            gl.colorMask(true, true, true, false);
+            if (blendWas) gl.enable(gl.BLEND);
+            return true;
+        }
+
         function draw(f: KaspLobbyPassFrame): void {
             if (gl.isContextLost()) return;
             if (!invert4(f.vp, inv)) return;
@@ -3980,9 +4140,10 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.drawArrays(gl.TRIANGLES, 0, 3);
                     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
                 }
-                // 1d. the wet floor by the door (26g5): darker, puddles mirroring the picture drawn so far (copied first), bright in a flash
+                // 1d. the wet floor by the door (26g5): darker, puddles mirroring the flipped copy (the street) and the picture drawn so far (the floor inside), bright in a flash
                 if (depthOk && f.wet) {
                     const Wt = f.wet;
+                    const hasMir = Wt.mirror !== null && drawMirror(f, Wt.mirror, W, H);
                     const hasCol = st.draw === null && copyColour(W, H);
                     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, st.draw);
                     gl.viewport(0, 0, W, H);
@@ -4008,9 +4169,20 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.uniform1f(uni(wetProg, 'uTime'), f.time);
                     gl.uniform1f(uni(wetProg, 'uHasCol'), hasCol ? 1 : 0);
                     gl.uniform1f(uni(wetProg, 'uRings'), Wt.rings);
+                    // The real mirror: the hidden picture on its own unit, the game's binding there put back after
+                    gl.activeTexture(gl.TEXTURE0 + MIR);
+                    const mirWasTex = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null;
+                    const mirWasSampler = gl.getParameter(gl.SAMPLER_BINDING) as WebGLSampler | null;
+                    gl.bindTexture(gl.TEXTURE_2D, hasMir ? mirTex : null);
+                    gl.bindSampler(MIR, null);
+                    gl.uniform1i(uni(wetProg, 'uMir'), MIR);
+                    gl.uniform1f(uni(wetProg, 'uHasMir'), hasMir ? 1 : 0);
                     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
                     gl.bindVertexArray(vao);
                     gl.drawArrays(gl.TRIANGLES, 0, 3);
+                    gl.bindTexture(gl.TEXTURE_2D, mirWasTex);
+                    gl.bindSampler(MIR, mirWasSampler);
+                    gl.activeTexture(gl.TEXTURE0 + UNIT);
                 }
                 // 1e. the blown-in snow drift on the floor just inside the door (26j)
                 if (depthOk && f.swx && f.swx.drift && st.draw === null) {
@@ -4756,6 +4928,9 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             if (depthFbo !== null) gl.deleteFramebuffer(depthFbo);
             if (colTex !== null) gl.deleteTexture(colTex);
             if (colFbo !== null) gl.deleteFramebuffer(colFbo);
+            if (mirTex !== null) gl.deleteTexture(mirTex);
+            if (mirFbo !== null) gl.deleteFramebuffer(mirFbo);
+            if (mirRb !== null) gl.deleteRenderbuffer(mirRb);
             for (const list of pieceCache.values()) for (const p of list) gl.deleteVertexArray(p.vao);
             if (sheet !== null) gl.deleteVertexArray(sheet);
             for (const b of pieceBufs) gl.deleteBuffer(b);
