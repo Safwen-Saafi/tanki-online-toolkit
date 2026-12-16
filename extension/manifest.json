@@ -86,8 +86,6 @@
         "hangars/*",
         "lobby/*",
         "hints/*",
-        "loading_art/*",
-        "data/loading_art.json",
         "data/battle_tab_copy.json",
         "battle_tab_copy/*",
         "battle_tab_copy/maps/*",
