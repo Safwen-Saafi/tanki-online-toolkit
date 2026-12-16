@@ -2690,13 +2690,22 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             code,
             new RegExp(R`${N}\((${N})\)\.${N}\(\1\.${N},${N}\(\),(${N}),\2,\2,\2,\1\.${asPattern(handler[1])}\)`, 'g'),
         );
-        if (lobby?.index === undefined || lobbyToggle === null || battle?.index === undefined) {
+        // In a battle the controls' key list (the keys the player can set in the settings) has F11 too, and the battle's key handler
+        // blocks every key of that list (probe of 2026-12-15: F11 blocked there, so it did nothing in a battle once the shortcuts
+        // above were out). F11 is no longer blocked there; what the game does with it stays.
+        //   function yq(t,n,i,r){var e=Da().zan(i);null==e||(i.preventDefault(),n.sac(e,r))}
+        const controls = exactlyOne(
+            code,
+            new RegExp(R`function ${N}\(${N},(${N}),(${N}),(${N})\)\{var (${N})=${N}\(\)\.${N}\(\2\);null==\4\|\|\(\2\.preventDefault\(\),\1\.${N}\(\4,\3\)\)\}`, 'g'),
+        );
+        if (lobby?.index === undefined || lobbyToggle === null || battle?.index === undefined || controls?.index === undefined) {
             warn(`${LOG} could not find the game's F11 shortcuts in this bundle, F11 stays the game's full screen, which Esc ends`);
             return null;
         }
         return [
             { at: lobby.index, length: 0, text: '0&&' },
             { at: battle.index, length: 0, text: '0&&' },
+            { at: controls.index + controls[0].indexOf(`${controls[2]}.preventDefault()`), length: 0, text: `"F11"!==${controls[2]}.code&&` },
         ];
     }
 
