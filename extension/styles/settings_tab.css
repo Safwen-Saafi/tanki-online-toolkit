@@ -11,6 +11,16 @@
     user-select: none;
 }
 
+/* Two columns of switches under each heading (owner 2026-12-16: the list had grown too long), read like a book: left, right, then
+   the next line. Only the game's form box in our panel changes; settings_tab.ts puts every run of switches in one, and the bigger
+   parts (a dropdown, a colour picker, a slider, a loading picture row, the battle tab's colours) go outside it, so they keep the
+   panel's whole width. A row still takes the click only on its pill and its text. */
+.kasp-panel .GameSettingsStyle-containerFormOptions {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2em;
+}
+
 .kasp-pill {
     position: relative;
     display: flex;
