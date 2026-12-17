@@ -19,7 +19,7 @@
    is a flex column capped at 52.5em; this box is a flex item (0 1 auto) that shrinks to the room left, with the game's margin
    2.5em 0 0.5em; the game's table is a flex column (thead, then tbody) with a -0.8em top margin; its thead is absolute, 2.5em high,
    pinned on the panel just above this box. Four changes, plain CSS, nothing runs in a battle:
-   - The headers in the box. The thead is sticky at the box's top instead (KI's method, read 2026-12-17), in the table's flow, and the
+   - The headers in the box. The thead is sticky at the box's top instead, in the table's flow, and the
      box's top margin is cut from 2.5em to 0.3em, so the headers stay about where they were (4px under the panel's header block) and
      the rows start under them. They no longer sit outside the box, which is what let the fade below hide them (tried first).
    - The bottom fade. One mask on the box: whole, then transparent over its last 1.5em. A long list's cut row melts away instead of
