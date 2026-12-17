@@ -21,7 +21,7 @@ async function patched(storage) {
 // How the chat window's state is made: [the clan chat test, the showDate value, the showClan value], or null when not found once.
 function stateMade(code) {
     const name = /[\w$]+\(([\w$]+)\)\.toString=function\(\)\{return"State\(clanChatOpened="/.exec(code)[1].replace(/\$/g, '\\$');
-    const made = [...code.matchAll(new RegExp(`return new ${name}\\(([\\w$]+),[\\w$]+,(!?[\\w$]+),(!?[\\w$]+),`, 'g'))];
+    const made = [...code.matchAll(new RegExp(`return new ${name}\\(([\\w$]+),(?:window\\.__kaspLobbyChatList\\?window\\.__kaspLobbyChatList\\([\\w$]+,[\\w$]+,arguments\\[0\\]\\):)?[\\w$]+,(!?[\\w$]+),(!?[\\w$]+),`, 'g'))];
     return made.length === 1 ? made[0].slice(1) : null;
 }
 

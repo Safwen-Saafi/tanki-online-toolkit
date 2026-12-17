@@ -95,6 +95,16 @@ interface KaspChatMessage {
 // for a moment after the tab changes (a colour's is SKIN too, so the two tabs are told apart another way). The selected hidden skin
 // or colour also carries the address of the bigger picture the left panel shows for it (null for any other card, or when the
 // game's data for it was not found).
+// The lobby chat's private talks (src/injector.ts, private_chat.ts): each talk's other player and unread count, newest talk first;
+// the view (null: GENERAL, the game's channel; a name: that talk; '': PRIVATE with no talk yet); whether the clan chat is open; and
+// a view change, which redraws the chat.
+interface KaspPrivateChat {
+    readonly talks: () => readonly { readonly partner: string; readonly unread: number }[];
+    readonly view: () => string | null;
+    readonly clan: () => boolean;
+    readonly show: (partner: string | null) => void;
+}
+
 interface KaspGameCard {
     readonly name: string;
     readonly category: string | null;
@@ -471,6 +481,11 @@ interface Window {
     // MAIN world only (build-plan 19, reworked by 28): called by the game's chat code with each message it adds, and by the end of
     // the game's chat display constructor with the display and the game's function that redraws it.
     __kaspChat?: (event: unknown) => void;
+    __kaspChatIn?: (message: unknown, makeList: unknown) => void;
+    __kaspLobbyChatList?: (list: unknown, clanChat: unknown, store?: unknown) => unknown;
+    // MAIN world only (src/injector.ts, build-plan 45b): the lobby chat's private talks for the switch bar (lobby_ui.ts); there only
+    // with both chat hooks in. A change of a talk, a count, the view or the clan chat fires 'kasp-private-chat' on window.
+    __kaspPrivateChat?: KaspPrivateChat;
     __kaspChatView?: (display: unknown, redraw: unknown) => void;
     // MAIN world only (build-plan 24): the time (ms) until which the next shop success dialog is skipped, set by the patched showcase
     // card click and used up by the dialog's mount; and the two functions the patched dialog calls when it draws and when it mounts.

@@ -29,6 +29,7 @@
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
 import { allOf, asPattern, exactlyOne, findShape } from './patch_search';
 import { GAME_CLASS, dot } from './game_classes';
+import { inClan, keep as keepPrivate, listFor, onChange as onPrivateChange, setListMaker, setView, talksByLast, viewOf, type ChatFields } from './private_chat';
 import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, damageHeatId } from './aim_marks';
 
 (function () {
@@ -331,6 +332,79 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             // without the id the battle's tank list cannot be read, and the garage still says the turret
         }
     };
+
+    // The lobby chat's private talks (build-plan 45b): every new chat message the game takes in passes here (patchPrivateChat);
+    // private_chat.ts keeps the private ones, one talk per player. Called from inside the game's code, so it must never throw into it.
+    let chatFields: ChatFields | null = null;
+    // the game's store's list of the parts it feeds (a field), the list's iterator(), hasNext(), next(), and the call that tells a part
+    interface StoreFeed {
+        readonly subscribers: string;
+        readonly iterator: string;
+        readonly hasNext: string;
+        readonly next: string;
+        readonly notify: string;
+    }
+    window.__kaspChatIn = function (message: unknown, makeList: unknown): void {
+        try {
+            if (chatFields === null) return;
+            setListMaker(makeList);
+            keepPrivate(message, chatFields, ownUserId);
+        } catch {
+            // a message we could not read stays where the game put it
+        }
+    };
+    // The list the chat window shows (the state maker, patchChatTimes, which hands over the game's store too): private_chat.ts's
+    // listFor (GENERAL without private messages, PRIVATE the picked talk, the clan chat as it is). With the lobby interface's mark off
+    // (switched off in this session: no bar to see the talks), and on any error, the game's own list.
+    // the game's store, and how its list of the parts it feeds is read and told of a change (patchPrivateChat)
+    let chatStore: Record<string, unknown> | null = null;
+    let storeFeed: StoreFeed | null = null;
+    window.__kaspLobbyChatList = function (list: unknown, clanChat: unknown, store?: unknown): unknown {
+        try {
+            if (chatFields === null || !document.documentElement.hasAttribute('data-kasp-lobby-ui')) return list;
+            if (storeFeed !== null && isObject(store) && isObject(store[storeFeed.subscribers])) chatStore = store;
+            return listFor(list, clanChat, chatFields);
+        } catch {
+            return list;
+        }
+    };
+    // A view change redraws the chat the way any change of the game's store does: every part the store feeds is told (each then asks
+    // for its own state again on the next frame and redraws only if it changed; only the chat's has). Not the chat's part alone: the
+    // game's first ask, when the chat opens, comes before the part is a part, so a click right after opening would tell the old,
+    // closed chat (owner's live check, 2026-12-17).
+    function redrawChat(): void {
+        const store = chatStore;
+        const feed = storeFeed;
+        if (store === null || feed === null) return;
+        const parts: unknown[] = [];
+        const walker = callMethod(store[feed.subscribers], feed.iterator);
+        while (callMethod(walker, feed.hasNext) === true) parts.push(callMethod(walker, feed.next));
+        for (const part of parts) {
+            const tell = isObject(part) ? part[feed.notify] : undefined;
+            if (typeof tell === 'function') (tell as (store: unknown) => unknown).call(part, store);
+        }
+    }
+
+    function callMethod(target: unknown, method: string): unknown {
+        const fn = isObject(target) ? target[method] : undefined;
+        return typeof fn === 'function' ? (fn as () => unknown).call(target) : undefined;
+    }
+
+    // For the switch bar (lobby_ui.ts), there once both chat hooks are in: the talks and the view, and a view change.
+    function startPrivateChat(fields: ChatFields, feed: StoreFeed): void {
+        chatFields = fields;
+        storeFeed = feed;
+        onPrivateChange(() => window.dispatchEvent(new Event('kasp-private-chat')));
+        window.__kaspPrivateChat = {
+            talks: () => talksByLast().map((talk) => ({ partner: talk.partner, unread: talk.unread })),
+            view: viewOf,
+            clan: inClan,
+            show(partner) {
+                setView(partner);
+                redrawChat();
+            },
+        };
+    }
 
     // When the player enters a battle the game says, for every tank in it, what is mounted on it, in the text
     // SetTankInfo(user=3074457415728181208, info=TankInfoCC [hullBaseId = 921009707333 hullDeviceId = 1931010007813
@@ -2668,7 +2742,68 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const made = exactlyOne(code, new RegExp(R`return new ${asPattern(state[1])}\((${N}),(${N}),\1,!\1,`, 'g'));
         if (made === null || made.index === undefined) return skip('state maker');
         const [whole, open, messages] = made;
-        return [{ at: made.index, length: whole.length, text: `return new ${state[1]}(${open},${messages},!0,!${open},` }];
+        // the list goes through window.__kaspLobbyChatList (the private talks, patchPrivateChat), which is there only with that hook in;
+        // the state maker's first value is the game's store, handed over for the switch bar's redraw
+        return [{ at: made.index, length: whole.length, text: `return new ${state[1]}(${open},window.__kaspLobbyChatList?window.__kaspLobbyChatList(${messages},${open},arguments[0]):${messages},!0,!${open},` }];
+    }
+
+    // The lobby chat's private talks (build-plan 45b and 45c, owner 2026-12-17). The game takes in new chat messages in one loop,
+    // filing each under its channel, or under the open one when it has none (a private message has none: live proof, 2026-12-17):
+    //   for(var a=Dg(_),h=n,c=im(),f=h.t();f.u();){var l,v=f.v(),w=v.oia_1,d=null==w?o:w,...
+    // Each message is handed to window.__kaspChatIn there, which keeps the private ones. The parts of a message are read from its
+    // protocol class (address mode, channel, id, links, type, source, target, time):
+    //   function $n(){this.mia_1=Vt(),this.oia_1=null,this.pia_1=new A(0,0),this.qia_1=null,this.ria_1=yn(),this.sia_1=null,this.tia_1=null,this.via_1=0}
+    // and a user's name from its getter, the same method on every user class: p(Cn).mc2=function(){var t=this.dib_1;if(null!=t)return t;v("uid")}
+    // The loop must read the class's channel, or the whole hook is skipped. The switch bar's redraw tells every part the game's store
+    // feeds, as the store does after each change; its list of them and the call are read where the store does it (its
+    // "invokeReducer" name stays in the code):
+    //   for(var i=t.kas_1.t();i.u();)i.v().ias(t);return n}(r,t)},e.callableName="invokeReducer"
+    function patchPrivateChat(code: string): { readonly edits: readonly Edit[]; readonly fields: ChatFields; readonly feed: StoreFeed } | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the lobby chat's ${what} in this bundle, private messages stay in the channel lists`);
+            return null;
+        };
+        const message = exactlyOne(
+            code,
+            new RegExp(
+                R`function (${N})\(\)\{this\.(${N})=${N}\(\),this\.(${N})=null,this\.(${N})=new ${N}\(0,0\),this\.(${N})=null,this\.(${N})=${N}\(\),this\.(${N})=null,this\.(${N})=null,this\.(${N})=0\}`,
+                'g',
+            ),
+        );
+        if (message === null) return skip('message class');
+        const [, , mode, channel, id, , , source, target] = message;
+        if (mode === undefined || channel === undefined || id === undefined || source === undefined || target === undefined) return skip('message class');
+        const uids = new Set([...code.matchAll(new RegExp(R`${N}\(${N}\)\.(${N})=function\(\)\{var t=this\.${N};if\(null!=t\)return t;${N}\("uid"\)\}`, 'g'))].map((m) => m[1]));
+        const uid = uids.size === 1 ? [...uids][0] : undefined;
+        if (uid === undefined) return skip("user's name");
+        // ...,f=h.t();f.u();){var l,v=f.v(),w=v.oia_1,d=null==w?o:w,p=c.z2(d);if(null==p){var m=Sp();c.g3(d,m),l=m}else l=p;l.y(v)}
+        const loop = exactlyOne(
+            code,
+            new RegExp(
+                R`,(${N})=${N}\.(${N})\(\);\1\.(${N})\(\);\)\{var ${N},(${N})=\1\.(${N})\(\),(${N})=\4\.${asPattern(channel)},(${N})=null==\6\?${N}:\6,(${N})=${N}\.${N}\(\7\);if\(null==\8\)\{var (${N})=(${N})\(\);${N}\.${N}\(\7,\9\),(${N})=\9\}else \11=\8;\11\.(${N})\(\4\)\}`,
+                'g',
+            ),
+        );
+        if (loop === null || loop.index === undefined) return skip('new-messages loop');
+        const [whole, , iterator, hasNext, item, next, channelVar, , , , maker, , add] = loop;
+        if (iterator === undefined || hasNext === undefined || item === undefined || next === undefined || channelVar === undefined || maker === undefined || add === undefined) return skip('new-messages loop');
+        const store = exactlyOne(
+            code,
+            new RegExp(
+                R`for\(var (${N})=(${N})\.(${N})\.(${N})\(\);\1\.(${N})\(\);\)\1\.(${N})\(\)\.(${N})\(\2\);return ${N}\}\(${N},${N}\)\},${N}\.callableName="invokeReducer"`,
+                'g',
+            ),
+        );
+        const [, , , subscribers, feedIterator, feedHasNext, feedNext, notify] = store ?? [];
+        if (subscribers === undefined || feedIterator === undefined || feedHasNext === undefined || feedNext === undefined || notify === undefined) return skip("store's redraw call");
+        const at = loop.index + whole.indexOf(`,${channelVar}=${item}.`);
+        return {
+            edits: [{ at, length: 0, text: `,$kaspIn=window.__kaspChatIn&&window.__kaspChatIn(${item},${maker})` }],
+            fields: { mode, id, source, target, uid, list: { iterator, hasNext, next, add } },
+            feed: { subscribers, iterator: feedIterator, hasNext: feedHasNext, next: feedNext, notify },
+        };
     }
 
     // The browser's own Tab, which moves the focus from button to button (owner 2026-12-15). Out of a battle the lobby chat's Tab
@@ -3845,6 +3980,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
 
     // The bundle with every hook that could be added, and the labels of those hooks.
     function patchBundle(code: string): { readonly code: string; readonly hooked: string[]; readonly slowest: string } {
+        let privateChat: ReturnType<typeof patchPrivateChat> = null;
         // Each patch reads the game's original code and reports its edits as one group; they all go in together at the end.
         const groups: KaspEditGroup[] = [];
         // How long each patch took, for the time line: a patch runs right before its addGroup, so the time since the last addGroup
@@ -3919,6 +4055,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             }
         }
         if (isOn('kasp_lobbyui')) {
+            const found = patchPrivateChat(code);
+            if (addGroup('private-chat', found?.edits ?? null)) privateChat = found;
             addGroup('lobby-modes', patchLobbyModes(code));
             addGroup('friends-over-lobby', patchFriendsOverLobby(code));
             addGroup('friends-invite', patchFriendsInvite(code));
@@ -3948,6 +4086,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             .map(([label, ms]) => `${label} ${Math.round(ms)}`)
             .join(', ');
         const went = new Set(joined.went);
+        // the talks need both chat hooks: the one that takes the messages in and the one that picks the list on screen
+        if (privateChat !== null && went.has('private-chat') && went.has('chat-times')) startPrivateChat(privateChat.fields, privateChat.feed);
         if (lobby !== null && went.has('lobby')) {
             lobbyNames = {
                 ...lobby.names,

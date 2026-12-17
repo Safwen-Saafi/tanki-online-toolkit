@@ -3205,6 +3205,144 @@ html[data-kasp-lobby-ui] .NewsComponentStyle-newsContainer::-webkit-scrollbar-th
     background: rgb(255 255 255 / 0.15) !important;
 }
 
+/* the GENERAL | PRIVATE bar (build-plan 45b and 45c, the owner's pick A1 of blueprint/reference/lobby-chat/private-tab.html; lobby_ui.ts
+   puts it in the chat window and fills it): a row under the title bar with the two buttons in a dark bar like the dock's tabs, and in
+   PRIVATE (data-private) a second row of player chips, each a face, the name and its unread count. Placed over the window's top like the
+   title bar's own parts, so the game's layout is untouched; the messages box (inside a box of the game's own) starts under it (the game's own top is 3.5 em). Hidden in
+   the clan chat. */
+html[data-kasp-lobby-ui] .kasp-pm {
+    position: absolute;
+    top: var(--kasp-dock-head);
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm[hidden] {
+    display: none;
+}
+
+html[data-kasp-lobby-ui] .ChatComponentStyle-chatWindow:has(> .kasp-pm:not([hidden])) .ChatComponentStyle-messagesContainer {
+    top: calc(var(--kasp-dock-head) + 3.2em) !important;
+}
+
+html[data-kasp-lobby-ui] .ChatComponentStyle-chatWindow:has(> .kasp-pm[data-private]:not([hidden])) .ChatComponentStyle-messagesContainer {
+    top: calc(var(--kasp-dock-head) + 6.1em) !important;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs {
+    align-self: center;
+    display: flex;
+    gap: 0.2em;
+    margin: 0.4em 0;
+    padding: 0.25em;
+    border-radius: 0.75em;
+    background: rgb(0 0 0 / 0.3);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs > button,
+html[data-kasp-lobby-ui] .kasp-pm-chip {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs > button {
+    gap: 0.45em;
+    height: 1.9em;
+    padding: 0 1em;
+    border-radius: 0.55em;
+    font-size: 0.75em;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--kasp-lu-muted);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs > button:hover {
+    color: #fff;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs > button.kasp-pm-on {
+    color: #fff;
+    background: rgb(255 255 255 / 0.14);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs svg {
+    width: 1.15em;
+    height: 0.9em;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-chips {
+    display: none;
+    gap: 0.4em;
+    align-items: center;
+    height: 2.9em;
+    padding: 0 0.75em;
+    box-sizing: border-box;
+    border-top: 1px solid rgb(255 255 255 / 0.08);
+    border-bottom: 1px solid rgb(255 255 255 / 0.08);
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm[data-private] .kasp-pm-chips {
+    display: flex;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-chip {
+    flex: none;
+    gap: 0.45em;
+    height: 2em;
+    padding: 0 0.75em 0 0.25em;
+    border-radius: 1em;
+    background: rgb(0 0 0 / 0.3);
+    font-size: 0.8125em;
+    font-weight: 500;
+    color: #a2ff6a;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-chip:hover {
+    background: rgb(0 0 0 / 0.42);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-chip.kasp-pm-on {
+    background: hsl(275 70% 60% / 0.35);
+    box-shadow: inset 0 0 0 1px hsl(275 90% 75% / 0.35);
+    color: #fff;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-face {
+    width: 1.5em;
+    height: 1.5em;
+    border-radius: 50%;
+    background: center / cover no-repeat;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-none {
+    font-size: 0.8125em;
+    color: var(--kasp-lu-muted);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-count {
+    min-width: 1.5em;
+    height: 1.5em;
+    padding: 0 0.4em;
+    box-sizing: border-box;
+    border-radius: 0.75em;
+    background: #ff4d6d;
+    box-shadow: 0 0 0.5em rgb(255 77 109 / 0.6);
+    color: #fff;
+    font-size: 0.9em;
+    font-weight: 700;
+    line-height: 1.5em;
+    letter-spacing: 0;
+    text-align: center;
+}
+
 /* the message line: a dark rounded box like the tabs' bar, the send button a green square beside it */
 html[data-kasp-lobby-ui] .ChatComponentStyle-chatWindow input {
     /* in from the dock's edge as far as the tabs over it (0.7 em; owner 2026-11-23); the send button keeps the same on the right */
