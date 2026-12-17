@@ -14,6 +14,83 @@
     will-change: transform;
 }
 
+/* The list's scrolling box (the game's commonBlockScroll: both tables and the spectators, over the protection count; it scrolls once
+   the players do not fit). Owner 2026-12-17, measured in a DM battle the same day (1em = 12.97px): the panel (containerInsideResults)
+   is a flex column capped at 52.5em; this box is a flex item (0 1 auto) that shrinks to the room left, with the game's margin
+   2.5em 0 0.5em; the game's table is a flex column (thead, then tbody) with a -0.8em top margin; its thead is absolute, 2.5em high,
+   pinned on the panel just above this box. Four changes, plain CSS, nothing runs in a battle:
+   - The headers in the box. The thead is sticky at the box's top instead (KI's method, read 2026-12-17), in the table's flow, and the
+     box's top margin is cut from 2.5em to 0.3em, so the headers stay about where they were (4px under the panel's header block) and
+     the rows start under them. They no longer sit outside the box, which is what let the fade below hide them (tried first).
+   - The bottom fade. One mask on the box: whole, then transparent over its last 1.5em. A long list's cut row melts away instead of
+     ending on a straight line. The tables end with the game's own 1.5em bottom padding, so at the end of the list (or in a list too
+     short to scroll) the fade covers only that empty padding and every row is whole. One mask for the box, not one per row: a fade
+     on every row (also tried) made scrolling lag.
+   - Row snapping. The box stops on whole rows (scroll-snap, mandatory), each row's top just under the headers (scroll padding: the
+     headers' 2.5em and the row's own 0.313em top margin), so the top row is never cut half under the headers once the list stops.
+     The end of the list is always reachable (a snap point past the end counts as the end).
+   - The scroll bar. The game's is a solid grey handle (188, 188, 188) on a 20 % white track; here it is the lobby chat's and the
+     Paints list's: a 15 % white handle with round ends, no track. The bar keeps the game's 0.5em width, so the columns keep their
+     places; the handle's transparent border leaves 0.3em of it to see. Its track starts under the headers, level with the first row. */
+.BattleTabStatisticComponentStyle-commonBlockScroll {
+    margin-top: 0.3em !important;
+    -webkit-mask: linear-gradient(180deg, #000 calc(100% - 1.5em), transparent);
+    mask: linear-gradient(180deg, #000 calc(100% - 1.5em), transparent);
+    scroll-snap-type: y mandatory;
+    scroll-padding-top: calc(2.5em + 0.313em);
+}
+
+:is(.BattleTabStatisticComponentStyle-blueTeamTableContainer, .BattleTabStatisticComponentStyle-redTeamTableContainer, .BattleTabStatisticComponentStyle-dmTableContainer) table {
+    margin-top: 0 !important;
+}
+
+:is(.BattleTabStatisticComponentStyle-blueTeamTableContainer, .BattleTabStatisticComponentStyle-redTeamTableContainer, .BattleTabStatisticComponentStyle-dmTableContainer) thead {
+    position: sticky !important;
+    top: 0 !important;
+    flex: none !important;
+}
+
+:is(.BattleTabStatisticComponentStyle-blueTeamTableContainer, .BattleTabStatisticComponentStyle-redTeamTableContainer, .BattleTabStatisticComponentStyle-dmTableContainer) tbody tr {
+    scroll-snap-align: start;
+}
+
+.BattleTabStatisticComponentStyle-commonBlockScroll::-webkit-scrollbar {
+    display: block !important;
+    width: 0.5em !important;
+}
+
+.BattleTabStatisticComponentStyle-commonBlockScroll::-webkit-scrollbar-track {
+    margin: calc(2.5em + 0.313em) 0 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: none !important;
+}
+
+/* The protection count under the list, in every mode. The game gives it a negative top margin (-0.75em) so it climbs onto the list's
+   box, and the cut-off last row ended right against its icons (owner 2026-12-17). It sits 0.4em below the box instead (with the
+   box's own 0.5em bottom margin, a clear gap of 0.9em). Measured in a DM battle (2026-12-17): the panel
+   (containerInsideResults) is a flex column capped at 52.5em, and the list's box (flex 0 1 auto, a scroll box) shrinks to the room
+   left, so the gap only makes the list a little shorter; the panel keeps its size. */
+.BattleTabStatisticComponentStyle-commonBlockScroll + .-flexCenterAlignCenter {
+    margin-top: 0.4em !important;
+    flex: none !important;
+}
+
+.BattleTabStatisticComponentStyle-commonBlockScroll::-webkit-scrollbar-thumb {
+    border: 0.1em solid transparent !important;
+    border-radius: 0.25em !important;
+    background: rgb(255 255 255 / 0.15) padding-box !important;
+}
+
+.BattleTabStatisticComponentStyle-commonBlockScroll::-webkit-scrollbar-thumb:hover {
+    background: rgb(255 255 255 / 0.25) padding-box !important;
+}
+
+.BattleTabStatisticComponentStyle-commonBlockScroll::-webkit-scrollbar-button {
+    display: none !important;
+}
+
 /* The panel is 90em in the game; 96em gives each team table room for the change column after kills/deaths. Capped
    against the window so it can never run off-screen. */
 .BattleTabStatisticComponentStyle-containerInsideTeams {
@@ -408,6 +485,30 @@
 .BattleTabStatisticComponentStyle-containerInsideResults:has(.BattleTabStatisticComponentStyle-dmTableContainer) {
     width: fit-content !important;
     max-width: 98vw !important;
+}
+
+/* DM's protection count (owner 2026-12-17, option B). The game puts the enemies' protections, most common first, on one centred
+   line that never breaks, 1em high, the panel's whole width (its Tab render's third block: the shared .-flexCenterAlignCenter
+   class, right after the scrolling list; each item a .-flexStart with the icon and "×N"). In DM everyone is an enemy, so a full room
+   gives about 18 kinds: that line, about 80em long, made the fitted panel above as wide as itself, with empty bands beside the
+   48em table. Here the same line may break: as wide as the table, the items keep the game's own sizes and gaps and flow onto as
+   many centred lines as they need, so the panel keeps the table's width (option A; a grid of 9 equal slots a line was tried first
+   and the owner found it ugly, 2026-12-17). A team panel has room for one line, so it keeps the game's. */
+.BattleTabStatisticComponentStyle-containerInsideResults:has(.BattleTabStatisticComponentStyle-dmTableContainer) > .BattleTabStatisticComponentStyle-commonBlockScroll + .-flexCenterAlignCenter {
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    row-gap: 0.6em !important;
+    width: 48em !important;
+    max-width: 100% !important;
+    height: auto !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+}
+
+:root[data-kasp-protection-compact] .BattleTabStatisticComponentStyle-containerInsideResults:has(.BattleTabStatisticComponentStyle-dmTableContainer) > .BattleTabStatisticComponentStyle-commonBlockScroll + .-flexCenterAlignCenter {
+    width: 44em !important;
 }
 
 /* The augment box of the battle tab (augments.ts showBattleBox): the garage's box (styles/augments.css) made small, its two
