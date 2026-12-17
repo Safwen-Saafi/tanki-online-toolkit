@@ -3128,6 +3128,101 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         document.documentElement.removeAttribute('data-kasp-lobby');
     }
 
+    // The Paints screen's count (owner, 2026-12-17): the game's filter bar shows "owned / all" counting only the paints sold to
+    // everyone (availableForAll), so Special showed 1/1 above 7 owned paints. The count becomes the paints the list shows (owned or
+    // sold to everyone) and the owned ones among them; Special and Favourites show only the number (all of a player's specials
+    // are his own, favourites are his picks). As in this build (names change per build):
+    //   ...else{for(var H=0,V=y.t();V.u();)V.v().kri_1&&zI(H=H+1|0);L=H}var W,K=L;if(oC(y,bI)&&y.r())W=0;else{for(var Y=0,X=y.t();
+    //   X.u();){var J=X.v();J.srh_1&&J.kri_1&&zI(Y=Y+1|0)}W=Y}  (the state's two counts: K all, Z owned)
+    //   ...u.bar(mKn(t,t.xau_1.y1q0_1)),r.aar(u.x9m());var s=LKn,o=Yq.yv2(s);o.uv4().ppf(yYn().z1q1()),o.bar(t.xau_1.b1q1_1+"/"+t.xau_1.a1q1_1)
+    // mKn names the filter's rarity: its switch reads the rarity's ordinal (k3_1); the ordinals of SPECIAL and FAVORITE are read
+    // from the rarity enum (new Tv("SPECIAL",0),...,new Tv("FAVORITE",6)). Three edits, all or none.
+    const PAINT_COUNT_LOOPS =
+        'else{for(var «H»=0,«V»=«y».«iter»();«V».«more»();)«V».«next»().«avail»&&«inc»(«H»=«H»+1|0);«L»=«H»}var «W»,«K»=«L»;' +
+        'if(«is»(«y»,«coll»)&&«y».«empty»())«W»=0;else{for(var «Y»=0,«X»=«y».«iter»();«X».«more»();){var «J»=«X».«next»();' +
+        '«J».«owned»&&«J».«avail»&&«inc»(«Y»=«Y»+1|0)}«W»=«Y»}';
+    const PAINT_RARITY_NAME = 'function «name»(«t»,«n»){var «i»=null==«n»?null:function(«t»){var «n»;switch(«init»(),«t».«ord»){case 0:';
+    const PAINT_COUNT_TEXT =
+        '«u».«text»(«name»(«t»,«t».«st».«rarity»)),«r».«add»(«u».«built»());var «s»=«kind»,«o»=«maker».«make»(«s»);' +
+        '«o».«style»().«put»(«styles»().«h3»()),«o».«text»(«t».«st».«ownedN»+"/"+«t».«st».«allN»)';
+    const PAINT_RARITIES = /new ([\w$]+)\("SPECIAL",(\d+)\)(?:,[\w$]+=new \1\("[A-Z]+",\d+\))*,[\w$]+=new \1\("FAVORITE",(\d+)\)/g;
+
+    function patchPaintCount(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the Paints ${what} in this bundle, the Paints count stays the game's`);
+            return null;
+        };
+        const loops = findShape(code, PAINT_COUNT_LOOPS);
+        if (loops === null) return skip('count');
+        const name = findShape(code, PAINT_RARITY_NAME);
+        if (name === null) return skip('rarity name');
+        const n = name.names;
+        const text = findShape(code, PAINT_COUNT_TEXT, { name: n['name'] ?? '' });
+        if (text === null) return skip('count text');
+        const rarities = exactlyOne(code, PAINT_RARITIES);
+        const special = rarities?.[2];
+        const favourite = rarities?.[3];
+        if (special === undefined || favourite === undefined) return skip('rarities');
+        const l = loops.names;
+        const t = text.names;
+        // the shown paints all count; the owned ones among them
+        const all = `${l['V']}.${l['next']}().${l['avail']}&&`;
+        const owned = `${l['J']}.${l['owned']}&&${l['J']}.${l['avail']}&&`;
+        const allAt = loops.text.indexOf(all);
+        const ownedAt = loops.text.indexOf(owned);
+        const shown = `${t['o']}.${t['text']}(${t['t']}.${t['st']}.${t['ownedN']}+"/"+${t['t']}.${t['st']}.${t['allN']})`;
+        const shownAt = text.text.lastIndexOf(shown);
+        if (allAt < 0 || ownedAt < 0 || shownAt < 0) return skip('count');
+        const rarity = `${t['t']}.${t['st']}.${t['rarity']}`;
+        const alone = `null!=${rarity}&&(${rarity}.${n['ord']}===${special}||${rarity}.${n['ord']}===${favourite})`;
+        return [
+            { at: loops.at + allAt, length: all.length, text: `${l['V']}.${l['next']}(),` },
+            { at: loops.at + ownedAt, length: owned.length, text: `${l['J']}.${l['owned']}&&` },
+            {
+                at: text.at + shownAt,
+                length: shown.length,
+                text: `${t['o']}.${t['text']}((${alone}?"":${t['t']}.${t['st']}.${t['ownedN']}+"/")+${t['t']}.${t['st']}.${t['allN']})`,
+            },
+        ];
+    }
+
+    // The Paints filter's rarity word (owner, 2026-12-17): the word names the chosen filter, but the game colours it by the
+    // selected paint's rarity, so with a Special paint selected every filter's word was red. The word's colour call gets the
+    // filter's rarity in place of the paint's (with All, no rarity, it keeps the paint's). The colour function reads nothing but
+    // that rarity from its first argument (the whole function is matched), so the call gets a small object holding only it. The
+    // paint's own rarity line under its name uses the same function and keeps the paint's colour. As in this build:
+    //   function vKn(t,n){var i;switch(n.ppf(yYn().x1q1()),t.xau_1.v1q0_1.rri_1.k3_1){case 0:i=T6i().b1in_1;break;...default:y$()}ax(n,i)}
+    //   ...var e=DKn,u=Yq.yv2(e);vKn(t,u.uv4()),u.bar(mKn(t,t.xau_1.y1q0_1))
+    const PAINT_RARITY_COLOUR =
+        'function «col»(«t»,«n»){var «i»;switch(«n».«put»(«styles»().«cls»()),«t».«st».«cur».«rar».«ord»){' +
+        'case 0:«i»=«pal»().«c0»;break;case 5:«i»=«pal»().«c5»;break;case 1:«i»=«pal»().«c1»;break;case 2:«i»=«pal»().«c2»;break;' +
+        'case 4:«i»=«pal»().«c4»;break;case 3:«i»=«pal»().«c3»;break;case 6:«i»=«pal»().«c6»;break;default:«fail»()}«set»(«n»,«i»)}';
+    const PAINT_FILTER_WORD = '«col»(«t»,«u».«style»()),«u».«text»(«name»(«t»,«t».«st».«rarity»))';
+
+    function patchPaintColour(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the Paints ${what} in this bundle, the filter's word keeps the game's colour`);
+            return null;
+        };
+        const colour = findShape(code, PAINT_RARITY_COLOUR);
+        if (colour === null) return skip('rarity colour');
+        const name = findShape(code, PAINT_RARITY_NAME);
+        if (name === null) return skip('rarity name');
+        const c = colour.names;
+        const known = { col: c['col'] ?? '', name: name.names['name'] ?? '', st: c['st'] ?? '' };
+        const word = findShape(code, PAINT_FILTER_WORD, known);
+        if (word === null) return skip("filter's word");
+        const w = word.names;
+        const call = `${known.col}(${w['t']},`;
+        if (!word.text.startsWith(call)) return skip("filter's word");
+        const rarity = `${w['t']}.${known.st}.${w['rarity']}`;
+        return [{
+            at: word.at,
+            length: call.length,
+            text: `${known.col}(null!=${rarity}?{${known.st}:{${c['cur']}:{${c['rar']}:${rarity}}}}:${w['t']},`,
+        }];
+    }
+
     // The game's lookups by class (owner's trace 2026-12-02): the game keeps its parts in tables keyed by a class (its model
     // registry, which it asks for every garage item when the garage loads, among others). A class's hash code is the hash of its
     // name, and the game is built with every class of its own named "" (about 316 of them), so they all have the hash code 0: each
@@ -3812,6 +3907,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             if (isOn('kasp_showroom')) addGroup('combo-tab', patchComboTab(code), ['combos']);
         }
         if (isOn('kasp_showroom')) addGroup('garage-open', patchGarageOpen(code));
+        addGroup('paint-count', patchPaintCount(code));
+        addGroup('paint-colour', patchPaintColour(code));
         if (isOn('kasp_aimmark') && addGroup('aim-mark', patchAimMark(code))) {
             if (isOn('kasp_aimflash')) addGroup('aim-flash', patchAimFlash(code), ['aim-mark']);
         }
