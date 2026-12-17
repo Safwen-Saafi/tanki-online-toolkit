@@ -3186,6 +3186,43 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         ];
     }
 
+    // The Paints filter's rarity word (owner, 2026-12-17): the word names the chosen filter, but the game colours it by the
+    // selected paint's rarity, so with a Special paint selected every filter's word was red. The word's colour call gets the
+    // filter's rarity in place of the paint's (with All, no rarity, it keeps the paint's). The colour function reads nothing but
+    // that rarity from its first argument (the whole function is matched), so the call gets a small object holding only it. The
+    // paint's own rarity line under its name uses the same function and keeps the paint's colour. As in this build:
+    //   function vKn(t,n){var i;switch(n.ppf(yYn().x1q1()),t.xau_1.v1q0_1.rri_1.k3_1){case 0:i=T6i().b1in_1;break;...default:y$()}ax(n,i)}
+    //   ...var e=DKn,u=Yq.yv2(e);vKn(t,u.uv4()),u.bar(mKn(t,t.xau_1.y1q0_1))
+    const PAINT_RARITY_COLOUR =
+        'function «col»(«t»,«n»){var «i»;switch(«n».«put»(«styles»().«cls»()),«t».«st».«cur».«rar».«ord»){' +
+        'case 0:«i»=«pal»().«c0»;break;case 5:«i»=«pal»().«c5»;break;case 1:«i»=«pal»().«c1»;break;case 2:«i»=«pal»().«c2»;break;' +
+        'case 4:«i»=«pal»().«c4»;break;case 3:«i»=«pal»().«c3»;break;case 6:«i»=«pal»().«c6»;break;default:«fail»()}«set»(«n»,«i»)}';
+    const PAINT_FILTER_WORD = '«col»(«t»,«u».«style»()),«u».«text»(«name»(«t»,«t».«st».«rarity»))';
+
+    function patchPaintColour(code: string): readonly Edit[] | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the Paints ${what} in this bundle, the filter's word keeps the game's colour`);
+            return null;
+        };
+        const colour = findShape(code, PAINT_RARITY_COLOUR);
+        if (colour === null) return skip('rarity colour');
+        const name = findShape(code, PAINT_RARITY_NAME);
+        if (name === null) return skip('rarity name');
+        const c = colour.names;
+        const known = { col: c['col'] ?? '', name: name.names['name'] ?? '', st: c['st'] ?? '' };
+        const word = findShape(code, PAINT_FILTER_WORD, known);
+        if (word === null) return skip("filter's word");
+        const w = word.names;
+        const call = `${known.col}(${w['t']},`;
+        if (!word.text.startsWith(call)) return skip("filter's word");
+        const rarity = `${w['t']}.${known.st}.${w['rarity']}`;
+        return [{
+            at: word.at,
+            length: call.length,
+            text: `${known.col}(null!=${rarity}?{${known.st}:{${c['cur']}:{${c['rar']}:${rarity}}}}:${w['t']},`,
+        }];
+    }
+
     // The game's lookups by class (owner's trace 2026-12-02): the game keeps its parts in tables keyed by a class (its model
     // registry, which it asks for every garage item when the garage loads, among others). A class's hash code is the hash of its
     // name, and the game is built with every class of its own named "" (about 316 of them), so they all have the hash code 0: each
@@ -3871,6 +3908,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         }
         if (isOn('kasp_showroom')) addGroup('garage-open', patchGarageOpen(code));
         addGroup('paint-count', patchPaintCount(code));
+        addGroup('paint-colour', patchPaintColour(code));
         if (isOn('kasp_aimmark') && addGroup('aim-mark', patchAimMark(code))) {
             if (isOn('kasp_aimflash')) addGroup('aim-flash', patchAimFlash(code), ['aim-mark']);
         }
