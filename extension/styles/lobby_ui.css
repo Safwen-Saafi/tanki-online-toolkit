@@ -2568,11 +2568,40 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuCompone
     min-width: 0 !important;
     height: auto !important;
     min-height: 0 !important;
-    margin: 0 0 0.9em !important;
-    padding: 0.8em 0.9em 1.6em !important;
+    /* 0.6 em in from the dock's edge, as the chat's bar (owner 2026-12-17: it touched the edge); the right padding gives that room
+       back, so the rows keep their place */
+    margin: 0 0.6em 0.9em 0 !important;
+    padding: 0.8em 0.3em 1.6em 0.9em !important;
     box-sizing: border-box !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
+    /* the chat's scroll bar (45a, owner 2026-12-17): the game's thin standard bar (scrollbar-width and scrollbar-color, from its
+       overflowScrollFriends style) is cleared, as Chrome skips the ::-webkit-scrollbar rules below while either is set */
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+}
+
+/* its look: the chat's own (0.5 em, a 15 % white handle with 5 px round ends, no track); display block, as the game hides custom
+   scroll bars page-wide */
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) :is(.FriendListComponentStyle-scrollCommunity, .TableComponentStyle-tBody)::-webkit-scrollbar {
+    display: block !important;
+    width: 0.5em !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) :is(.FriendListComponentStyle-scrollCommunity, .TableComponentStyle-tBody)::-webkit-scrollbar-track {
+    /* level with the first and the last row: the box's top and bottom padding (owner 2026-12-17) */
+    margin: 0.8em 0 1.6em !important;
+    background: none !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) :is(.FriendListComponentStyle-scrollCommunity, .TableComponentStyle-tBody)::-webkit-scrollbar-thumb {
+    border: 0 !important;
+    border-radius: 5px !important;
+    background: rgb(255 255 255 / 0.15) !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) :is(.FriendListComponentStyle-scrollCommunity, .TableComponentStyle-tBody)::-webkit-scrollbar-button {
+    display: none !important;
 }
 
 /* the fade: on the requests' table body itself (a short list), and for the friends on the box round their list, which does not
@@ -3003,13 +3032,31 @@ html[data-kasp-lobby-ui] .ChatComponentStyle-chatUserLabelsContainer {
     margin-bottom: 0.15em !important;
 }
 
-/* the time: small and quiet, at the end of the text, kept to the bubble's right */
+/* the time: small and quiet, in a strip of its own on the bubble's right, level with the text's last line (45a, owner 2026-12-17:
+   a one-line message as long as a bubble may be pushed its time onto a line of its own). The text keeps the 82 % limit; the strip
+   (3 em) is added to the bubble's right padding and to its limit, so a long line never pushes the time down. The game draws the
+   time at the end of the message's text box, so that box holds it: placed from the box's bottom right corner, into the strip. */
+html[data-kasp-lobby-ui] .ChatComponentStyle-messageRow:has(.ChatComponentStyle-timeContainer) {
+    max-width: calc(82% + 3em) !important;
+    padding-right: calc(0.8em + 3em) !important;
+}
+
+html[data-kasp-lobby-ui] .ChatComponentStyle-messageRow > :has(> .ChatComponentStyle-timeContainer) {
+    position: relative !important;
+}
+
+/* its sizes in its own letters (0.75 of the bubble's): 4 em is the 3 em strip, 3.2 em its width, 1.8 em the text's line height */
 html[data-kasp-lobby-ui] .ChatComponentStyle-timeContainer {
-    float: right !important;
+    position: absolute !important;
+    right: -4em !important;
+    bottom: 0 !important;
+    width: 3.2em !important;
     height: auto !important;
-    margin: 0.35em 0 0 0.8em !important;
+    margin: 0 !important;
     font-size: 0.75em !important;
-    line-height: 1.4 !important;
+    line-height: 1.8em !important;
+    text-align: right !important;
+    white-space: nowrap !important;
     color: var(--kasp-lu-muted) !important;
 }
 

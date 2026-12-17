@@ -2650,6 +2650,27 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         ];
     }
 
+    // The lobby chat's message times (build-plan 45a, owner 2026-12-17). Each message carries its time, and the game draws it (HH:mm,
+    // in -timeContainer after the text) only while the chat state's showDate is on, which it sets only for the clan chat. The chat
+    // window's state is made in one place, its first and third values both "the clan chat is open":
+    //   return new zyt(s,r,s,!s,e.iqv_1)   (State(clanChatOpened, messages, showDate, showClan, currentChannel))
+    // The third becomes !0, so every channel shows the times; the clan chat, where it was already on, is unchanged. The state's class
+    // is found by its toString text, never by its minified name. Always on, no switch (owner 2026-12-17).
+    function patchChatTimes(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the lobby chat's ${what} in this bundle, the chat keeps its messages without times`);
+            return null;
+        };
+        const state = exactlyOne(code, new RegExp(R`${N}\((${N})\)\.toString=function\(\)\{return"State\(clanChatOpened="`, 'g'));
+        if (state === null) return skip('state');
+        const made = exactlyOne(code, new RegExp(R`return new ${asPattern(state[1])}\((${N}),(${N}),\1,!\1,`, 'g'));
+        if (made === null || made.index === undefined) return skip('state maker');
+        const [whole, open, messages] = made;
+        return [{ at: made.index, length: whole.length, text: `return new ${state[1]}(${open},${messages},!0,!${open},` }];
+    }
+
     // The browser's own Tab, which moves the focus from button to button (owner 2026-12-15). Out of a battle the lobby chat's Tab
     // (patchChatTabKey) blocks it on every screen, but only once the game has switched that key on: right after a battle, until it
     // is on, Tab walked through the lobby's buttons (the greyed mode tiles and the rest). In a battle no game shortcut takes Tab and
@@ -3866,6 +3887,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         addGroup('far-sounds', patchFarSounds(code));
         addGroup('chat-translation', patchChat(code));
         addGroup('chat-tab-key', patchChatTabKey(code));
+        addGroup('chat-times', patchChatTimes(code));
         addGroup('browser-tab-key', patchBrowserTabKey(code));
         addGroup('browser-fullscreen-key', patchBrowserFullscreenKey(code));
         if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));
