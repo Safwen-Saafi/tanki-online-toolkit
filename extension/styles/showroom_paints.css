@@ -308,7 +308,7 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     max-height: none !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 1em 0.6em 1em 1em !important;
+    padding: 1em 0.3em 1em 1em !important;
     border-radius: 1.1em !important;
     background: linear-gradient(var(--kasp-gl-inner-light), var(--kasp-gl-inner-light)) top / 100% 1px no-repeat, linear-gradient(180deg, var(--kasp-gl-fill-top), var(--kasp-gl-fill) 45%), var(--kasp-gl-shade) !important;
     border: 2px solid var(--kasp-gl-edge) !important;
@@ -325,11 +325,41 @@ html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageCon
     column-gap: 0 !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
-    scrollbar-width: thin !important;
-    scrollbar-color: rgb(255 255 255 / 0.45) transparent !important;
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
     transform: none !important;
     z-index: 2 !important;
     animation: kasp-showroom-paints-in 200ms ease-out both !important;
+}
+
+/* its scroll bar: the lobby chat's and news' own (a 15 % white handle with round ends, no track), not Chrome's thin bar, which sat
+   pale on the glass edge. The two scrollbar-* properties above stay auto because Chrome ignores these ::-webkit-scrollbar rules
+   while either is set. The game hides these custom bars everywhere and each of its scrolling boxes (chat, news, friends) shows its
+   own again with display: block, so this one does too (without it the bar was gone). The handle's transparent border keeps it
+   0.5 em off the panel's edge and 0.3 em thin (owner 2026-12-17: thinner, further from the border; the list's right padding gave
+   0.3 em of it back, so the cards keep their place), and the track's margins keep it clear of the round corners. */
+html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer::-webkit-scrollbar {
+    display: block !important;
+    width: 1.3em !important;
+}
+
+html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer::-webkit-scrollbar-track {
+    margin: 1.1em 0 !important;
+    background: none !important;
+}
+
+html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer::-webkit-scrollbar-thumb {
+    border: 0.5em solid transparent !important;
+    border-radius: 0.65em !important;
+    background: rgb(255 255 255 / 0.15) padding-box !important;
+}
+
+html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer::-webkit-scrollbar-thumb:hover {
+    background: rgb(255 255 255 / 0.25) padding-box !important;
+}
+
+html[data-kasp-showroom-floor][data-kasp-at-paints] .GarageCommonStyle-garageContainer .ListItemsComponentStyle-itemsContainer::-webkit-scrollbar-button {
+    display: none !important;
 }
 
 /* the game's boxes of two cards let their cards into the grid */
