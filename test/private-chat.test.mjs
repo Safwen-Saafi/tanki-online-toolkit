@@ -18,7 +18,7 @@ before(async () => {
 
 beforeEach(() => chat.clearTalks());
 
-const FIELDS = { mode: 'm', id: 'i', source: 's', target: 't', uid: 'u', list: { iterator: 'it', hasNext: 'has', next: 'nx', add: 'ad' } };
+const FIELDS = { mode: 'm', id: 'i', source: 's', target: 't', time: 'tp', uid: 'u', list: { iterator: 'it', hasNext: 'has', next: 'nx', add: 'ad' } };
 // a list in the game's shape: iterator(), hasNext(), next(), add(item)
 const gameList = (items = []) => ({
     items,
@@ -39,6 +39,14 @@ test('a private message from a player opens his talk with one unread', () => {
     assert.equal(talk.partner, 'Hozmi');
     assert.equal(talk.unread, 1);
     assert.equal(talk.messages.length, 1);
+});
+
+test('a private message from the history loaded at start is kept but not counted unread', () => {
+    const old = { ...message('PRIVATE', user('Hozmi', '7'), ME), tp: 3600 };
+    const talk = chat.keep(old, FIELDS, OWN);
+    assert.equal(talk.messages.length, 1);
+    assert.equal(talk.unread, 0);
+    assert.equal(chat.keep({ ...message('PRIVATE', user('Hozmi', '7'), ME), tp: 2 }, FIELDS, OWN).unread, 1);
 });
 
 test("the player's own private message goes in the other player's talk, unread unchanged", () => {
@@ -92,6 +100,9 @@ test('a channel list loses its private messages; one with none comes back as the
     assert.deepEqual(shown.items, [pub, addressed]);
     const plain = gameList([pub, addressed]);
     assert.equal(chat.withoutPrivate(plain, FIELDS), plain);
+    assert.equal(chat.withoutPrivate(mixed, FIELDS), shown, 'the same messages give the same list back');
+    mixed.ad(message('PUBLIC_TO_ALL', user('D', '4'), null));
+    assert.notEqual(chat.withoutPrivate(mixed, FIELDS), shown, 'a message added in place gives a new one');
 });
 
 test('the chat shows GENERAL without private, the picked talk in PRIVATE, and the clan chat as it is', () => {
@@ -133,6 +144,21 @@ test('a change is told once, after the work at hand', async () => {
     chat.onChange(() => {});
 });
 
+test("a message with no address goes to the picked talk's player, never in GENERAL or the clan chat", () => {
+    chat.setListMaker(() => gameList());
+    assert.equal(chat.sendTo(), null);
+    chat.setView('');
+    assert.equal(chat.sendTo(), null, 'PRIVATE with no talk yet');
+    chat.setView('Nyssa');
+    assert.equal(chat.sendTo(), 'Nyssa');
+    assert.equal(chat.hidesAddress('Nyssa', mode('PRIVATE')), true);
+    assert.equal(chat.hidesAddress('Nyssa', mode('PUBLIC_ADDRESSED')), false);
+    assert.equal(chat.hidesAddress('Hozmi', mode('PRIVATE')), false);
+    chat.listFor(gameList(), true, FIELDS);
+    assert.equal(chat.sendTo(), null, 'the clan chat');
+    assert.equal(chat.hidesAddress('Nyssa', mode('PRIVATE')), false);
+});
+
 const saved = knownGood(path.join(ROOT, 'scripts', 'game-update-check', 'bundles'));
 const skip = saved === null ? 'no saved game file: save one with the game update check (scripts/game-update-check/start.cmd)' : false;
 
@@ -150,8 +176,17 @@ test('the hook goes into the new-messages loop once, with the lobby interface on
     assert.equal(run.patchedCode.split(',arguments[0]):').length, 2, 'the chat hands the store over');
 });
 
+test("the box's address hooks go in once each, with the lobby interface on", { skip }, async () => {
+    const run = await patched({});
+    assert.ok(run.hooked.includes('chat-address'), `chat-address did not go in: ${run.warnings.join('; ')}`);
+    assert.equal(run.patchedCode.split('window.__kaspChatTo&&window.__kaspChatTo()').length, 2);
+    assert.equal(run.patchedCode.split('window.__kaspChatHide&&window.__kaspChatHide(').length, 2);
+});
+
 test('with the lobby interface off no hook goes in', { skip }, async () => {
     const run = await patched({ kasp_lobbyui: '0' });
     assert.ok(!run.hooked.includes('private-chat'));
     assert.ok(!run.patchedCode.includes('__kaspChatIn'));
+    assert.ok(!run.hooked.includes('chat-address'));
+    assert.ok(!run.patchedCode.includes('__kaspChatTo'));
 });

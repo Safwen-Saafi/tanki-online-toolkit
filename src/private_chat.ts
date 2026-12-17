@@ -10,6 +10,8 @@ export interface ChatFields {
     readonly id: string;
     readonly source: string;
     readonly target: string;
+    // seconds since the message was sent, as the game got it (its timePassedInSec)
+    readonly time: string;
     // the user's name, a method
     readonly uid: string;
     // the game's list methods (its Kotlin lists): iterator(), hasNext(), next(), add(item)
@@ -28,6 +30,8 @@ export interface PrivateTalk {
 // Caps, so a long session never grows without end: the newest are kept.
 export const TALK_MESSAGES = 200;
 export const TALKS = 50;
+// A message older than this when it comes is not new (the chat's history, loaded when the game starts): kept, but not counted unread.
+export const FRESH_SECONDS = 60;
 
 export const talks = new Map<string, PrivateTalk>();
 const seenIds = new Set<string>();
@@ -50,6 +54,19 @@ export function inClan(): boolean {
 export function setView(partner: string | null): void {
     view = partner;
     changed();
+}
+
+// Who a typed message with no address of its own goes to (step 6, the injector's patchChatAddress): the picked talk's player, never
+// in the clan chat; null: where the game sends it.
+export function sendTo(): string | null {
+    return view === null || view === '' || clan ? null : view;
+}
+
+// Whether the game's writing of an address into the chat box (after a send) is left out: the picked talk's own private address,
+// which a message with none gets anyway, so the box stays clean.
+export function hidesAddress(uid: unknown, mode: unknown): boolean {
+    const to = sendTo();
+    return to !== null && uid === to && String(mode) === 'PRIVATE';
 }
 
 // Told (once per turn of the page's work, however many changes) whenever a talk, a count, the view or the clan chat changes, for the
@@ -104,7 +121,7 @@ export function keep(message: unknown, fields: ChatFields, ownUserId: string): P
     if (talk.messages.length > TALK_MESSAGES) talk.messages.shift();
     talk.last = ++order;
     // counted even in the talk on screen: the chat clears it as it draws the talk (listFor), which it does only while it is open
-    if (!fromMe) talk.unread++;
+    if (!fromMe && !(Number(parts[fields.time]) > FRESH_SECONDS)) talk.unread++;
     if (view === '') view = partner;
     if (talks.size > TALKS) {
         const oldest = [...talks.values()].reduce((a, b) => (a.last <= b.last ? a : b));
@@ -134,12 +151,19 @@ function itemsOf(list: unknown, fields: ChatFields): unknown[] {
 }
 
 // The channel's messages without the private ones: the same list when it has none (nothing to redraw), else a new list of the
-// game's own kind. Without the game's list maker the list is given back whole.
+// game's own kind. Without the game's list maker the list is given back whole. The chat asks on every change of the game's store,
+// so the last answer is kept: the same messages (the game adds to its list in place, so they are compared, not the list) give the
+// same list back, which the game sees as unchanged at once, instead of a new one it compares message by message.
+let filtered: { readonly items: readonly unknown[]; readonly list: unknown } | null = null;
+
 export function withoutPrivate(list: unknown, fields: ChatFields): unknown {
     const items = itemsOf(list, fields);
     if (makeList === null || !items.some((message) => isPrivate(message, fields))) return list;
+    const last = filtered;
+    if (last !== null && last.items.length === items.length && last.items.every((message, at) => message === items[at])) return last.list;
     const kept = makeList();
     for (const message of items) if (!isPrivate(message, fields)) call1(kept, fields.list.add, message);
+    filtered = { items, list: kept };
     return kept;
 }
 
@@ -193,5 +217,6 @@ export function clearTalks(): void {
     view = null;
     clan = false;
     made = null;
+    filtered = null;
     due = false;
 }
