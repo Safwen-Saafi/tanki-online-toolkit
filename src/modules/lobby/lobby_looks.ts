@@ -18,6 +18,8 @@ export const kaspLobbyLooks = [
     { value: 'christmas', label: { EN: 'Christmas', RU: 'Рождество' }, sunlit: false },
     { value: 'day-foggy', label: { EN: 'Day, foggy', RU: 'День, туман' }, sunlit: false },
     { value: 'night-foggy', label: { EN: 'Night, foggy', RU: 'Ночь, туман' }, sunlit: false },
+    { value: 'new-year-2027', label: { EN: 'New Year 2027', RU: 'Новый год 2027' }, sunlit: false },
+    { value: 'new-year-2027-day', label: { EN: 'New Year 2027, day', RU: 'Новый год 2027, день' }, sunlit: false },
 ] as const;
 export type KaspLobbyLookName = (typeof kaspLobbyLooks)[number]['value'];
 document.documentElement.setAttribute('data-kasp-lobby-looks', JSON.stringify(kaspLobbyLooks.map((l) => ({ value: l.value, label: l.label }))));

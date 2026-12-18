@@ -5174,6 +5174,36 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         warn(`${LOG} the page's requests could not be followed; old pictures, weapon sounds and hangar files stay the game's own:`, message);
     }
 
+    // The game's own WebGL2 context, noted when the game makes it, while the lobby look is on (46, loading): lobby.ts builds its
+    // graphics programs on it during the loading screen, so the lobby's first frames never wait for them. Only a context made with an
+    // options object is noted (the game's real one asks for depth and stencil; its graphics card test asks with none, on a canvas it
+    // throws away). Every call still returns what the page's own getContext gives; nothing else changes.
+    function noteGraphics(): void {
+        if (typeof HTMLCanvasElement === 'undefined' || typeof WebGL2RenderingContext === 'undefined') return;
+        const original = HTMLCanvasElement.prototype.getContext;
+        const graphics: KaspGraphics = { gl: null, made: null };
+        window.__kaspGraphics = graphics;
+        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]): unknown {
+            const context: unknown = Reflect.apply(original, this, args);
+            try {
+                if (args[0] === 'webgl2' && typeof args[1] === 'object' && args[1] !== null && context instanceof WebGL2RenderingContext && graphics.gl !== context) {
+                    graphics.gl = context;
+                    graphics.made?.(context);
+                }
+            } catch {
+                // the page gets its context all the same
+            }
+            return context;
+        } as typeof HTMLCanvasElement.prototype.getContext;
+    }
+    if (isOn('kasp_lobby')) {
+        try {
+            noteGraphics();
+        } catch (e: unknown) {
+            warn(`${LOG} the game's graphics context could not be noted; the lobby builds its programs at its first frame:`, e instanceof Error ? e.message : e);
+        }
+    }
+
     // The game's start screen waits for any button unless window.skipEntranceAnyKey is on: the game's own launcher setting, which
     // it writes once at start from its launch parameters (off in the browser) and reads once, when the start screen opens. While
     // the switch is on, the setting always reads true and the game's own write is ignored, so the lobby opens directly. The switch

@@ -21,10 +21,11 @@ import { kaspHangarPictures } from './hangar_files';
 import { kaspLobbyDroneMaker } from './lobby_drone';
 import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
 import { kaspLobbyPass } from './lobby_pass';
-import { kaspLobbyPresets, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers } from './lobby_presets';
+import { SQUARE_BAUBLES, SQUARE_DAY, SQUARE_FOG, SQUARE_GARLAND, SQUARE_GROUND, SQUARE_LAMPS, SQUARE_SNOW, SQUARE_MOON, SQUARE_SHOOT, SQUARE_SKY, SQUARE_STAR, SQUARE_STARS, SQUARE_WINDOWS, kaspLobbyPresets, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
 import { kaspSearch } from './lobby_search';
+import { kaspSquareModel } from './square_model';
 import type { KaspLobbyDroneApi } from './lobby_drone';
-import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, KaspLobbyNightExtras, KaspLobbyPassFrame, KaspLobbyPumpkins, KaspLobbyRoom, KaspLobbySeason, KaspLobbySiren, KaspLobbyStandard, KaspLobbyTrees } from './lobby_pass';
+import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, KaspLobbyNightExtras, KaspLobbyPassFrame, KaspLobbyPumpkins, KaspLobbyRoom, KaspLobbySeason, KaspLobbySiren, KaspLobbySquareFrame, KaspLobbyStandard, KaspLobbyTrees } from './lobby_pass';
 
 startBox('lobby', (feature) => {
     'use strict';
@@ -43,7 +44,8 @@ startBox('lobby', (feature) => {
         readonly turn: number;
         readonly lens: number;
     }
-    const POSE: Pose = { near: 130, orbit: 26, left: 24, up: 20, aim: -40, turn: 32, lens: 66 };
+    // the owner's camera; only a tuning panel's camera bar changes it (the tune hook, build-plan 46a)
+    let POSE: Pose = { near: 130, orbit: 26, left: 24, up: 20, aim: -40, turn: 32, lens: 66 };
     // The battle search moment (26d step 9, lobby_search.ts exports kaspSearch): while the game searches, the camera glides to
     // this closer, lower "ready" shot and holds still there (owner 2026-11-24: no sway, no mouse follow, no breathing; the tank turned
     // to face the player, faceTime seconds to turn); the hangar on alert: the key light dimmer, the fill dimmer, the ring lamps turning
@@ -318,6 +320,14 @@ startBox('lobby', (feature) => {
         state.sharpness = num(bag(s.renderer, n.state), n.sharpness);
     }
 
+    // The game's own shadows and sharpness back (the New Year 2027 square, 46a step 2b), as restore puts them.
+    function gameShadows(s: Scene, n: KaspLobbyNames): void {
+        const r = s.rendererRecord;
+        s.renderer[n.shadow] = r.shadowObject;
+        if (n.setShadows !== undefined && !r.shadowsOn) invoke(s.renderer, n.setShadows, [false]);
+        setSharpness(s, n, r.sharpness);
+    }
+
     function setSharpness(s: Scene, n: KaspLobbyNames, value: number): void {
         if (num(bag(s.renderer, n.state), n.sharpness) !== value) invoke(s.renderer, n.setSharpness, [value]);
     }
@@ -330,8 +340,8 @@ startBox('lobby', (feature) => {
         // The game puts the camera at our point plus its own breathing, so ours adds the part of the breathing it does not have.
         const wobble = readVector(bag(s.system, n.wobble), n);
         // while the game searches the breathing is held still (owner 2026-11-24): ours takes the game's own away
-        const more = lerp(look.light.breathing - 1, -1, searchFx.still);
-        const follow = look.light.follow * (1 - searchFx.still);
+        const more = gameOwn ? 0 : lerp(look.light.breathing - 1, -1, searchFx.still);
+        const follow = gameOwn ? 0 : look.light.follow * (1 - searchFx.still);
         const { c, t } = searchShot(s);
         writeVector(bag(s.system, n.cam), n, {
             x: c.x + w.rightX * mouse.eased.x * follow + more * wobble.x,
@@ -342,8 +352,16 @@ startBox('lobby', (feature) => {
         bag(s.system, n.cameraComponent)[n.fov] = s.record.fov * (lerp(POSE.lens, SEARCH_POSE.lens, searchFx.cam) / 100);
         // With the picture pass's look the key and fill come from the hour table (26f1). Without it: the key light comes from keySide
         // degrees round from the camera's side and keyHeight degrees up, swinging slowly; the game copies the system's light direction
-        // into its key light every frame.
-        if (!writeTimeLights(s, n)) {
+        // into its key light every frame. On the New Year 2027 square the light is the game's own too (46a step 2b).
+        const ownLight = gameOwn || (passScene !== null && passScene.square !== null);
+        if (ownLight) {
+            const g = s.record;
+            writeVector(bag(s.system, n.lightDir), n, g.lightDir);
+            const key = bag(bag(s.renderer, n.lighting), n.key);
+            writeColour(bag(key, n.keyColour), n, g.keyColour);
+            key[n.keyStrength] = g.keyStrength;
+            writeColour(bag(bag(s.renderer, n.lighting), n.ambient), n, g.ambient);
+        } else if (!writeTimeLights(s, n)) {
             const side = look.light.keySide + Math.sin(sweepTime * look.light.sweepSpeed) * look.light.sweepAmount;
             const az = w.phi + side * DEG;
             const el = look.light.keyHeight * DEG;
@@ -355,7 +373,7 @@ startBox('lobby', (feature) => {
             writeColour(bag(lighting, n.ambient), n, [...fromHex(look.light.fillColour).map((part) => part * look.light.fillStrength), 1]);
         }
         flashLight(s, n);
-        s.system[n.lampSpeed] = look.light.lampSpeed;
+        s.system[n.lampSpeed] = ownLight ? s.record.lampSpeed : look.light.lampSpeed;
         alertLight(s, n);
         liftLight(s, n);
         beaconKey(s, n);
@@ -740,7 +758,9 @@ startBox('lobby', (feature) => {
             sweepTime += dt;
             searchStep(dt, fresh || gap > SEARCH_SNAP_MS);
             faceTank(scene, n, dt);
-            if (now - partsCheckAt > 1000) {
+            // the square's looks: every frame until the square is in the scene, so its effects start on the frame it shows (46,
+            // owner 2026-12-18: the lobby showed a dark blue background for up to a second, found by the probe)
+            if (now - partsCheckAt > (look.square != null ? 0 : 1000)) {
                 partsCheckAt = now;
                 checkParts(scene, n);
             }
@@ -771,7 +791,10 @@ startBox('lobby', (feature) => {
         const saved = window.__kaspPage?.choice('kasp_lobby_look') ?? null;
         return (kaspLobbyLooks.find((l) => l.value === saved) ?? kaspLobbyLooks[0]).value;
     })();
-    const look: LobbyLook = LOOKS[lookName];
+    // The running look. Only the tuning panel changes it (tune, below, from the console; build-plan 46a): every other read takes it fresh.
+    let look: LobbyLook = LOOKS[lookName];
+    // The tuning panel's "game's own": the game's own light, shadows, lamps and breathing, and no pass (the camera stays ours).
+    let gameOwn = false;
     // How dark it is at the look's hour (0 by day, 1 at night): the hangar's painted sunbeams left, turned round.
     const nightAmount = (): number => (look.night === null ? 0 : Math.max(0, Math.min(1, 1 - timeState(look.time.hour).beams)));
 
@@ -935,13 +958,41 @@ startBox('lobby', (feature) => {
         };
     }
 
+    // The New Year 2027 hangar (46a step 2b) is an open town square, not a room: its houses and lamps (`wall`) and its sky (`gsky`),
+    // no `room0`. ground = its floor's lowest height (where the snow ends), top = the highest a flake starts (the houses' top + 2500,
+    // as the snowy looks' box reaches 2500 over the room), lamps = the middles of the game's glow cards light1 to light4 as drawn now
+    // (2e: each stands by a street lamp's head, about 30 units from it; the model of 2026-12-18 has the heads at 656 high) with split
+    // = the lamp is in parts of its own (square_model.ts made kasp_lampN_top), so it can be shortened; one slot a lamp, null where
+    // the card is missing; tank = the tank's plate (tnk_base: its middle and its top), null without one.
+    interface Square {
+        readonly ground: number;
+        readonly top: number;
+        readonly lamps: ReadonlyArray<{ readonly at: readonly [number, number, number]; readonly split: boolean } | null>;
+        readonly tank: readonly [number, number, number] | null;
+    }
+    function squareOf(parts: readonly Part[], n: KaspLobbyNames, p: KaspLobbyPassNames): Square | null {
+        const has = (name: string): boolean => parts.some((q) => q.name === name);
+        if (has('room0') || !has('wall') || !has('gsky')) return null;
+        const floor = boundsOf(parts, 'floor', n, p);
+        const wall = boundsOf(parts, 'wall', n, p);
+        const lamps = [1, 2, 3, 4].map((k): Square['lamps'][number] => {
+            const b = boundsOf(parts, `light${k}`, n, p);
+            return b !== null ? { at: [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2], split: has(`kasp_lamp${k}_top`) } : null;
+        });
+        const plate = boundsOf(parts, 'tnk_base', n, p);
+        const tank: readonly [number, number, number] | null = plate !== null ? [(plate.minX + plate.maxX) / 2, (plate.minY + plate.maxY) / 2, plate.maxZ] : null;
+        return { ground: floor !== null ? floor.minZ : 0, top: (wall !== null ? wall.maxZ : 1000) + 2500, lamps, tank };
+    }
+
     interface PassScene {
         readonly parts: readonly Part[];
+        // the New Year 2027 square, or null in a room (the normal hangar and the looks built on it)
+        readonly square: Square | null;
         readonly box: KaspLobbyBox;
         readonly offset: [number, number, number];
         readonly hidden: readonly Part[];
         // the sunbeams faded by the overcast (26g1), with their own see-through amount to give back
-        readonly faded: ReadonlyArray<{ readonly part: Part; readonly was: number }>;
+        readonly faded: ReadonlyArray<{ readonly part: Part; readonly was: number; readonly want?: number }>;
     }
     let passScene: PassScene | null = null;
     let passBroken = false;
@@ -953,13 +1004,15 @@ startBox('lobby', (feature) => {
     // has them, from the first frame and after every battle (owner 2026-11-25: they were hidden once a second here, after the game had
     // drawn them again on coming back from a battle, so they flashed). What is left here: the pass may start on the lobby's first
     // frame before the game has put the hangar in its scene (no room0 yet); until it has, the parts are read again once a second, and
-    // never again after (the street box and the sunny looks' faded sunbeams need the whole hangar).
+    // never again after (the street box and the sunny looks' faded sunbeams need the whole hangar). The New Year 2027 square has no
+    // room0: once its parts are there it is known as the square, and the parts are not read again either.
     function checkParts(s: Scene, n: KaspLobbyNames): void {
         const p = n.pass;
         const ps = passScene;
-        if (p === undefined || ps === null || passBroken || ps.parts.some((q) => q.name === 'room0')) return;
+        if (p === undefined || ps === null || passBroken || ps.square !== null || ps.parts.some((q) => q.name === 'room0')) return;
         try {
-            if (readParts(s, n, p).some((q) => q.name === 'room0')) startPass(s, n);
+            const parts = readParts(s, n, p);
+            if (parts.some((q) => q.name === 'room0') || squareOf(parts, n, p) !== null) startPass(s, n);
         } catch {
             // the parts stay as they are
         }
@@ -994,15 +1047,66 @@ startBox('lobby', (feature) => {
                 const at = readVector(bag(room.node, p.position), n);
                 offset = [at.x, at.y, at.z];
             }
-            const beams = sunbeams(parts, p);
-            const hidden = [...parts.filter((q) => hiddenNames().includes(q.name)), ...beams.hide];
-            passScene = { parts, box: streetBox(parts, n, p), offset, hidden, faded: beams.faded };
+            // On the New Year 2027 square the light and shadows are the game's own (its night light is painted into its pictures) and
+            // no sunbeam rule runs: its light1 to light4 are the street lamps' halos and light5 a blue haze; they follow the look's own
+            // sliders (squareCards).
+            const square = squareOf(parts, n, p);
+            if (square !== null) gameShadows(s, n);
+            const beams: ReturnType<typeof sunbeams> = square !== null ? squareCards(parts, p) : sunbeams(parts, p);
+            const hidden = square !== null ? [...beams.hide, ...lampsOff(parts)] : [...parts.filter((q) => hiddenNames().includes(q.name)), ...beams.hide];
+            passScene = { parts, square, box: streetBox(parts, n, p), offset, hidden, faded: beams.faded };
             for (const part of hidden) invoke(part.node, p.setShown, [false]);
-            for (const { part } of beams.faded) invoke(part.node, p.alpha?.set ?? '', [beams.want]);
+            if (square !== null) moveLamps(parts, n, p);
+            for (const { part, want } of beams.faded) invoke(part.node, p.alpha?.set ?? '', [want ?? beams.want]);
             wrapFrame(s.renderer, p);
         } catch {
             stopPass();
         }
+    }
+
+    // The 2027 square's street lamps (46a step 2e) in their parts (square_model.ts): a lamp switched off hidden (its base and top; its
+    // glow card by squareCards), a shown one shortened (its top and its glow card slid down by shorten into its post, like a
+    // telescope) and sunk (all of it down by sink), by their places' heights; the places before, kept in lampMoved, are put back by
+    // showHidden (before every start of the pass, and when it stops).
+    const lampMoved = new Map<Bag, KaspLobbyVector>();
+    function lampsOff(parts: readonly Part[]): Part[] {
+        const M = look.square?.lamps;
+        if (M == null) return [];
+        return parts.filter((q) => {
+            const k = /^kasp_lamp([1-4])_(?:base|top)$/.exec(q.name);
+            return k !== null && !lampOf(M, Number(k[1]) - 1).on;
+        });
+    }
+    function moveLamps(parts: readonly Part[], n: KaspLobbyNames, p: KaspLobbyPassNames): void {
+        const M = look.square?.lamps;
+        if (M == null) return;
+        const down = (name: string, by: number): void => {
+            const part = parts.find((q) => q.name === name);
+            if (part === undefined || by === 0) return;
+            const at = bag(part.node, p.position);
+            const was = lampMoved.get(at) ?? readVector(at, n);
+            lampMoved.set(at, was);
+            writeVector(at, n, { x: was.x, y: was.y, z: was.z - by });
+        };
+        for (let k = 1; k <= 4; k++) {
+            const m = lampOf(M, k - 1);
+            if (!m.on || !parts.some((q) => q.name === `kasp_lamp${k}_top`)) continue;
+            down(`kasp_lamp${k}_top`, m.shorten + m.sink);
+            down(`light${k}`, m.shorten + m.sink);
+            down(`kasp_lamp${k}_base`, m.sink);
+        }
+    }
+    function putLampsBack(): void {
+        const n = names;
+        if (n !== null)
+            for (const [at, was] of lampMoved) {
+                try {
+                    writeVector(at, n, was);
+                } catch {
+                    // that part is gone
+                }
+            }
+        lampMoved.clear();
     }
 
     // The parts the look hides, and with a seasonal outside the game's sky, town and transp2 too (its own sky and ground replace them;
@@ -1012,7 +1116,30 @@ startBox('lobby', (feature) => {
     // look) at the look's hour times the overcast's share. Below 0.03 they are hidden; otherwise faded by their see-through amount
     // (or, without its setter, hidden below 0.3); a part already as wanted, or hidden by the look, is left alone.
     const isSunbeam = (name: string): boolean => /^light/i.test(name) || (/^transp/i.test(name) && !/^transp1$/i.test(name));
-    function sunbeams(parts: readonly Part[], p: KaspLobbyPassNames): { want: number; hide: Part[]; faded: Array<{ part: Part; was: number }> } {
+    // The 2027 square's glow cards: its blue haze over the far field (light5, 46a step 2d) and its street lamps' glow cards (light1 to
+    // light4, 2e), each at its see-through amount times the look's slider (the blue haze's glow, the lamps' cards; 1 = the game's own,
+    // at most fully drawn), hidden below 0.02 (or, without the game's see-through setter, below 0.3), as the sunbeams; a lamp's card is
+    // hidden when the lamp is switched off.
+    function squareCards(parts: readonly Part[], p: KaspLobbyPassNames): { want: number; hide: Part[]; faded: Array<{ part: Part; was: number; want?: number }> } {
+        const hide: Part[] = [];
+        const faded: Array<{ part: Part; was: number; want?: number }> = [];
+        for (const part of parts) {
+            const lamp = /^light([1-4])$/.exec(part.name);
+            const M = look.square?.lamps;
+            const k = part.name === 'light5' ? (look.square?.blue?.glow ?? 1) : lamp !== null ? (M != null && lampOf(M, Number(lamp[1]) - 1).on === false ? 0 : (M?.cards ?? 1)) : null;
+            if (k === null) continue;
+            if (k < 0.02 || (p.alpha === undefined && k < 0.3)) {
+                hide.push(part);
+                continue;
+            }
+            if (p.alpha === undefined) continue;
+            const was = num(part.node, p.alpha.field);
+            const want = Math.min(1, Math.max(0, was * k));
+            if (Math.abs(was - want) >= 0.01) faded.push({ part, was, want });
+        }
+        return { want: 1, hide, faded };
+    }
+    function sunbeams(parts: readonly Part[], p: KaspLobbyPassNames): { want: number; hide: Part[]; faded: Array<{ part: Part; was: number; want?: number }> } {
         const want = timeState(look.time.hour).beams * (look.overcast?.beams ?? 1);
         const hide: Part[] = [];
         const faded: Array<{ part: Part; was: number }> = [];
@@ -1036,11 +1163,21 @@ startBox('lobby', (feature) => {
         if (typeof base !== 'function') throw new Error(p.frame);
         const own = Object.prototype.hasOwnProperty.call(renderer, p.frame);
         renderer[p.frame] = function (this: unknown, ...args: unknown[]): unknown {
+            // a square look still waiting for its square: looked for again right before the game draws (46, loading: the game adds the
+            // square after the lobby's tick and draws it in the same frame, which then stayed on screen through the game's first
+            // build of it, about 0.14 s, without our effects and with its own tall lamps)
+            if (look.square != null && passScene !== null && passScene.square === null) squareBeforePicture();
             const out: unknown = Reflect.apply(base, this, args);
             afterPicture(args[1]);
             return out;
         };
         wrapped = { renderer, name: p.frame, base, own };
+    }
+    function squareBeforePicture(): void {
+        const s = scene;
+        const n = names;
+        if (s === null || n === null) return;
+        checkParts(s, n);
     }
     function unwrapFrame(): void {
         const w = wrapped;
@@ -1088,6 +1225,7 @@ startBox('lobby', (feature) => {
 
     function showHidden(): void {
         liftParts(false);
+        putLampsBack();
         const p = names?.pass;
         const ps = passScene;
         if (p === undefined || ps === null) return;
@@ -1118,6 +1256,7 @@ startBox('lobby', (feature) => {
             // the context may be gone
         }
         gpu = null;
+        dropWarmed(null);
     }
 
     // The night factor pictures (26f2), made once in the page after the hangar model is read, only for a look that uses them.
@@ -1210,6 +1349,9 @@ startBox('lobby', (feature) => {
 
     function ensureStandard(): void {
         if (standard !== null || standardState !== 'none') return;
+        // the square's looks never use the normal hangar's model and pictures (46, loading: it was a download and unpacking of a whole
+        // hangar for nothing); without it the combo equip show (canShow, its ring lamps are the normal hangar's) is not played there
+        if (look.square != null) return;
         const folder = document.documentElement.getAttribute('data-kasp-hangar-folder');
         const api = kaspLobbyPass;
         if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder)) return;
@@ -1299,10 +1441,45 @@ startBox('lobby', (feature) => {
             );
         }
     }
+    // the day sky picture (loadDayPic, below) and whether it is being read; here, before loadEarly can first run
+    let dayPic: ImageBitmap | null = null;
+    let dayPicState: 'none' | 'loading' | 'failed' = 'none';
+    // Our graphics programs built on the game's own context (noted by the injector) as soon as the hangar is on its way, during the
+    // loading screen (46, loading: built at the first drawn frame, they froze the lobby about 0.15 s); a context the game makes later
+    // is taken when it comes. afterPicture never waits for them then (gpu.ready(false)).
+    // The game makes more than one such context (two in the owner's probe, 2026-12-18), so each gets its own, and afterPicture keeps
+    // the one of the context the lobby draws on (the others are put away then).
+    let gpuEarly = false;
+    const warmed = new Map<WebGL2RenderingContext, KaspLobbyGpu>();
+    function warmGpu(gl: WebGL2RenderingContext | null): void {
+        if (gl === null || gpu !== null || warmed.has(gl) || passBroken || gl.isContextLost()) return;
+        try {
+            warmed.set(gl, kaspLobbyPass.make(gl));
+        } catch {
+            // built at the first drawn frame instead
+        }
+    }
+    function dropWarmed(keep: WebGL2RenderingContext | null): void {
+        for (const [gl, w] of warmed) {
+            if (gl === keep) continue;
+            try {
+                w.dispose();
+            } catch {
+                // the context may be gone
+            }
+        }
+        warmed.clear();
+    }
     function loadEarly(): void {
+        const graphics = window.__kaspGraphics;
+        if (graphics !== undefined) {
+            graphics.made = warmGpu;
+            warmGpu(graphics.gl);
+        }
         ensureStandard();
         ensureSky();
         ensureSeasonal();
+        if (look.square?.day != null) loadDayPic();
     }
     if (document.documentElement.hasAttribute('data-kasp-hangar-folder')) loadEarly();
     else {
@@ -1739,6 +1916,8 @@ startBox('lobby', (feature) => {
             MET.next = 0;
             GUST.next = 0;
             SNOWG.next = 0;
+            WIN.next = 0;
+            SQSHOOT.next = 0;
         }
         lookSeenAt = now;
     }
@@ -2463,7 +2642,13 @@ startBox('lobby', (feature) => {
         sound.next = now + F.every * 1000 * (0.8 + 0.4 * Math.random());
     }
     let unlocked = false;
-    if (wantedLoops().length > 0 || (look.rain !== null && look.rain.volume > 0)) {
+    // The sounds' listeners and their half-second tick, set up once: at start when the look has sounds, or when the tuning panel
+    // gives the look its first one.
+    let soundsSet = false;
+    const lookHasSounds = (): boolean => wantedLoops().length > 0 || (look.rain !== null && look.rain.volume > 0);
+    function setUpSounds(): void {
+        if (soundsSet) return;
+        soundsSet = true;
         let unlockOff: Array<() => void> = [];
         const unlock = (): void => {
             unlocked = true;
@@ -2476,6 +2661,344 @@ startBox('lobby', (feature) => {
         // Mute when away follows the window's focus at once, not at the next half-second tick
         feature.listen(window, 'blur', applySounds);
         feature.listen(window, 'focus', applySounds);
+    }
+    if (lookHasSounds()) setUpSounds();
+
+    // The tuning panels' hook (build-plan 46a): from the console, the normal hangar's panel (blueprint/reference/lobby-tune-panel.js;
+    // the 2027 square's built-in panel used it too, archived in blueprint/reference/lobby-2027-panel.ts) hand over a whole look (every group, in this file's shape) and it runs from
+    // the next frame, or "game" for the game's own light and no pass. The sounds start again when the new look wants other sounds (a new sound context loads what it wants;
+    // a changed volume alone is picked up by the sounds' own half-second tick, so a slider never cuts them), the shadows and the
+    // hidden parts are written again. A look the panel gets wrong at most stops the look, as a broken game build does.
+    function tune(next: unknown, pose?: unknown): string {
+        const n = names;
+        const s = scene;
+        // the camera bar: the seven numbers of a pose, the scene's camera worked out again and the tank turned to it
+        if (isBag(pose)) {
+            const keys: ReadonlyArray<keyof Pose> = ['near', 'orbit', 'left', 'up', 'aim', 'turn', 'lens'];
+            if (keys.some((k) => typeof pose[k] !== 'number' || !Number.isFinite(pose[k]))) return 'not a pose';
+            POSE = Object.freeze(Object.fromEntries(keys.map((k) => [k, pose[k]]))) as unknown as Pose;
+            if (s !== null && n !== null) {
+                scene = { ...s, want: computeCamera(s.record, POSE) };
+                bag(bag(s.system, n.platform), n.rotation)[n.z] = Math.atan2(-scene.want.faceX, scene.want.faceY) + POSE.turn * DEG;
+            }
+        }
+        if (next === undefined) return 'ok';
+        if (next === 'game') {
+            gameOwn = true;
+            if (s !== null && n !== null) {
+                showHidden();
+                s.renderer[n.shadow] = s.rendererRecord.shadowObject;
+                setSharpness(s, n, s.rendererRecord.sharpness);
+            }
+            return 'game';
+        }
+        if (!isBag(next) || Object.keys(LOOKS[lookName]).some((k) => !(k in next)) || !isBag(next.light) || !isBag(next.time)) return 'not a look';
+        const soundsOf = (): string => wantedLoops().join() + (look.rain !== null && look.rain.volume > 0 ? '+rain' : '');
+        const soundsWere = soundsOf();
+        look = next as unknown as LobbyLook;
+        gameOwn = false;
+        if (s !== null && n !== null) {
+            writeShadows(s, n);
+            if (passScene !== null) startPass(s, n);
+        }
+        if (sound.ctx !== null && soundsOf() !== soundsWere) {
+            sound.ctx.close().catch(() => {});
+            Object.assign(sound, { ctx: null, state: 'none', loops: new Map(), dog: null, dogBus: null, rain: null, firePanner: null, next: 0 });
+        }
+        if (lookHasSounds()) setUpSounds();
+        return 'ok';
+    }
+
+    // The snow's wind of this moment (26j): the wind, a slow breeze (never below a third of it), and the snow gusts, added up into the
+    // flakes' drift; the wind sound follows the gusts a few times a second. Once a frame, by buildFrame or buildSquareFrame.
+    function stepSnowWind(L: LobbyLook, nowMs: number): void {
+        const sg = snowGustNow(nowMs);
+        const N = L.snow;
+        const SG = L.snowGusts;
+        if (N !== null) {
+            const t = nowMs / 1000;
+            const breeze = 1 + 0.5 * Math.sin(t * 0.23) * Math.sin(t * 0.071 + 1.3);
+            const dir = N.wind < 0 ? -1 : 1;
+            const speed = N.wind * 120 * breeze + (SG !== null ? dir * sg * SG.strength * 900 : 0);
+            if (SNOWG.last !== 0) SNOWG.drift += speed * Math.min(0.1, Math.max(0, (nowMs - SNOWG.last) / 1000));
+            SNOWG.last = nowMs;
+            if (SG !== null && nowMs - SNOWG.soundAt > 150) {
+                SNOWG.soundAt = nowMs;
+                snowGains(soundWanted());
+            }
+        } else SNOWG.last = 0;
+    }
+
+    // Street lamp k's move (0 to 3) in a look's lamps group, each missing number at its starting one.
+    function lampOf(M: Partial<SquareLamps>, k: number): SquareLamp {
+        const key = (['lamp1', 'lamp2', 'lamp3', 'lamp4'] as const)[k] ?? 'lamp1';
+        return { ...SQUARE_LAMPS[key], ...M[key] };
+    }
+    // The street lamps' light points (2e) for the pass: each shown lamp's glow card middle (read with the lamp in its own place), down
+    // by its shorten and sink when its iron moves with it (split), then the look's light height on top.
+    function lampLights(sq: Square, M: SquareLamps): number[] {
+        const out: number[] = [];
+        sq.lamps.forEach((lamp, k) => {
+            const m = lampOf(M, k);
+            if (lamp === null || !m.on) return;
+            out.push(lamp.at[0], lamp.at[1], lamp.at[2] - (lamp.split ? m.shorten + m.sink : 0) + M.up);
+        });
+        return out;
+    }
+
+    // The lamps' glass globes (x, y, z, radius each) for the pass: each shown lamp's, moved down with its top by its shorten and sink;
+    // none while the look leaves the globes as the game draws them (globe 0) or before the model has come through hangar_files.ts.
+    function lampGlobes(M: SquareLamps): number[] {
+        const out: number[] = [];
+        if (M.globe <= 0) return out;
+        for (const l of kaspSquareModel.last()?.lamps ?? []) {
+            const m = lampOf(M, l.lamp);
+            const g = l.globe;
+            if (!m.on || g === null) continue;
+            out.push(g[0] ?? 0, g[1] ?? 0, (g[2] ?? 0) - m.shorten - m.sink, g[3] ?? 0);
+        }
+        return out;
+    }
+
+    // The festive lights (2f) for the pass: each kind the look switches on (its missing numbers at their starting ones) with its lights
+    // as square_model.ts found them in the model (none until the model has come through hangar_files.ts).
+    function festiveLights(L: LobbyLook): KaspLobbySquareFrame['festive'] {
+        const found = kaspSquareModel.festive();
+        if (found === null || L.square == null) return [];
+        const kinds: ReadonlyArray<readonly [Partial<SquareTwinkle> | null | undefined, SquareTwinkle, Float32Array]> = [
+            [L.square.garland, SQUARE_GARLAND, found.garland],
+            [L.square.baubles, SQUARE_BAUBLES, found.baubles],
+            [L.square.star, SQUARE_STAR, found.star],
+        ];
+        return kinds.flatMap(([v, start, pts]) => (v != null && pts.length >= 4 ? [{ look: { ...start, ...v }, pts }] : []));
+    }
+
+    // The lit windows (2g): which ones are lit (on) and how lit each is now (lit, fading to on over the look's fade), the next swap's
+    // time (0 = none booked), the last frame's time and the numbers for the pass (16 a window, KaspLobbySquareFrame's windows).
+    const WIN: { on: Uint8Array; lit: Float32Array; next: number; last: number; data: Float32Array } = {
+        on: new Uint8Array(0),
+        lit: new Float32Array(0),
+        next: 0,
+        last: 0,
+        data: new Float32Array(0),
+    };
+    // The lit windows for the pass: as many dark as the look asks (random ones), and about every `every` seconds a dark one lighting
+    // up and a lit one going dark; each fading over `fade` seconds. None until the model has come through hangar_files.ts.
+    function windowLights(L: LobbyLook, nowMs: number): KaspLobbySquareFrame['windows'] {
+        const found = kaspSquareModel.festive();
+        const v = L.square?.windows;
+        const n = found === null ? 0 : Math.floor(found.windows.length / 12);
+        if (found === null || v == null || n === 0) {
+            WIN.last = 0;
+            return null;
+        }
+        const K = { ...SQUARE_WINDOWS, ...v };
+        if (WIN.on.length !== n) {
+            WIN.on = new Uint8Array(n).fill(1);
+            WIN.lit = new Float32Array(n).fill(1);
+            WIN.data = new Float32Array(n * 16);
+            WIN.next = 0;
+        }
+        const dt = WIN.last === 0 ? 0 : Math.min(0.1, Math.max(0, (nowMs - WIN.last) / 1000));
+        WIN.last = nowMs;
+        const pick = (state: number): number => {
+            const list = [...WIN.on.keys()].filter((i) => WIN.on[i] === state);
+            return list[Math.floor(Math.random() * list.length)] ?? -1;
+        };
+        const want = Math.min(n, Math.max(0, Math.round(K.dark)));
+        let dark = WIN.on.reduce((s, x) => s + (x === 0 ? 1 : 0), 0);
+        for (; dark < want; dark++) WIN.on[pick(1)] = 0;
+        for (; dark > want; dark--) WIN.on[pick(0)] = 1;
+        const gap = (): number => nowMs + K.every * 1000 * (0.5 + Math.random());
+        if (K.every > 0 && want > 0 && want < n) {
+            if (WIN.next === 0 || WIN.next - nowMs > K.every * 1500) WIN.next = gap();
+            else if (nowMs >= WIN.next) {
+                const a = pick(0);
+                const b = pick(1);
+                WIN.on[a] = 1;
+                WIN.on[b] = 0;
+                WIN.next = gap();
+            }
+        } else WIN.next = 0;
+        const step = K.fade > 0 ? dt / K.fade : 1;
+        const w = found.windows;
+        for (let i = 0; i < n; i++) {
+            const lit = (WIN.lit[i] ?? 1) + Math.max(-step, Math.min(step, (WIN.on[i] ?? 1) - (WIN.lit[i] ?? 1)));
+            WIN.lit[i] = lit;
+            const o = i * 16;
+            const at = i * 12;
+            WIN.data.set([w[at] ?? 0, w[at + 1] ?? 0, w[at + 2] ?? 0, lit], o);
+            WIN.data.set([w[at + 3] ?? 0, w[at + 4] ?? 0, w[at + 5] ?? 0, 0], o + 4);
+            WIN.data.set([w[at + 6] ?? 0, w[at + 7] ?? 0, w[at + 8] ?? 0, 0], o + 8);
+            WIN.data.set([w[at + 9] ?? 0, w[at + 10] ?? 0, w[at + 11] ?? 0, 0], o + 12);
+        }
+        return { look: K, n, data: WIN.data };
+    }
+
+    // The square's shooting star (2h): one at a time, about every `every` seconds (the first 3 s after the square shows), starting
+    // inside the camera's view (az = the view's way round, half = half its width, radians) between low and high degrees up, flying
+    // span degrees to one side and dropping drop degrees, in 2 to 3 seconds at speed 1. Ways round in radians from x, heights over
+    // the horizon in radians.
+    const SQSHOOT: { next: number; t0: number; dur: number; a: number[] | null; b: number[] | null } = { next: 0, t0: 0, dur: 0, a: null, b: null };
+    function squareShoot(nowMs: number, K: SquareShoot, az: number, half: number): NonNullable<KaspLobbySquareFrame['sky']>['meteor'] {
+        const every = Math.max(1, K.every) * 1000;
+        if (SQSHOOT.next === 0 || SQSHOOT.next - nowMs > every * 1.5) SQSHOOT.next = nowMs + Math.min(3000, every);
+        if (nowMs >= SQSHOOT.t0 + SQSHOOT.dur && nowMs >= SQSHOOT.next) {
+            const rad = Math.PI / 180;
+            const side = Math.random() < 0.5 ? -1 : 1;
+            const from = az + (Math.random() - 0.5) * half * 1.4;
+            const el = (K.low + Math.random() * Math.max(0, K.high - K.low)) * rad;
+            SQSHOOT.a = [from, el];
+            SQSHOOT.b = [from + side * K.span * rad, el - K.drop * rad];
+            SQSHOOT.t0 = nowMs;
+            SQSHOOT.dur = (2000 + Math.random() * 1000) / Math.max(0.05, K.speed);
+            SQSHOOT.next = nowMs + every * (0.6 + Math.random() * 0.8);
+        }
+        if (SQSHOOT.a === null || SQSHOOT.b === null || nowMs >= SQSHOOT.t0 + SQSHOOT.dur) return null;
+        const t = (nowMs - SQSHOOT.t0) / SQSHOOT.dur;
+        return {
+            a: SQSHOOT.a,
+            b: SQSHOOT.b,
+            t,
+            length: K.length,
+            width: 0.0011 * Math.max(0.1, K.width),
+            bright: K.bright * Math.min(1, t / 0.15) * (1 - Math.max(0, (t - 0.7) / 0.3)),
+            color: K.color,
+        };
+    }
+    // The night sky (2h) for the pass: each group the look switches on, its missing numbers at their starting ones; the moons as
+    // square_model.ts found them (none until the model has come through hangar_files.ts).
+    function squareSky(L: LobbyLook, nowMs: number, az: number, half: number): KaspLobbySquareFrame['sky'] {
+        const Q = L.square;
+        if (Q == null || (Q.stars == null && Q.moon == null && Q.shoot == null)) {
+            SQSHOOT.next = 0;
+            return null;
+        }
+        const shoot = Q.shoot != null ? squareShoot(nowMs, { ...SQUARE_SHOOT, ...Q.shoot }, az, half) : null;
+        if (Q.shoot == null) SQSHOOT.next = 0;
+        return {
+            skyAt: { ...SQUARE_SKY, ...Q.sky }.skyAt,
+            stars: Q.stars != null ? { ...SQUARE_STARS, ...Q.stars } : null,
+            moon: Q.moon != null ? { ...SQUARE_MOON, ...Q.moon } : null,
+            moons: kaspSquareModel.festive()?.moons ?? new Float32Array(0),
+            meteor: shoot,
+        };
+    }
+
+    // The day sky picture (2i, the owner's, in the extension's hangars/ folder), read once: from loadEarly when the look has a day
+    // (so it is there from the lobby's first frame), or when a day look first shows.
+    function loadDayPic(): void {
+        if (dayPic !== null || dayPicState !== 'none') return;
+        const base = document.documentElement.getAttribute('data-kasp-hangar-base');
+        if (base === null) return;
+        dayPicState = 'loading';
+        window
+            .fetch(base + 'newyear2027-day-sky.webp')
+            .then(async (r) => {
+                if (!r.ok) throw new Error('day sky ' + r.status);
+                return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+            })
+            .then(
+                (bmp) => {
+                    dayPic = bmp;
+                    dayPicState = 'none';
+                },
+                () => {
+                    dayPicState = 'failed';
+                },
+            );
+    }
+    function squareDay(L: LobbyLook, skyAt: number): KaspLobbySquareFrame['day'] {
+        const v = L.square?.day;
+        if (v == null) return null;
+        loadDayPic();
+        return { look: { ...SQUARE_DAY, ...v }, pic: dayPic, tris: kaspSquareModel.festive()?.sky ?? new Float32Array(0), skyAt };
+    }
+
+    // The New Year 2027 square's frame (46a step 2b): only what its own stages draw. The snow fills the view of the camera's resting
+    // place (want), so the camera's sway and the mouse follow move through the snow instead of carrying it along; how wide and high the
+    // view opens comes from the picture's own matrix (its first two rows' lengths are the lens's, whatever way the camera turns).
+    // the square snow's view size of the last frame before the search's zoom (h = across, v = up; 0 = none yet)
+    const SNOWVIEW = { h: 0, v: 0 };
+    function buildSquareFrame(vp: Float32Array, pos: KaspLobbyVector, sq: Square, s: Scene, box: KaspLobbyBox): KaspLobbySquareFrame {
+        const nowMs = performance.now();
+        rebookAfterPause(nowMs);
+        const L = look;
+        stepSnowWind(L, nowMs);
+        const N = L.snow;
+        const SG = L.snowGusts;
+        const w = s.want;
+        const dx = w.t.x - w.c.x;
+        const dy = w.t.y - w.c.y;
+        const flat = Math.hypot(dx, dy) || 1;
+        const pitch = Math.atan2(w.t.z - w.c.z, flat);
+        const tanH = 1 / (Math.hypot(vp[0], vp[4], vp[8]) || 1);
+        const tanV = 1 / (Math.hypot(vp[1], vp[5], vp[9]) || 1);
+        // the falling and loose snow's view size: the lobby's own, held while the battle search's camera zooms (owner 2026-12-18:
+        // the snow raced as the lift came and on cancel). Each flake's fall wraps by the clock (up to an hour of seconds) over a
+        // height made from the view, so even a small lens change sent every flake through many falls in a moment.
+        if (searchFx.cam <= 0 || SNOWVIEW.h === 0) {
+            SNOWVIEW.h = tanH;
+            SNOWVIEW.v = tanV;
+        }
+        const snowH = SNOWVIEW.h;
+        const snowV = SNOWVIEW.v;
+        // the square's own numbers: the look's (the New Year 2027 looks'), each missing one at its starting number (a look of the normal hangar
+        // shown on the square has none)
+        const shape: SquareSnow = { ...SQUARE_SNOW, ...L.square?.snow };
+        // the snow on the ground (2c): the loose snow at its calm share, rising with the gust of this moment (as the flakes' push)
+        const G: SquareGround | null = L.square?.ground != null ? { ...SQUARE_GROUND, ...L.square.ground } : null;
+        const F: SquareFog | null = L.square?.fog != null ? { ...SQUARE_FOG, ...L.square.fog } : null;
+        const M: SquareLamps | null = L.square?.lamps != null ? { ...SQUARE_LAMPS, ...L.square.lamps } : null;
+        const gustNow = SG !== null ? Math.min(1.5, SNOWG.level * SG.strength) : 0;
+        // the battle search's lift, as on the normal hangar; all in, the square's own stages are left out (only the tank, the drone
+        // and the lift are seen then; the hangar's parts are off)
+        const room = roomFrame(box, pos);
+        const air: KaspLobbySquareFrame = {
+            room,
+            vp,
+            cam: [pos.x, pos.y, pos.z],
+            time: (nowMs % 3600000) / 1000,
+            fog: F !== null ? { look: F, floor: sq.ground, l: [w.rightX, w.rightY] } : null,
+            lamps: M !== null ? { look: M, at: lampLights(sq, M), fog: F !== null ? F.amount : 0, tank: sq.tank ?? [], globes: lampGlobes(M) } : null,
+            festive: festiveLights(L),
+            windows: windowLights(L, nowMs),
+            sky: squareSky(L, nowMs, Math.atan2(dy, dx), Math.atan(tanH)),
+            day: squareDay(L, { ...SQUARE_SKY, ...L.square?.sky }.skyAt),
+            ground:
+                G !== null
+                    ? {
+                          look: G,
+                          loose: G.loose * Math.max(G.calm, gustNow),
+                          drift: SNOWG.drift,
+                          l: [w.rightX, w.rightY],
+                          floor: sq.ground,
+                          tanV: snowV,
+                      }
+                    : null,
+            snow:
+                N !== null && N.flakes > 0
+                    ? {
+                          n: Math.round(N.flakes),
+                          speed: 160 * N.speed,
+                          size: N.size,
+                          sway: N.sway,
+                          bright: N.bright,
+                          drift: SNOWG.drift,
+                          gust: SG !== null ? SNOWG.level * SG.strength : 0,
+                          eye: [w.c.x, w.c.y, w.c.z],
+                          o: [dx / flat, dy / flat],
+                          l: [w.rightX, w.rightY],
+                          tan: [(snowH * shape.widen) / Math.max(0.3, Math.cos(pitch)), Math.tan(Math.min(1.4, pitch + Math.atan(snowV)))],
+                          ground: sq.ground,
+                          top: sq.top,
+                          reach: N.reach,
+                          shape,
+                      }
+                    : null,
+        };
+        if (room === null || room.amount < 0.999) return air;
+        return { ...air, snow: null, ground: null, fog: null, lamps: null, festive: [], windows: null, sky: null, day: null };
     }
 
     // One frame of the pass (the probe's buildFrame, the groups of the day normal look).
@@ -2565,23 +3088,9 @@ startBox('lobby', (feature) => {
                 rainGains(soundWanted());
             }
         } else GUST.last = 0;
-        // the snow's wind of this moment (26j): the wind, a slow breeze (never below a third of it), and the snow gusts; the wind
-        // sound follows the gusts a few times a second
-        const sg = snowGustNow(nowMs);
+        stepSnowWind(L, nowMs);
         const N = L.snow;
         const SG = L.snowGusts;
-        if (N !== null) {
-            const t = nowMs / 1000;
-            const breeze = 1 + 0.5 * Math.sin(t * 0.23) * Math.sin(t * 0.071 + 1.3);
-            const dir = N.wind < 0 ? -1 : 1;
-            const speed = N.wind * 120 * breeze + (SG !== null ? dir * sg * SG.strength * 900 : 0);
-            if (SNOWG.last !== 0) SNOWG.drift += speed * Math.min(0.1, Math.max(0, (nowMs - SNOWG.last) / 1000));
-            SNOWG.last = nowMs;
-            if (SG !== null && nowMs - SNOWG.soundAt > 150) {
-                SNOWG.soundAt = nowMs;
-                snowGains(soundWanted());
-            }
-        } else SNOWG.last = 0;
         // the Halloween night (26k): the haunted lamps and the spooky sounds
         if (L.haunt !== null && L.flicker !== null) {
             if (HAUNT.next === 0) HAUNT.next = nowMs + 8000;
@@ -3795,8 +4304,11 @@ startBox('lobby', (feature) => {
         const s = scene;
         const ps = passScene;
         const api = kaspLobbyPass;
-        if (n === null || n.pass === undefined || s === null || ps === null || passBroken || broken) return;
+        if (n === null || n.pass === undefined || s === null || ps === null || passBroken || broken || gameOwn) return;
         if (performance.now() - lobbyTickAt > LOBBY_TICK_MS) return;
+        // a square look before the square is in the scene: the game's picture as it is (the room's stages painted the room's outside
+        // over the square's town, a dark blue background until the square was found)
+        if (ps.square === null && look.square != null) return;
         const p = n.pass;
         try {
             const world = invoke(s.system, n.world, []);
@@ -3808,10 +4320,17 @@ startBox('lobby', (feature) => {
             const pos = readVector(bag(camera, p.position), n);
             if (gpu === null || gpuGl !== gl) {
                 gpu?.dispose();
-                gpu = api.make(gl);
+                const early = warmed.get(gl);
+                dropWarmed(gl);
+                gpu = early ?? api.make(gl);
                 gpuGl = gl;
+                gpuEarly = early !== undefined;
             }
-            gpu.draw(buildFrame(vp, pos, ps));
+            // made during the loading screen: never waited for (the game's picture alone until the card is done, long before the
+            // lobby shows); made only now (no early context): checked now, as before
+            if (!gpu.ready(!gpuEarly)) return;
+            if (ps.square !== null) gpu.drawSquare(buildSquareFrame(vp, pos, ps.square, s, ps.box));
+            else gpu.draw(buildFrame(vp, pos, ps));
             passFrames++;
         } catch {
             stopPass();
@@ -3887,6 +4406,14 @@ startBox('lobby', (feature) => {
         removesPart,
         removedTag,
         frame: feature.guard(frame),
+        tune: feature.hook(tune, () => 'off'),
+        // for the tuning panel: every look's preset (each group's shape) and the camera
+        get looks() {
+            return LOOKS;
+        },
+        get pose() {
+            return POSE;
+        },
         drone: feature.guard((system: unknown): void => droneApi?.drone(system)),
         // off or broken: the equip goes out at once, with no show (the game's own answer)
         equipShow: feature.hook(startShow, (equip: () => Promise<KaspComboReport>) => equip()),
@@ -3906,10 +4433,12 @@ startBox('lobby', (feature) => {
                 passFrames,
                 passBroken,
                 passParts: passScene === null ? 0 : passScene.parts.length,
+                square: passScene === null ? null : passScene.square,
+                squareModel: kaspSquareModel.last(),
                 hangarModel: standard !== null ? 'ready' : standardState,
                 rings: standard === null ? null : standard.rings,
                 equipSizes: sizeInfo,
-                look: lookName,
+                look: gameOwn ? 'game' : look === LOOKS[lookName] ? lookName : lookName + ' (tuned)',
                 nightPictures: nightPics !== null ? `ready in ${nightMs} ms` : nightState,
                 lensPictures: lensAsset !== null ? 'ready' : lensState,
                 greySky: skyAsset !== null ? `ready in ${skyMs} ms` : skyState,

@@ -295,6 +295,11 @@ interface KaspLobby {
     // are removed from the model itself. The look's tag says which pieces, for the name the made model is saved under.
     readonly removesPart: (name: string) => boolean;
     readonly removedTag: () => string;
+    // The tuning panel's console hook (46a): a whole look to run from the next frame, or "game" for the game's own light, and a camera
+    // pose (seven numbers); nothing else calls it. The presets and the camera, read only, for the panel.
+    readonly tune: (next: unknown, pose?: unknown) => string;
+    readonly looks: unknown;
+    readonly pose: unknown;
     // Called by the game's drone system as the last thing of its own update (26c).
     readonly drone: (system: unknown) => void;
     // The lobby equip show (31c2): lobby_combos.ts hands it the equip when a combo is equipped from the lobby's Combos window; the
@@ -333,6 +338,13 @@ interface KaspPageSettings {
 
 // Published by src/injector.ts with its one fetch wrapper (audit 2026-11-30, F-81). fetch: the page's own fetch, which asks no part;
 // hangar: set by hangar_files.ts, its answer for a request (asked after the old pictures' part), or null to let it go out.
+// The game's own WebGL2 context, noted by the injector when the game makes it (46, loading), and the lobby's call for it (null until
+// lobby.ts sets it): the lobby builds its graphics programs on it during the loading screen.
+interface KaspGraphics {
+    gl: WebGL2RenderingContext | null;
+    made: ((gl: WebGL2RenderingContext) => void) | null;
+}
+
 interface KaspRequests {
     readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
     hangar: ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response> | null) | null;
@@ -416,6 +428,7 @@ interface Window {
     // The owner's console command (build-plan 34e, core/status.ts): prints what the extension did and each world's feature boxes.
     __kaspStatus?: () => void;
     __kaspRequests?: KaspRequests;
+    __kaspGraphics?: KaspGraphics;
     __kaspLobby?: KaspLobby;
     // For the owner's console checks (26d step 10, lobby_search.ts): stop or start the search's sound.
     __kaspSearchSound?: { readonly stop: () => void; readonly play: () => void };

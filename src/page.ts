@@ -9,6 +9,7 @@ import './modules/garage/combo_anim';
 import './modules/garage/showroom';
 import './modules/garage/showroom_glide';
 import './modules/lobby/lobby_looks';
+import './modules/lobby/square_model';
 import './modules/lobby/hangar_files';
 import './modules/lobby/lobby_pass';
 import './modules/lobby/drone_roasts';
