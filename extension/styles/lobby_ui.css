@@ -2021,6 +2021,33 @@ html[data-kasp-lobby-ui] .NewsComponentStyle-newsItemSeparator {
     background: rgb(255 255 255 / 0.08) !important;
 }
 
+/* the chat icon's count of unread private messages (lobby_ui.ts marks <html> with it, owner 2026-12-17), the PRIVATE switch's red
+   count, while the chat is closed. The game's own yellow dot (its picture beside the icon) goes: it is drawn once with the bar, so it
+   missed messages that came while the lobby was on screen and lit up for public messages addressed to the player. */
+html[data-kasp-lobby-ui] .FooterComponentStyle-chatButton > img {
+    display: none !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-pm-unread]:not([data-kasp-at-chat]) .FooterComponentStyle-chatButton::after {
+    content: var(--kasp-pm-unread);
+    position: absolute;
+    top: 0.35em;
+    right: 0.3em;
+    min-width: 1.35em;
+    height: 1.35em;
+    padding: 0 0.35em;
+    box-sizing: border-box;
+    border-radius: 0.7em;
+    background: #ff4d6d;
+    box-shadow: 0 0 0.5em rgb(255 77 109 / 0.6);
+    color: #fff;
+    font-size: 0.8em;
+    font-weight: 700;
+    line-height: 1.35em;
+    text-align: center;
+    pointer-events: none;
+}
+
 /* the open one's button in the bottom left bar stays lit */
 html[data-kasp-lobby-ui][data-kasp-at-news] .FooterComponentStyle-newsButton,
 html[data-kasp-lobby-ui][data-kasp-at-chat] .FooterComponentStyle-chatButton {
@@ -2568,11 +2595,40 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuCompone
     min-width: 0 !important;
     height: auto !important;
     min-height: 0 !important;
-    margin: 0 0 0.9em !important;
-    padding: 0.8em 0.9em 1.6em !important;
+    /* 0.6 em in from the dock's edge, as the chat's bar (owner 2026-12-17: it touched the edge); the right padding gives that room
+       back, so the rows keep their place */
+    margin: 0 0.6em 0.9em 0 !important;
+    padding: 0.8em 0.3em 1.6em 0.9em !important;
     box-sizing: border-box !important;
     overflow-x: hidden !important;
     overflow-y: auto !important;
+    /* the chat's scroll bar (45a, owner 2026-12-17): the game's thin standard bar (scrollbar-width and scrollbar-color, from its
+       overflowScrollFriends style) is cleared, as Chrome skips the ::-webkit-scrollbar rules below while either is set */
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+}
+
+/* its look: the chat's own (0.5 em, a 15 % white handle with 5 px round ends, no track); display block, as the game hides custom
+   scroll bars page-wide */
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) :is(.FriendListComponentStyle-scrollCommunity, .TableComponentStyle-tBody)::-webkit-scrollbar {
+    display: block !important;
+    width: 0.5em !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) :is(.FriendListComponentStyle-scrollCommunity, .TableComponentStyle-tBody)::-webkit-scrollbar-track {
+    /* level with the first and the last row: the box's top and bottom padding (owner 2026-12-17) */
+    margin: 0.8em 0 1.6em !important;
+    background: none !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) :is(.FriendListComponentStyle-scrollCommunity, .TableComponentStyle-tBody)::-webkit-scrollbar-thumb {
+    border: 0 !important;
+    border-radius: 5px !important;
+    background: rgb(255 255 255 / 0.15) !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) :is(.FriendListComponentStyle-scrollCommunity, .TableComponentStyle-tBody)::-webkit-scrollbar-button {
+    display: none !important;
 }
 
 /* the fade: on the requests' table body itself (a short list), and for the friends on the box round their list, which does not
@@ -3003,13 +3059,31 @@ html[data-kasp-lobby-ui] .ChatComponentStyle-chatUserLabelsContainer {
     margin-bottom: 0.15em !important;
 }
 
-/* the time: small and quiet, at the end of the text, kept to the bubble's right */
+/* the time: small and quiet, in a strip of its own on the bubble's right, level with the text's last line (45a, owner 2026-12-17:
+   a one-line message as long as a bubble may be pushed its time onto a line of its own). The text keeps the 82 % limit; the strip
+   (3 em) is added to the bubble's right padding and to its limit, so a long line never pushes the time down. The game draws the
+   time at the end of the message's text box, so that box holds it: placed from the box's bottom right corner, into the strip. */
+html[data-kasp-lobby-ui] .ChatComponentStyle-messageRow:has(.ChatComponentStyle-timeContainer) {
+    max-width: calc(82% + 3em) !important;
+    padding-right: calc(0.8em + 3em) !important;
+}
+
+html[data-kasp-lobby-ui] .ChatComponentStyle-messageRow > :has(> .ChatComponentStyle-timeContainer) {
+    position: relative !important;
+}
+
+/* its sizes in its own letters (0.75 of the bubble's): 4 em is the 3 em strip, 3.2 em its width, 1.8 em the text's line height */
 html[data-kasp-lobby-ui] .ChatComponentStyle-timeContainer {
-    float: right !important;
+    position: absolute !important;
+    right: -4em !important;
+    bottom: 0 !important;
+    width: 3.2em !important;
     height: auto !important;
-    margin: 0.35em 0 0 0.8em !important;
+    margin: 0 !important;
     font-size: 0.75em !important;
-    line-height: 1.4 !important;
+    line-height: 1.8em !important;
+    text-align: right !important;
+    white-space: nowrap !important;
     color: var(--kasp-lu-muted) !important;
 }
 
@@ -3134,7 +3208,18 @@ html[data-kasp-lobby-ui] .ChatComponentStyle-messagesContainer {
    box's own inner padding, and a scroll bar runs the box's whole height, padding included; so its track keeps the same 0.7 em off the
    box's foot (the game draws the chat's own scroll bar, which takes a track margin) */
 html[data-kasp-lobby-ui] .ChatComponentStyle-messagesContainer::-webkit-scrollbar-track {
+    margin-top: 1em;
     margin-bottom: 0.7em;
+}
+
+/* its top edge fades out instead of cutting the messages with a straight line under the title bar or the GENERAL | PRIVATE bar
+   (owner 2026-12-17), the friends lists' way: one fixed fade on the box, 1 em, with the same room over the first message, so a
+   message at rest is never in it, and the scroll bar starts under it (its track's top margin above). Fixed: a fade that follows the
+   scroll repaints the whole list every frame. */
+html[data-kasp-lobby-ui] .ChatComponentStyle-messagesContainer {
+    padding-top: 1em !important;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 1em) !important;
+    mask-image: linear-gradient(180deg, transparent 0, #000 1em) !important;
 }
 
 /* the news list's scroll bar: the chat's own (owner 2026-11-23: "the same scrollbar colour as in the chat tab"). The game gives the
@@ -3156,6 +3241,223 @@ html[data-kasp-lobby-ui] .NewsComponentStyle-newsContainer::-webkit-scrollbar-th
     border: 0 !important;
     border-radius: 5px !important;
     background: rgb(255 255 255 / 0.15) !important;
+}
+
+/* the GENERAL | PRIVATE bar (build-plan 45b and 45c, the owner's pick A1 of blueprint/reference/lobby-chat/private-tab.html; lobby_ui.ts
+   puts it in the chat window and fills it): a row under the title bar with the two buttons in a dark bar like the dock's tabs, and in
+   PRIVATE (data-private) a second row of player chips, each a face, the name and its unread count. Placed over the window's top like the
+   title bar's own parts, so the game's layout is untouched; the messages box (inside a box of the game's own) starts under it (the game's own top is 3.5 em). Hidden in
+   the clan chat. */
+html[data-kasp-lobby-ui] .kasp-pm {
+    position: absolute;
+    top: var(--kasp-dock-head);
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm[hidden] {
+    display: none;
+}
+
+html[data-kasp-lobby-ui] .ChatComponentStyle-chatWindow:has(> .kasp-pm:not([hidden])) .ChatComponentStyle-messagesContainer {
+    top: calc(var(--kasp-dock-head) + 3.5em) !important;
+}
+
+html[data-kasp-lobby-ui] .ChatComponentStyle-chatWindow:has(> .kasp-pm[data-private]:not([hidden], [data-empty])) .ChatComponentStyle-messagesContainer {
+    top: calc(var(--kasp-dock-head) + 6.5em) !important;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs {
+    align-self: center;
+    display: flex;
+    gap: 0.2em;
+    margin: 0.4em 0;
+    padding: 0.25em;
+    border-radius: 0.75em;
+    background: rgb(0 0 0 / 0.3);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs > button,
+html[data-kasp-lobby-ui] .kasp-pm-chip {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs > button {
+    /* a bit bigger than A1's (owner 2026-12-17) */
+    gap: 0.45em;
+    height: 2.1em;
+    padding: 0 1.15em;
+    border-radius: 0.6em;
+    font-size: 0.85em;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: var(--kasp-lu-muted);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs > button:hover {
+    color: #fff;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs > button.kasp-pm-on {
+    color: #fff;
+    background: rgb(255 255 255 / 0.14);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-tabs svg {
+    width: 1.15em;
+    height: 0.9em;
+}
+
+/* the chips: a second switch under the first (owner 2026-12-17: the lined row was ugly), in the same dark rounded tray, centred and as
+   wide as its chips (at most the chat's width less the dock's 0.7 em edges, then it scrolls sideways) */
+html[data-kasp-lobby-ui] .kasp-pm-chips {
+    display: none;
+    align-self: center;
+    gap: 0.2em;
+    align-items: center;
+    max-width: calc(100% - 1.4em);
+    margin-bottom: 0.45em;
+    padding: 0.25em;
+    box-sizing: border-box;
+    border-radius: 0.75em;
+    background: rgb(0 0 0 / 0.3);
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+    /* a side with more chips hidden past it fades over its last 2 em (lobby_ui.ts marks it as the row moves), as the mode tiles do */
+    -webkit-mask: linear-gradient(90deg, transparent, #000 var(--kasp-pm-fade-left), #000 calc(100% - var(--kasp-pm-fade-right)), transparent);
+    mask: linear-gradient(90deg, transparent, #000 var(--kasp-pm-fade-left), #000 calc(100% - var(--kasp-pm-fade-right)), transparent);
+    transition: --kasp-pm-fade-left 0.2s, --kasp-pm-fade-right 0.2s;
+}
+
+@property --kasp-pm-fade-left {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --kasp-pm-fade-right {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-chips[data-cut-left] {
+    --kasp-pm-fade-left: 2em;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-chips[data-cut-right] {
+    --kasp-pm-fade-right: 2em;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm[data-private]:not([data-empty]) .kasp-pm-chips {
+    display: flex;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-chip {
+    flex: none;
+    gap: 0.5em;
+    height: 2.4em;
+    padding: 0 0.9em 0 0.3em;
+    border-radius: 0.6em;
+    /* the player's own colour: his face's background (lobby_ui.ts sets it), so each chip matches its face (owner 2026-12-17) */
+    background: var(--kasp-pm-back, rgb(255 255 255 / 0.08));
+    font-size: 0.85em;
+    font-weight: 500;
+    color: #a2ff6a;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-chip:hover {
+    background: linear-gradient(rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.1)), var(--kasp-pm-back, transparent);
+}
+
+/* the picked talk: its own colour, lit, with the private tint's edge and a white name */
+html[data-kasp-lobby-ui] .kasp-pm-chip.kasp-pm-on {
+    background: linear-gradient(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.14)), var(--kasp-pm-back, transparent);
+    box-shadow: inset 0 0 0 1.5px hsl(275 90% 75% / 0.7);
+    color: #fff;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-face {
+    width: 1.8em;
+    height: 1.8em;
+    border-radius: 50%;
+    background: center / cover no-repeat;
+}
+
+/* PRIVATE with no talk yet: centred in the empty list's place (under the bar, over the message line), a round envelope badge in the
+   private tint, a title and a muted hint; it takes no clicks */
+html[data-kasp-lobby-ui] .kasp-pm-empty {
+    position: absolute;
+    top: calc(var(--kasp-dock-head) + 3.5em);
+    bottom: 4.3em;
+    left: 0;
+    right: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    padding: 0 3em;
+    text-align: center;
+    pointer-events: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-empty[hidden] {
+    display: none;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-empty-icon {
+    display: grid;
+    place-items: center;
+    width: 4em;
+    height: 4em;
+    margin-bottom: 0.4em;
+    border-radius: 50%;
+    background: hsl(275 70% 60% / 0.16);
+    box-shadow: inset 0 0 0 1px hsl(275 90% 75% / 0.3);
+    color: hsl(275 90% 82%);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-empty-icon svg {
+    width: 1.7em;
+    height: 1.35em;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-empty > b {
+    font-size: 1em;
+    font-weight: 600;
+    color: #fff;
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-empty > span:last-child {
+    max-width: 22em;
+    font-size: 0.85em;
+    line-height: 1.4;
+    color: var(--kasp-lu-muted);
+}
+
+html[data-kasp-lobby-ui] .kasp-pm-count {
+    min-width: 1.5em;
+    height: 1.5em;
+    padding: 0 0.4em;
+    box-sizing: border-box;
+    border-radius: 0.75em;
+    background: #ff4d6d;
+    box-shadow: 0 0 0.5em rgb(255 77 109 / 0.6);
+    color: #fff;
+    font-size: 0.9em;
+    font-weight: 700;
+    line-height: 1.5em;
+    letter-spacing: 0;
+    text-align: center;
 }
 
 /* the message line: a dark rounded box like the tabs' bar, the send button a green square beside it */

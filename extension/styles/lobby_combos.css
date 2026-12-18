@@ -398,9 +398,9 @@ html[data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
     & .kasp-lc-st-failed { color: #ff6b6b; }
 
     /* the cards, two a row, scrolling as the friends list does (lobby_ui.css): the same padding, 0.9em clear of the foot, its top and
-       bottom edges faded by the box round it. Its scroll bar is the friends list's, copied from the game's overflowScrollFriends style
-       (the game puts that style on the page only once the friends list has been drawn, so it cannot be borrowed: owner 2026-12-01): a
-       thin bar, its handle white at 15 %, no track. Chrome draws these two over the game's ::-webkit-scrollbar rules. */
+       bottom edges faded by the box round it. Its scroll bar is the chat's, like the friends list's (45a, owner 2026-12-17): 0.5 em, a
+       15 % white handle with 5 px round ends, no track, 0.6 em in from the edge and level with the first and last card; display block,
+       as the game hides custom scroll bars page-wide. */
     & .kasp-lc-box {
         flex: 1 1 auto;
         min-height: 0;
@@ -413,19 +413,22 @@ html[data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
         flex: 1 1 auto;
         min-width: 0;
         min-height: 0;
-        margin: 0 0 0.9em;
-        padding: 0.8em 0.9em 1.6em;
+        margin: 0 0.6em 0.9em 0;
+        padding: 0.8em 0.3em 1.6em 0.9em;
         box-sizing: border-box;
         overflow-x: hidden;
         overflow-y: auto;
-        scrollbar-width: thin;
-        scrollbar-color: rgb(255 255 255 / 0.15) transparent;
         display: grid;
         grid-template-columns: 1fr 1fr;
         grid-auto-rows: 9em;
         gap: 0.8em;
         align-content: start;
     }
+
+    & .kasp-lc-list::-webkit-scrollbar { display: block !important; width: 0.5em; }
+    & .kasp-lc-list::-webkit-scrollbar-track { margin: 0.8em 0 1.6em; background: none; }
+    & .kasp-lc-list::-webkit-scrollbar-thumb { border: 0; border-radius: 5px; background: rgb(255 255 255 / 0.15); }
+    & .kasp-lc-list::-webkit-scrollbar-button { display: none; }
 
     /* a card: the garage's (its glass, the game's thin ring, the picked one's white ring, the worn one's green tick) */
     & .kasp-lc-card {

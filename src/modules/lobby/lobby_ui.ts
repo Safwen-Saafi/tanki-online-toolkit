@@ -328,13 +328,18 @@ export const kaspDock: KaspDock | undefined = (function () {
         return h >>> 0;
     }
 
+    // the face's background colour, which the private chat's chip of that player takes too (owner 2026-12-17)
+    function faceBackOf(name: string): string {
+        return BACKS[(nameHash(name) >>> 6) % BACKS.length];
+    }
+
     function faceOf(name: string): string {
         const known = faces.get(name);
         if (known !== undefined) return known;
         const h = nameHash(name);
         const [helmet, rim] = HELMETS[h % HELMETS.length];
         const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
-            + `<rect width="64" height="64" fill="${BACKS[(h >>> 6) % BACKS.length]}"/>`
+            + `<rect width="64" height="64" fill="${faceBackOf(name)}"/>`
             + `<ellipse cx="32" cy="41" rx="17" ry="16" fill="${SKINS[(h >>> 3) % SKINS.length]}"/>`
             + `<path d="M12 33q0-23 20-23t20 23z" fill="${helmet}"/><path d="M10 31h44a3 3 0 0 1 0 6H10a3 3 0 0 1 0-6z" fill="${rim}"/>`
             + EMBLEMS[(h >>> 18) % EMBLEMS.length] + EYES[(h >>> 9) % EYES.length] + MOUTHS[(h >>> 12) % MOUTHS.length]
@@ -367,6 +372,10 @@ export const kaspDock: KaspDock | undefined = (function () {
         }
     });
 
+    // whether a name is the player's own, read once per name: reading it (the label's cursor) makes the browser work out the chat's
+    // styles there and then, and a GENERAL | PRIVATE switch brings a whole list of new rows at once
+    const mine = new Map<string, boolean>();
+
     function markChat(list: HTMLElement): void {
         // read: each new row's sender and whether it is the player's own
         const fresh: { row: HTMLElement; name: string; me: boolean; to: boolean }[] = [];
@@ -377,7 +386,12 @@ export const kaspDock: KaspDock | undefined = (function () {
             if (!(first instanceof HTMLElement)) continue;
             const name = (first.textContent ?? '').trim().replace(/[\s:\u2013\u2014]+$/u, '').replace(/^\[[^\]]*\]\s*/u, '');
             if (name === '') continue;
-            fresh.push({ row: child, name, me: getComputedStyle(first).cursor !== 'pointer', to: labels.length > 1 });
+            let me = mine.get(name);
+            if (me === undefined) {
+                me = getComputedStyle(first).cursor !== 'pointer';
+                mine.set(name, me);
+            }
+            fresh.push({ row: child, name, me, to: labels.length > 1 });
         }
         // write: the marks, then the runs over the whole list
         const codes: { readonly button: HTMLButtonElement; readonly line: string }[] = [];
@@ -400,6 +414,7 @@ export const kaspDock: KaspDock | undefined = (function () {
             prev = row;
         }
         prev?.toggleAttribute('data-kasp-chat-more', false);
+        if (switching) finishSwitch();
     }
 
     // A combo's chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): a message from someone else
@@ -507,6 +522,242 @@ export const kaspDock: KaspDock | undefined = (function () {
         chatList = list;
         chatWatch.observe(list, { childList: true });
         markChat(list);
+        // the window itself: the game holds the list in a box of its own (its messages part), which has no message box in it
+        const chatWindow = list.closest(dot(GAME_CLASS.chatWindow));
+        if (chatWindow instanceof HTMLElement) addPrivateBar(chatWindow);
+    }
+
+    // The chat's GENERAL | PRIVATE bar under its title bar (build-plan 45b and 45c, the owner's pick A1 of
+    // blueprint/reference/lobby-chat/private-tab.html): PRIVATE with the count of unread private messages; in PRIVATE one chip per
+    // player, newest talk first, each with its own count, the picked one showing only that talk. The talks, the view and the redraw
+    // are the injector's (window.__kaspPrivateChat, private_chat.ts): the game's chat draws the picked talk with its own rows. Put in
+    // the chat window each time it is drawn, and drawn again on each 'kasp-private-chat' (a new private message, a count, the view);
+    // hidden in the clan chat. Without the injector's part (its hooks not in this game build) there is no bar and the chat is the game's.
+    type PmWord = 'general' | 'private' | 'none' | 'hint' | 'to';
+    const PM_WORDS: Readonly<Record<'EN' | 'RU', Readonly<Record<PmWord, string>>>> = {
+        EN: { general: 'GENERAL', private: 'PRIVATE', none: 'No private messages yet', hint: 'Private messages you send and get show up here.', to: 'To {name}…' },
+        RU: { general: 'ОБЩИЙ', private: 'ЛИЧНЫЕ', none: 'Личных сообщений пока нет', hint: 'Здесь появятся личные сообщения, которые ты отправишь или получишь.', to: 'Сообщение для {name}…' },
+    };
+    const pmSay = (key: PmWord): string => PM_WORDS[window.__kaspPage?.language() === 'RU' ? 'RU' : 'EN'][key];
+    const ENVELOPE = '<svg viewBox="0 0 18 14" aria-hidden="true"><rect x="1" y="1" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 2l7 6 7-6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
+    let privateBar: HTMLElement | null = null;
+    // PRIVATE with no talk yet (owner 2026-12-17: a lone line in the chips row was ugly): no chips row, and in the middle of the empty
+    // list a round envelope badge, a title and a hint, in the private tint
+    let privateEmpty: HTMLElement | null = null;
+    // Step 6: the chat box sends to the picked player, and stays clean (owner 2026-12-17: no "name: " in it). The game reads a
+    // message's address from the start of its text ("name: text" private, "name; text" addressed); the injector's patchChatAddress
+    // makes a text with none go privately to the picked talk, and keeps the game from writing that player's "name: " back into the box
+    // after a send. Here: the box's grey hint says who gets it ("To name…", the game's own hint again in GENERAL), and a click on the
+    // bar puts the caret in the box. A "name: " for the picked player already in the box (from before) is taken off once.
+    let addressed: string | null = null;
+    let focusBox = false;
+
+    // the game's chat box: the chat window's last text field (it has no class of its own; lobby_combos.ts's share finds it the same way)
+    function chatBox(chatWindow: Element): HTMLInputElement | null {
+        const all = chatWindow.querySelectorAll<HTMLInputElement>('input:not([type="hidden"], [type="checkbox"], [type="radio"])');
+        return all[all.length - 1] ?? null;
+    }
+
+    function addressBox(chatWindow: Element, view: string | null): void {
+        const box = chatBox(chatWindow);
+        if (box === null) return;
+        const to = view === null || view === '' ? null : view;
+        if (to !== addressed) {
+            addressed = to;
+            // the game's own hint, kept on the box while ours shows
+            if (box.dataset.kaspHint === undefined) box.dataset.kaspHint = box.placeholder;
+            box.placeholder = to === null ? box.dataset.kaspHint : pmSay('to').replace('{name}', to);
+            if (to !== null && box.value.startsWith(`${to}: `)) {
+                const text = box.value.slice(to.length + 2);
+                // the game's box is a React field: its own value setter, then an input event, or React puts its old text back
+                const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box) as object, 'value')?.set;
+                if (setter === undefined) box.value = text;
+                else setter.call(box, text);
+                box.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+        }
+        if (focusBox) box.focus();
+    }
+
+    function countBadge(count: number): HTMLElement {
+        const badge = document.createElement('span');
+        badge.className = 'kasp-pm-count';
+        badge.textContent = count > 99 ? '99+' : String(count);
+        return badge;
+    }
+
+    function addPrivateBar(chatWindow: HTMLElement): void {
+        const api = window.__kaspPrivateChat;
+        if (api === undefined || chatWindow.querySelector(':scope > .kasp-pm') !== null) return;
+        const bar = document.createElement('div');
+        bar.className = 'kasp-pm';
+        const tabs = document.createElement('div');
+        tabs.className = 'kasp-pm-tabs';
+        const general = document.createElement('button');
+        general.type = 'button';
+        general.dataset.pm = 'general';
+        const priv = document.createElement('button');
+        priv.type = 'button';
+        priv.dataset.pm = 'private';
+        tabs.append(general, priv);
+        const chips = document.createElement('div');
+        chips.className = 'kasp-pm-chips';
+        bar.append(tabs, chips);
+        feature.onElement(bar, 'click', (event) => {
+            const button = event.target instanceof Element ? event.target.closest('button') : null;
+            if (button === null) return;
+            const view = api.view();
+            let next: string | null | undefined;
+            if (button.dataset.pm === 'general' && view !== null) next = null;
+            else if (button.dataset.pm === 'private' && view === null) next = api.talks()[0]?.partner ?? '';
+            else if (button.dataset.partner !== undefined && button.dataset.partner !== view) next = button.dataset.partner;
+            if (next === undefined) return;
+            // the redraw that follows writes the address and puts the caret in the box
+            focusBox = true;
+            startSwitch();
+            api.show(next);
+        });
+        // the chips glide sideways under the mouse wheel (the page's one glide, the mode tiles' too), as there is no up and down in
+        // one row; without the glide they jump
+        const glide = kaspGlide.glider(false);
+        feature.onElement(chips, 'wheel', (event: WheelEvent) => {
+            if (chips.scrollWidth <= chips.clientWidth || event.ctrlKey) return;
+            event.preventDefault();
+            if (glide !== null) glide.notch(chips, false, event);
+            else chips.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+        }, { passive: false });
+        feature.onElement(chips, 'scroll', () => chipEdges(chips), { passive: true });
+        const empty = document.createElement('div');
+        empty.className = 'kasp-pm-empty';
+        empty.hidden = true;
+        const badge = document.createElement('span');
+        badge.className = 'kasp-pm-empty-icon';
+        badge.innerHTML = ENVELOPE;
+        const title = document.createElement('b');
+        const hint = document.createElement('span');
+        empty.append(badge, title, hint);
+        chatWindow.append(bar, empty);
+        privateBar = bar;
+        privateEmpty = empty;
+        // a new chat window has a new box: the picked talk's address is written in it again, and the picked chip is put in sight
+        addressed = null;
+        drawnView = undefined;
+        drawPrivateBar();
+    }
+
+    // A GENERAL | PRIVATE or chip switch shows in one frame: the bar (and the chips row, which moves the list's top) changes only once
+    // the game has drawn the new list's rows (markChat, before the frame is painted), and the list is put at its foot then. The game
+    // does that a frame later, and only if the list was at its foot, so the new list showed first at the old place and then jumped.
+    // When no row changes (two empty views), the bar changes two frames after the click.
+    let switching = false;
+
+    function startSwitch(): void {
+        switching = true;
+        feature.frame(() => feature.frame(finishSwitch));
+    }
+
+    function finishSwitch(): void {
+        if (!switching) return;
+        switching = false;
+        drawPrivateBar();
+        const list = chatList;
+        if (list !== null && list.isConnected) list.scrollTop = list.scrollHeight;
+    }
+
+    function onPrivateChange(): void {
+        markDockCount();
+        if (!switching) drawPrivateBar();
+    }
+
+    // The unread private messages on the bottom bar's chat icon (owner 2026-12-17), in place of the game's yellow dot: the game draws
+    // its bar's buttons once, with the "new private message" flag as it was then, so the dot missed a message that came while the
+    // lobby was on screen, and lit up for public messages addressed to the player too. The count is on <html> (lobby_ui.css draws it
+    // on the icon while the chat is closed, and hides the game's dot): a mark while there is one, and its text.
+    function markDockCount(): void {
+        const html = document.documentElement;
+        const unread = window.__kaspPrivateChat?.talks().reduce((sum, talk) => sum + talk.unread, 0) ?? 0;
+        html.toggleAttribute('data-kasp-pm-unread', unread > 0);
+        if (unread > 0) html.style.setProperty('--kasp-pm-unread', `"${unread > 99 ? '99+' : unread}"`);
+        else html.style.removeProperty('--kasp-pm-unread');
+    }
+
+    // the view the bar last drew, to know when its picked chip is new
+    let drawnView: string | null | undefined;
+
+    // A long chips row (owner 2026-12-17: 20 talks) melts away on a side where more chips are hidden, the mode tiles' way: lobby_ui.css
+    // fades that side, marked here at each step of its scroll.
+    function chipEdges(chips: HTMLElement): void {
+        const end = chips.scrollWidth - chips.clientWidth;
+        chips.toggleAttribute('data-cut-left', chips.scrollLeft > 1);
+        chips.toggleAttribute('data-cut-right', chips.scrollLeft < end - 1);
+    }
+
+    function drawPrivateBar(): void {
+        const api = window.__kaspPrivateChat;
+        const bar = privateBar;
+        if (api === undefined || bar === null) return;
+        if (!bar.isConnected) {
+            privateBar = null;
+            return;
+        }
+        const view = api.view();
+        const talks = api.talks();
+        bar.hidden = api.clan();
+        bar.toggleAttribute('data-private', view !== null);
+        const [general, priv] = bar.querySelectorAll<HTMLButtonElement>('.kasp-pm-tabs > button');
+        const chips = bar.querySelector<HTMLElement>('.kasp-pm-chips');
+        if (general === undefined || priv === undefined || chips === null) return;
+        general.textContent = pmSay('general');
+        general.classList.toggle('kasp-pm-on', view === null);
+        priv.innerHTML = ENVELOPE;
+        priv.append(pmSay('private'));
+        priv.classList.toggle('kasp-pm-on', view !== null);
+        const unread = talks.reduce((sum, talk) => sum + talk.unread, 0);
+        if (view === null && unread > 0) priv.append(countBadge(unread));
+        const scrolled = chips.scrollLeft;
+        chips.replaceChildren();
+        const none = view !== null && talks.length === 0;
+        bar.toggleAttribute('data-empty', none);
+        const empty = privateEmpty;
+        if (empty !== null) {
+            empty.hidden = !none || bar.hidden;
+            const [title, hint] = empty.querySelectorAll<HTMLElement>(':scope > b, :scope > span:last-child');
+            if (title !== undefined) title.textContent = pmSay('none');
+            if (hint !== undefined) hint.textContent = pmSay('hint');
+        }
+        if (view !== null) {
+            for (const talk of talks) {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'kasp-pm-chip';
+                chip.dataset.partner = talk.partner;
+                chip.classList.toggle('kasp-pm-on', talk.partner === view);
+                chip.style.setProperty('--kasp-pm-back', faceBackOf(talk.partner));
+                const face = document.createElement('span');
+                face.className = 'kasp-pm-face';
+                face.style.backgroundImage = faceOf(talk.partner);
+                const name = document.createElement('span');
+                name.textContent = talk.partner;
+                chip.append(face, name);
+                if (talk.unread > 0 && talk.partner !== view) chip.append(countBadge(talk.unread));
+                chips.append(chip);
+            }
+        }
+        chips.scrollLeft = scrolled;
+        // a new view puts its picked chip in sight (it may have been scrolled away, or be far down a long row)
+        const picked = view !== drawnView ? chips.querySelector<HTMLElement>('.kasp-pm-on') : null;
+        drawnView = view;
+        if (picked !== null) {
+            const row = chips.getBoundingClientRect();
+            const chip = picked.getBoundingClientRect();
+            const room = parseFloat(getComputedStyle(chips).fontSize) * 2;
+            if (chip.left < row.left + room) chips.scrollLeft -= row.left + room - chip.left;
+            else if (chip.right > row.right - room) chips.scrollLeft += chip.right - (row.right - room);
+        }
+        chipEdges(chips);
+        // the clan chat sends to the clan: its box gets the game's own hint back
+        if (bar.parentElement !== null) addressBox(bar.parentElement, bar.hidden ? null : view);
+        focusBox = false;
     }
 
     // The friends' rows in the dock (owner 2026-11-25): the game writes an online friend's state as one line, "ONLINE" or
@@ -963,8 +1214,9 @@ export const kaspDock: KaspDock | undefined = (function () {
     // timers and watchers away).
     feature.onOff(() => {
         for (const stop of [...waits]) stop();
-        for (const mark of ['data-kasp-lobby-ui', TRIP_MARK, CALM_MARK, SWAP_MARK, CLOSING_MARK]) document.documentElement.removeAttribute(mark);
-        for (const ours of document.querySelectorAll('.kasp-modes, .kasp-modes-arrow, .kasp-dock-tabs')) ours.remove();
+        for (const mark of ['data-kasp-lobby-ui', TRIP_MARK, CALM_MARK, SWAP_MARK, CLOSING_MARK, 'data-kasp-pm-unread']) document.documentElement.removeAttribute(mark);
+        document.documentElement.style.removeProperty('--kasp-pm-unread');
+        for (const ours of document.querySelectorAll('.kasp-modes, .kasp-modes-arrow, .kasp-dock-tabs, .kasp-pm, .kasp-pm-empty')) ours.remove();
         block.remove();
         note.remove();
         closing = null;
@@ -974,6 +1226,8 @@ export const kaspDock: KaspDock | undefined = (function () {
     // are added after this script)
     feature.listen<MouseEvent>(document, 'click', onDockClick, true);
     feature.listen<KeyboardEvent>(window, 'keydown', onDockKey, true);
+    // the private chat's bar, drawn again on each change of the talks (the injector fires it, only while it has a bar to feed)
+    feature.listen(window, 'kasp-private-chat', onPrivateChange);
     // for the Combos window's bar button (lobby_combos.ts): switch to it, or close it with the dock's closing animation
     const dock: KaspDock = {
         swapTo: (key) => {
