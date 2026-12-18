@@ -106,6 +106,10 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     const FOLDER_KEY = 'kasp_hangar_folder';
     const FOLDER_WAIT = 10000;
     const folderWaiters: Array<(at: string | null) => void> = [];
+    // The hangar lists come while the lobby loads. Outside the event the square's never comes, so the lists are read only until a
+    // battle is on with the hangar found: from then on the game's other lists (its tanks' parts, the map) go out unread. A battle
+    // before the hangar was found (a reload in a battle) does not count: the lobby's lists come after it.
+    let listsDone = false;
 
     const base = (): string | null => {
         const value = document.documentElement.getAttribute('data-kasp-hangar-base');
@@ -127,6 +131,7 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     async function answerMetaInfo(address: string, init?: RequestInit): Promise<Response> {
         const real = await call(address, init);
         // the normal hangar and the 2027 square both load during the event (in either order): each list is read until both are known
+        // (or until listsDone)
         if (!real.ok || (folder !== null && squareFolder !== null)) return real;
         let names: string[] = [];
         try {
@@ -1236,7 +1241,8 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     // This file's answer for a request in the game's folders, or null to let it go out.
     function answerFor(address: string, init?: RequestInit): Promise<Response> | null {
         try {
-            if ((folder === null || squareFolder === null) && /^https:\/\/[^/]*tankionline\.com\/.*\/meta\.info(\?|$)/.test(address)) return answerMetaInfo(address, init);
+            listsDone ||= folder !== null && document.documentElement.hasAttribute('data-kasp-at-battle');
+            if (!listsDone && (folder === null || squareFolder === null) && /^https:\/\/[^/]*tankionline\.com\/.*\/meta\.info(\?|$)/.test(address)) return answerMetaInfo(address, init);
             if (squareFolder !== null && plain(address) === squareFolder + '/object.a3d') return squareModel(address, init);
             if (wallTag !== '' && folder !== null && plain(address) === folder + '/gar1.webp') {
                 return answerMade('wall', `gar1${wallTag}.webp`, 'image/webp', () => wallPicture(address, init));

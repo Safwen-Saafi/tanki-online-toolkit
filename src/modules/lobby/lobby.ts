@@ -1173,12 +1173,13 @@ startBox('lobby', (feature) => {
         };
         wrapped = { renderer, name: p.frame, base, own };
     }
-    function squareBeforePicture(): void {
+    // run inside the game's own draw call, so through the box: nothing once the lobby is off
+    const squareBeforePicture = feature.guard((): void => {
         const s = scene;
         const n = names;
         if (s === null || n === null) return;
         checkParts(s, n);
-    }
+    });
     function unwrapFrame(): void {
         const w = wrapped;
         wrapped = null;
@@ -1473,7 +1474,7 @@ startBox('lobby', (feature) => {
     function loadEarly(): void {
         const graphics = window.__kaspGraphics;
         if (graphics !== undefined) {
-            graphics.made = warmGpu;
+            graphics.made = feature.guard(warmGpu);
             warmGpu(graphics.gl);
         }
         ensureStandard();
@@ -4390,7 +4391,8 @@ startBox('lobby', (feature) => {
     }
 
     // Switched off: a show still waiting sends its equip now (its timers are gone, so it would wait for ever) and ends with its sound;
-    // the lobby's sounds stop. The box has taken its listeners, timers and observer away.
+    // the lobby's sounds stop; a new graphics context of the game gets no programs any more, and those built early are put away. The
+    // box has taken its listeners, timers and observer away.
     feature.onOff(() => {
         const S = show;
         if (S !== null) {
@@ -4398,6 +4400,9 @@ startBox('lobby', (feature) => {
             dropShow(S);
         }
         sound.ctx?.suspend().catch(() => {});
+        const graphics = window.__kaspGraphics;
+        if (graphics !== undefined) graphics.made = null;
+        dropWarmed(null);
     });
 
     window.__kaspLobby = {

@@ -143,6 +143,26 @@ test('another look: a kept folder that is no longer the normal hangar is not use
     assert.deepEqual(await (await event).json(), NORMAL_LIST, 'the normal list, once the game asked it');
 });
 
+// The hangar lists come while the lobby loads: once a battle is on with the hangar found, the game's other lists go out unread.
+test("a battle with the hangar found: the game's other lists are no longer read", async () => {
+    const page = await openPage('night-snowy');
+    const OTHER = 'https://s.eu.tankionline.com/0/16/14/26/52/24/1/02/31/1/5321330/5555555/meta.info';
+    await page.ask(NORMAL + '/meta.info');
+    assert.ok(page.ask(OTHER) !== null, 'read in the lobby');
+    page.attributes.set('data-kasp-at-battle', '');
+    assert.equal(page.ask(OTHER), null, 'not read in a battle');
+    page.attributes.delete('data-kasp-at-battle');
+    assert.equal(page.ask(OTHER), null, 'nor after it');
+});
+
+test('a battle before the hangar was found (a reload in a battle): the hangar list is still read after it', async () => {
+    const page = await openPage('night-snowy');
+    page.attributes.set('data-kasp-at-battle', '');
+    assert.ok(page.ask(NORMAL + '/meta.info') !== null, 'read during the battle');
+    page.attributes.delete('data-kasp-at-battle');
+    assert.ok(page.ask(EVENT + '/meta.info') !== null, 'the event list too, in the lobby after it');
+});
+
 test('new-year-2027 during the event: the same square model in both slots is made once, both answers the same', async () => {
     const page = await openPage('new-year-2027');
     await page.ask(NORMAL + '/meta.info');

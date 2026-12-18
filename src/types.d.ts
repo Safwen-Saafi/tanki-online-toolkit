@@ -336,8 +336,6 @@ interface KaspPageSettings {
     readonly language: () => KaspLanguageCode;
 }
 
-// Published by src/injector.ts with its one fetch wrapper (audit 2026-11-30, F-81). fetch: the page's own fetch, which asks no part;
-// hangar: set by hangar_files.ts, its answer for a request (asked after the old pictures' part), or null to let it go out.
 // The game's own WebGL2 context, noted by the injector when the game makes it (46, loading), and the lobby's call for it (null until
 // lobby.ts sets it): the lobby builds its graphics programs on it during the loading screen.
 interface KaspGraphics {
@@ -345,6 +343,8 @@ interface KaspGraphics {
     made: ((gl: WebGL2RenderingContext) => void) | null;
 }
 
+// Published by src/injector.ts with its one fetch wrapper (audit 2026-11-30, F-81). fetch: the page's own fetch, which asks no part;
+// hangar: set by hangar_files.ts, its answer for a request (asked after the old pictures' part), or null to let it go out.
 interface KaspRequests {
     readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
     hangar: ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response> | null) | null;

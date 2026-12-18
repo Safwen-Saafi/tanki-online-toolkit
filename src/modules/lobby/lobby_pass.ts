@@ -6008,6 +6008,12 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             unwrap();
             if (gl.isContextLost()) return;
             for (const p of programs) gl.deleteProgram(p);
+            // put away before ready() checked them (an early one on a context the lobby does not draw on): their shaders too
+            for (const x of pending) {
+                gl.deleteShader(x.vs);
+                gl.deleteShader(x.fs);
+            }
+            pending.length = 0;
             gl.deleteVertexArray(vao);
             if (depthTex !== null) gl.deleteTexture(depthTex);
             if (depthFbo !== null) gl.deleteFramebuffer(depthFbo);

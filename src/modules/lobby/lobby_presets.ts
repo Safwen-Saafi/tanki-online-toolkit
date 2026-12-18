@@ -673,9 +673,9 @@ export interface SquareGround {
     readonly churn: number;
     readonly snowCol: readonly number[];
 }
-// The New Year 2027 looks' numbers (NEW_YEAR_2027 and NEW_YEAR_2027_DAY below; tuned in the 2027 panel, archived in
-// blueprint/reference/lobby-2027-panel.ts; the square's groups also while a look of the normal hangar is shown on the square). Each is the owner's latest panel report (owner, 2026-12-18: "from now on use its values"; report of 14:18), but a
-// group built after it, whose numbers are guesses to be tuned (the street lamps').
+// The New Year 2027 looks' numbers (NEW_YEAR_2027 and NEW_YEAR_2027_DAY below), final: the owner's tuning in the 2027 panel
+// (archived in blueprint/reference/lobby-2027-panel.ts), his last report 16:54 and his later fixes (owner, 2026-12-18: "all
+// perfectly good"). A missing number of a square group is filled from these.
 // The look's own groups the square's falling snow uses (its flakes, gusts and their sounds).
 export const SQUARE_SNOWFALL: {
     readonly snow: NonNullable<LobbyLook['snow']>;
