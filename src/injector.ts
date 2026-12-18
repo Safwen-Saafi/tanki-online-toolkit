@@ -2244,14 +2244,14 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const lateinit = (label: string): string => R`function ${N}\(t\)\{var n=t\.(${N});if\(null!=n\)return n;${N}\("${label}"\)\}`;
         const getters = one(lateinit('garageResource') + lateinit('cameraComponent') + lateinit('platformMesh'));
 
-        const update = one(R`\.${N}=function\(t,n\)\{var i,r,e,u;this\.${N}\(\)\.${N}\(\)&&this\.${N}\(\)\.${N}&&function\(t\)\{var n=t\.${N}\(\)\.${N}\(\),i="Controls"`);
+        const update = one(R`\.${N}=function\(t,n\)\{(?:var [\w$,]+;)?this\.${N}\(\)\.${N}\(\)&&this\.${N}\(\)\.${N}&&function\(t\)\{var n=t\.${N}\(\)\.${N}\(\),i="Controls"`);
         if (update === null || !code.slice(update.index, update.index + LOBBY_UPDATE_RANGE).includes('"Disable tank rotation"')) return skip('frame update');
         if (getters === null) return skip('camera or platform');
         const [, , cameraComponent, platform] = getters;
-        const points = one(R`case"cam0":t\.(${N})\.(${N})\(u\.(${N})\);break;case"cam_t0":t\.(${N})\.\2\(u\.\3\);break;default:if\("tnk_base"===_\)\{t\.(${N})\.\2\(u\.\3\);var (${N})=t\.\5;\6\.(${N})=\6\.\7\+u\.${N}\(\)\.${N},t\.(${N})=u\}`);
+        const points = one(R`case"cam0":t\.(${N})\.(${N})\(u\.(${N})\);break;case"cam_t0":t\.(${N})\.\2\(u\.\3\);break;default:if\("tnk_base"===${N}\)\{t\.(${N})\.\2\(u\.\3\);var (${N})=t\.\5;\6\.(${N})=\6\.\7\+u\.${N}\(\)\.${N},t\.(${N})=u\}`);
         if (points === null || points[8] !== platform) return skip('camera points');
         const [, cam, , , target, base, , z] = points;
-        const wobbleCode = one(R`function\(t,n\)\{if\(t\.${N}\)\{t\.(${N})=${N}\(t\.\1,n\);var i=t\.\1,r=t\.(${N}),e=${N}\(\.3,i\)\+0;r\.(${N})=30\*Math\.sin\(e\);var u=t\.\2,s=${N}\(\.1,i\)\+\.3;u\.(${N})=30\*Math\.sin\(s\);var o=t\.\2,_=${N}\(\.2,i\)\+\.6;o\.(${N})=30\*Math\.sin\(_\),${N}\(t\)\.(${N})\.${N}\(t\.(${N}),t\.\2\),${N}\(t\)\.${N}\(t\.(${N})\)\}\}`);
+        const wobbleCode = one(R`function\(t,n\)\{if\(t\.${N}\)\{t\.(${N})=${N}\(t\.\1,n\);var i=t\.\1,r=t\.(${N}),e=${N}\(\.3,i\)\+0;r\.(${N})=30\*Math\.sin\(e\);var u=t\.\2,s=${N}\(\.1,i\)\+\.3;u\.(${N})=30\*Math\.sin\(s\);var ${N}=t\.\2,${N}=${N}\(\.2,i\)\+\.6;${N}\.(${N})=30\*Math\.sin\(${N}\),${N}\(t\)\.(${N})\.${N}\(t\.(${N}),t\.\2\),${N}\(t\)\.${N}\(t\.(${N})\)\}\}`);
         if (wobbleCode === null || wobbleCode[5] !== z || wobbleCode[7] !== cam || wobbleCode[8] !== target) return skip('breathing');
         const [, , wobble, x, y, , cameraPlace] = wobbleCode;
         const light = one(R`"freeCameraEntity"\)\}function ${N}\(t\)\{t\.(${N})\(\)\.(${N})\(\)\.(${N})\.(${N})\.${N}\.${N}\(t\.(${N})\)\}function ${N}\(t,n\)\{var i=${N}\(t\)\.(${N});i\.(${N})=i\.\7\+n\}`);
@@ -2269,7 +2269,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const sharpnessCode = one(R`\.(${N})=function\(t\)\{this\.(${N})\.(${N})!==t&&${N}\(\)\.${N}\.${N}\(t\)&&\(this\.\2=this\.\2\.${N}\(t\)\)\}`);
         if (sharpnessCode === null) return skip('sharpness');
         const [, setSharpness, state, sharpness] = sharpnessCode;
-        const shadowsFlag = one(R`this\.${asPattern(sharpness)}=t,this\.(${N})=n,this\.${N}=i,this\.${N}=r,this\.${N}=e,this\.${N}=u,this\.${N}=s,this\.${N}=o\}`);
+        const shadowsFlag = one(R`this\.${asPattern(sharpness)}=t,this\.(${N})=n,this\.${N}=i,this\.${N}=r,this\.${N}=e,this\.${N}=u,this\.${N}=s,this\.${N}=${N}\}`);
         if (shadowsFlag === null) return skip('shadows switch');
         const shadowsOn = shadowsFlag[1];
         // the shadows switch: on only where the graphics card can (optional; without it the look keeps the game's own switch)
@@ -2277,7 +2277,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const shadowText = one(R`${N}\((${N})\)\.toString=function\(\)\{return"ShadowSettings\(shadowTextureSize="\+this\.(${N})\+", shadowFullDistance="\+this\.(${N})\+", shadowFadeDistance="\+this\.(${N})\+", shadowStrength="\+this\.(${N})\+", shadowDepthBias="\+this\.(${N})\+", blurSize="\+this\.(${N})\+", normalBias="\+this\.(${N})\+", viewBias="\+this\.(${N})\+", slopeBias="\+this\.(${N})\+"\)"\}`);
         if (shadowText === null) return skip('shadow settings');
         const [, shadowClass, ...shadowFields] = shadowText;
-        const shadowCopyCode = one(R`${N}\(${asPattern(shadowClass)}\)\.(${N})=function\(t,n,i,r,e,u,s,o,_,${N}\)\{return t=t===${N}\?this\.${asPattern(shadowFields[0])}:t,`);
+        const shadowCopyCode = one(R`${N}\(${asPattern(shadowClass)}\)\.(${N})=function\(t,n,i,r,e,u,s,${N},${N},${N}\)\{return t=t===${N}\?this\.${asPattern(shadowFields[0])}:t,`);
         const shadowPlace = one(R`"Depth bias: "\+${N}\.${N}\(\)\.${asPattern(renderer)}\(\)\.(${N})\.${asPattern(shadowFields[4])}`);
         if (shadowCopyCode === null || shadowPlace === null) return skip('shadow settings');
         const fovCode = one(R`\.call\(this\),this\.(${N})=3\.1415927\/3,this\.(${N})=new ${N},this\.${N}=new ${N}\}`);
@@ -2389,7 +2389,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const one = (pattern: string): RegExpExecArray | null => exactlyOne(code, new RegExp(pattern, 'g'));
         const home = one(R`"Drone position",\[t\.(${N})\]`);
         if (home === null) return skip('place');
-        const update = one(R`\.${N}=function\(t,n\)\{var i=this\.${N};null==i\|\|\(i\.${N}\(this\.(${N})\),this\.(${N})\.(${N})\(this\.\1\.${N}\)\),(${N})\(this\)\.(${N})\.\3\(this\.\2\);var r=${N}\(t\),e=10\*Math\.sin\(r\),u=\4\(this\)\.\5;u\.(${N})=u\.\6\+e;var s=\4\(this\)\.(${N}),o=${N}\(t\);if\(s\.(${N})=5\*\.017453292\*Math\.cos\(o\),this\.${N}\(\)\.${N}\.${N}\(${N}\(\)\)\)if\(this\.(${N})\)\{if\(this\.(${N})\)\{`);
+        const update = one(R`\.${N}=function\(t,n\)\{var i=this\.${N};null==i\|\|\(i\.${N}\(this\.(${N})\),this\.(${N})\.(${N})\(this\.\1\.${N}\)\),(${N})\(this\)\.(${N})\.\3\(this\.\2\);var r=${N}\(t\),e=10\*Math\.sin\(r\),u=\4\(this\)\.\5;u\.(${N})=u\.\6\+e;var s=\4\(this\)\.(${N}),${N}=${N}\(t\);if\(s\.(${N})=5\*\.017453292\*Math\.cos\(${N}\),this\.${N}\(\)\.${N}\.${N}\(${N}\(\)\)\)if\(this\.(${N})\)\{if\(this\.(${N})\)\{`);
         if (update === null || update[6] !== names.z || update[7] !== names.rotation || update[8] !== names.x) return skip('update');
         const [, , place, , getter, , , , , pressed, grabbed] = update;
         const mesh = one(R`\{this\.${N}=t,this\.(${N})=n\.${N}\(\),${asPattern(getter)}\(this\)\.${N}=!0,`);
@@ -2569,7 +2569,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // 3. the 3D view shows its canvas and runs its scene only on the screens it lists (the lobby's and the garage's: probe of
         //    2026-11-25, lobby-friends-over-probe.js, the hangar's frames 181 a second, then 0 and the canvas hidden with friends
         //    open); the friends screen is added to that list, so the hangar stays alive under it
-        const view = one(R`var r=t\.${asPattern(path[1])}\.${asPattern(path[2])}\.${asPattern(path[3])},[^;]{0,200}?,o=r instanceof ${N}\|\|r instanceof ${N}`);
+        const view = one(R`var r=t\.${asPattern(path[1])}\.${asPattern(path[2])}\.${asPattern(path[3])},[^;]{0,200}?,${N}=r instanceof ${N}\|\|r instanceof ${N}`);
         if (view === null || view.index === undefined) return skip('3D view');
         const check =
             `window.__kaspFriendsScreen=function(){try{return ${holder}().${get}().${path[1]}.${path[2]}.${path[3]} instanceof ${friendsScreen}}catch(e){return!1}},`;
@@ -3220,7 +3220,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // - the 3D tank's show switch sends INVISIBLE down "show" (with the grenades and supplies, in findShowroomGrenade).
     // combos_screen.ts puts our column and cards in that empty frame while our tab is lit. The INVISIBLE value comes from the module
     // that exports the categories, reached the way the tab bar reaches WEAPON. Missing: the garage keeps its 7 tabs, one warning.
-    const COMBO_TAB = new RegExp(String.raw`n\.items=function\(t\)\{for\(var n=([\w$]+)\(\)\.([\w$]+),i=[\w$]+\([\w$]+\(n,10\)\),r=n\.[\w$]+\(\);r\.[\w$]+\(\);\)\{var e=r\.[\w$]+\(\),u=[\w$]+\(e\),s=([\w$]+)\(t,e\),o=t\.[\w$]+\.[\w$]+\.[\w$]+\(e\),_=new ([\w$]+)\(u,([\w$]+),s,null!=o&&o\);i\.([\w$]+)\(_\)\}return i\}\(t\),n\.defaultSelectIndex=(\1\(\)\.\2\.[\w$]+\((t\.[\w$]+\.[\w$]+)\))`, 'g');
+    const COMBO_TAB = new RegExp(String.raw`n\.items=function\(t\)\{for\(var n=([\w$]+)\(\)\.([\w$]+),i=[\w$]+\([\w$]+\(n,10\)\),r=n\.[\w$]+\(\);r\.[\w$]+\(\);\)\{var e=r\.[\w$]+\(\),u=[\w$]+\(e\),s=([\w$]+)\(t,e\),([\w$]+)=t\.[\w$]+\.[\w$]+\.[\w$]+\(e\),([\w$]+)=new ([\w$]+)\(u,([\w$]+),s,null!=\4&&\4\);i\.([\w$]+)\(\5\)\}return i\}\(t\),n\.defaultSelectIndex=(\1\(\)\.\2\.[\w$]+\((t\.[\w$]+\.[\w$]+)\))`, 'g');
     const MODULE_START = ':(t,n,i)=>{!function(';
     // the category name of the screen title: switch(...,t.<ordinal>){case 0:return ...;...;default:return""}
     const CATEGORY_TITLE = /(function [\w$]+\(t\)\{switch\([\w$]+\(\),t\.[\w$]+\)\{(?:case \d+:return [\w$]+\(\)\.[\w$]+\([\w$]+\(\)\.[\w$]+\(\)\);)+)default:return""\}\}/g;
@@ -3263,7 +3263,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         };
         const found = exactlyOne(code, COMBO_TAB);
         if (found === null || found.index === undefined) return skip('tab list');
-        const [whole, , field, click, item, keep, add, index, category] = found;
+        const [whole, , field, click, , made, item, keep, add, index, category] = found;
         const invisible = gameCategory(code, found.index, field, 'INVISIBLE');
         if (invisible === null) return skip('empty category');
         // Our tab is the list's last, after one tab per game category, so its place is the number of categories: counted here with
@@ -3275,7 +3275,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const count = `function(l){for(var k=0,w=l.${iterate}();w.${hasNext}();w.${next}())k=k+1|0;return k}(${found[1]}().${field})`;
         const tab = 'window.__kaspCombosTab';
         const text = whole
-            .replace(`i.${add}(_)}return i}`, `i.${add}(_)}return ${tab}&&i.${add}(new ${item}(${tab}.label(),${keep},${click}(t,${invisible.value}),!1)),i}`)
+            .replace(`i.${add}(${made})}return i}`, `i.${add}(${made})}return ${tab}&&i.${add}(new ${item}(${tab}.label(),${keep},${click}(t,${invisible.value}),!1)),i}`)
             .replace(`n.defaultSelectIndex=${index}`, `n.defaultSelectIndex=${tab}?${tab}.index(${index},${category},${count}):${index}`);
         const edits: Edit[] = [{ at: found.index, length: whole.length, text }];
         const title = exactlyOne(code, CATEGORY_TITLE);
@@ -3506,7 +3506,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                 R`!function\(t,n\)\{(var i=t\.${N},r=null==i\?[^;]{1,80}:i;t\.${N}\.${N}\(r,n\),r\.${N}\(\);)` +
                     R`for\(var e=([^;]{1,60});([^;]{1,60}\(r,e\));\)\{t:for\(;(e\.${N}\.${N}\(\));\)` +
                     R`try\{(var u=t\.${N}\.${N}\(e\);if\(null==u\)throw ${N}\("Decoded command is null"\);var s=u;t\.${N}\.${N}\(s\))\}` +
-                    R`catch\(n\)\{if\(n instanceof Error\)\{var o=n;(${N}\(\)\.${N}\(t,o\));break t\}throw n\}(e\.${N}\(\))\}` +
+                    R`catch\(n\)\{if\(n instanceof Error\)\{var (${N})=n;(${N}\(\)\.${N}\(t,\6\));break t\}throw n\}(e\.${N}\(\))\}` +
                     R`(if\([^]{1,240}?)\}\(t,(${N})\(n\)\)`,
                 'g',
             ),
@@ -3515,7 +3515,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             warn(`${LOG} could not find the game's message handler in this bundle, the garage loading from the Combos window stops the lobby for a moment`);
             return null;
         }
-        const [whole, setup, packetHolder, nextPacket, hasCommand, command, logError, packetDone, finish, bytes] = found;
+        const [whole, setup, packetHolder, nextPacket, hasCommand, command, error, logError, packetDone, finish, bytes] = found;
         const SLICE_MS = 8;
         const text =
             `!function(t,n){var Q=t.__kaspQ||(t.__kaspQ={l:[],b:!1,c:null});Q.l.push(n),Q.b||function k(){` +
@@ -3527,7 +3527,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             `if(!c.p){if(!(${nextPacket})){${finish};Q.c=null;continue}c.p=!0}` +
             `if(!(${hasCommand})){${packetDone},c.p=!1;continue}` +
             // one command, decoded and carried out; an error ends its packet, as in the game
-            `try{${command}}catch(n){if(!(n instanceof Error))throw n;var o=n;${logError},${packetDone},c.p=!1;continue}` +
+            `try{${command}}catch(n){if(!(n instanceof Error))throw n;var ${error}=n;${logError},${packetDone},c.p=!1;continue}` +
             // a slice's time used up while the garage loads: the rest after the next frame
             `if(window.__kaspSocketSlices&&performance.now()>w){var g=!1,f=function(){g||(g=!0,k())};` +
             `requestAnimationFrame(function(){setTimeout(f,0)}),setTimeout(f,100);return}` +
