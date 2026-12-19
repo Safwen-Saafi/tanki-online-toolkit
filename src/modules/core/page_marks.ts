@@ -154,6 +154,12 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         // the lobby's Combos window (31c) closes when the lobby goes (a battle, the garage, any other screen): only its back arrow
         // closes it on the lobby itself
         if (name === 'data-kasp-at-play' && value === null) lobbyCombos?.close();
+        // ... and goes back to the main lobby when the player accepts an invite (owner 2026-12-19): the game greys PLAY for a group
+        // member at once (seen live: about a third of a second after the invite's Yes, a click or its key), and Decline changes nothing.
+        // The window hides PLAY, so no search of the player's own greys it while the window is open.
+        // Already in a group, PLAY is grey before the window opens: the leader's search starting takes it back to the main lobby
+        // (owner 2026-12-19; seen live: data-kasp-at-search comes on for the members too).
+        if ((name === 'data-kasp-play-off' || name === 'data-kasp-at-search') && value !== null) lobbyCombos?.leave();
     }
     const mark = (name: string, on: boolean): void => note(name, on ? '' : null);
 

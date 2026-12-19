@@ -27,6 +27,8 @@ import type { KaspCombo, KaspComboCodeAdd, KaspComboImport } from '../garage/com
 export interface KaspLobbyCombos {
     readonly open: () => void;
     readonly close: () => void;
+    // the way back to the main lobby, as its back arrow: the dock's closing animation (page_marks.ts: an accepted invite)
+    readonly leave: () => void;
     readonly isOpen: () => boolean;
     readonly closer: HTMLButtonElement;
     // page_marks.ts: the lobby's bottom bar drawn anew (null: none), so the window's button goes back into it
@@ -204,11 +206,7 @@ startBox('lobby-combos', (feature) => {
         if (back === null) {
             back = el('button', 'kasp-lc-back');
             back.type = 'button';
-            feature.onElement(back, 'click', () => {
-                const dock = kaspDock;
-                if (dock !== undefined) dock.close('combos');
-                else close();
-            });
+            feature.onElement(back, 'click', leave);
             document.body.append(back);
         }
         document.documentElement.setAttribute(MARK, '');
@@ -279,6 +277,15 @@ startBox('lobby-combos', (feature) => {
         document.documentElement.removeAttribute(MARK);
         win?.remove();
         win = head = list = foot = null;
+    }
+
+    // back to the main lobby, as the player's close: the dock's closing animation (its back arrow, and page_marks.ts when the player
+    // accepts an invite: the game greys PLAY for a group member, owner 2026-12-19)
+    function leave(): void {
+        if (!isOpen()) return;
+        const dock = kaspDock;
+        if (dock !== undefined) dock.close('combos');
+        else close();
     }
 
     // what closes it at once (lobby_ui.ts presses it, after its closing animation when the player closed it)
@@ -810,8 +817,16 @@ startBox('lobby-combos', (feature) => {
         document.documentElement.removeAttribute(ON_MARK);
     });
 
-    // open and footer come from page_marks.ts and the dock: guarded; close and isOpen stay plain, so the dock can always close it
-    const combosWindow: KaspLobbyCombos = { open: feature.guard(open), close, isOpen, closer, footer: feature.guard(footer) };
+    // open, leave and footer come from page_marks.ts and the dock: guarded (page_marks.ts calls them inside its frame loop, which an
+    // error would stop); close and isOpen stay plain, so the dock can always close it
+    const combosWindow: KaspLobbyCombos = {
+        open: feature.guard(open),
+        close,
+        leave: feature.guard(leave),
+        isOpen,
+        closer,
+        footer: feature.guard(footer),
+    };
     linkToMarks(combosWindow);
     linkToDock(combosWindow);
     document.documentElement.setAttribute(ON_MARK, '');
