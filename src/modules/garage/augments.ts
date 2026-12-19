@@ -486,12 +486,13 @@ startBox('augments', (feature) => {
         return { language: file.language, augment, missing: true };
     }
 
-    // The tab the last pass saw. Switching tab takes every drawing back first: the game reuses the row's elements and the
-    // left panel for the other tab's items, and a card or panel we drew would otherwise stay on the wrong item.
+    // The tab the last pass saw. Switching tab takes the left panel's spec back (it is the Augments tab's only), never the cards:
+    // the game lights the new tab in the click and draws the new list about two frames later, so the old tab's cards are still on
+    // screen then; each card is judged by its own data instead (section 5, cardsPass).
     let lastTab: string | null = null;
 
     function boxTick(): void {
-        // The garage's tab reads null on this screen, so the check below would take every drawing away.
+        // The Containers screen has no tab and only augment info, so it comes first and takes the hidden cards and their panel back.
         const containers = document.querySelector(REWARD_ROOT_SELECTOR);
         if (containers !== null) {
             removeHiddenMarks();
@@ -507,30 +508,13 @@ startBox('augments', (feature) => {
         const tab = kaspGarageTab.read();
         if (tab !== lastTab) {
             lastTab = tab;
-            removeHiddenMarks();
             removeSideSpec();
-            switchedAt = Date.now();
-            oldTabCards = row === null ? null : rowSignature(row);
         }
-        if (row !== null && (tab === 'skins' || tab === 'shot-color')) {
-            // These two tabs only have hidden cards.
-            if (hiddenOn) cosmeticTick(row, tab);
-            removeSideSpec();
-            return;
-        }
+        if (row !== null) cardsPass(row, tab, item);
+        else sideTick();
         if (item === null || row === null || tab !== 'augments') {
-            removeHiddenMarks();
             removeSideSpec();
             return;
-        }
-        window.dispatchEvent(new CustomEvent(GAME_CARD_REQUEST));
-        // With the info on, a hidden card waits for the augment data, which gives its name; with the info off, there is no data,
-        // and the card is drawn from the game's own name and rank at once.
-        if (!hiddenOn || (infoOn && augmentsFile === null)) {
-            removeHiddenMarks();
-        } else {
-            hiddenTick(row, tab, item);
-            sideTick();
         }
         panelSpecTick(item, row);
     }
@@ -572,8 +556,8 @@ startBox('augments', (feature) => {
     const GAME_CARD_ATTRIBUTE = 'data-kasp-card';
     const GAME_CARD_REQUEST = 'kasp:cards-request';
     const RARITY_NAME = /^[A-Z_]{2,20}$/;
-    // The game's category of an augment. A skin's and a shot colour's cards both say SKIN (read from the cards, 2026-10-31), so
-    // those two tabs are told apart by the cards themselves changing (see cosmeticTick), not by the category.
+    // The game's category of an augment. A skin's and a shot colour's cards both say SKIN (read from the cards, 2026-10-31); nothing
+    // here needs to tell those two apart, since each card is drawn as the item its own data names.
     const AUGMENT_CATEGORY = 'DEVICE';
     // The game's rank word on a card, and the rank word of the corner images in extension/icons/corners (the game's exotic
     // rank is SPECIAL). The frame is drawn from our own stylesheet, because the game only adds the style of a rank once it
@@ -590,6 +574,12 @@ startBox('augments', (feature) => {
     const HIDDEN_KEY = 'kaspHidden';
     const ORIGINAL_KEY = 'kaspHiddenOriginal';
     const PICTURE_KEY = 'kaspHiddenPicture';
+    // The game's own name and picture address of the item the card was drawn as, to see when the game has put another item on it.
+    const GAME_KEY = 'kaspHiddenGame';
+    // Set while a drawn picture is still loading (the stylesheet hides it then): the game keeps the card's element for another item,
+    // and an <img> shows its old picture until the new one has loaded, so for that moment the card would show the item it showed
+    // before (an owned item's picture in grey, say). A kept picture (holdPicture) is ready at once and never gets the mark.
+    const LOADING_KEY = 'kaspHiddenLoading';
     // Set on an augment's card only: the left panel greys a hidden augment's picture. A hidden skin's or colour's keeps its own
     // colours, and the game's own dimming of an item the player cannot see is switched off for it. The cards' pictures are greyed
     // for all of them.
@@ -601,6 +591,25 @@ startBox('augments', (feature) => {
     // The page's own hooks never see what this script writes, so every picture it draws asks here, like the game's own pictures get it.
     function shownPicture(address: string): string {
         return kaspOldPictures.swap(address);
+    }
+
+    // A revealed picture is used by our card alone, so when nothing showed it the browser let it go, and the next reveal fetched it
+    // from the game's server again: about two frames of empty pictures (the owner's recording, 2026-12-19: 11 requests after one tab
+    // switch). Each hidden picture is loaded and decoded once into a picture kept here, as soon as its card's data is read, so every
+    // later reveal shows it at once. The oldest go first past the limit, which is far more than one item's lists hold.
+    const MAX_HELD_PICTURES = 400;
+    const heldPictures = new Map<string, HTMLImageElement>();
+
+    function holdPicture(address: string): void {
+        if (heldPictures.has(address)) return;
+        const picture = new Image();
+        picture.src = address;
+        // A picture that does not load is the card's own error handler's business (drawCard).
+        picture.decode().catch(() => undefined);
+        heldPictures.set(address, picture);
+        if (heldPictures.size <= MAX_HELD_PICTURES) return;
+        const oldest = heldPictures.keys().next().value;
+        if (oldest !== undefined) heldPictures.delete(oldest);
     }
 
     // The picture is shown on the game's own page, so only an https address on the game's server is taken.
@@ -646,24 +655,34 @@ startBox('augments', (feature) => {
     let hasHiddenMarks = false;
 
     // Puts the card back as the game drew it: the "?" picture, none of our nodes, no marks. A picture the game has changed in
-    // the meantime is left as the game has it.
-    function undrawCard(card: HTMLElement): void {
+    // the meantime is left as the game has it. A card the game now shows as an item the player can see (the game put another item
+    // on the element) keeps its picture too, whatever it is: an owned XT skin has the very address of a hidden XT skin's badge, so
+    // the address alone cannot say the picture is still ours.
+    function undrawCard(card: HTMLElement, gameShowsItem = false): void {
         if (card.dataset[HIDDEN_KEY] === undefined) return;
         card.querySelectorAll(`:scope > .${OWN_NODE_CLASS}`).forEach((node) => node.remove());
         const picture = card.querySelector(`:scope > img:not(.${OWN_NODE_CLASS})`);
         const original = card.dataset[ORIGINAL_KEY];
-        if (picture !== null && original !== undefined && picture.getAttribute('src') === card.dataset[PICTURE_KEY]) {
+        if (!gameShowsItem && picture !== null && original !== undefined && picture.getAttribute('src') === card.dataset[PICTURE_KEY]) {
             picture.setAttribute('src', original);
         }
         delete card.dataset[HIDDEN_KEY];
         delete card.dataset[ORIGINAL_KEY];
         delete card.dataset[PICTURE_KEY];
+        delete card.dataset[GAME_KEY];
+        delete card.dataset[LOADING_KEY];
         delete card.dataset[GREY_KEY];
     }
 
-    function isDrawnAs(card: HTMLElement, picture: HTMLImageElement, augment: Augment, image: string): boolean {
+    // What a card was drawn as, by the game's own data: the same name and picture is the same item.
+    function gameKey(game: KaspGameCard): string {
+        return `${game.name}|${game.picture ?? ''}`;
+    }
+
+    function isDrawnAs(card: HTMLElement, picture: HTMLImageElement, augment: Augment, game: KaspGameCard, image: string): boolean {
         return (
             card.dataset[HIDDEN_KEY] === augment.name &&
+            card.dataset[GAME_KEY] === gameKey(game) &&
             card.dataset[PICTURE_KEY] === image &&
             picture.getAttribute('src') === image &&
             card.querySelector(`:scope > .${OWN_NODE_CLASS}`) !== null
@@ -681,16 +700,29 @@ startBox('augments', (feature) => {
             return;
         }
         const shown = shownPicture(image);
-        if (isDrawnAs(card, picture, augment, shown)) return;
+        if (isDrawnAs(card, picture, augment, game, shown)) return;
         undrawCard(card);
         const original = picture.getAttribute('src');
         if (original === null) return;
         card.dataset[HIDDEN_KEY] = augment.name;
         card.dataset[ORIGINAL_KEY] = original;
         card.dataset[PICTURE_KEY] = shown;
+        card.dataset[GAME_KEY] = gameKey(game);
         if (game.category === AUGMENT_CATEGORY) card.dataset[GREY_KEY] = '';
         hasHiddenMarks = true;
+        holdPicture(shown);
         picture.setAttribute('src', shown);
+        if (!picture.complete) {
+            card.dataset[LOADING_KEY] = '';
+            feature.onElement(
+                picture,
+                'load',
+                () => {
+                    if (card.dataset[PICTURE_KEY] === shown) delete card.dataset[LOADING_KEY];
+                },
+                { once: true },
+            );
+        }
         feature.onElement(
             picture,
             'error',
@@ -727,45 +759,73 @@ startBox('augments', (feature) => {
         return known ?? { name: game.name, advantages: [], disadvantages: [], rarity: FRAME_RANKS_BY_GAME[game.rarity] ?? null };
     }
 
-    // Augment cards belong to the Augments tab only, because the row keeps the old tab's cards for a moment after a switch.
-    function belongsToTab(tab: KaspGarageTab, category: string | null): boolean {
-        return (category === AUGMENT_CATEGORY) === (tab === 'augments');
+    // Whether a hidden card can be drawn now. Only on the three lists of an item; an augment waits, with the info on, for the item
+    // and the augment data, which give its name (with the info off it is drawn from the game's own name and rank at once). A skin or
+    // a colour has no wiki text and waits for nothing.
+    function canDraw(tab: KaspGarageTab | null, item: string | null, game: KaspGameCard): boolean {
+        if (tab === null || !hiddenOn) return false;
+        if (game.category !== AUGMENT_CATEGORY) return true;
+        return item !== null && (!infoOn || augmentsFile !== null);
     }
 
-    // On the Augments tab item is the turret or hull; on the Skins and Shot color tabs it is null (no wiki text, no box).
-    function hiddenTick(row: Element, tab: KaspGarageTab, item: string | null): void {
+    // Every card of the row, each judged alone by the game's own data, read fresh first: the game gives its cards a place, not an
+    // item, so on a tab or item switch it keeps every card element and only changes its data, and it draws a new list about two
+    // frames after the tab lights, sometimes in two passes. A hidden card is drawn as the item its data names; a card we drew stays
+    // drawn while its data still names that item (the old tab's cards, while the game still shows them), and goes back the moment
+    // its data names anything else. Nothing is judged by the tab having changed: taking every card back when the new tab lit put
+    // the game's "?" on the old tab's cards for a frame, and waiting for the whole row to change left the new tab's first cards as
+    // "?" for a frame (both in the owner's recording, 2026-12-19). On the Augments tab item is the turret or hull (the wiki's name);
+    // a skin or a colour is drawn with the game's name, its picture and frame only.
+    function cardsPass(row: Element, tab: KaspGarageTab | null, item: string | null): void {
+        // With the hidden cards off, nothing is drawn; the Augments tab's spec still reads the cards' data (missingMatch).
+        if (!hiddenOn) {
+            if (tab === 'augments') window.dispatchEvent(new CustomEvent(GAME_CARD_REQUEST));
+            return;
+        }
+        // Off the three lists the row is read only while a card we drew is on it, so the other screens cost nothing.
+        if (tab === null && !hasHiddenMarks) {
+            sideTick();
+            return;
+        }
+        window.dispatchEvent(new CustomEvent(GAME_CARD_REQUEST));
+        let drawn = false;
         for (const child of Array.from(row.children)) {
             if (!(child instanceof HTMLElement)) continue;
-            const card = readGameCard(child);
-            if (card === null || !card.unknown || !belongsToTab(tab, card.category)) undrawCard(child);
-            else drawCard(child, hiddenAugment(item, card), card);
-        }
-    }
-
-    // The row's cards as the game's data describes them, to tell when the game has swapped them.
-    function rowSignature(row: Element): string {
-        return Array.from(row.children, (child) => child.getAttribute(GAME_CARD_ATTRIBUTE) ?? '').join('\n');
-    }
-
-    // After a tab switch the row still holds the old tab's cards for a moment, and a skin card and a colour card say the same
-    // category, so those cards are not drawn until the row has changed. The wait is capped in case it never does.
-    const SWAP_WAIT_MS = 1500;
-    let switchedAt = 0;
-    let oldTabCards: string | null = null;
-
-    // The Skins and Shot color tabs: a hidden card is drawn with its picture and name only. There is no wiki text for a skin or a
-    // colour, so no spec box, and nothing here waits for the augment data.
-    function cosmeticTick(row: Element, tab: KaspGarageTab): void {
-        window.dispatchEvent(new CustomEvent(GAME_CARD_REQUEST));
-        if (oldTabCards !== null) {
-            if (rowSignature(row) === oldTabCards && Date.now() - switchedAt < SWAP_WAIT_MS) {
-                removeHiddenMarks();
-                return;
+            const game = readGameCard(child);
+            if (game === null) {
+                undrawCard(child);
+                continue;
             }
-            oldTabCards = null;
+            if (!game.unknown) {
+                undrawCard(child, true);
+                continue;
+            }
+            if (game.picture !== null && !failedPictures.has(game.picture)) holdPicture(shownPicture(game.picture));
+            if (game.preview !== null) holdPicture(shownPicture(game.preview));
+            if (canDraw(tab, item, game)) drawCard(child, hiddenAugment(game.category === AUGMENT_CATEGORY ? item : null, game), game);
+            else if (child.dataset[GAME_KEY] !== gameKey(game)) undrawCard(child);
+            if (child.dataset[HIDDEN_KEY] !== undefined) drawn = true;
         }
-        hiddenTick(row, tab, null);
+        // Only the row's cards are ever drawn; a row the game is taking away may still hold some for a moment.
+        hasHiddenMarks = drawn || document.querySelector('[data-kasp-hidden]') !== null;
         sideTick();
+    }
+
+    // The row's own changes are judged at once, in the page watcher's callback, before the browser paints: a pass in the next frame
+    // could come a frame late when the game changes the row inside its own frame callback. Our own nodes' changes are left out.
+    function rowChanged(records: readonly MutationRecord[], row: Element): boolean {
+        const ours = (node: Node): boolean => node instanceof Element && node.classList.contains(OWN_NODE_CLASS);
+        return records.some((record) => {
+            if (!row.contains(record.target) && !Array.from(record.addedNodes).some((node) => node.contains(row))) return false;
+            return !(Array.from(record.addedNodes).every(ours) && Array.from(record.removedNodes).every(ours));
+        });
+    }
+
+    function rowTick(records: readonly MutationRecord[]): void {
+        const row = document.querySelector(CARD_ROW_SELECTOR);
+        if (row === null || !rowChanged(records, row) || document.querySelector(REWARD_ROOT_SELECTOR) !== null) return;
+        itemTick();
+        cardsPass(row, kaspGarageTab.read(), currentItem);
     }
 
     // Selecting a hidden card makes the game show its panel for an item the player cannot see: the "?" is a background picture
@@ -781,6 +841,9 @@ startBox('augments', (feature) => {
     // colour's panel switches that filter off, and the wrapper's own inline value is kept here to put it back.
     const WRAPPER_FILTER_KEY = 'kaspSideFilter';
     let clickedCard: HTMLElement | null = null;
+    // The item the clicked card showed when clicked (its game key): the game puts another item on the same element after a tab or
+    // item switch, and the card then no longer stands for the panel's item.
+    let clickedItem: string | undefined;
     // True from the first change to the sidebar until it is put back, like hasHiddenMarks.
     let hasSide = false;
 
@@ -799,6 +862,7 @@ startBox('augments', (feature) => {
             // 2026-11-15: forgetting it there put the game's "?" back in the panel).
             if (card.parentElement !== row) return;
             clickedCard = card instanceof HTMLElement && card.dataset[HIDDEN_KEY] !== undefined ? card : null;
+            clickedItem = clickedCard?.dataset[GAME_KEY];
         },
         true,
     );
@@ -867,7 +931,8 @@ startBox('augments', (feature) => {
 
     function sideTick(): void {
         const card = clickedCard;
-        const connected = card?.isConnected === true ? card : selectedHiddenCard();
+        const stillClicked = card?.isConnected === true && clickedItem !== undefined && card.dataset[GAME_KEY] === clickedItem;
+        const connected = stillClicked ? card : selectedHiddenCard();
         const name = connected?.dataset[HIDDEN_KEY];
         // A skin or colour has a bigger picture for this panel than its card's; an augment's panel uses the card's.
         const preview = connected === null ? null : (readGameCard(connected)?.preview ?? null);
@@ -898,10 +963,11 @@ startBox('augments', (feature) => {
 
     function removeHiddenMarks(): void {
         clickedCard = null;
+        clickedItem = undefined;
         removeSide();
         if (!hasHiddenMarks) return;
         hasHiddenMarks = false;
-        document.querySelectorAll<HTMLElement>('[data-kasp-hidden]').forEach(undrawCard);
+        document.querySelectorAll<HTMLElement>('[data-kasp-hidden]').forEach((card) => undrawCard(card));
     }
 
     // ---- 5b. the left panel's spec (showroom garage, build-plan 25g) ----
@@ -1598,6 +1664,7 @@ startBox('augments', (feature) => {
     // stays as a safety net for any state reached without a page change.
     let scheduled = false;
     const observer = feature.observer((records) => {
+        rowTick(records);
         if (panelChanged(records)) panelTick();
         if (scheduled) return;
         scheduled = true;

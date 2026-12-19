@@ -209,6 +209,11 @@
     filter: grayscale(1) brightness(0.75);
 }
 
+/* Until the drawn picture has loaded: the card's element showed another item a moment ago, and its old picture would stay until then. */
+[data-kasp-hidden-loading] > img:not(.kasp-hidden-node) {
+    opacity: 0;
+}
+
 /* The frame of a hidden augment's card: a glow from the top-left corner and a small corner mark, in the colour of its rank,
    the same shape as the game's own frames. The game's rank word is mapped to ours in augments.ts. */
 .kasp-hidden-frame {
