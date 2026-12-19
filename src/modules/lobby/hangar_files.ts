@@ -14,8 +14,21 @@
 // - Christmas only (kasp_lobby_look christmas), to make room for the Christmas hangar's fireplace on the right wall: the three screens
 //   there, their stand and their cables are removed from the model too, and their shadows painted on the wall picture are cleaned
 //   off (see wallWithoutShadows).
+// - The New Year 2027 square (46a step 2e; its folder known by its meta.info: object.a3d and Wall_4096.webp): its model (object.a3d)
+//   with its four street lamps taken out of the houses into parts of their own, so lobby.ts can shorten them or take them away live
+//   (square_model.ts).
+// - The New Year 2027 looks (kasp_lobby_look new-year-2027 or new-year-2027-day, 46a step 3): the normal hangar's folder is answered
+//   with the 2027 square bundled in the extension (extension/hangars/newyear2027-*): its meta.info with our list, and every file of
+//   that list asked from the folder with our copy (byte for byte the game's, December 2026), so the square shows after the event too.
+//   The method of the seasonal hangar spike (lobby-restyle-research.md, "Seasonal hangar test"). While the event is on, the game's
+//   own 2027 folder still goes through as it is.
+// - Every other look while the 2027 event is on (46b): the event's square folder is answered with the normal hangar (its meta.info
+//   with the normal list, each file as the normal folder's own, through the answers above), so the game shows the normal hangar and
+//   the picked look stays. The normal folder is known when the game asked its list first; else the one kept at the last start
+//   (localStorage kasp_hangar_folder, checked on the server first); else the game's own list is waited for, up to 10 s.
 // Whatever fails, the game gets its own file. Nothing is printed.
 import { kaspLobbyLooks } from './lobby_looks';
+import { kaspSquareModel } from './square_model';
 
 // MAIN world, defined by src/modules/lobby/hangar_files.ts (26e): its two floor steps, used by lobby_pass.ts for the night floor (26f2).
 interface KaspHangarPictures {
@@ -75,9 +88,28 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     const lookEntry = kaspLobbyLooks.find((l) => l.value === savedLook) ?? kaspLobbyLooks[0];
     const cleanFloor = !lookEntry.sunlit;
     const christmas = lookEntry?.value === 'christmas';
+    const square2027 = lookEntry.value === 'new-year-2027' || lookEntry.value === 'new-year-2027-day';
 
     // The hangar's folder on the game's server, once its meta.info was seen.
     let folder: string | null = null;
+    // The New Year 2027 square's folder, once its meta.info was seen (46a step 2e).
+    let squareFolder: string | null = null;
+    // The New Year 2027 looks: the normal hangar's folder answered with the bundled square (null until its list was answered), and the
+    // files of our list (46a step 3).
+    let swapFolder: string | null = null;
+    let swapNames: ReadonlySet<string> = new Set();
+    const SWAP_PREFIX = 'newyear2027-';
+    // Any other look (46b): the event's 2027 square folder answered with the normal hangar (eventAs), null until its list was.
+    let eventFolder: string | null = null;
+    let eventAs: string | null = null;
+    // The normal hangar's folder kept for the next start (the event's list may come first), and who waits for this start's.
+    const FOLDER_KEY = 'kasp_hangar_folder';
+    const FOLDER_WAIT = 10000;
+    const folderWaiters: Array<(at: string | null) => void> = [];
+    // The hangar lists come while the lobby loads. Outside the event the square's never comes, so the lists are read only until a
+    // battle is on with the hangar found: from then on the game's other lists (its tanks' parts, the map) go out unread. A battle
+    // before the hangar was found (a reload in a battle) does not count: the lobby's lists come after it.
+    let listsDone = false;
 
     const base = (): string | null => {
         const value = document.documentElement.getAttribute('data-kasp-hangar-base');
@@ -87,23 +119,62 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     // this file's own requests: the page's own fetch, which asks no part (so never this file again)
     const call = requests.fetch;
 
+    // The file names of a meta.info answer (empty when it is not a list).
+    async function listNames(answer: Response): Promise<string[]> {
+        const list: unknown = await answer.clone().json();
+        if (!Array.isArray(list)) return [];
+        return (list as unknown[]).map((item) => (typeof item === 'object' && item !== null && 'name' in item && typeof item.name === 'string' ? item.name : ''));
+    }
+    const isNormalList = (names: readonly string[]): boolean => names.includes('gar1.webp') && names.includes('race1.webp') && names.includes('object.3ds');
+    const isSquareList = (names: readonly string[]): boolean => names.includes('object.a3d') && names.includes('Wall_4096.webp');
+
     async function answerMetaInfo(address: string, init?: RequestInit): Promise<Response> {
         const real = await call(address, init);
-        if (!real.ok || folder !== null) return real;
+        // the normal hangar and the 2027 square both load during the event (in either order): each list is read until both are known
+        // (or until listsDone)
+        if (!real.ok || (folder !== null && squareFolder !== null)) return real;
         let names: string[] = [];
         try {
-            const list: unknown = await real.clone().json();
-            if (Array.isArray(list)) {
-                names = (list as unknown[]).map((item) =>
-                    typeof item === 'object' && item !== null && 'name' in item && typeof item.name === 'string' ? item.name : '',
-                );
-            }
+            names = await listNames(real);
         } catch {
             return real;
         }
-        if (!names.includes('gar1.webp') || !names.includes('race1.webp') || !names.includes('object.3ds')) return real;
-        folder = plain(address).slice(0, -'/meta.info'.length);
-        document.documentElement.setAttribute('data-kasp-hangar-folder', folder);
+        if (isSquareList(names)) {
+            const at = plain(address).slice(0, -'/meta.info'.length);
+            squareFolder ??= at;
+            // any other look (46b): the event's square folder is answered with the normal hangar, so the picked look stays
+            if (!square2027 && eventFolder === null) {
+                const normal = await normalFolder();
+                if (normal !== null) {
+                    const list = await call(normal + '/meta.info').catch(() => null);
+                    if (list !== null && list.ok) {
+                        eventFolder = at;
+                        eventAs = normal;
+                        return list;
+                    }
+                }
+            }
+            return real;
+        }
+        if (folder !== null) return real;
+        if (!isNormalList(names)) return real;
+        const at = plain(address).slice(0, -'/meta.info'.length);
+        // a New Year 2027 look: this folder is the bundled square from now on (its list answered with ours)
+        const swapped = square2027 ? await swapList(at) : null;
+        noteFolder(at);
+        return swapped ?? real;
+    }
+
+    // The normal hangar's folder found: kept for the lobby parts and the next start, and the lobby and the battle files started early.
+    function noteFolder(at: string): void {
+        folder = at;
+        for (const wake of folderWaiters.splice(0)) wake(at);
+        try {
+            localStorage.setItem(FOLDER_KEY, at);
+        } catch {
+            // not kept: the next start waits for the game's list again
+        }
+        document.documentElement.setAttribute('data-kasp-hangar-folder', at);
         // the lobby reads the hangar now, during the loading screen, so its night pictures are ready when the lobby shows
         try {
             window.__kaspLobby?.prepare();
@@ -116,7 +187,84 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
         } catch {
             // the first search opens them, as the game does
         }
-        return real;
+    }
+
+    // The normal hangar's folder for 46b: known already; else the one kept at the last start, when its list on the game's server is
+    // still the normal hangar's (a game update moves it); else the game's own list, waited for up to FOLDER_WAIT ms; null = not found
+    // (the game's square then shows, with the look's effects off).
+    async function normalFolder(): Promise<string | null> {
+        if (folder !== null) return folder;
+        let kept: string | null = null;
+        try {
+            kept = localStorage.getItem(FOLDER_KEY);
+        } catch {
+            // nothing kept
+        }
+        if (kept !== null && /^https:\/\/[^/?#]*tankionline\.com\/[^?#]*$/.test(kept)) {
+            try {
+                const list = await call(kept + '/meta.info');
+                if (list.ok && isNormalList(await listNames(list)) && folder === null) noteFolder(kept);
+            } catch {
+                // moved or gone: wait for the game's own list
+            }
+            if (folder !== null) return folder;
+        }
+        return new Promise((resolve) => {
+            folderWaiters.push(resolve);
+            window.setTimeout(() => resolve(folder), FOLDER_WAIT);
+        });
+    }
+
+    // A request in the event's square folder answered with the normal hangar (46b): its meta.info (a retry) with the normal list,
+    // any other file as the same file of the normal folder (through this file's own answers: the cleaned floor, the armless model...);
+    // null for anything outside it.
+    function eventAnswer(address: string, init?: RequestInit): Promise<Response> | null {
+        const at = eventFolder;
+        const to = eventAs;
+        if (at === null || to === null || !plain(address).startsWith(at + '/')) return null;
+        const same = to + plain(address).slice(at.length);
+        if (same === to + '/meta.info') return call(same);
+        return answerFor(same, init) ?? call(same, init);
+    }
+
+    // Our list of the bundled 2027 square (newyear2027-meta.info), its names kept, and the folder it now answers for; null (the game's
+    // own list goes on) when it cannot be read.
+    async function swapList(at: string): Promise<Response | null> {
+        const ours = base();
+        if (ours === null) return null;
+        try {
+            const list = await call(ours + SWAP_PREFIX + 'meta.info');
+            if (!list.ok) return null;
+            const items: unknown = await list.clone().json();
+            if (!Array.isArray(items)) return null;
+            const names = (items as unknown[]).map((item) =>
+                typeof item === 'object' && item !== null && 'name' in item && typeof item.name === 'string' ? item.name : '',
+            );
+            if (!names.includes('object.a3d')) return null;
+            swapNames = new Set(names.filter((name) => name !== ''));
+            swapFolder = at;
+            return list;
+        } catch {
+            return null;
+        }
+    }
+
+    // A request in the swapped folder (46a step 3): its meta.info (a retry) answered with our list, the model with our copy made as the
+    // game's 2027 model is (its lamps in parts of their own), a picture of our list with our copy; null for anything else.
+    function swapAnswer(address: string): Promise<Response> | null {
+        const ours = base();
+        const at = swapFolder;
+        if (ours === null || at === null || !plain(address).startsWith(at + '/')) return null;
+        let name: string;
+        try {
+            name = decodeURIComponent(plain(address).slice(at.length + 1));
+        } catch {
+            return null;
+        }
+        if (name === 'meta.info') return call(ours + SWAP_PREFIX + 'meta.info');
+        if (!swapNames.has(name)) return null;
+        if (name === 'object.a3d') return squareModel(ours + SWAP_PREFIX + 'object.a3d');
+        return call(ours + SWAP_PREFIX + encodeURIComponent(name));
     }
 
     // The standard wall picture made for the look: (Christmas) the removed screens' shadows cleaned off, then (kasp_lobbybanners) the
@@ -1014,6 +1162,43 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
         return pending.then((a) => ('made' in a ? new Response(a.made, { status: 200, headers: { 'Content-Type': type } }) : a.real.clone()));
     }
 
+    // The New Year 2027 square's model with its street lamps in parts of their own (square_model.ts); the game's own if anything
+    // fails. Made each time (a few milliseconds), never saved.
+    // The last model made (46, loading): during the event a 2027 look gets the same square twice (our copy in the normal slot, the
+    // game's own in the event's, byte for byte the same), so the second is not made again (about 0.1 s of the page each time).
+    let lastModel: { readonly bytes: Uint8Array; readonly made: ArrayBuffer | null } | null = null;
+    const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+        return true;
+    };
+    function splitOnce(buffer: ArrayBuffer): ArrayBuffer | null {
+        const bytes = new Uint8Array(buffer);
+        const last = lastModel;
+        if (last !== null && sameBytes(last.bytes, bytes)) {
+            return last.made === null ? null : last.made.slice(0);
+        }
+        const made = kaspSquareModel.split(buffer);
+        lastModel = { bytes: bytes.slice(), made: made === null ? null : made.slice(0) };
+        return made;
+    }
+
+    async function squareModel(address: string, init?: RequestInit): Promise<Response> {
+        const real = await call(address, init);
+        if (!real.ok) return real;
+        try {
+            const buffer = await real.clone().arrayBuffer();
+            const made = splitOnce(buffer);
+            // its parts' names, so the battle search's lift switches the whole square off once it is in (lobby.ts liftParts); the
+            // normal hangar's are read from its object.3ds (noteModelParts), which the square's model is not
+            for (const name of kaspSquareModel.names(made ?? buffer)) modelParts.add(name);
+            if (made === null) return real;
+            return new Response(made, { status: 200, headers: { 'Content-Type': real.headers.get('Content-Type') ?? 'application/octet-stream', [MADE_HEADER]: '1' } });
+        } catch {
+            return real;
+        }
+    }
+
     // The names of the hangar model's objects (its room, floor, town, sky, lamps, belts, platform...), read from the model the game
     // gets, made or saved: lobby.ts switches exactly these off while the battle search's lift is in, so only the tank and the drone
     // are left in the game's picture.
@@ -1046,7 +1231,19 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     requests.hangar = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> | null => {
         try {
             const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input instanceof Request ? input.url : '';
-            if (folder === null && /^https:\/\/[^/]*tankionline\.com\/.*\/meta\.info(\?|$)/.test(address)) return answerMetaInfo(address, init);
+            return eventAnswer(address, init) ?? swapAnswer(address) ?? answerFor(address, init);
+        } catch {
+            // the game's own request goes out
+        }
+        return null;
+    };
+
+    // This file's answer for a request in the game's folders, or null to let it go out.
+    function answerFor(address: string, init?: RequestInit): Promise<Response> | null {
+        try {
+            listsDone ||= folder !== null && document.documentElement.hasAttribute('data-kasp-at-battle');
+            if (!listsDone && (folder === null || squareFolder === null) && /^https:\/\/[^/]*tankionline\.com\/.*\/meta\.info(\?|$)/.test(address)) return answerMetaInfo(address, init);
+            if (squareFolder !== null && plain(address) === squareFolder + '/object.a3d') return squareModel(address, init);
             if (wallTag !== '' && folder !== null && plain(address) === folder + '/gar1.webp') {
                 return answerMade('wall', `gar1${wallTag}.webp`, 'image/webp', () => wallPicture(address, init));
             }
@@ -1070,6 +1267,6 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
             // the game's own request goes out
         }
         return null;
-    };
+    }
     return pictures;
 })();

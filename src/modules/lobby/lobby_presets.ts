@@ -372,6 +372,493 @@ export interface LobbyLook {
         readonly reach: number;
         readonly sound: number;
     } | null;
+    // The New Year 2027 square's own groups (46a step 2): drawn only on that square, absent from every look of the normal hangar.
+    readonly square?: SquareLook | null;
+}
+// The New Year 2027 square's groups (46a step 2); null = that group off.
+export interface SquareLook {
+    // The falling snow's place and shape on the square (2b); how many flakes, their speed, size, sway, brightness, wind and reach
+    // are the look's snow group.
+    readonly snow: SquareSnow;
+    readonly ground: SquareGround | null;
+    readonly fog: SquareFog | null;
+    // the game's own blue haze card over the far field (its part light5): glow = its see-through amount times this (1 = the game's
+    // own, 0 = hidden; it never goes past fully drawn)
+    readonly blue: { readonly glow: number };
+    readonly lamps: SquareLamps | null;
+    // The festive lights (2f), each a glow over its own light in the model (square_model.ts finds them): the bulbs painted on the
+    // string lights (garland), the Christmas tree's baubles and its star. (The small white bulbs hung over the square are taken out of
+    // the model: owner, 2026-12-18, "i dont need them at all".)
+    readonly garland?: SquareTwinkle | null;
+    readonly baubles?: SquareTwinkle | null;
+    readonly star?: SquareTwinkle | null;
+    // The lit windows (2g): square_model.ts finds them in the model.
+    readonly windows?: SquareWindows | null;
+    // The night sky (2h): where the sky starts, the stars, the moon's glow and the shooting stars.
+    readonly sky?: { readonly skyAt: number };
+    readonly stars?: SquareStars | null;
+    readonly moon?: SquareMoon | null;
+    readonly shoot?: SquareShoot | null;
+    // The day (2i): the day sky and the day light; null = the night.
+    readonly day?: SquareDay | null;
+}
+// The day (2i). The day sky (the owner's day picture, made by an image AI from the night one, laid on the same sky panels): sky = how
+// much of it covers the night sky (1 = all), skyBright = its brightness. Drifting clouds over it, above the city: clouds = how much,
+// cover = how much of the sky they fill, cloudSize, cloudSpeed (units of the pattern a second, - to the left), cloudColor and
+// cloudShade (their lit and shaded sides), cloudLow and cloudHigh = between which heights over the horizon (degrees) they show. The day
+// light on everything that is not the sky: bright = brightness, contrast, sat = colour fullness, tint = a colour it is multiplied by,
+// lift = the darkest parts raised.
+export interface SquareDay {
+    readonly sky: number;
+    readonly skyBright: number;
+    readonly clouds: number;
+    readonly cover: number;
+    readonly cloudSize: number;
+    readonly cloudSpeed: number;
+    readonly cloudColor: readonly number[];
+    readonly cloudShade: readonly number[];
+    readonly cloudLow: number;
+    readonly cloudHigh: number;
+    readonly bright: number;
+    readonly contrast: number;
+    readonly sat: number;
+    readonly tint: readonly number[];
+    readonly lift: number;
+}
+// The night sky's stars (2h), drawn on the sky only (a pixel farther than the sky group's skyAt): our own star field, only on the
+// sky's dark parts (full where the picture is darker than darkBelow, gone at darkSoft brighter), fading in from the horizon up to low degrees: stars = how bright, cells = how many star places per radian (more = smaller and
+// closer), share = how many of them hold a star, sharp = how small each star's core is (higher = smaller), halo = its soft glow,
+// twinkle = how much it dims as it twinkles (0 = steady), speed = how fast, color. The stars painted in the sky's picture twinkle too
+// (made brighter now and then): painted = how much, paintedFrom = how much brighter than the ring paintedRing pixels round it a
+// pixel must be to count as a painted star, paintedSpeed = how fast.
+export interface SquareStars {
+    readonly stars: number;
+    readonly cells: number;
+    readonly share: number;
+    readonly sharp: number;
+    readonly halo: number;
+    readonly twinkle: number;
+    readonly speed: number;
+    readonly darkBelow: number;
+    readonly darkSoft: number;
+    readonly low: number;
+    readonly color: readonly number[];
+    readonly painted: number;
+    readonly paintedFrom: number;
+    readonly paintedRing: number;
+    readonly paintedSpeed: number;
+}
+// The moon's glow (2h), round each painted moon (square_model.ts finds them, one in each sky panel): glow = its bright glow, size =
+// how wide against the moon (1 = the moon's own size), halo = the wide soft glow, haloSize = how wide (times the moon), over = how much
+// of it shows over what stands in front of the sky (0 = only on the sky), color.
+export interface SquareMoon {
+    readonly glow: number;
+    readonly size: number;
+    readonly halo: number;
+    readonly haloSize: number;
+    readonly over: number;
+    readonly color: readonly number[];
+}
+// The shooting stars (2h), one at a time over the sky in the camera's view, about every `every` seconds: bright, length = its trail
+// (share of its path), speed (1 = 2 to 3 seconds across), width (1 = thin), low and high = the heights it starts between (degrees
+// over the horizon), span = how far it flies (degrees), drop = how much it falls on the way (degrees), color.
+export interface SquareShoot {
+    readonly every: number;
+    readonly bright: number;
+    readonly length: number;
+    readonly speed: number;
+    readonly width: number;
+    readonly low: number;
+    readonly high: number;
+    readonly span: number;
+    readonly drop: number;
+    readonly color: readonly number[];
+}
+// The lit windows (2g): the houses' lit windows painted in their pictures (13 on the square, 2 on the far brick house). Switching:
+// dark = how many are dark at once (random ones), every = about how many seconds between two swaps (a dark one lights up, a lit one
+// goes dark; 0 = never), fade = how many seconds a window takes to go dark or light up. A dark window's glass: the picture there
+// times offColor times dim (dim 0 = black, 1 = only tinted); only where the picture shows lit glass: a pixel counts from maskFrom
+// (its brightness, plus warmth times how much redder than blue it is), fully over maskSoft more; edge = how near (units) the
+// picture's surface must be to the glass (something in front stays as it is). The light out of a lit window on what is in front of
+// it (the snow, the walls round it): spill = how strong, color, its middle ahead (units out of the window) and down (below the
+// window's middle), reach = how far it goes, spread = how much wider than the window it gets per unit out, soft = its soft edges
+// (units), face = how much a surface must face the light (0 = all lit alike). The glow round a lit window: glow = how bright,
+// glowSize = how far past the glass (units).
+export interface SquareWindows {
+    readonly dark: number;
+    readonly every: number;
+    readonly fade: number;
+    readonly dim: number;
+    readonly offColor: readonly number[];
+    readonly maskFrom: number;
+    readonly maskSoft: number;
+    readonly warmth: number;
+    readonly edge: number;
+    readonly spill: number;
+    readonly color: readonly number[];
+    readonly ahead: number;
+    readonly down: number;
+    readonly reach: number;
+    readonly spread: number;
+    readonly soft: number;
+    readonly face: number;
+    readonly glow: number;
+    readonly glowSize: number;
+    readonly glass: number;
+    readonly glassTop: readonly number[];
+    readonly glassLow: readonly number[];
+    readonly sheen: number;
+    readonly sheenWidth: number;
+    readonly sheenAt: number;
+    readonly inside: number;
+}
+// One kind of festive light (2f): a glow drawn over each light, before the fog (so the fog veils the far ones). glow = how bright,
+// size = how big against the light itself (1 = its own size), minPx = never smaller than this on screen (pixels, so far ones still
+// show), core = the bright middle's share of the glow, halo = the soft glow round it, haloSoft = how fast that fades (higher = a
+// tighter halo). Twinkle: speed = how fast, spread = how different each light's speed is (0 = all alike), sharp = how short each
+// flash is (1 = a soft wave, higher = brief sparkles), steady = how much it keeps between flashes (1 = no twinkle). own = how much
+// it takes the light's own colour from the picture (0 = the colour below), sat = that colour made fuller, color; margin = how far
+// in front of a light something must stand to hide its glow.
+export interface SquareTwinkle {
+    readonly glow: number;
+    readonly size: number;
+    readonly minPx: number;
+    readonly core: number;
+    readonly halo: number;
+    readonly haloSoft: number;
+    readonly speed: number;
+    readonly spread: number;
+    readonly sharp: number;
+    readonly steady: number;
+    readonly own: number;
+    readonly sat: number;
+    readonly color: readonly number[];
+    readonly margin: number;
+}
+// The four street lamps (2e), lit where the game's own glow cards light1 to light4 stand (their middles, read from the model): cards =
+// those cards' see-through amount times this (1 = the game's own, 0 = hidden), color = the lamps' light, up = the light point raised
+// (or lowered) from the card's middle. The halo round each lamp head: halo = how bright, haloSize = its bright core (units), tail and
+// tailReach = the wide soft glow round it, fogGlow = how much more glow per unit of the low fog's amount, margin = how far in front of
+// the lamp something must stand to hide its halo. The light on what is round the lamps: pool = how strong, poolReach = how far, face
+// = how much a surface must face the lamp (0 = all lit alike). The tank kept out of that light: tank = how much of it reaches the tank
+// (0 = none, 1 = as everything else), in a zone round the tank's plate (the model's tnk_base): tankZone = its reach from the plate's
+// middle, tankEdge = how softly it ends sideways, tankFrom = how high over the plate's top it starts (the plate stays lit), tankRise
+// = how softly it starts upward. The flakes lit as they pass: flakes = how much, flakeReach = how far.
+// The lamps' white glass globes, painted lit into the model's picture, drawn as unlit frosted glass (by day): globe = how much (0 =
+// the game's own lit globe, 1 = unlit glass), globeLit and globeShade = the glass's colour where it faces the sky and underneath,
+// globeRim and globeRimColor = the sky's reflection on its edge, globeShine and globeSharp = the soft shine of the sky on its top (how
+// bright, how small), globeMask and globeSoft = only on the picture's white glass (its darkest colour brighter than globeMask, fully
+// over globeSoft more; the cream cap stays), globeEdge = how near the picture's surface must be to the globe (units).
+// lamp1 to lamp4 (front left, front right, back left, back right in the game camera's view): each iron lamp itself, shortened or
+// taken away live (its parts made by square_model.ts), its light and glow card with it.
+export interface SquareLamps {
+    readonly lamp1: SquareLamp;
+    readonly lamp2: SquareLamp;
+    readonly lamp3: SquareLamp;
+    readonly lamp4: SquareLamp;
+    readonly cards: number;
+    readonly color: readonly number[];
+    readonly up: number;
+    readonly halo: number;
+    readonly haloSize: number;
+    readonly tail: number;
+    readonly tailReach: number;
+    readonly fogGlow: number;
+    readonly margin: number;
+    readonly pool: number;
+    readonly poolReach: number;
+    readonly face: number;
+    readonly tank: number;
+    readonly tankZone: number;
+    readonly tankEdge: number;
+    readonly tankFrom: number;
+    readonly tankRise: number;
+    readonly flakes: number;
+    readonly flakeReach: number;
+    readonly globe: number;
+    readonly globeLit: readonly number[];
+    readonly globeShade: readonly number[];
+    readonly globeRim: number;
+    readonly globeRimColor: readonly number[];
+    readonly globeShine: number;
+    readonly globeSharp: number;
+    readonly globeMask: number;
+    readonly globeSoft: number;
+    readonly globeEdge: number;
+}
+// The fog (2d): two layers, each thickest on the ground and thinning upward. The low fog lying on the field: amount, from = how far
+// from the camera it starts (the tank stays clear), height = how high it lies, color; lumps = how patchy it is (0 = even), lumpSize,
+// drift = how fast the patches move across the view (units a second, - to the left), churn = how fast they change. The far haze over
+// the forest and the town: haze = its amount, hazeFrom, hazeHeight, hazeColor. reach = how far out both are read (the sky's
+// horizon gets the fog of that far); skyAt = a pixel farther than this is the sky, sky = how much of the fog shows on it.
+export interface SquareFog {
+    readonly amount: number;
+    readonly from: number;
+    readonly height: number;
+    readonly color: readonly number[];
+    readonly lumps: number;
+    readonly lumpSize: number;
+    readonly drift: number;
+    readonly churn: number;
+    readonly haze: number;
+    readonly hazeFrom: number;
+    readonly hazeHeight: number;
+    readonly hazeColor: readonly number[];
+    readonly reach: number;
+    readonly skyAt: number;
+    readonly sky: number;
+}
+// start = how far from the camera the flakes begin, spread = how they share out between there and the reach (1 = even along the
+// way, below 1 = more of them far, above 1 = more of them near), widen = how much wider than the view the snow falls, spill = how far
+// past the view's edges and top, nearFrom / nearTo = a flake closer than nearFrom is hidden, fully shown from nearTo; close = the
+// distance under which a flake is a soft close-up one, closeGrow / closeDim = how much bigger and dimmer the close-up ones are; far =
+// the share of the reach where the far ones start to fade; small / big = the smallest and biggest flake; swirl = how much more they
+// swirl in a gust; flicker = how much a flake dims as it turns its edge (0 = never); color = the flakes' colour (red, green, blue, 0 to 1).
+export interface SquareSnow {
+    readonly start: number;
+    readonly spread: number;
+    readonly widen: number;
+    readonly spill: number;
+    readonly nearFrom: number;
+    readonly nearTo: number;
+    readonly close: number;
+    readonly closeGrow: number;
+    readonly closeDim: number;
+    readonly far: number;
+    readonly small: number;
+    readonly big: number;
+    readonly swirl: number;
+    readonly flicker: number;
+    readonly color: readonly number[];
+}
+// The snow on the ground (2c).
+// Glints on the snow: sparkle = how bright, size, level = how bright the game's picture must be for a spot to count as snow (0 to
+// 1), up = how much a spot must face up, snowSat = how much colour snow may have, warm = how much redder than blue it may be; cell
+// = the glints' grid (units), chance = the share of its cells with a glint, sharp = how short a flash is, halo = the soft light round
+// a glint, rate = how fast they flash, turn = how much they change as the camera moves, sparkCol = their colour.
+// Glints on the ice sculptures: ice = how bright, iceSize, iceRate, iceSat = how much colour ice must have, blue = how much bluer
+// than red, iceCol = their colour. fadeFrom / fadeTo = glints and loose snow fade out between these distances.
+// The loose snow blown along the ground: loose = how much at the top of a gust, calm = the share of it left without a gust, height
+// = how high over the ground it reaches, fall = how fast it thins upward, streak = how long its wisps are along the wind, wisp = how
+// wide across, gap = how much clear ground between them (0 to 0.6), churn = how fast they churn, snowCol = its colour.
+export interface SquareGround {
+    readonly sparkle: number;
+    readonly size: number;
+    readonly level: number;
+    readonly up: number;
+    readonly snowSat: number;
+    readonly warm: number;
+    readonly cell: number;
+    readonly chance: number;
+    readonly sharp: number;
+    readonly halo: number;
+    readonly rate: number;
+    readonly turn: number;
+    readonly sparkCol: readonly number[];
+    readonly ice: number;
+    readonly iceSize: number;
+    readonly iceRate: number;
+    readonly iceSat: number;
+    readonly blue: number;
+    readonly iceCol: readonly number[];
+    readonly fadeFrom: number;
+    readonly fadeTo: number;
+    readonly loose: number;
+    readonly calm: number;
+    readonly height: number;
+    readonly fall: number;
+    readonly streak: number;
+    readonly wisp: number;
+    readonly gap: number;
+    readonly churn: number;
+    readonly snowCol: readonly number[];
+}
+// The New Year 2027 looks' numbers (NEW_YEAR_2027 and NEW_YEAR_2027_DAY below), final: the owner's tuning in the 2027 panel
+// (archived in blueprint/reference/lobby-2027-panel.ts), his last report 16:54 and his later fixes (owner, 2026-12-18: "all
+// perfectly good"). A missing number of a square group is filled from these.
+// The look's own groups the square's falling snow uses (its flakes, gusts and their sounds).
+export const SQUARE_SNOWFALL: {
+    readonly snow: NonNullable<LobbyLook['snow']>;
+    readonly snowGusts: NonNullable<LobbyLook['snowGusts']>;
+    readonly snowSounds: NonNullable<LobbyLook['snowSounds']>;
+} = {
+    snow: { flakes: 19000, speed: 2.35, size: 1.2, wind: 0.3, sway: 1.25, bright: 1.2, cover: 0, reach: 7000, coverBright: 1, coverThick: 1, inside: 0 },
+    snowGusts: { every: 10, strength: 1.25, length: 3, sound: 2.15 },
+    snowSounds: { volume: 100, fall: 80 },
+};
+export const SQUARE_SNOW: SquareSnow = {
+    start: 1150,
+    spread: 0.6,
+    widen: 1.55,
+    spill: 250,
+    nearFrom: 1150,
+    nearTo: 3000,
+    close: 700,
+    closeGrow: 0.6,
+    closeDim: 0.35,
+    far: 0.8,
+    small: 2.5,
+    big: 10,
+    swirl: 1.75,
+    flicker: 0.6,
+    color: [0.53, 0.55, 0.6],
+};
+export const SQUARE_GROUND: SquareGround = {
+    sparkle: 5,
+    size: 0.65,
+    level: 0.31,
+    up: 0.76,
+    snowSat: 0.35,
+    warm: 0.08,
+    cell: 48,
+    chance: 0.09,
+    sharp: 32,
+    halo: 0.25,
+    rate: 0.65,
+    turn: 106,
+    sparkCol: [0.9, 0.95, 1],
+    ice: 5,
+    iceSize: 1.4,
+    iceRate: 1.45,
+    iceSat: 0.25,
+    blue: 0.12,
+    iceCol: [0.85, 0.95, 1],
+    fadeFrom: 3800,
+    fadeTo: 11500,
+    loose: 1,
+    calm: 0.1,
+    height: 45,
+    fall: 7.5,
+    streak: 1.25,
+    wisp: 113,
+    gap: 0.22,
+    churn: 0,
+    snowCol: [0.53, 0.55, 0.6],
+};
+export const SQUARE_BLUE: { readonly glow: number } = { glow: 1.53 };
+// The festive lights' starting numbers (2f): the owner's report of 2026-12-18 16:06.
+export const SQUARE_GARLAND: SquareTwinkle = {
+    glow: 1.25, size: 1.9, minPx: 9, core: 0.25, halo: 0.45, haloSoft: 1.5, speed: 6.2, spread: 2, sharp: 40, steady: 0.65, own: 1, sat: 0.5,
+    color: [1, 0.85, 0.6], margin: 290,
+};
+export const SQUARE_BAUBLES: SquareTwinkle = {
+    glow: 2.2, size: 4.1, minPx: 2.5, core: 0.15, halo: 0.45, haloSoft: 3, speed: 0.8, spread: 2, sharp: 8, steady: 0, own: 1, sat: 0.6,
+    color: [1, 1, 1], margin: 200,
+};
+export const SQUARE_STAR: SquareTwinkle = {
+    glow: 1.25, size: 2.5, minPx: 4, core: 0.2, halo: 0.5, haloSoft: 1.5, speed: 0.6, spread: 0, sharp: 1, steady: 0.6, own: 0.6, sat: 0.3,
+    color: [1, 0.85, 0.5], margin: 300,
+};
+// The lit windows' starting numbers (2g): the owner's report of 2026-12-18 16:42 (the light out of the windows at 0).
+export const SQUARE_WINDOWS: SquareWindows = {
+    dark: 3, every: 6, fade: 0.6, dim: 0.7, offColor: [0.48, 0.48, 0.48], maskFrom: 0.44, maskSoft: 0.26, warmth: 0.5, edge: 25,
+    spill: 0, color: [1, 0.72, 0.42], ahead: 120, down: 200, reach: 330, spread: 0.8, soft: 60, face: 0.57, glow: 0.2, glowSize: 40,
+    glass: 0, glassTop: [0.62, 0.69, 0.77], glassLow: [0.34, 0.39, 0.46], sheen: 0.15, sheenWidth: 0.2, sheenAt: 0.3, inside: 0.2,
+};
+// The night sky's starting numbers (2h): the owner's report of 2026-12-18 16:54 (its camera left out: he moved it only to look).
+export const SQUARE_SKY: { readonly skyAt: number } = { skyAt: 20000 };
+export const SQUARE_STARS: SquareStars = {
+    stars: 1.65, cells: 690, share: 0.015, sharp: 79, halo: 0.31, twinkle: 0.5, speed: 2, darkBelow: 1, darkSoft: 0.1, low: 4,
+    color: [0.9, 0.95, 1], painted: 5, paintedFrom: 0.6, paintedRing: 3.5, paintedSpeed: 2.35,
+};
+export const SQUARE_MOON: SquareMoon = { glow: 0.8, size: 1.65, halo: 0.25, haloSize: 6, over: 0, color: [0.75, 0.85, 1] };
+export const SQUARE_SHOOT: SquareShoot = {
+    every: 3, bright: 1.5, length: 0.35, speed: 1, width: 1, low: 8, high: 25, span: 25, drop: 6, color: [0.85, 0.92, 1],
+};
+// The day's starting numbers (2i): a soft, calm winter day with as little light as a day can have (owner, 2026-12-18: "the most
+// important thing the least amount of light possible"): the picture only a little brighter than the night's, softer, a little paler
+// and a touch cool, the day sky a little dimmed and half covered by slow grey-white clouds. Checked offline on the model's own
+// pictures from the lobby camera; the live picture may differ (the owner saw it live and kept it: "ok i like it").
+export const SQUARE_DAY: SquareDay = {
+    sky: 1, skyBright: 0.9, clouds: 0.6, cover: 0.5, cloudSize: 1.2, cloudSpeed: 0.015, cloudColor: [0.92, 0.94, 0.97],
+    cloudShade: [0.66, 0.7, 0.78], cloudLow: 6, cloudHigh: 60, bright: 1.15, contrast: 0.9, sat: 0.8, tint: [0.97, 0.99, 1.02], lift: 0.03,
+};
+export const SQUARE_LAMPS: SquareLamps = {
+    lamp1: { on: false, shorten: 250, sink: 0 },
+    lamp2: { on: false, shorten: 250, sink: 0 },
+    lamp3: { on: true, shorten: 134, sink: 0 },
+    lamp4: { on: true, shorten: 0, sink: 196 },
+    cards: 0.47,
+    color: [0.29, 0.29, 0.15],
+    up: -300,
+    halo: 0,
+    haloSize: 45,
+    tail: 0.25,
+    tailReach: 350,
+    fogGlow: 0.3,
+    margin: 60,
+    pool: 0.8,
+    poolReach: 900,
+    face: 0,
+    tank: 0,
+    tankZone: 420,
+    tankEdge: 120,
+    tankFrom: 5,
+    tankRise: 40,
+    flakes: 0,
+    flakeReach: 300,
+    globe: 0,
+    globeLit: [0.88, 0.9, 0.92],
+    globeShade: [0.52, 0.55, 0.6],
+    globeRim: 0.5,
+    globeRimColor: [0.7, 0.78, 0.88],
+    globeShine: 0.35,
+    globeSharp: 12,
+    globeMask: 0.75,
+    globeSoft: 0.1,
+    globeEdge: 25,
+};
+export const SQUARE_FOG: SquareFog = {
+    amount: 4.6,
+    from: 1900,
+    height: 90,
+    color: [0.45, 0.5, 0.6],
+    lumps: 0.53,
+    lumpSize: 50,
+    drift: 400,
+    churn: 0.325,
+    haze: 0.19,
+    hazeFrom: 5500,
+    hazeHeight: 1500,
+    hazeColor: [0.3, 0.36, 0.48],
+    reach: 20000,
+    skyAt: 10000,
+    sky: 1,
+};
+// The day look's own starting numbers (2i), over the night's (NEW_YEAR_2027_DAY). No artificial light at all (owner,
+// 2026-12-18: "0 artificial lights"): the lamps stand unlit (no glow cards, no light, no halos, nothing on the tank or the flakes),
+// the lamps' globes unlit frosted glass (owner, 2026-12-18: "not make them black, but like they shut off"); every window dark with
+// no light out and no glow, its glass the sky's daylight reflection (owner: "make it a color of day": glass shows what it reflects,
+// the upper windows the sky, so a cool sky colour, lighter at the top, with a faint shine across and a little of the room behind); no string lights, baubles or star; no stars,
+// shooting stars or moon glow; the game's blue haze card off. The snow on the ground glints only a little, the fog is a thin pale
+// grey mist. A little snow falling (owner: "a lil bit of snow, not too much"): about a quarter of the night's flakes, slower, gentler
+// gusts, the wind and snowfall sounds lower. square = the square's groups, the rest the look's own.
+export const SQUARE_DAYTIME = {
+    square: {
+        day: SQUARE_DAY,
+        lamps: { ...SQUARE_LAMPS, cards: 0, halo: 0, tail: 0, fogGlow: 0, pool: 0, tank: 0, flakes: 0, globe: 1 },
+        windows: { ...SQUARE_WINDOWS, dark: 15, every: 0, spill: 0, glow: 0, dim: 0.4, offColor: [0.5, 0.54, 0.6], glass: 1 },
+        garland: null,
+        baubles: null,
+        star: null,
+        stars: null,
+        shoot: null,
+        moon: null,
+        blue: { glow: 0 },
+        ground: { ...SQUARE_GROUND, sparkle: 1.5, ice: 1.5, loose: 0.5 },
+        fog: { ...SQUARE_FOG, amount: 2, color: [0.62, 0.66, 0.72], haze: 0.15, hazeColor: [0.6, 0.66, 0.74], sky: 0.6 },
+    },
+    snow: { ...SQUARE_SNOWFALL.snow, flakes: 5000, speed: 1.6, size: 1, wind: 0.15, sway: 1 },
+    snowGusts: { ...SQUARE_SNOWFALL.snowGusts, every: 18, strength: 0.7, length: 2.5, sound: 1 },
+    snowSounds: { volume: 60, fall: 50 },
+} as const;
+// One street lamp: on = shown (off = the lamp, its light and its glow card hidden), shorten = how far its pole and head slide down
+// into its post (a telescope; its post and collar stay), sink = how far the whole lamp goes down into the ground (both in units; the
+// lamp's head is about 656 high, its post 229).
+export interface SquareLamp {
+    readonly on: boolean;
+    readonly shorten: number;
+    readonly sink: number;
 }
 export interface ShootNumbers {
     readonly every: number;
@@ -832,6 +1319,112 @@ export const kaspLobbyPresets: Readonly<Record<KaspLobbyLookName, LobbyLook>> = 
         search: { across: -950, dist: 3700, lean: 25, swing: 24, speed: 2, width: 1.05, bright: 0.45, color: '#dfe9ff' },
         cones: { amount: 0.3, angle: 28, reach: 0.85, dust: 1, color: '#fef3e1' },
     };
+    // The New Year 2027 square (46a), night: the owner's final tuning in the 2027 panel (owner, 2026-12-18: "all perfectly good";
+    // his last report 16:54, the later fixes in the square's constants above), as the panel built it: the snowy night's shape with
+    // every group a look can switch off switched off (the normal hangar's stages never run on the square), then the square's own
+    // groups. Written out whole, so a later change to the snowy night never reaches it.
+    const SQUARE_2027: SquareLook = {
+        snow: SQUARE_SNOW,
+        ground: SQUARE_GROUND,
+        fog: SQUARE_FOG,
+        blue: SQUARE_BLUE,
+        lamps: SQUARE_LAMPS,
+        garland: SQUARE_GARLAND,
+        baubles: SQUARE_BAUBLES,
+        star: SQUARE_STAR,
+        windows: SQUARE_WINDOWS,
+        sky: SQUARE_SKY,
+        stars: SQUARE_STARS,
+        moon: SQUARE_MOON,
+        shoot: SQUARE_SHOOT,
+        day: null,
+    };
+    const NEW_YEAR_2027: LobbyLook = {
+        light: {
+            keySide: -105,
+            keyHeight: 38,
+            keyStrength: 1.5,
+            keyColour: '#fff1e0',
+            fillColour: '#cfe0f5',
+            fillStrength: 1,
+            shadowSize: 4096,
+            shadowReach: 0.4,
+            shadowStrength: 0.55,
+            shadowBlur: 0.4,
+            sharpness: 16,
+            lampSpeed: 0.52,
+            breathing: 1.5,
+            follow: 40,
+            sweepAmount: 5,
+            sweepSpeed: 0.25,
+        },
+        time: { hour: 23, strength: 1, inside: 0.25, sunSide: 180 },
+        door: 0.1,
+        night: null,
+        cleanWall: 0,
+        road: { amount: 0.55, reach: 1175, line: 0, x0: -860, x1: 700, feather: 160, out: 45, bright: 1, tone: 0, fade: 0, inside: 1.2 },
+        roadN: { amount: 1.55, reach: 1625, line: 55, x0: -1180, x1: 900, feather: 400, out: 0, bright: 1.4, tone: 0.15, fade: 3000, inside: 1.05 },
+        hidden: [],
+        overcast: null,
+        clouds: null,
+        leaves: null,
+        city: 0,
+        nightSounds: null,
+        windows: null,
+        shoot: null,
+        streetLamps: null,
+        red: null,
+        pools: null,
+        flies: null,
+        moths: null,
+        rain: null,
+        gusts: null,
+        roof: 0,
+        storm: null,
+        flicker: null,
+        flashShadow: null,
+        drips: null,
+        wet: null,
+        fog: null,
+        heat: null,
+        floorFog: null,
+        banks: null,
+        beam: null,
+        search: null,
+        cones: null,
+        shimmer: null,
+        birds: null,
+        cicadas: 0,
+        snow: SQUARE_SNOWFALL.snow,
+        icicles: null,
+        snowDrift: null,
+        sparkle: 0,
+        snowSounds: SQUARE_SNOWFALL.snowSounds,
+        snowGusts: SQUARE_SNOWFALL.snowGusts,
+        snowGlow: null,
+        outside: null,
+        pumpkins: null,
+        wisps: null,
+        bats: null,
+        stringLights: null,
+        webs: null,
+        haunt: null,
+        spooky: null,
+        tree: null,
+        gifts: null,
+        xmasLights: null,
+        fireplace: null,
+        square: SQUARE_2027,
+    };
+    // The New Year 2027 square by day: the night's look with the day's own numbers over it (SQUARE_DAYTIME: the day light and sky,
+    // no artificial light, a little snow), as the panel's Day built it.
+    const NEW_YEAR_2027_DAY: LobbyLook = {
+        ...NEW_YEAR_2027,
+        snow: SQUARE_DAYTIME.snow,
+        snowGusts: SQUARE_DAYTIME.snowGusts,
+        snowSounds: SQUARE_DAYTIME.snowSounds,
+        square: { ...SQUARE_2027, ...SQUARE_DAYTIME.square },
+    };
     // The data of every look in the shared list (lobby_looks.ts): the build fails if a listed look has none. The saved choice
     // (kasp_lobby_look) is used when it is in the list; otherwise the list's first look.
     const LOOKS: Readonly<Record<KaspLobbyLookName, LobbyLook>> = {
@@ -846,6 +1439,8 @@ export const kaspLobbyPresets: Readonly<Record<KaspLobbyLookName, LobbyLook>> = 
         'night-rainy': NIGHT_RAINY,
         'day-foggy': DAY_FOGGY_LOOK,
         'night-foggy': NIGHT_FOGGY,
+        'new-year-2027': NEW_YEAR_2027,
+        'new-year-2027-day': NEW_YEAR_2027_DAY,
     };
     return LOOKS;
 })();

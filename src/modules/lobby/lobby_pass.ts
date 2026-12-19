@@ -8,6 +8,7 @@
 // lightning come with their looks). It also reads the game's own hangar model (the 3ds file of the game's hangar folder, through
 // window.fetch, so hangar_files.ts answers it) into triangle lists and pictures. Nothing here spells a game name; nothing is printed.
 import { kaspHangarPictures } from './hangar_files';
+import type { SquareDay, SquareFog, SquareGround, SquareLamps, SquareMoon, SquareSnow, SquareStars, SquareTwinkle, SquareWindows } from './lobby_presets';
 
 // The lobby's picture pass (build-plan 26f, src/modules/lobby/lobby_pass.ts), driven by src/modules/lobby/lobby.ts.
 // A triangle list of one object and one material of a hangar model, with its picture's file name and address; mode 2 = see-through,
@@ -562,9 +563,105 @@ export interface KaspLobbyDayExtras {
     readonly leaves: { readonly n: number; readonly P: Float32Array; readonly A: Float32Array; readonly B: Float32Array; readonly size: number; readonly ground: number; readonly floor: number; readonly light: readonly number[]; readonly sun: readonly number[] } | null;
 }
 
+// The New Year 2027 square's frame (46a step 2b): an open town square, not a room, so none of the stages above run there; only its
+// own short list does (drawSquare).
+export interface KaspLobbySquareFrame {
+    readonly vp: Float32Array;
+    readonly cam: readonly number[];
+    readonly time: number;
+    // The falling snow, n flakes all inside the camera's view: eye = where the view starts (the camera's resting place, so the snow
+    // does not move with the camera's sway), o = the view's direction along the ground, l = to the screen's right, tan = how wide
+    // (across, per unit out) and how high (the view's top edge's rise per unit out) the view opens, ground and top = the flakes'
+    // lowest and highest heights, reach = how far out they fall; speed in units a second; drift, gust, sway and the rest as the snowy
+    // looks' flakes; shape = the square's own numbers (SquareSnow in lobby_presets.ts: where they start, how they share out, the
+    // close-up and far ones, sizes, colour), tan already widened by its widen.
+    readonly snow: {
+        readonly n: number;
+        readonly speed: number;
+        readonly size: number;
+        readonly sway: number;
+        readonly bright: number;
+        readonly drift: number;
+        readonly gust: number;
+        readonly eye: readonly number[];
+        readonly o: readonly number[];
+        readonly l: readonly number[];
+        readonly tan: readonly number[];
+        readonly ground: number;
+        readonly top: number;
+        readonly reach: number;
+        readonly shape: SquareSnow;
+    } | null;
+    // The snow on the ground (2c): look = its numbers (SquareGround in lobby_presets.ts), loose = how thick the loose snow is now (its
+    // gust already in), drift = its travel along l (the snow's own drift), l = the wind's way along the ground (the view's right),
+    // floor = the ground's height, tanV = the view's half height per unit out (a pixel's size far away).
+    readonly ground: {
+        readonly look: SquareGround;
+        readonly loose: number;
+        readonly drift: number;
+        readonly l: readonly number[];
+        readonly floor: number;
+        readonly tanV: number;
+    } | null;
+    // The fog (2d): look = its numbers (SquareFog in lobby_presets.ts), floor = the ground's height, l = the view's right (its drift's
+    // way).
+    readonly fog: {
+        readonly look: SquareFog;
+        readonly floor: number;
+        readonly l: readonly number[];
+    } | null;
+    // The street lamps (2e): look = their numbers (SquareLamps in lobby_presets.ts), at = the light points (x, y, z each, at most
+    // four; a lamp switched off has none), fog = the low fog's amount now (0 without fog), for the halos' extra glow, tank = the tank's
+    // plate (its middle x, y and its top), or empty when the model has none (no tank zone then).
+    readonly lamps: {
+        readonly look: SquareLamps;
+        readonly at: readonly number[];
+        readonly fog: number;
+        readonly tank: readonly number[];
+        // the lamps' glass globes drawn unlit (x, y, z, radius each, square_model.ts; empty when the look leaves them to the game)
+        readonly globes: readonly number[];
+    } | null;
+    // The festive lights (2f): each kind switched on, its numbers (SquareTwinkle in lobby_presets.ts) and its lights (x, y, z, size
+    // each, square_model.ts).
+    readonly festive: ReadonlyArray<{ readonly look: SquareTwinkle; readonly pts: Float32Array }>;
+    // The lit windows (2g): look = their numbers (SquareWindows in lobby_presets.ts), n windows (square_model.ts), 16 numbers each in
+    // data: the glass's middle x, y, z and how lit it is now (0 = dark, 1 = lit); half its width along the glass (x, y, z, 0); half
+    // its height up the glass (x, y, z, 0); the way it faces out of the house (x, y, z, 0).
+    readonly windows: { readonly look: SquareWindows; readonly n: number; readonly data: Float32Array } | null;
+    // The night sky (2h): skyAt = a pixel farther than this is the sky; stars and moon = their numbers (lobby_presets.ts) or null
+    // (off); moons = each painted moon's middle and radius (square_model.ts); meteor = the shooting star now (a and b = where it flies
+    // from and to: the way round from x (radians) and the height over the horizon (radians); t = how far along, 0 to 1; length = its
+    // trail's share of the path; width in radians; bright already faded in and out; color) or null.
+    readonly sky: {
+        readonly skyAt: number;
+        readonly stars: SquareStars | null;
+        readonly moon: SquareMoon | null;
+        readonly moons: Float32Array;
+        readonly meteor: {
+            readonly a: readonly number[];
+            readonly b: readonly number[];
+            readonly t: number;
+            readonly length: number;
+            readonly width: number;
+            readonly bright: number;
+            readonly color: readonly number[];
+        } | null;
+    } | null;
+    // The day (2i): look = its numbers (SquareDay in lobby_presets.ts), pic = the day sky picture (null while it loads: the day light
+    // still drawn), tris = the sky panels' triangles (square_model.ts, 20 numbers each), skyAt = where the sky starts; null = the night.
+    readonly day: { readonly look: SquareDay; readonly pic: ImageBitmap | null; readonly tris: Float32Array; readonly skyAt: number } | null;
+    // The battle search's waiting room, the launch lift, as on the normal hangar (the same frame and stage), or null (not searching).
+    // Once it is all in, lobby.ts sends none of the square's own stages, only the lift.
+    readonly room: KaspLobbyRoom | null;
+}
+
 // One pass per GL context; draw throws when a stage breaks (the game's GL state is put back first).
 export interface KaspLobbyGpu {
+    // whether its programs are done (wait: check them now whatever it takes); draw and drawSquare only after it said true
+    readonly ready: (wait: boolean) => boolean;
     readonly draw: (frame: KaspLobbyPassFrame) => void;
+    // the New Year 2027 square's own stages (46a step 2b), in place of draw
+    readonly drawSquare: (frame: KaspLobbySquareFrame) => void;
     readonly dispose: () => void;
     // For the owner's console checks (26d step 9): the emergency lights' program (made, or why not) and how often they were drawn.
     readonly siren: () => { readonly program: string; readonly drawn: number };
@@ -1792,6 +1889,405 @@ void main(){
   a=vA*min(1.,(1.-smoothstep(mix(.3,.05,blur)*edge,edge,r))*.8+.35*exp(-r*r*mix(14.,5.,blur)));
  }
  a*=1.+vWarm*.6;if(a<.003)discard;o=vec4((uColor+uLampCol*vWarm)*a,min(1.,a*uAlphaMul));}`;
+    // The New Year 2027 square's snow (46a step 2b; ours, not the probe's): the flakes of FLAKE_VS's snow outside (the same spiral,
+    // gusts, tumble, sizes and the soft near ones, drawn by FLAKE_FS unchanged), but placed in the camera's view over the whole open
+    // square instead of a box outside a door. Each flake keeps its own distance out from the view's start (from uStart to the reach,
+    // shared out by uSpread), its own place across the view's width at that distance (the wind's drift wraps round inside it) and falls
+    // from a little above the view's top at that distance to the ground; the far ones fade out before the reach's end. Every number of
+    // its look is a setting (SquareSnow in lobby_presets.ts): uNear = hidden closer than / fully shown from, uClose = the close-up
+    // distance, how much bigger and dimmer, uSizes = the smallest and biggest flake.
+    const SQ_FLAKE_VS = `#version 300 es
+precision highp float;precision highp int;
+uniform mat4 uVP;uniform vec3 uCam,uEye,uClose;uniform vec2 uViewport,uOut,uLat,uTan,uZ,uNear,uSizes;
+uniform float uTime,uSpeed,uSize,uSway,uBright,uDrift,uGust,uReach,uStart,uSpread,uSpill,uFar,uSwirl,uFlicker,uLampR,uLampGlow;
+uniform vec3 uLamp[4];uniform int uLampN;
+out vec2 vQ;out float vA;out float vRot;out float vShape;out float vWarm;
+${HASH_GLSL}
+void main(){
+ vWarm=0.;
+ uint id=uint(gl_InstanceID)*7u+101u;
+ float a=rnd(id),b=rnd(id+1u),c=rnd(id+2u),d=rnd(id+3u),e=rnd(id+4u),g=rnd(id+5u);
+ float big=pow(e,3.);
+ float v=uSpeed*mix(.75,1.25,c)*mix(.9,1.3,big);
+ float gust=1.+uGust*uSwirl;
+ float ph=e*6.2832+uTime*mix(.5,1.4,g),sw=uSway*mix(20.,60.,d)*mix(1.,1.6,big)*gust;
+ vec2 spiral=vec2(sin(ph),cos(ph))*sw;
+ float start=max(uStart,0.),reach=max(uReach,start+200.);
+ float s=mix(start,reach,pow(a,max(uSpread,.05)));
+ float half_=s*uTan.x+max(uSpill,0.);
+ float u=(fract(b+uDrift/(2.*half_))-.5)*2.*half_;
+ float top=min(uZ.y,uEye.z+s*uTan.y+max(uSpill,0.)),height=max(top-uZ.x,1.);
+ float phase=fract(d+v*uTime/height);
+ vec3 pos=vec3(uEye.xy+uOut*(s+spiral.y*.5)+uLat*(u+spiral.x),top-phase*height);
+ float alpha=smoothstep(0.,.05,phase)*(1.-smoothstep(.95,1.,phase))*(1.-smoothstep(clamp(uFar,0.,.99),1.,s/reach));
+ // 2e: a flake passing near a street lamp is lit by it (warm, brighter), as the snowy looks' flakes by their street lamps
+ if(uLampN>0&&uLampGlow>0.){float w=0.,r2=max(uLampR*uLampR,1.);
+  for(int i=0;i<4;i++){if(i>=uLampN)break;vec3 dl=pos-uLamp[i];w+=exp(-dot(dl,dl)/r2)*(dl.z<0.?1.:.6);}
+  vWarm=min(3.,w*uLampGlow);}
+ float size=uSize*mix(uSizes.x,uSizes.y,e*e)*mix(1.,1.4,big);
+ float tumble=abs(sin(uTime*mix(1.5,4.,c)+g*6.2832));
+ alpha*=uBright*mix(.55,1.,g)*mix(1.-clamp(uFlicker,0.,1.),1.,tumble);
+ vec3 toCam=uCam-pos;float dist=length(toCam);
+ vec4 ch=uVP*vec4(pos,1.);
+ vRot=a*6.2832+uTime*mix(-1.5,1.5,b);vShape=0.;
+ if(ch.w<1.){gl_Position=vec4(2.,2.,2.,1.);vQ=vec2(0.);vA=0.;return;}
+ float cz=max(uClose.x,1.),near=1.-smoothstep(cz*.21,cz,dist);size*=1.+uClose.y*near;alpha*=1.-clamp(uClose.z,0.,1.)*near;vShape=1.+near;
+ vec3 side=cross(vec3(0.,0.,1.),toCam);side=length(side)<.001?vec3(1.,0.,0.):normalize(side);vec3 up=normalize(cross(toCam,side));
+ vec4 cs=uVP*vec4(pos+side,1.);float ppu=length((cs.xy/cs.w-ch.xy/ch.w)*uViewport*.5);
+ float cover=min(1.,size*ppu/1.5);size=max(size,1.5/max(ppu,.0001));
+ vec2 q=vec2(float(gl_VertexID&1)*2.-1.,float(gl_VertexID>>1)*2.-1.);
+ gl_Position=uVP*vec4(pos+(side*q.x+up*q.y)*size,1.);vQ=q;
+ vA=alpha*cover*smoothstep(uNear.x,max(uNear.y,uNear.x+1.),dist);
+}`;
+    // The New Year 2027 square's snow on the ground (46a step 2c; ours), one pass over the whole picture with the game's depth and a
+    // copy of its picture (uCol): which spots are snow or ice is read from the colour the game painted there. Every number of its
+    // look is a setting (SquareGround in lobby_presets.ts).
+    // 1. Glints on the snow: on what faces up (uUp) and is bright (uLevel) and pale (uSnowSat, not warmer than uWarm; not the gifts, the
+    //    wood, the dark cobbles), a grid of uCell-unit cells, a share uChance of them with a glint at its own spot that flashes now and
+    //    then (uSharp = how short, uRate = how often, uHalo = its soft light); the camera's direction is in its timing (uTurn), so the
+    //    glints change as the camera sways, like real snow; a glint is never smaller than a pixel and a half.
+    // 2. Glints on the ice sculptures: on what is bright and clearly blue (uIceSat, bluer by uBlue), whatever way it faces.
+    // 3. The loose snow blown along the ground: a thin layer from the ground to uHeight over it, read along the view's ray up to what is
+    //    drawn there (10 steps), its wisps long along the wind (uStreak) and uWisp across, moving with the falling snow's drift,
+    //    churning (uChurn), with clear ground between (uGap), thinning upward (uFall); laid over the glints, so it veils the ground, the
+    //    platform and the tank's foot like the real thing. Glints and loose snow fade out between uFade's two distances.
+    const SQ_GROUND_FS = `#version 300 es
+${DEPTH_GLSL}
+uniform sampler2D uCol;uniform float uHasCol,uTime,uSpark,uSize,uLevel,uUp,uSnowSat,uWarm,uCell,uChance,uSharp,uHalo,uRate,uTurn;
+uniform float uIce,uIceSize,uIceRate,uIceSat,uBlue,uLoose,uHeight,uFall,uStreak,uWisp,uGap,uChurn,uDrift,uFloor,uPix;
+uniform vec2 uLat,uFade;uniform vec3 uSparkCol,uIceCol,uSnowCol;out vec4 o;
+float glint(vec2 q,float r0,float pix,vec3 dir,float t,float rate){
+ float cs=max(uCell,1.);vec2 c0=floor(q/cs);float sum=0.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=c0+vec2(float(i),float(j));
+  uint k=uint(int(c.x)+70000)*73856093u^uint(int(c.y)+70000)*19349663u;
+  if(rnd(k)<1.-uChance)continue;
+  vec2 at=(c+vec2(rnd(k+1u),rnd(k+2u)))*cs;
+  float d=length(q-at)/max(r0,pix*1.5);
+  float ph=rnd(k+3u)*6.2832+t*rate*(.6+rnd(k+4u))+dot(dir,vec3(rnd(k+5u),rnd(k+6u),rnd(k+7u))-.5)*uTurn;
+  sum+=pow(max(0.,sin(ph)),max(uSharp,1.))*(exp(-d*d*3.)+uHalo*exp(-d*d*.4))*(.5+.5*rnd(k+8u));}
+ return sum;}
+void main(){
+ Px x=look();if(x.d>=.99999)discard;
+ vec3 c=uHasCol>.5?texelFetch(uCol,ivec2(gl_FragCoord.xy),0).rgb:vec3(.6,.65,.75);
+ float lum=dot(c,vec3(.3,.59,.11));
+ float mx=max(c.r,max(c.g,c.b)),sat=(mx-min(c.r,min(c.g,c.b)))/max(mx,.001);
+ vec3 n=cross(dFdx(x.p),dFdy(x.p));n/=max(length(n),1e-5);
+ float up=abs(n.z),pix=x.dist*uPix;
+ float fade=1.-smoothstep(uFade.x,max(uFade.y,uFade.x+1.),x.dist);
+ vec3 g=vec3(0.);
+ if(uSpark>0.&&up>uUp){
+  float snow=smoothstep(uLevel,uLevel+.12,lum)*(1.-smoothstep(uSnowSat,uSnowSat+.15,sat))*step(c.r,c.b+uWarm);
+  if(snow>0.)g+=uSparkCol*glint(x.p.xy,uSize*1.6,pix,x.dir,uTime,uRate)*uSpark*snow*fade;}
+ if(uIce>0.){
+  float ice=smoothstep(uLevel,uLevel+.12,lum)*smoothstep(uIceSat,uIceSat+.15,sat)*step(c.r+uBlue,c.b);
+  if(ice>0.){vec2 q=up>uUp?x.p.xy:vec2(dot(x.p.xy,vec2(-n.y,n.x)/max(length(n.xy),.001)),x.p.z);
+   g+=uIceCol*glint(q,uIceSize*1.6,pix,x.dir,uTime,uIceRate)*uIce*ice*fade;}}
+ float a=0.;
+ if(uLoose>0.&&abs(x.dir.z)>1e-4){
+  float t0=(uFloor-uCam.z)/x.dir.z,t1=(uFloor+uHeight-uCam.z)/x.dir.z;
+  float ta=max(min(t0,t1),0.),tb=min(max(t0,t1),x.dist);
+  if(tb>ta){
+   vec2 ac=vec2(-uLat.y,uLat.x);float dt=(tb-ta)/10.,dens=0.;
+   for(int i=0;i<10;i++){vec3 p=uCam+x.dir*(ta+(float(i)+.5)*dt);
+    float h=(p.z-uFloor)/max(uHeight,1.);
+    vec3 q=vec3((dot(p.xy,uLat)-uDrift)/(90.*max(uStreak,.05)),dot(p.xy,ac)/max(uWisp,1.),h*1.5+uTime*uChurn);
+    float w=noise3(q)*.65+noise3(q*vec3(2.3,2.1,1.7)+vec3(4.1,7.3,1.9))*.35;
+    dens+=smoothstep(uGap,uGap+.35,w)*exp(-h*uFall)*dt;}
+   a=(1.-exp(-dens*.012*uLoose))*(1.-smoothstep(uFade.x,max(uFade.y,uFade.x+1.),ta));}}
+ if(a<.002&&dot(g,vec3(1.))<.002)discard;
+ o=vec4(g*(1.-a)+uSnowCol*a,a);}`;
+    // The New Year 2027 square's fog (46a step 2d; ours): two layers along the view's ray, each thickest on the ground and thinning
+    // upward (an exponential height fog, worked out exactly along the ray, not stepped). The low fog (uLow = amount, from, height) lies
+    // on the field from its distance on, patchy by a moving noise read at three places along the ray (uLumps, uLumpSize, uDrift along
+    // the view's right, uChurn); the far haze (uHaze) covers the forest and the town from farther out. The ray is read up to uEnd, so
+    // the sky's horizon gets the fog of that far and the sky above it less (a ray rising out of the layers); a pixel past uSkyAt (or
+    // nothing drawn) is the sky, where uSky of the fog shows. The haze is laid first, the low fog over it.
+    const SQ_FOG_FS = `#version 300 es
+${DEPTH_GLSL}
+uniform float uTime,uFloor,uEnd,uSkyAt,uSky,uLumps,uLumpSize,uDrift,uChurn;uniform vec3 uLow,uHaze,uLowCol,uHazeCol;uniform vec2 uLat;out vec4 o;
+float fogTau(float t0,float t1,vec3 dir,float dens,float h){
+ if(t1<=t0||dens<=0.)return 0.;
+ h=max(h,1.);
+ float z0=uCam.z+dir.z*t0-uFloor,z1=uCam.z+dir.z*t1-uFloor;
+ float e0=exp(-max(z0,0.)/h),e1=exp(-max(z1,0.)/h);
+ float tau=abs(z1-z0)<1.?(t1-t0)*.5*(e0+e1):(t1-t0)*h*(e0-e1)/(z1-z0);
+ return dens*.0005*max(tau,0.);}
+void main(){
+ Px x=look();
+ bool sky=x.d>=.99999||x.dist>uSkyAt;
+ float d=x.d>=.99999?uEnd:min(x.dist,uEnd);
+ float tf=max(uLow.y,0.);
+ float tl=fogTau(tf,d,x.dir,uLow.x,uLow.z);
+ if(tl>0.&&uLumps>0.){
+  float ls=max(uLumpSize,1.),n=0.;
+  for(int i=0;i<3;i++){vec3 p=uCam+x.dir*mix(tf,d,(float(i)+.5)/3.);
+   n+=noise3(vec3((p.xy-uLat*uTime*uDrift)/ls,(p.z-uFloor)/(ls*.4)+uTime*uChurn));}
+  tl*=max(0.,mix(1.-uLumps,1.+uLumps,n/3.));}
+ float th=fogTau(max(uHaze.y,0.),d,x.dir,uHaze.x,uHaze.z);
+ float fl=1.-exp(-tl),fh=1.-exp(-th);
+ if(sky){fl*=uSky;fh*=uSky;}
+ float a=fl+fh*(1.-fl);
+ if(a<.002)discard;
+ o=vec4(uLowCol*fl+uHazeCol*fh*(1.-fl),a);}`;
+    // The New Year 2027 square's street lamps (46a step 2e; ours), two full-picture stages over the game's depth copy, lit from up to
+    // four light points (uLamp). uMode 0, before the fog: the lamps' light on what is round them (the snow, the walls, the platform),
+    // strongest near, fading over uPoolR, on what faces the lamp (uFace = how much that counts; the facing from the depth's
+    // derivatives), given as the share to add, so the blend (the picture times it, added) warms each surface by its own colour; round
+    // the tank (uTank = its plate's middle and top, w = 1 when there is one) only uTankK.x of it, in a zone uTankK.y wide from the
+    // plate's middle, ending over uTankK.z sideways, from uTankK.w over the plate's top, starting over uTankRise upward. uMode 1,
+    // after the fog: the halo round each lamp head, from how near the pixel's ray passes the light point (a bright core uHaloR wide
+    // and a wide soft glow uTailR wide), stronger by uFogGlow, hidden where something stands more than uMargin in front of the lamp.
+    const SQ_LAMP_FS = `#version 300 es
+${DEPTH_GLSL}
+uniform vec3 uLamp[4];uniform int uLampN,uMode;uniform vec3 uCol;uniform float uPool,uPoolR,uFace,uHalo,uHaloR,uTail,uTailR,uFogGlow,uMargin;
+uniform vec4 uTank,uTankK;uniform float uTankRise;out vec4 o;
+void main(){
+ Px x=look();
+ vec3 add=vec3(0.);
+ if(uMode==0){
+  if(x.d>=.99999)discard;
+  vec3 n=cross(dFdx(x.p),dFdy(x.p));n/=max(length(n),1e-5);if(dot(n,x.dir)>0.)n=-n;
+  float k=0.,r2=max(uPoolR*uPoolR,1.);
+  for(int i=0;i<4;i++){if(i>=uLampN)break;vec3 l=uLamp[i]-x.p;float d2=dot(l,l);
+   k+=exp(-d2/r2)*mix(1.,max(dot(n,l*inversesqrt(max(d2,1.))),0.),clamp(uFace,0.,1.));}
+  add=uCol*uPool*k;
+  if(uTank.w>0.){float r=length(x.p.xy-uTank.xy);
+   float w=clamp((uTankK.y-r)/max(uTankK.z,1.),0.,1.)*clamp((x.p.z-uTank.z-uTankK.w)/max(uTankRise,1.),0.,1.);
+   add*=mix(1.,uTankK.x,w);}
+ }else{
+  float g=0.;
+  for(int i=0;i<4;i++){if(i>=uLampN)break;vec3 l=uLamp[i]-uCam;float t=dot(l,x.dir);if(t<=0.)continue;
+   float perp=length(x.dir*t-l),ld=length(l);
+   float vis=clamp((x.dist-(ld-uMargin))/max(uMargin,1.),0.,1.);
+   g+=vis*(exp(-perp*perp/max(uHaloR*uHaloR,1.))+uTail*exp(-perp/max(uTailR,1.)));}
+  add=uCol*uHalo*g*uFogGlow;
+ }
+ if(dot(add,vec3(1.))<.002)discard;
+ o=vec4(add,0.);}`;
+    // The New Year 2027 square's festive lights (46a step 2f; ours): a glow over each light, up to 128 lights a draw (uPts: x, y, z,
+    // size; uBase = the first one's number, for its own twinkle). Hidden where the game's depth at its middle stands more than uMargin
+    // in front of it; its colour = the picture's own at its middle (from the colour copy), made fuller by uSat and normalised, mixed
+    // with uColor by uOwn; its size = its own size times uSize on screen, never under uMinPx pixels (the vertical scale read from
+    // the picture's matrix); its brightness = uGlow, twinkling: each light its own phase and (by uSpread) speed, the wave raised to
+    // uSharp (short flashes), never below uSteady. Added to the picture before the fog, so the fog veils the far ones.
+    const SQ_TWINKLE_VS = `#version 300 es
+precision highp float;precision highp int;
+${HASH_GLSL}
+uniform vec4 uPts[128];uniform int uBase;uniform highp sampler2D uDepth,uColTex;uniform mat4 uVP,uInv;uniform vec3 uCam,uColor;uniform vec2 uViewport;
+uniform float uTime,uGlow,uSize,uMinPx,uSpeed,uSpread,uSharp,uSteady,uOwn,uSat,uMargin,uHasCol;
+out vec2 vQ;out vec3 vCol;out float vK;
+void main(){
+ vec4 P=uPts[gl_InstanceID];vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+ vQ=q;vK=0.;vCol=vec3(0.);gl_Position=vec4(2.,2.,2.,1.);
+ vec4 c=uVP*vec4(P.xyz,1.);if(c.w<=1.)return;
+ vec2 n=c.xy/c.w;ivec2 px=clamp(ivec2((n*.5+.5)*uViewport),ivec2(0),ivec2(uViewport)-1);
+ float d=texelFetch(uDepth,px,0).r;vec4 w=uInv*vec4(n,d*2.-1.,1.);
+ float scene=d>=.99999?1e9:distance(w.xyz/w.w,uCam);
+ float vis=clamp((scene-(distance(P.xyz,uCam)-uMargin))/max(uMargin,1.),0.,1.);
+ vec3 own=uHasCol>.5?texelFetch(uColTex,px,0).rgb:uColor;float l=dot(own,vec3(.299,.587,.114));
+ own=max(mix(vec3(l),own,1.+uSat),vec3(0.));own/=max(max(own.r,max(own.g,own.b)),.001);
+ vCol=mix(uColor,own,clamp(uOwn,0.,1.));
+ uint id=uint(uBase+gl_InstanceID);float h1=rnd(id*2u+1u),h2=rnd(id*2u+2u);
+ float tw=pow(.5+.5*sin(uTime*uSpeed*max(0.,1.+uSpread*(h2-.5))+6.2832*h1),max(uSharp,.01));
+ vK=vis*uGlow*mix(clamp(uSteady,0.,1.),1.,tw);if(vK<.001)return;
+ float k=length(vec3(uVP[0][1],uVP[1][1],uVP[2][1]));
+ float r=max(P.w*.5*uSize*k/c.w*uViewport.y*.5,uMinPx);
+ gl_Position=vec4(n+q*r/(uViewport*.5),0.,1.);}`;
+    // The New Year 2027 square's lit windows (46a step 2g; ours): a quad over each window's glass (up to 16 a draw; uWin = 4 numbers
+    // of 4 a window, as the frame's data), grown by uGrow units past the glass. uMode 0: a dark window's glass, the picture times
+    // uOff (blended as a product), as far as the window is dark, only where the picture's surface lies on the glass (within uEdge)
+    // and shows lit glass (its brightness plus uWarmth times its red over blue, from uMaskFrom, fully over uMaskSoft more, from the
+    // colour copy taken before any of ours). uMode 1: the glow round a lit window (added), full on the glass and fading past its edge
+    // over uGlowR, hidden where something stands more than uEdge in front of it.
+    const SQ_WINDOW_VS = `#version 300 es
+precision highp float;
+uniform vec4 uWin[64];uniform mat4 uVP;uniform float uGrow;
+out vec2 vQ;out vec2 vHalf;out vec3 vW;out float vLit;
+void main(){
+ int i=gl_InstanceID*4;vec4 C=uWin[i],A=uWin[i+1],U=uWin[i+2];
+ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+ vec2 h=vec2(length(A.xyz),length(U.xyz)),Q=q*(1.+uGrow/max(h,vec2(1.)));vec3 p=C.xyz+A.xyz*Q.x+U.xyz*Q.y;
+ vHalf=h;vQ=Q;vW=p;vLit=C.w;
+ gl_Position=uVP*vec4(p,1.);}`;
+    const SQ_WINDOW_FS = `#version 300 es
+precision highp float;
+uniform highp sampler2D uDepth,uColTex;uniform mat4 uInv;uniform vec3 uCam,uOff,uCol;uniform vec2 uViewport;uniform int uMode;
+uniform float uEdge,uHasCol,uMaskFrom,uMaskSoft,uWarmth,uGlow,uGlowR,uGlass,uSheen,uSheenW,uSheenAt,uInside;uniform vec3 uGTop,uGLow;
+in vec2 vQ;in vec2 vHalf;in vec3 vW;in float vLit;out vec4 o;
+void main(){
+ ivec2 px=ivec2(gl_FragCoord.xy);float d=texelFetch(uDepth,px,0).r;
+ vec4 w=uInv*vec4(gl_FragCoord.xy/uViewport*2.-1.,d*2.-1.,1.);
+ float scene=d>=.99999?1e9:distance(w.xyz/w.w,uCam),own=distance(vW,uCam);
+ if(uMode==0){
+  if(max(abs(vQ.x),abs(vQ.y))>1.||abs(scene-own)>uEdge)discard;
+  vec3 c=texelFetch(uColTex,px,0).rgb;
+  float m=uHasCol>.5?smoothstep(uMaskFrom,uMaskFrom+max(uMaskSoft,.001),dot(c,vec3(.299,.587,.114))+uWarmth*(c.r-c.b)):1.;
+  float k=clamp(1.-vLit,0.,1.)*m;if(k<.002)discard;
+  if(uGlass>0.){
+   vec3 g=mix(uGLow,uGTop,smoothstep(-1.,1.,vQ.y));float s=(vQ.x*.5+vQ.y)*.5-uSheenAt;
+   g+=vec3(uSheen*exp(-s*s/max(uSheenW*uSheenW,1e-4)));
+   g*=mix(1.,.6+.6*dot(c,vec3(.299,.587,.114)),clamp(uInside,0.,1.));
+   float a=k*clamp(uGlass,0.,1.);o=vec4(g*a,a);
+  }else o=vec4(mix(vec3(1.),uOff,k),1.);
+ }else{
+  if(scene<own-uEdge)discard;
+  vec2 past=max(abs(vQ)-1.,0.)*vHalf;
+  float k=vLit*uGlow*exp(-dot(past,past)/max(uGlowR*uGlowR,1.));if(k<.002)discard;
+  o=vec4(uCol*k,0.);}}`;
+    // The New Year 2027 square's lamp globes drawn unlit (ours): a quad facing the camera over each globe (uGlobe = x, y, z, radius
+    // each, up to 4), each pixel's ray met with the globe's ball; only where the picture's surface lies on the ball (within uEdge) and
+    // shows the white glass (its darkest colour from uMask, fully over uSoft more, from the colour copy taken before any of ours):
+    // frosted glass, uLit where it faces the sky and uShade underneath, the sky's reflection uRimCol on its edge by uRim, a soft shine
+    // of the sky on its top (uShine bright, uSharp small); mixed over the picture by uAmt.
+    const SQ_GLOBE_VS = `#version 300 es
+precision highp float;
+uniform vec4 uGlobe[4];uniform mat4 uVP;uniform vec3 uCam;
+out vec3 vW;flat out vec4 vG;
+void main(){
+ vec4 G=uGlobe[gl_InstanceID];vec3 d=normalize(G.xyz-uCam),r=normalize(cross(d,vec3(0.,0.,1.))),u=cross(r,d);
+ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.;
+ vec3 p=G.xyz-d*G.w+(r*q.x+u*q.y)*G.w*1.5;vW=p;vG=G;
+ gl_Position=uVP*vec4(p,1.);}`;
+    const SQ_GLOBE_FS = `#version 300 es
+precision highp float;
+uniform highp sampler2D uDepth,uColTex;uniform mat4 uInv;uniform vec3 uCam,uLit,uShade,uRimCol;uniform vec2 uViewport;
+uniform float uHasCol,uAmt,uEdge,uMask,uSoft,uRim,uShine,uSharp;
+in vec3 vW;flat in vec4 vG;out vec4 o;
+void main(){
+ ivec2 px=ivec2(gl_FragCoord.xy);float d=texelFetch(uDepth,px,0).r;
+ vec4 w=uInv*vec4(gl_FragCoord.xy/uViewport*2.-1.,d*2.-1.,1.);
+ float scene=d>=.99999?1e9:distance(w.xyz/w.w,uCam);
+ vec3 dir=normalize(vW-uCam),oc=uCam-vG.xyz;float b=dot(oc,dir),h=b*b-dot(oc,oc)+vG.w*vG.w;if(h<0.)discard;
+ float t=-b-sqrt(h);if(abs(scene-t)>uEdge)discard;
+ vec3 c=uHasCol>.5?texelFetch(uColTex,px,0).rgb:vec3(1.);
+ float m=smoothstep(uMask,uMask+max(uSoft,.001),min(c.r,min(c.g,c.b)))*clamp(uAmt,0.,1.);if(m<.002)discard;
+ vec3 n=normalize(uCam+dir*t-vG.xyz);
+ vec3 col=mix(uShade,uLit,.5+.5*n.z);
+ col=mix(col,uRimCol,clamp(pow(1.-max(dot(n,-dir),0.),3.)*uRim,0.,1.));
+ col+=vec3(pow(max(reflect(dir,n).z,0.),max(uSharp,1.))*uShine);
+ o=vec4(col*m,m);}`;
+    // the light out of the lit windows on what is in front of them (full picture, up to 16 windows a draw, uWin as above): round a
+    // point uAhead out of each window and uDown below its middle, fading over uReach; only in front of the glass (fading in over uSoft
+    // out of it) and no wider than the window plus uSpread per unit out (its edge uSoft soft); on what faces it by uFace; given as the
+    // share to add, so the blend (the picture times it, added) warms each surface by its own colour, as the lamps' light
+    const SQ_SPILL_FS = `#version 300 es
+${DEPTH_GLSL}
+uniform vec4 uWin[64];uniform int uWinN;uniform vec3 uCol;uniform float uSpill,uAhead,uDown,uReach,uSpread,uSoft,uFace;out vec4 o;
+void main(){
+ Px x=look();if(x.d>=.99999)discard;
+ vec3 n=cross(dFdx(x.p),dFdy(x.p));n/=max(length(n),1e-5);if(dot(n,x.dir)>0.)n=-n;
+ float k=0.,r2=max(uReach*uReach,1.),sf=max(uSoft,1.);
+ for(int i=0;i<16;i++){if(i>=uWinN)break;
+  vec4 C=uWin[i*4],A=uWin[i*4+1],N=uWin[i*4+3];if(C.w<.002)continue;
+  vec3 d=x.p-C.xyz;float ahead=dot(d,N.xyz);if(ahead<=0.)continue;
+  float la=length(A.xyz),lim=la+ahead*uSpread,side=abs(dot(d,A.xyz/max(la,1e-3)));
+  vec3 l=C.xyz+N.xyz*uAhead-vec3(0.,0.,uDown)-x.p;float d2=dot(l,l);
+  k+=C.w*exp(-d2/r2)*(1.-smoothstep(lim,lim+sf,side))*smoothstep(0.,sf,ahead)
+   *mix(1.,max(dot(n,l*inversesqrt(max(d2,1.))),0.),clamp(uFace,0.,1.));}
+ vec3 add=uCol*uSpill*k;if(dot(add,vec3(1.))<.002)discard;
+ o=vec4(add,0.);}`;
+    // The New Year 2027 square's night sky (46a step 2h; ours), full picture, on the sky only (a pixel farther than uSkyAt), read with
+    // the colour copy of the game's own picture. uMode 0 (the picture times it, added): the painted stars made brighter now and then,
+    // a painted star being a pixel uPaintFrom brighter than the ring uPaintRing pixels round it, each twinkling by its own place in the
+    // sky. uMode 1 (added): our own star field on the sky's dark parts (a star in uShare of the cells, uCells a radian; full where the
+    // picture is darker than uDarkBelow, gone uDarkSoft brighter; fading in from the horizon up to uLow degrees), the glow round each
+    // painted moon (uMoon: middle and radius; a bright glow uMoonSize times the moon wide and a soft one uMoonHaloSize times; uMoonOver
+    // of it over what stands in front of the sky) and the shooting star (a bright head and a fading trail, as the clear night's).
+    const SQ_SKY_FS = `#version 300 es
+${DEPTH_GLSL}
+uniform sampler2D uColTex;uniform float uHasCol,uTime,uSkyAt;uniform int uMode;
+uniform float uStars,uCells,uShare,uSharp,uHaloS,uTw,uTwSpeed,uDarkBelow,uDarkSoft,uLow;uniform vec3 uStarCol;
+uniform float uPainted,uPaintFrom,uPaintRing,uPaintSpeed;
+uniform vec4 uMoon[3];uniform int uMoonN;uniform float uMoonGlow,uMoonSize,uMoonHalo,uMoonHaloSize,uMoonOver;uniform vec3 uMoonCol;
+uniform vec4 uMet;uniform float uMetT,uMetB,uMetLen,uMetW;uniform vec3 uMetCol;out vec4 o;
+float lum(vec3 c){return dot(c,vec3(.299,.587,.114));}
+vec3 pic(ivec2 p){return texelFetch(uColTex,clamp(p,ivec2(0),ivec2(uViewport)-1),0).rgb;}
+float field(vec2 sp0){vec2 sp=sp0*uCells;vec2 c0=floor(sp);float sum=0.;
+ for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=c0+vec2(float(i),float(j));
+  uint k=uint(int(c.x)+70000)*73856093u^uint(int(c.y)+70000)*19349663u;
+  if(rnd(k)>uShare)continue;
+  vec2 ctr=c+.5+.35*(vec2(rnd(k+1u),rnd(k+2u))-.5);float r=length(sp-ctr);
+  float tw=1.-clamp(uTw,0.,1.)*(.5+.5*sin(uTime*uTwSpeed*(.5+rnd(k+3u))+rnd(k+4u)*6.2832));
+  sum+=tw*(exp(-r*r*max(uSharp,.1))+uHaloS*exp(-r*r*4.))*(.4+.6*rnd(k+5u));}
+ return sum;}
+void main(){
+ Px x=look();bool sky=x.dist>uSkyAt;ivec2 px=ivec2(gl_FragCoord.xy);
+ vec3 c=uHasCol>.5?pic(px):vec3(0.);
+ vec2 ae=vec2(atan(x.dir.y,x.dir.x),asin(clamp(x.dir.z,-1.,1.)));
+ if(uMode==0){
+  if(!sky||uHasCol<.5)discard;
+  float ring=0.;for(int i=0;i<8;i++){float a=float(i)*.7854;ring+=lum(pic(px+ivec2(round(vec2(cos(a),sin(a))*uPaintRing))));}
+  float m=smoothstep(uPaintFrom,uPaintFrom+.1,lum(c)-ring/8.);if(m<.002)discard;
+  uvec2 q=uvec2(ivec2(floor(ae*300.))+70000);uint k=q.x*73856093u^q.y*19349663u;
+  float tw=.5+.5*sin(uTime*uPaintSpeed*(.6+.8*rnd(k))+6.2832*rnd(k+1u));
+  o=vec4(vec3(m*uPainted*tw),0.);return;}
+ vec3 acc=vec3(0.);
+ if(sky&&uStars>0.){
+  float dark=uHasCol>.5?1.-smoothstep(uDarkBelow,uDarkBelow+max(uDarkSoft,.001),lum(c)):1.;
+  float up=smoothstep(0.,max(uLow,.1),degrees(ae.y));
+  if(dark*up>.002)acc+=uStarCol*uStars*dark*up*field(ae);}
+ for(int i=0;i<3;i++){if(i>=uMoonN)break;vec4 M=uMoon[i];vec3 l=M.xyz-uCam;float ld=length(l);
+  float ang=acos(clamp(dot(x.dir,l/ld),-1.,1.)),r=M.w/ld;
+  float g=uMoonGlow*exp(-pow(ang/max(r*uMoonSize,1e-5),2.))+uMoonHalo*exp(-ang/max(r*uMoonHaloSize,1e-5));
+  acc+=uMoonCol*g*(sky?1.:uMoonOver);}
+ if(sky&&uMetB>0.){
+  vec2 d=ae-uMet.xy;d.x=mod(d.x+3.14159265,6.2831853)-3.14159265;
+  vec2 ab=uMet.zw-uMet.xy;ab.x=mod(ab.x+3.14159265,6.2831853)-3.14159265;float len=max(length(ab),1e-4);vec2 dv=ab/len;
+  float along=dot(d,dv),across=abs(d.x*dv.y-d.y*dv.x),behind=uMetT*len-along,tl=max(uMetLen*len,1e-4);
+  if(behind>-uMetW*4.&&behind<tl){
+   float a=exp(-across*across/(uMetW*uMetW))*(behind<0.?exp(-behind*behind/(uMetW*uMetW)):pow(1.-behind/tl,2.)*(.35+.65*exp(-behind/(uMetW*6.))));
+   acc+=uMetCol*a*uMetB;}}
+ if(max(acc.r,max(acc.g,acc.b))<.002)discard;
+ o=vec4(acc,0.);}`;
+    // The New Year 2027 square's day (46a step 2i; ours), full picture, the first of the square's stages. uMode 0, on the sky (a pixel
+    // farther than uSkyAt): the day sky picture laid on the sky's own panels (the pixel's ray met with each of the uTriN triangles in
+    // uTri, 5 numbers of 4 each, its picture place read there), uSkyBright bright, uSky of it over the night sky; with drifting clouds
+    // above the city (a soft noise in the sky's directions, uCover of it, uCloudSize, moving uCloudSpeed a second, lit uCloudCol at
+    // the top and uCloudShade below, between uCloudLow and uCloudHigh degrees, uClouds of it). uMode 1, on everything else: the day
+    // light from the colour copy of the game's picture (uBright, uContrast round the middle grey, uSat, times uTint, the darkest
+    // parts raised by uLift).
+    const SQ_DAY_FS = `#version 300 es
+${DEPTH_GLSL}
+uniform sampler2D uTex;uniform int uMode,uTriN;uniform vec4 uTri[30];uniform float uSkyAt,uSky,uSkyBright,uTime;
+uniform float uClouds,uCover,uCloudSize,uCloudSpeed,uCloudLow,uCloudHigh,uHasTex;uniform vec3 uCloudCol,uCloudShade;
+uniform float uBright,uContrast,uSat,uLift;uniform vec3 uTint;out vec4 o;
+float fbm(vec2 p){return .5*noise3(vec3(p,1.3))+.25*noise3(vec3(p*2.1,3.7))+.15*noise3(vec3(p*4.3,7.9))+.1*noise3(vec3(p*8.7,11.2));}
+void main(){
+ Px x=look();bool sky=x.dist>uSkyAt;
+ if(uMode==0){
+  if(!sky)discard;
+  vec3 col=vec3(0.);float a=0.;
+  if(uHasTex>.5){
+   for(int i=0;i<6;i++){if(i>=uTriN)break;
+    vec3 p0=uTri[i*5].xyz,p1=uTri[i*5+1].xyz,p2=uTri[i*5+2].xyz;vec4 t01=uTri[i*5+3];vec2 t2=uTri[i*5+4].xy;
+    vec3 e1=p1-p0,e2=p2-p0,pv=cross(x.dir,e2);float det=dot(e1,pv);if(abs(det)<1e-6)continue;
+    vec3 tv=uCam-p0;float b1=dot(tv,pv)/det;if(b1<-.001||b1>1.001)continue;
+    vec3 qv=cross(tv,e1);float b2=dot(x.dir,qv)/det;if(b2<-.001||b1+b2>1.002)continue;
+    if(dot(e2,qv)/det<=0.)continue;
+    vec2 uv=t01.xy*(1.-b1-b2)+t01.zw*b1+t2*b2;
+    a=clamp(uSky,0.,1.);col=texture(uTex,uv).rgb*uSkyBright*a;break;}}
+  float el=degrees(asin(clamp(x.dir.z,-1.,1.)));
+  float band=smoothstep(uCloudLow,uCloudLow+5.,el)*(1.-smoothstep(uCloudHigh-5.,uCloudHigh,el));
+  if(uClouds>0.&&band>0.){
+   vec2 q=vec2(atan(x.dir.y,x.dir.x)*6.,x.dir.z*12.)/max(uCloudSize,.05)+vec2(uTime*uCloudSpeed,0.);
+   float n=fbm(q),c=smoothstep(1.-uCover,1.-uCover+.25,n)*band*clamp(uClouds,0.,1.);
+   float top=smoothstep(.3,.8,fbm(q+vec2(0.,.08)))*.5+.5;
+   vec3 cc=mix(uCloudShade,uCloudCol,top);
+   col=col*(1.-c)+cc*c;a=a+c*(1.-a);}
+  if(a<.002)discard;
+  o=vec4(col,a);return;}
+ if(sky)discard;
+ vec3 c=texelFetch(uTex,ivec2(gl_FragCoord.xy),0).rgb*uBright;
+ c=(c-.5)*uContrast+.5;float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,uSat)*uTint;
+ c=c+uLift*(1.-c);
+ o=vec4(max(c,vec3(0.)),1.);}`;
+    // the glow's shape: a bright middle (uCore of its radius) and a soft halo (uHalo, fading as (1 - r) to the power uHaloSoft)
+    const SQ_TWINKLE_FS = `#version 300 es
+precision highp float;
+in vec2 vQ;in vec3 vCol;in float vK;uniform float uCore,uHalo,uHaloSoft;out vec4 o;
+void main(){float r=length(vQ);if(r>=1.||vK<.001)discard;
+ float g=exp(-r*r/max(uCore*uCore,1e-4))+uHalo*pow(1.-r,max(uHaloSoft,.01));
+ o=vec4(vCol*g*vK,0.);}`;
     // the very sunny day's heat shimmer (26i): the picture drawn so far read again, shifted by small rising ripples low over the
     // street; the probe's own text
     const SUNX_FS = `#version 300 es
@@ -2939,40 +3435,85 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
     function make(gl: WebGL2RenderingContext): KaspLobbyGpu {
         const UNIT = Math.max(0, Math.min(15, (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number) - 1));
         const PANO = Math.max(0, UNIT - 1);
-        const compile = (type: number, src: string): WebGLShader => {
+        // The programs are compiled and linked without waiting for any of them (46, loading: waiting for each of the 41 in turn froze
+        // the lobby's first drawn frame about 0.15 s): make() can run during the loading screen (it only creates, it binds nothing),
+        // and ready() tells when all are done, without waiting where the card can say so (KHR_parallel_shader_compile); only then are
+        // they checked and their uniforms read (finish). A refused one with a fail is left out (only its part of the look), as its
+        // try below did before; any other stops the pass, as before.
+        const parallel = gl.getExtension('KHR_parallel_shader_compile');
+        const COMPLETION_STATUS = 0x91b1;
+        interface Pending {
+            readonly p: WebGLProgram;
+            readonly vs: WebGLShader;
+            readonly fs: WebGLShader;
+            readonly names: readonly string[];
+            readonly u: Record<string, WebGLUniformLocation | null>;
+            readonly fail: ((why: string) => void) | null;
+        }
+        const pending: Pending[] = [];
+        const shader = (type: number, src: string): WebGLShader => {
             const s = gl.createShader(type);
             if (s === null) throw new Error('shader');
             gl.shaderSource(s, src);
             gl.compileShader(s);
-            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-                const m = gl.getShaderInfoLog(s);
-                gl.deleteShader(s);
-                throw new Error('lobby shader: ' + m);
-            }
             return s;
         };
         const programs: WebGLProgram[] = [];
-        const program = (vsSrc: string, fsSrc: string, names: readonly string[], attribs?: ReadonlyArray<readonly [number, string]>): Program => {
-            const vs = compile(gl.VERTEX_SHADER, vsSrc);
-            const fs = compile(gl.FRAGMENT_SHADER, fsSrc);
+        const program = (
+            vsSrc: string,
+            fsSrc: string,
+            names: readonly string[],
+            attribs?: ReadonlyArray<readonly [number, string]>,
+            fail?: (why: string) => void,
+        ): Program => {
+            const vs = shader(gl.VERTEX_SHADER, vsSrc);
+            const fs = shader(gl.FRAGMENT_SHADER, fsSrc);
             const p = gl.createProgram();
-            if (p === null) throw new Error('program');
+            if (p === null) {
+                gl.deleteShader(vs);
+                gl.deleteShader(fs);
+                throw new Error('program');
+            }
             gl.attachShader(p, vs);
             gl.attachShader(p, fs);
             for (const [at, name] of attribs ?? []) gl.bindAttribLocation(p, at, name);
             gl.linkProgram(p);
-            gl.deleteShader(vs);
-            gl.deleteShader(fs);
-            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-                const m = gl.getProgramInfoLog(p);
-                gl.deleteProgram(p);
-                throw new Error('lobby program: ' + m);
-            }
             programs.push(p);
             const u: Record<string, WebGLUniformLocation | null> = {};
-            for (const n of names) u[n] = gl.getUniformLocation(p, n);
+            pending.push({ p, vs, fs, names, u, fail: fail ?? null });
             return { p, u };
         };
+        // the first program not yet known to be done, and whether all were checked
+        let waiting = 0;
+        let finished = false;
+        function finish(): void {
+            for (const x of pending) {
+                if (gl.getProgramParameter(x.p, gl.LINK_STATUS) !== true) {
+                    const why = `lobby program: ${gl.getShaderInfoLog(x.vs) ?? ''} ${gl.getShaderInfoLog(x.fs) ?? ''} ${gl.getProgramInfoLog(x.p) ?? ''}`;
+                    if (x.fail === null) throw new Error(why);
+                    x.fail(why);
+                    continue;
+                }
+                for (const n of x.names) x.u[n] = gl.getUniformLocation(x.p, n);
+            }
+            for (const x of pending) {
+                gl.deleteShader(x.vs);
+                gl.deleteShader(x.fs);
+            }
+            pending.length = 0;
+        }
+        // Whether the programs can be used now: with wait, they are checked now whatever it takes (made at the first drawn frame, as
+        // before); without, false while the card still works on one (made early, during the loading screen).
+        function ready(wait: boolean): boolean {
+            if (finished) return true;
+            if (!wait && parallel !== null) {
+                while (waiting < pending.length && gl.getProgramParameter(pending[waiting].p, COMPLETION_STATUS) === true) waiting++;
+                if (waiting < pending.length) return false;
+            }
+            finish();
+            finished = true;
+            return true;
+        }
         const uni = (pr: Program, name: string): WebGLUniformLocation | null => pr.u[name] ?? null;
         const DEPTH_U = ['uDepth', 'uInv', 'uCam', 'uViewport', 'uWall', 'uOut', 'uDoorIn', 'uDoorOut'];
         const grade = program(FULL_VS, GRADE_FS, [...DEPTH_U, 'uIn', 'uHor', 'uZen']);
@@ -2988,7 +3529,10 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         let sirenState = 'made';
         let sirenDrawn = 0;
         try {
-            sirenProg = program(FULL_VS, SIREN_FS, [...DEPTH_U, 'uLamp', 'uRot', 'uStb', 'uDir', 'uN', 'uReach', 'uBeamReach', 'uBeam']);
+            sirenProg = program(FULL_VS, SIREN_FS, [...DEPTH_U, 'uLamp', 'uRot', 'uStb', 'uDir', 'uN', 'uReach', 'uBeamReach', 'uBeam'], undefined, (why) => {
+                sirenProg = null;
+                sirenState = 'refused: ' + why.slice(0, 300);
+            });
         } catch (e) {
             sirenProg = null;
             sirenState = 'refused: ' + String(e instanceof Error ? e.message : e).slice(0, 300);
@@ -2997,14 +3541,14 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // The lobby equip show (31c2), made on its own the same way.
         let equipProg: Program | null = null;
         try {
-            equipProg = program(FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uO', 'uDrone', 'uMode', 'uCol', 'uHasCol']);
+            equipProg = program(FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uO', 'uDrone', 'uMode', 'uCol', 'uHasCol'], undefined, () => (equipProg = null));
         } catch {
             equipProg = null;
         }
         // The waiting room (26d step 10), made on its own the same way.
         let roomProg: Program | null = null;
         try {
-            roomProg = program(FULL_VS, ROOM_FS, [...DEPTH_U, 'uBase', 'uBeamCol', 'uBeamDir', 'uFace', 'uDrone', 'uR', 'uFloor', 'uTop', 'uSoft', 'uAmt', 'uExact', 'uW', 'uRise', 'uRow', 'uDeck', 'uLogo', 'uHasLogo']);
+            roomProg = program(FULL_VS, ROOM_FS, [...DEPTH_U, 'uBase', 'uBeamCol', 'uBeamDir', 'uFace', 'uDrone', 'uR', 'uFloor', 'uTop', 'uSoft', 'uAmt', 'uExact', 'uW', 'uRise', 'uRow', 'uDeck', 'uLogo', 'uHasLogo'], undefined, () => (roomProg = null));
         } catch {
             roomProg = null;
         }
@@ -3056,6 +3600,80 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const flakeProg = program(FLAKE_VS, FLAKE_FS, [
             'uDrift', 'uGust', 'uLampN', 'uLampStart', 'uLampGap', 'uLampZ', 'uLampR', 'uLampGlow', 'uLampSides', 'uLampCol', 'uVP', 'uCam', 'uViewport',
             'uTime', 'uSpeed', 'uSize', 'uWind', 'uSway', 'uBright', 'uMode', 'uOut', 'uLat', 'uRange', 'uZ', 'uRoomMin', 'uRoomMax', 'uColor', 'uAlphaMul',
+        ]);
+        const sqFlakeProg = program(SQ_FLAKE_VS, FLAKE_FS, [
+            'uVP', 'uCam', 'uEye', 'uViewport', 'uOut', 'uLat', 'uTan', 'uZ', 'uTime', 'uSpeed', 'uSize', 'uSway', 'uBright', 'uDrift', 'uGust', 'uReach',
+            'uStart', 'uSpread', 'uSpill', 'uNear', 'uClose', 'uFar', 'uSizes', 'uSwirl', 'uFlicker', 'uColor', 'uLampCol', 'uAlphaMul', 'uLamp', 'uLampN',
+            'uLampR', 'uLampGlow',
+        ]);
+        const sqGroundProg = program(FULL_VS, SQ_GROUND_FS, [
+            ...DEPTH_U, 'uCol', 'uHasCol', 'uTime', 'uSpark', 'uSize', 'uLevel', 'uUp', 'uSnowSat', 'uWarm', 'uCell', 'uChance', 'uSharp', 'uHalo', 'uRate',
+            'uTurn', 'uSparkCol', 'uIce', 'uIceSize', 'uIceRate', 'uIceSat', 'uBlue', 'uIceCol', 'uFade', 'uLoose', 'uHeight', 'uFall', 'uStreak', 'uWisp',
+            'uGap', 'uChurn', 'uSnowCol', 'uDrift', 'uFloor', 'uPix', 'uLat',
+        ]);
+        const sqLampProg = program(FULL_VS, SQ_LAMP_FS, [
+            ...DEPTH_U, 'uLamp', 'uLampN', 'uMode', 'uCol', 'uPool', 'uPoolR', 'uFace', 'uHalo', 'uHaloR', 'uTail', 'uTailR', 'uFogGlow', 'uMargin',
+            'uTank', 'uTankK', 'uTankRise',
+        ]);
+        // the festive lights' program (2f, new): if the card refuses it, only the festive lights are left out, never the whole pass
+        let sqTwinkleProg: Program | null = null;
+        try {
+            sqTwinkleProg = program(SQ_TWINKLE_VS, SQ_TWINKLE_FS, [
+                'uPts', 'uBase', 'uDepth', 'uColTex', 'uVP', 'uInv', 'uCam', 'uColor', 'uViewport', 'uTime', 'uGlow', 'uSize', 'uMinPx', 'uSpeed',
+                'uSpread', 'uSharp', 'uSteady', 'uOwn', 'uSat', 'uMargin', 'uHasCol', 'uCore', 'uHalo', 'uHaloSoft',
+            ], undefined, () => (sqTwinkleProg = null));
+        } catch {
+            sqTwinkleProg = null;
+        }
+        // the day's program (2i, new): if the card refuses it, only the day's sky and light are left out
+        let sqDayProg: Program | null = null;
+        try {
+            sqDayProg = program(FULL_VS, SQ_DAY_FS, [
+                ...DEPTH_U, 'uTex', 'uMode', 'uTriN', 'uTri', 'uSkyAt', 'uSky', 'uSkyBright', 'uTime', 'uClouds', 'uCover', 'uCloudSize', 'uCloudSpeed',
+                'uCloudLow', 'uCloudHigh', 'uHasTex', 'uCloudCol', 'uCloudShade', 'uBright', 'uContrast', 'uSat', 'uLift', 'uTint',
+            ], undefined, () => (sqDayProg = null));
+        } catch {
+            sqDayProg = null;
+        }
+        // the night sky's program (2h, new): if the card refuses it, only the sky is left out
+        let sqSkyProg: Program | null = null;
+        try {
+            sqSkyProg = program(FULL_VS, SQ_SKY_FS, [
+                ...DEPTH_U, 'uColTex', 'uHasCol', 'uTime', 'uSkyAt', 'uMode', 'uStars', 'uCells', 'uShare', 'uSharp', 'uHaloS', 'uTw', 'uTwSpeed',
+                'uDarkBelow', 'uDarkSoft', 'uLow', 'uStarCol', 'uPainted', 'uPaintFrom', 'uPaintRing', 'uPaintSpeed', 'uMoon', 'uMoonN', 'uMoonGlow',
+                'uMoonSize', 'uMoonHalo', 'uMoonHaloSize', 'uMoonOver', 'uMoonCol', 'uMet', 'uMetT', 'uMetB', 'uMetLen', 'uMetW', 'uMetCol',
+            ], undefined, () => (sqSkyProg = null));
+        } catch {
+            sqSkyProg = null;
+        }
+        // the lit windows' programs (2g, new): if the card refuses one, only that part of the windows is left out
+        let sqWindowProg: Program | null = null;
+        let sqSpillProg: Program | null = null;
+        try {
+            sqWindowProg = program(SQ_WINDOW_VS, SQ_WINDOW_FS, [
+                'uWin', 'uVP', 'uGrow', 'uDepth', 'uColTex', 'uInv', 'uCam', 'uOff', 'uCol', 'uViewport', 'uMode', 'uEdge', 'uHasCol', 'uMaskFrom',
+                'uMaskSoft', 'uWarmth', 'uGlow', 'uGlowR', 'uGlass', 'uSheen', 'uSheenW', 'uSheenAt', 'uInside', 'uGTop', 'uGLow',
+            ], undefined, () => (sqWindowProg = null));
+        } catch {
+            sqWindowProg = null;
+        }
+        // the lamp globes' program (unlit glass by day, new): if the card refuses it, the globes stay as the game draws them
+        let sqGlobeProg: Program | null = null;
+        try {
+            sqGlobeProg = program(SQ_GLOBE_VS, SQ_GLOBE_FS, [
+                'uGlobe', 'uVP', 'uCam', 'uDepth', 'uColTex', 'uInv', 'uViewport', 'uLit', 'uShade', 'uRimCol', 'uHasCol', 'uAmt', 'uEdge',
+                'uMask', 'uSoft', 'uRim', 'uShine', 'uSharp',
+            ], undefined, () => (sqGlobeProg = null));
+        } catch {
+            sqGlobeProg = null;
+        }
+        try {
+            sqSpillProg = program(FULL_VS, SQ_SPILL_FS, [...DEPTH_U, 'uWin', 'uWinN', 'uCol', 'uSpill', 'uAhead', 'uDown', 'uReach', 'uSpread', 'uSoft', 'uFace'], undefined, () => (sqSpillProg = null));
+        } catch {
+            sqSpillProg = null;
+        }
+        const sqFogProg = program(FULL_VS, SQ_FOG_FS, [
+            ...DEPTH_U, 'uTime', 'uFloor', 'uEnd', 'uSkyAt', 'uSky', 'uLumps', 'uLumpSize', 'uDrift', 'uChurn', 'uLow', 'uHaze', 'uLowCol', 'uHazeCol', 'uLat',
         ]);
         const splashProg = program(FULL_VS, SPLASH_FS, ['uDepth', 'uInv', 'uCam', 'uViewport', 'uTime', 'uRate', 'uBright', 'uWall', 'uOut', 'uColor']);
         const PIECE_ATTRIBS: ReadonlyArray<readonly [number, string]> = [[0, 'aP'], [1, 'aT']];
@@ -3660,6 +4278,38 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             return true;
         }
 
+        // The waiting room's own numbers and its draw (26d step 10), its program in use and the depth copy bound: shared by the normal
+        // hangar's draw and the 2027 square's.
+        function roomStage(pr: Program, Rm: KaspLobbyRoom): void {
+            gl.uniform3fv(uni(pr, 'uBase'), Rm.base);
+            gl.uniform3fv(uni(pr, 'uBeamCol'), Rm.beamCol);
+            gl.uniform2fv(uni(pr, 'uBeamDir'), Rm.beamDir);
+            gl.uniform2fv(uni(pr, 'uFace'), Rm.face);
+            gl.uniform1f(uni(pr, 'uW'), Rm.width);
+            gl.uniform1f(uni(pr, 'uRise'), Rm.rise);
+            gl.uniform1f(uni(pr, 'uR'), Rm.radius);
+            gl.uniform1f(uni(pr, 'uFloor'), Rm.floor);
+            gl.uniform1f(uni(pr, 'uRow'), Rm.row);
+            gl.uniform1f(uni(pr, 'uDeck'), Rm.deck);
+            gl.uniform4fv(uni(pr, 'uDrone'), Rm.drone);
+            gl.uniform1f(uni(pr, 'uTop'), Rm.top);
+            gl.uniform1f(uni(pr, 'uSoft'), Rm.soft);
+            gl.uniform1f(uni(pr, 'uAmt'), Rm.amount);
+            gl.uniform1f(uni(pr, 'uExact'), Rm.exact ? 1 : 0);
+            if (Rm.logo !== null && Rm.logo !== logoPic) {
+                logoTex = uploadPicture(Rm.logo);
+                logoPic = Rm.logo;
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            }
+            gl.activeTexture(gl.TEXTURE0 + PANO);
+            gl.bindTexture(gl.TEXTURE_2D, logoTex);
+            gl.bindSampler(PANO, null);
+            gl.uniform1i(uni(pr, 'uLogo'), PANO);
+            gl.uniform1f(uni(pr, 'uHasLogo'), logoTex !== null ? 1 : 0);
+            gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
         function draw(f: KaspLobbyPassFrame): void {
             if (gl.isContextLost()) return;
             if (!invert4(f.vp, inv)) return;
@@ -4842,34 +5492,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.bindSampler(UNIT, null);
                     gl.useProgram(pr.p);
                     depthUniforms(pr, f, W, H);
-                    gl.uniform3fv(uni(pr, 'uBase'), Rm.base);
-                    gl.uniform3fv(uni(pr, 'uBeamCol'), Rm.beamCol);
-                    gl.uniform2fv(uni(pr, 'uBeamDir'), Rm.beamDir);
-                    gl.uniform2fv(uni(pr, 'uFace'), Rm.face);
-                    gl.uniform1f(uni(pr, 'uW'), Rm.width);
-                    gl.uniform1f(uni(pr, 'uRise'), Rm.rise);
-                    gl.uniform1f(uni(pr, 'uR'), Rm.radius);
-                    gl.uniform1f(uni(pr, 'uFloor'), Rm.floor);
-                    gl.uniform1f(uni(pr, 'uRow'), Rm.row);
-                    gl.uniform1f(uni(pr, 'uDeck'), Rm.deck);
-                    gl.uniform4fv(uni(pr, 'uDrone'), Rm.drone);
-                    gl.uniform1f(uni(pr, 'uTop'), Rm.top);
-                    gl.uniform1f(uni(pr, 'uSoft'), Rm.soft);
-                    gl.uniform1f(uni(pr, 'uAmt'), Rm.amount);
-                    gl.uniform1f(uni(pr, 'uExact'), Rm.exact ? 1 : 0);
-                    if (Rm.logo !== null && Rm.logo !== logoPic) {
-                        logoTex = uploadPicture(Rm.logo);
-                        logoPic = Rm.logo;
-                        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-                        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-                    }
-                    gl.activeTexture(gl.TEXTURE0 + PANO);
-                    gl.bindTexture(gl.TEXTURE_2D, logoTex);
-                    gl.bindSampler(PANO, null);
-                    gl.uniform1i(uni(pr, 'uLogo'), PANO);
-                    gl.uniform1f(uni(pr, 'uHasLogo'), logoTex !== null ? 1 : 0);
-                    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                    roomStage(pr, Rm);
                 }
                 // 6. the lobby equip show (31c2), last: its light on the hangar (multiplied), then the picture copied (the tank's own light
                 // and shade for its light form) and the tank's light, the beam and the rest over it
@@ -4919,10 +5542,478 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             }
         }
 
+        // The New Year 2027 square's own stages (46a step 2b on), over the game's picture: the day's light and sky (2i), the dark
+        // windows' glass (2g), the snow on the
+        // ground (2c), read from copies of the game's depth and picture made first (only when the game draws straight to the canvas, as
+        // draw's depth stages), the street lamps' light on what is round them (2e), the lit windows' light (2g), the festive lights
+        // (2f), the glow round the lit windows (2g), the night sky (2h), the fog (2d) and the lamps' halos over it, all from the same depth copy, then
+        // the falling snow, hidden behind the houses by the game's depth still in place, and last the battle search's lift. The game's GL state is saved and put back as in
+        // draw.
+        function drawSquare(f: KaspLobbySquareFrame): void {
+            if (gl.isContextLost()) return;
+            if (!invert4(f.vp, inv)) return;
+            const st = save();
+            try {
+                const W = gl.drawingBufferWidth;
+                const H = gl.drawingBufferHeight;
+                for (const [c] of st.caps) gl.disable(c);
+                gl.viewport(0, 0, W, H);
+                const G = f.ground;
+                const F = f.fog;
+                const M = f.lamps;
+                const T = f.festive;
+                const TP = sqTwinkleProg;
+                const Wn = f.windows;
+                const Sk = f.sky;
+                const Dy = f.day;
+                const depth =
+                    (G !== null ||
+                        F !== null ||
+                        M !== null ||
+                        (T.length > 0 && TP !== null) ||
+                        (Wn !== null && Wn.n > 0) ||
+                        (Sk !== null && sqSkyProg !== null) ||
+                        (Dy !== null && sqDayProg !== null) ||
+                        (f.room !== null && roomProg !== null)) &&
+                    st.draw === null &&
+                    !depthBroken &&
+                    copyDepth(W, H);
+                // the picture's colour copy, made once a frame by the first stage that reads it
+                let copied: boolean | null = null;
+                const colour = (): boolean => (copied ??= copyColour(W, H));
+                // a full-picture stage reading the depth copy: drawn to the canvas, over what is there, the depth helper's uniforms set
+                // with no door on the square (everything counts as outside)
+                const overPicture = (pr: Program): void => {
+                    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+                    gl.viewport(0, 0, W, H);
+                    gl.bindVertexArray(vao);
+                    gl.useProgram(pr.p);
+                    gl.activeTexture(gl.TEXTURE0 + UNIT);
+                    gl.bindTexture(gl.TEXTURE_2D, depthTex);
+                    gl.bindSampler(UNIT, null);
+                    gl.uniform1i(uni(pr, 'uDepth'), UNIT);
+                    gl.uniformMatrix4fv(uni(pr, 'uInv'), false, inv);
+                    gl.uniform3fv(uni(pr, 'uCam'), f.cam);
+                    gl.uniform2f(uni(pr, 'uViewport'), W, H);
+                    gl.uniform1f(uni(pr, 'uWall'), -1e6);
+                    gl.uniform2f(uni(pr, 'uOut'), 1, 0);
+                    gl.uniform1f(uni(pr, 'uDoorIn'), 1);
+                    gl.uniform1f(uni(pr, 'uDoorOut'), 1);
+                    gl.disable(gl.DEPTH_TEST);
+                    gl.depthMask(false);
+                    gl.colorMask(true, true, true, false);
+                    gl.enable(gl.BLEND);
+                    gl.blendEquation(gl.FUNC_ADD);
+                    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+                };
+                // the lamps' stage: 0 = their light on what is round them (the picture times it, added), 1 = their halos (added)
+                const lamps = (mode: number): void => {
+                    if (M === null || !depth) return;
+                    const pr = sqLampProg;
+                    overPicture(pr);
+                    const K = M.look;
+                    const n = Math.min(4, Math.floor(M.at.length / 3));
+                    const at = new Float32Array(12);
+                    at.set(M.at.slice(0, n * 3));
+                    gl.uniform3fv(uni(pr, 'uLamp'), at);
+                    gl.uniform1i(uni(pr, 'uLampN'), n);
+                    gl.uniform1i(uni(pr, 'uMode'), mode);
+                    gl.uniform3fv(uni(pr, 'uCol'), K.color);
+                    gl.uniform1f(uni(pr, 'uPool'), K.pool);
+                    gl.uniform1f(uni(pr, 'uPoolR'), K.poolReach);
+                    gl.uniform1f(uni(pr, 'uFace'), K.face);
+                    gl.uniform1f(uni(pr, 'uHalo'), K.halo);
+                    gl.uniform1f(uni(pr, 'uHaloR'), K.haloSize);
+                    gl.uniform1f(uni(pr, 'uTail'), K.tail);
+                    gl.uniform1f(uni(pr, 'uTailR'), K.tailReach);
+                    gl.uniform1f(uni(pr, 'uFogGlow'), 1 + K.fogGlow * M.fog);
+                    gl.uniform1f(uni(pr, 'uMargin'), K.margin);
+                    const T = M.tank;
+                    gl.uniform4f(uni(pr, 'uTank'), T[0] ?? 0, T[1] ?? 0, T[2] ?? 0, T.length >= 3 ? 1 : 0);
+                    gl.uniform4f(uni(pr, 'uTankK'), K.tank, K.tankZone, K.tankEdge, K.tankFrom);
+                    gl.uniform1f(uni(pr, 'uTankRise'), K.tankRise);
+                    if (mode === 0) gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                };
+                // the lit windows (2g): 0 = the dark ones' glass, 1 = the glow round the lit ones (quads over each window), 2 = their
+                // light on what is in front of them (full picture); 16 windows a draw
+                const windows = (mode: number): void => {
+                    if (Wn === null || Wn.n === 0 || !depth) return;
+                    const K = Wn.look;
+                    const D = Wn.data;
+                    if (mode === 0 && ![...Array(Wn.n).keys()].some((i) => (D[i * 16 + 3] ?? 1) < 0.998)) return;
+                    if ((mode === 1 && K.glow <= 0) || (mode === 2 && K.spill <= 0)) return;
+                    const pr = mode === 2 ? sqSpillProg : sqWindowProg;
+                    if (pr === null) return;
+                    const hasCol = mode === 0 ? colour() : false;
+                    overPicture(pr);
+                    const one = (name: string, v: number): void => gl.uniform1f(uni(pr, name), v);
+                    gl.uniform3fv(uni(pr, 'uCol'), K.color);
+                    if (mode === 2) {
+                        one('uSpill', K.spill);
+                        one('uAhead', K.ahead);
+                        one('uDown', K.down);
+                        one('uReach', K.reach);
+                        one('uSpread', K.spread);
+                        one('uSoft', K.soft);
+                        one('uFace', K.face);
+                        gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
+                    } else {
+                        gl.activeTexture(gl.TEXTURE0 + PANO);
+                        gl.bindTexture(gl.TEXTURE_2D, hasCol ? colTex : null);
+                        gl.bindSampler(PANO, null);
+                        gl.uniform1i(uni(pr, 'uColTex'), PANO);
+                        one('uHasCol', hasCol ? 1 : 0);
+                        gl.uniformMatrix4fv(uni(pr, 'uVP'), false, f.vp);
+                        gl.uniform1i(uni(pr, 'uMode'), mode);
+                        one('uGrow', mode === 1 ? K.glowSize * 3 : 0);
+                        one('uEdge', K.edge);
+                        one('uMaskFrom', K.maskFrom);
+                        one('uMaskSoft', K.maskSoft);
+                        one('uWarmth', K.warmth);
+                        gl.uniform3fv(uni(pr, 'uOff'), K.offColor.map((c) => c * K.dim));
+                        one('uGlow', K.glow);
+                        one('uGlowR', K.glowSize);
+                        one('uGlass', mode === 0 ? K.glass : 0);
+                        one('uSheen', K.sheen);
+                        one('uSheenW', K.sheenWidth);
+                        one('uSheenAt', K.sheenAt);
+                        one('uInside', K.inside);
+                        gl.uniform3fv(uni(pr, 'uGTop'), K.glassTop);
+                        gl.uniform3fv(uni(pr, 'uGLow'), K.glassLow);
+                        // the dark glass: by day replaced by the daylight glass (mixed over), at night the picture times its dark tint
+                        if (mode === 0 && K.glass > 0) gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+                        else if (mode === 0) gl.blendFuncSeparate(gl.ZERO, gl.SRC_COLOR, gl.ZERO, gl.ONE);
+                        else gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+                    }
+                    for (let b = 0; b < Wn.n; b += 16) {
+                        const count = Math.min(16, Wn.n - b);
+                        gl.uniform4fv(uni(pr, 'uWin'), D.subarray(b * 16, (b + count) * 16));
+                        if (mode === 2) {
+                            gl.uniform1i(uni(pr, 'uWinN'), count);
+                            gl.drawArrays(gl.TRIANGLES, 0, 3);
+                        } else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                    }
+                };
+                // the night sky (2h): 0 = the painted stars' twinkle (the picture times it, added), 1 = our stars, the moon's glow and
+                // the shooting star (added)
+                const skyStage = (mode: number): void => {
+                    const pr = sqSkyProg;
+                    if (Sk === null || pr === null || !depth) return;
+                    const St = Sk.stars;
+                    const Mo = Sk.moon;
+                    const Me = Sk.meteor;
+                    if (mode === 0 && (St === null || St.painted <= 0)) return;
+                    if (mode === 1 && (St === null || St.stars <= 0) && (Mo === null || Sk.moons.length < 4) && Me === null) return;
+                    const hasCol = colour();
+                    overPicture(pr);
+                    const one = (name: string, v: number): void => gl.uniform1f(uni(pr, name), v);
+                    gl.activeTexture(gl.TEXTURE0 + PANO);
+                    gl.bindTexture(gl.TEXTURE_2D, hasCol ? colTex : null);
+                    gl.bindSampler(PANO, null);
+                    gl.uniform1i(uni(pr, 'uColTex'), PANO);
+                    one('uHasCol', hasCol ? 1 : 0);
+                    one('uTime', f.time);
+                    one('uSkyAt', Sk.skyAt);
+                    gl.uniform1i(uni(pr, 'uMode'), mode);
+                    one('uStars', St !== null ? St.stars : 0);
+                    if (St !== null) {
+                        one('uCells', St.cells);
+                        one('uShare', St.share);
+                        one('uSharp', St.sharp);
+                        one('uHaloS', St.halo);
+                        one('uTw', St.twinkle);
+                        one('uTwSpeed', St.speed);
+                        one('uDarkBelow', St.darkBelow);
+                        one('uDarkSoft', St.darkSoft);
+                        one('uLow', St.low);
+                        gl.uniform3fv(uni(pr, 'uStarCol'), St.color);
+                        one('uPainted', St.painted);
+                        one('uPaintFrom', St.paintedFrom);
+                        one('uPaintRing', St.paintedRing);
+                        one('uPaintSpeed', St.paintedSpeed);
+                    }
+                    const n = Mo !== null ? Math.min(3, Math.floor(Sk.moons.length / 4)) : 0;
+                    gl.uniform1i(uni(pr, 'uMoonN'), n);
+                    if (Mo !== null && n > 0) {
+                        gl.uniform4fv(uni(pr, 'uMoon'), Sk.moons.subarray(0, n * 4));
+                        one('uMoonGlow', Mo.glow);
+                        one('uMoonSize', Mo.size);
+                        one('uMoonHalo', Mo.halo);
+                        one('uMoonHaloSize', Mo.haloSize);
+                        one('uMoonOver', Mo.over);
+                        gl.uniform3fv(uni(pr, 'uMoonCol'), Mo.color);
+                    }
+                    one('uMetB', Me !== null ? Me.bright : 0);
+                    if (Me !== null) {
+                        gl.uniform4f(uni(pr, 'uMet'), Me.a[0] ?? 0, Me.a[1] ?? 0, Me.b[0] ?? 0, Me.b[1] ?? 0);
+                        one('uMetT', Me.t);
+                        one('uMetLen', Me.length);
+                        one('uMetW', Me.width);
+                        gl.uniform3fv(uni(pr, 'uMetCol'), Me.color);
+                    }
+                    if (mode === 0) gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
+                    else gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                };
+                // the day (2i): first of all, from the colour copy of the game's own picture: 1 = the day light on everything but the
+                // sky, 0 = the day sky (its picture made a texture once) and its clouds
+                const DP = sqDayProg;
+                if (Dy !== null && DP !== null && depth) {
+                    const K = Dy.look;
+                    const one = (name: string, v: number): void => gl.uniform1f(uni(DP, name), v);
+                    const hasCol = colour();
+                    if (hasCol) {
+                        overPicture(DP);
+                        gl.activeTexture(gl.TEXTURE0 + PANO);
+                        gl.bindTexture(gl.TEXTURE_2D, colTex);
+                        gl.bindSampler(PANO, null);
+                        gl.uniform1i(uni(DP, 'uTex'), PANO);
+                        gl.uniform1i(uni(DP, 'uMode'), 1);
+                        one('uSkyAt', Dy.skyAt);
+                        one('uBright', K.bright);
+                        one('uContrast', K.contrast);
+                        one('uSat', K.sat);
+                        one('uLift', K.lift);
+                        gl.uniform3fv(uni(DP, 'uTint'), K.tint);
+                        gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ZERO, gl.ONE);
+                        gl.drawArrays(gl.TRIANGLES, 0, 3);
+                    }
+                    const n = Math.min(6, Math.floor(Dy.tris.length / 20));
+                    const tex = Dy.pic !== null && n > 0 ? uploadPicture(Dy.pic) : null;
+                    overPicture(DP);
+                    gl.activeTexture(gl.TEXTURE0 + PANO);
+                    gl.bindTexture(gl.TEXTURE_2D, tex);
+                    gl.bindSampler(PANO, null);
+                    gl.uniform1i(uni(DP, 'uTex'), PANO);
+                    gl.uniform1i(uni(DP, 'uMode'), 0);
+                    one('uHasTex', tex !== null ? 1 : 0);
+                    gl.uniform1i(uni(DP, 'uTriN'), n);
+                    if (n > 0) gl.uniform4fv(uni(DP, 'uTri'), Dy.tris.subarray(0, n * 20));
+                    one('uSkyAt', Dy.skyAt);
+                    one('uSky', K.sky);
+                    one('uSkyBright', K.skyBright);
+                    one('uTime', f.time);
+                    one('uClouds', K.clouds);
+                    one('uCover', K.cover);
+                    one('uCloudSize', K.cloudSize);
+                    one('uCloudSpeed', K.cloudSpeed);
+                    one('uCloudLow', K.cloudLow);
+                    one('uCloudHigh', K.cloudHigh);
+                    gl.uniform3fv(uni(DP, 'uCloudCol'), K.cloudColor);
+                    gl.uniform3fv(uni(DP, 'uCloudShade'), K.cloudShade);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                }
+                // first, so its colour copy is the game's own picture
+                windows(0);
+                // the lamps' glass globes drawn unlit (by day), over the day light, their white read from the same copy
+                const GP = sqGlobeProg;
+                if (M !== null && GP !== null && depth && M.globes.length >= 4 && M.look.globe > 0) {
+                    const K = M.look;
+                    const hasCol = colour();
+                    overPicture(GP);
+                    const one = (name: string, v: number): void => gl.uniform1f(uni(GP, name), v);
+                    gl.activeTexture(gl.TEXTURE0 + PANO);
+                    gl.bindTexture(gl.TEXTURE_2D, hasCol ? colTex : null);
+                    gl.bindSampler(PANO, null);
+                    gl.uniform1i(uni(GP, 'uColTex'), PANO);
+                    one('uHasCol', hasCol ? 1 : 0);
+                    gl.uniformMatrix4fv(uni(GP, 'uVP'), false, f.vp);
+                    one('uAmt', K.globe);
+                    one('uEdge', K.globeEdge);
+                    one('uMask', K.globeMask);
+                    one('uSoft', K.globeSoft);
+                    one('uRim', K.globeRim);
+                    one('uShine', K.globeShine);
+                    one('uSharp', K.globeSharp);
+                    gl.uniform3fv(uni(GP, 'uLit'), K.globeLit);
+                    gl.uniform3fv(uni(GP, 'uShade'), K.globeShade);
+                    gl.uniform3fv(uni(GP, 'uRimCol'), K.globeRimColor);
+                    const count = Math.min(4, Math.floor(M.globes.length / 4));
+                    gl.uniform4fv(uni(GP, 'uGlobe'), M.globes.slice(0, count * 4));
+                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                }
+                if (G !== null && depth) {
+                    const hasCol = colour();
+                    const pr = sqGroundProg;
+                    overPicture(pr);
+                    gl.activeTexture(gl.TEXTURE0 + PANO);
+                    gl.bindTexture(gl.TEXTURE_2D, hasCol ? colTex : null);
+                    gl.bindSampler(PANO, null);
+                    gl.uniform1i(uni(pr, 'uCol'), PANO);
+                    gl.uniform1f(uni(pr, 'uHasCol'), hasCol ? 1 : 0);
+                    gl.uniform1f(uni(pr, 'uTime'), f.time);
+                    const K = G.look;
+                    const one = (name: string, v: number): void => gl.uniform1f(uni(pr, name), v);
+                    one('uSpark', K.sparkle);
+                    one('uSize', K.size);
+                    one('uLevel', K.level);
+                    one('uUp', K.up);
+                    one('uSnowSat', K.snowSat);
+                    one('uWarm', K.warm);
+                    one('uCell', K.cell);
+                    one('uChance', K.chance);
+                    one('uSharp', K.sharp);
+                    one('uHalo', K.halo);
+                    one('uRate', K.rate);
+                    one('uTurn', K.turn);
+                    gl.uniform3fv(uni(pr, 'uSparkCol'), K.sparkCol);
+                    one('uIce', K.ice);
+                    one('uIceSize', K.iceSize);
+                    one('uIceRate', K.iceRate);
+                    one('uIceSat', K.iceSat);
+                    one('uBlue', K.blue);
+                    gl.uniform3fv(uni(pr, 'uIceCol'), K.iceCol);
+                    gl.uniform2f(uni(pr, 'uFade'), K.fadeFrom, K.fadeTo);
+                    one('uLoose', G.loose);
+                    one('uHeight', K.height);
+                    one('uFall', K.fall);
+                    one('uStreak', K.streak);
+                    one('uWisp', K.wisp);
+                    one('uGap', K.gap);
+                    one('uChurn', K.churn);
+                    gl.uniform3fv(uni(pr, 'uSnowCol'), K.snowCol);
+                    one('uDrift', G.drift);
+                    one('uFloor', G.floor);
+                    one('uPix', (2 * G.tanV) / Math.max(1, H));
+                    gl.uniform2f(uni(pr, 'uLat'), G.l[0], G.l[1]);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                }
+                lamps(0);
+                windows(2);
+                if (T.length > 0 && TP !== null && depth) {
+                    const hasCol = colour();
+                    const pr = TP;
+                    overPicture(pr);
+                    gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+                    gl.activeTexture(gl.TEXTURE0 + PANO);
+                    gl.bindTexture(gl.TEXTURE_2D, hasCol ? colTex : null);
+                    gl.bindSampler(PANO, null);
+                    gl.uniform1i(uni(pr, 'uColTex'), PANO);
+                    gl.uniform1f(uni(pr, 'uHasCol'), hasCol ? 1 : 0);
+                    gl.uniformMatrix4fv(uni(pr, 'uVP'), false, f.vp);
+                    gl.uniform1f(uni(pr, 'uTime'), f.time);
+                    T.forEach(({ look: K, pts }, kind) => {
+                        const one = (name: string, v: number): void => gl.uniform1f(uni(pr, name), v);
+                        one('uGlow', K.glow);
+                        one('uSize', K.size);
+                        one('uMinPx', K.minPx);
+                        one('uCore', K.core);
+                        one('uHalo', K.halo);
+                        one('uHaloSoft', K.haloSoft);
+                        one('uSpeed', K.speed);
+                        one('uSpread', K.spread);
+                        one('uSharp', K.sharp);
+                        one('uSteady', K.steady);
+                        one('uOwn', K.own);
+                        one('uSat', K.sat);
+                        one('uMargin', K.margin);
+                        gl.uniform3fv(uni(pr, 'uColor'), K.color);
+                        const n = Math.floor(pts.length / 4);
+                        for (let b = 0; b < n; b += 128) {
+                            const count = Math.min(128, n - b);
+                            gl.uniform4fv(uni(pr, 'uPts'), pts.subarray(b * 4, (b + count) * 4));
+                            gl.uniform1i(uni(pr, 'uBase'), kind * 65536 + b);
+                            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+                        }
+                    });
+                }
+                windows(1);
+                skyStage(0);
+                skyStage(1);
+                if (F !== null && depth) {
+                    const pr = sqFogProg;
+                    overPicture(pr);
+                    const K = F.look;
+                    const one = (name: string, v: number): void => gl.uniform1f(uni(pr, name), v);
+                    one('uTime', f.time);
+                    one('uFloor', F.floor);
+                    one('uEnd', K.reach);
+                    one('uSkyAt', K.skyAt);
+                    one('uSky', K.sky);
+                    one('uLumps', K.lumps);
+                    one('uLumpSize', K.lumpSize);
+                    one('uDrift', K.drift);
+                    one('uChurn', K.churn);
+                    gl.uniform3f(uni(pr, 'uLow'), K.amount, K.from, K.height);
+                    gl.uniform3f(uni(pr, 'uHaze'), K.haze, K.hazeFrom, K.hazeHeight);
+                    gl.uniform3fv(uni(pr, 'uLowCol'), K.color);
+                    gl.uniform3fv(uni(pr, 'uHazeCol'), K.hazeColor);
+                    gl.uniform2f(uni(pr, 'uLat'), F.l[0], F.l[1]);
+                    gl.drawArrays(gl.TRIANGLES, 0, 3);
+                }
+                lamps(1);
+                gl.enable(gl.DEPTH_TEST);
+                gl.depthFunc(gl.LEQUAL);
+                gl.depthMask(false);
+                gl.colorMask(true, true, true, false);
+                gl.enable(gl.BLEND);
+                gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+                gl.bindVertexArray(vao);
+                const S = f.snow;
+                if (S !== null && S.n > 0) {
+                    const pr = sqFlakeProg;
+                    gl.useProgram(pr.p);
+                    gl.uniformMatrix4fv(uni(pr, 'uVP'), false, f.vp);
+                    gl.uniform3fv(uni(pr, 'uCam'), f.cam);
+                    gl.uniform3fv(uni(pr, 'uEye'), S.eye);
+                    gl.uniform2f(uni(pr, 'uViewport'), W, H);
+                    gl.uniform2f(uni(pr, 'uOut'), S.o[0], S.o[1]);
+                    gl.uniform2f(uni(pr, 'uLat'), S.l[0], S.l[1]);
+                    gl.uniform2f(uni(pr, 'uTan'), S.tan[0], S.tan[1]);
+                    gl.uniform2f(uni(pr, 'uZ'), S.ground, S.top);
+                    gl.uniform1f(uni(pr, 'uTime'), f.time);
+                    gl.uniform1f(uni(pr, 'uSpeed'), S.speed);
+                    gl.uniform1f(uni(pr, 'uSize'), S.size);
+                    gl.uniform1f(uni(pr, 'uSway'), S.sway);
+                    gl.uniform1f(uni(pr, 'uBright'), S.bright);
+                    gl.uniform1f(uni(pr, 'uDrift'), S.drift);
+                    gl.uniform1f(uni(pr, 'uGust'), S.gust);
+                    gl.uniform1f(uni(pr, 'uReach'), S.reach);
+                    const K = S.shape;
+                    gl.uniform1f(uni(pr, 'uStart'), K.start);
+                    gl.uniform1f(uni(pr, 'uSpread'), K.spread);
+                    gl.uniform1f(uni(pr, 'uSpill'), K.spill);
+                    gl.uniform2f(uni(pr, 'uNear'), K.nearFrom, K.nearTo);
+                    gl.uniform3f(uni(pr, 'uClose'), K.close, K.closeGrow, K.closeDim);
+                    gl.uniform1f(uni(pr, 'uFar'), K.far);
+                    gl.uniform2f(uni(pr, 'uSizes'), K.small, K.big);
+                    gl.uniform1f(uni(pr, 'uSwirl'), K.swirl);
+                    gl.uniform1f(uni(pr, 'uFlicker'), K.flicker);
+                    gl.uniform3fv(uni(pr, 'uColor'), K.color);
+                    const lampN = M !== null ? Math.min(4, Math.floor(M.at.length / 3)) : 0;
+                    const lampAt = new Float32Array(12);
+                    if (M !== null) lampAt.set(M.at.slice(0, lampN * 3));
+                    gl.uniform3fv(uni(pr, 'uLamp'), lampAt);
+                    gl.uniform1i(uni(pr, 'uLampN'), lampN);
+                    gl.uniform1f(uni(pr, 'uLampR'), M !== null ? M.look.flakeReach : 0);
+                    gl.uniform1f(uni(pr, 'uLampGlow'), M !== null ? M.look.flakes : 0);
+                    if (M !== null) gl.uniform3fv(uni(pr, 'uLampCol'), M.look.color);
+                    else gl.uniform3f(uni(pr, 'uLampCol'), 0, 0, 0);
+                    gl.uniform1f(uni(pr, 'uAlphaMul'), 1);
+                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, S.n);
+                }
+                // the battle search's lift (as on the normal hangar), last, over everything but the tank and the drone
+                const RP = roomProg;
+                if (f.room !== null && RP !== null && depth) {
+                    overPicture(RP);
+                    roomStage(RP, f.room);
+                }
+            } finally {
+                restore(st);
+            }
+        }
+
         function dispose(): void {
             unwrap();
             if (gl.isContextLost()) return;
             for (const p of programs) gl.deleteProgram(p);
+            // put away before ready() checked them (an early one on a context the lobby does not draw on): their shaders too
+            for (const x of pending) {
+                gl.deleteShader(x.vs);
+                gl.deleteShader(x.fs);
+            }
+            pending.length = 0;
             gl.deleteVertexArray(vao);
             if (depthTex !== null) gl.deleteTexture(depthTex);
             if (depthFbo !== null) gl.deleteFramebuffer(depthFbo);
@@ -4939,7 +6030,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             for (const m of groundMaps.values()) gl.deleteTexture(m.tex);
         }
 
-        return { draw, dispose, siren: () => ({ program: sirenState, drawn: sirenDrawn }) };
+        return { ready, draw, drawSquare, dispose, siren: () => ({ program: sirenState, drawn: sirenDrawn }) };
     }
 
     // The Halloween hangar's lamp heads (its room0 faces round the four ring lamp spots) and their light cones (transp1), as the probe's

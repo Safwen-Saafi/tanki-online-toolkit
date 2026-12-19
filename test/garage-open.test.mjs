@@ -21,7 +21,7 @@ test("the Paints button sends the tab bar's own PAINT, and the Combos tab counts
     assert.ok(sent !== null, 'no __kaspGarageOpen line in the edited game code');
     // the tab bar's list (this.<field>=f([a(),b(),...]) in the module of its items function) and the export key each name imports
     // the garage's bar, the one patchComboTab edits (other tab bars start the same way)
-    const items = /n\.items=function\(t\)\{for\(var n=[\w$]+\(\)\.([\w$]+),i=[\w$]+\([\w$]+\(n,10\)\),r=n\.[\w$]+\(\);r\.[\w$]+\(\);\)\{var e=r\.[\w$]+\(\),u=[\w$]+\(e\),s=[\w$]+\(t,e\),o=t\./.exec(code);
+    const items = /n\.items=function\(t\)\{for\(var n=[\w$]+\(\)\.([\w$]+),i=[\w$]+\([\w$]+\(n,10\)\),r=n\.[\w$]+\(\);r\.[\w$]+\(\);\)\{var e=r\.[\w$]+\(\),u=[\w$]+\(e\),s=[\w$]+\(t,e\),[\w$]+=t\./.exec(code);
     assert.ok(items !== null, "the tab bar's items function is not in the saved game file");
     const own = code.lastIndexOf(':(t,n,i)=>{!function(', items.index);
     const list = new RegExp(String.raw`this\.${asPattern(items[1])}=[\w$]+\(\[((?:[\w$]+\(\),?)+)\]\)`).exec(code.slice(own, items.index));
