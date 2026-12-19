@@ -205,26 +205,27 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
             buttonsBox = mainBox;
             garageButtons?.(mainBox ?? null);
         }
-        mark('data-kasp-at-item', atItem(tab, atPaints || atGrenades || atProtection || atSupplies || atDrones));
+        mark('data-kasp-at-item', atItem(tab, atGarage, atPaints || atGrenades || atProtection || atSupplies || atDrones));
         requestAnimationFrame(frame);
     }
 
     // Turrets or Hulls (showroom_items.css). The game lights the new tab in the click and draws the new screen a frame later, so the
     // lit tab alone took the mark away one painted frame early: the Turrets or Hulls screen showed in the game's own look for that
     // frame (its hidden name and description among it), a flash before the next screen came in (owner's trace, 2026-12-06). So
-    // after another tab of the bar lights, the mark stays while the Turrets or Hulls screen's own column is still the one on the
-    // page, and goes as soon as it is gone, another screen's mark is on (in case the game kept the column for the next screen), or
-    // the main screen, an item's own tab menu or the Combos screen shows.
+    // after another tab of the bar lights, or an item's own tab menu shows (Augments, Skins, Shot colour: its 2 or 3 tabs give no
+    // tab; owner 2026-12-19, the same flash before those lists), the mark stays while the Turrets or Hulls screen's own column is
+    // still the one on the page, and goes as soon as it is gone, another screen's mark is on (in case the game kept the column for
+    // the next screen), or the main screen, the Combos screen or no garage shows.
     let buttonsBox: Element | undefined;
 
     let itemColumn: Element | undefined;
-    function atItem(tab: string | null, otherScreen: boolean): boolean {
+    function atItem(tab: string | null, atGarage: boolean, otherScreen: boolean): boolean {
         if (tab === '0' || tab === '1') {
             itemColumn = itemColumns[0];
             return true;
         }
         const held =
-            itemColumn !== undefined && itemColumns[0] === itemColumn && tab !== null && tab !== 'main' && !otherScreen && !root.hasAttribute('data-kasp-combos');
+            itemColumn !== undefined && itemColumns[0] === itemColumn && atGarage && tab !== 'main' && !otherScreen && !root.hasAttribute('data-kasp-combos');
         if (!held) itemColumn = undefined;
         return held;
     }
