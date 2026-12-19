@@ -13,7 +13,9 @@
 // Before any style is worked out in a frame it also marks the boxes round PLAY (data-kasp-play-box, F-80), so lobby_ui.css keeps
 // them still with a plain attribute rule instead of asking every div of the page whether it holds PLAY.
 
-import { GAME_CLASS } from '../../game_classes';
+import { CONTAINER_KINDS } from '../../container_kinds';
+import type { ContainerKind } from '../../container_kinds';
+import { GAME_CLASS, having } from '../../game_classes';
 import type { KaspLobbyCombos } from '../lobby/lobby_combos';
 
 // The lobby's Combos window (lobby_combos.ts), handed over once it is made: this file starts first and that one last, so it cannot import it.
@@ -27,6 +29,20 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
 let garageButtons: ((mainBox: Element | null) => void) | undefined;
 export function linkGarageButtons(show: (mainBox: Element | null) => void): void {
     garageButtons = show;
+}
+
+// The Containers screen's 3D (containers_3d_loader.ts, build-plan 47b), handed over the same way. show: the screen's picture box while
+// that screen is on the page, null when it is not. pick: the picked kind, each time it changes. leave: the player left the containers.
+// The game draws the Containers screen, the possible rewards window and the opening of a container in turn in one box of its own (read
+// in its code, build main.3c2ed6ee), so only that box going off the page is leaving.
+interface ContainersLink {
+    readonly pick: (kind: ContainerKind) => void;
+    readonly show: (box: Element | null) => void;
+    readonly leave: () => void;
+}
+let containers3d: ContainersLink | undefined;
+export function linkContainers(link: ContainersLink): void {
+    containers3d = link;
 }
 
 (function () {
@@ -115,10 +131,10 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
     // value is written only when it changes.
     const cnNav = live(GAME_CLASS.containersNav);
     const cnKeys = live(GAME_CLASS.containersKeyImage);
-    const KINDS = ['common', 'rare', 'epic', 'legendary'];
+    const KINDS = CONTAINER_KINDS;
     const keyActive: (string | undefined)[] = [];
     const keyShown = new WeakMap<Element, string>();
-    function containerKinds(): string | null {
+    function containerKinds(): ContainerKind | null {
         const nav = cnNav[0];
         if (nav === undefined) return null;
         const tabs = nav.getElementsByClassName(ITEM);
@@ -227,6 +243,11 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
     // the lobby's bottom bar: lobby_combos.ts puts its button in it each time the game draws it anew (build-plan 31c)
     const footers = document.getElementsByClassName(GAME_CLASS.footer);
     let footerSeen: Element | undefined;
+    // the Containers screen's picture box: a new one, or none, goes to the 3D containers
+    const cnPictures = live(GAME_CLASS.containersPictures);
+    let cnPicturesSeen: Element | undefined;
+    let cnHome: Element | null = null;
+    let kindSeen: ContainerKind | null = null;
 
     function frame(): void {
         if (footers[0] !== footerSeen) {
@@ -239,7 +260,21 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         mark('data-kasp-at-search', atSearch);
         mark('data-kasp-at-battle', on(battle));
         mark('data-kasp-at-containers', on(containers));
-        note('data-kasp-container-kind', containerKinds());
+        const kind = containerKinds();
+        note('data-kasp-container-kind', kind);
+        if (kind !== null && kind !== kindSeen) {
+            kindSeen = kind;
+            containers3d?.pick(kind);
+        }
+        if (cnPictures[0] !== cnPicturesSeen) {
+            cnPicturesSeen = cnPictures[0];
+            if (cnPicturesSeen !== undefined) cnHome = cnPicturesSeen.closest(having(GAME_CLASS.containersContent))?.parentElement ?? cnPicturesSeen;
+            containers3d?.show(cnPicturesSeen ?? null);
+        }
+        if (cnHome !== null && !cnHome.isConnected) {
+            cnHome = null;
+            containers3d?.leave();
+        }
         rewardFilters();
         markPlayBoxes();
         mark('data-kasp-at-loader', atPlay && on(loader));

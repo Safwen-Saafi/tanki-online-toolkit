@@ -244,6 +244,36 @@ html[data-kasp-lobby-ui][data-kasp-container-kind="legendary"] .ContainersCompon
     opacity: 1;
 }
 
+/* ---------- the 3D container in place of the picture (build-plan 47b) ----------
+   containers_3d_loader.ts puts its canvas in the strip's box, over the whole screen: clear round the container, under the glass
+   panels (z-index 3 and 4) and the game's click layer (2), and it takes no clicks itself. data-kasp-cn3d names the kinds
+   drawn already, one after the other: while the picked kind is one of them the canvas shows and the game's picture goes at once (no fade
+   between the two). */
+.kasp-cn3d {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    height: 100vh;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+html[data-kasp-cn3d~="common"][data-kasp-container-kind="common"] .kasp-cn3d,
+html[data-kasp-cn3d~="rare"][data-kasp-container-kind="rare"] .kasp-cn3d,
+html[data-kasp-cn3d~="epic"][data-kasp-container-kind="epic"] .kasp-cn3d,
+html[data-kasp-cn3d~="legendary"][data-kasp-container-kind="legendary"] .kasp-cn3d {
+    visibility: visible;
+}
+
+html[data-kasp-cn3d~="common"][data-kasp-container-kind="common"] .ContainersComponentStyle-containerImage,
+html[data-kasp-cn3d~="rare"][data-kasp-container-kind="rare"] .ContainersComponentStyle-containerImage,
+html[data-kasp-cn3d~="epic"][data-kasp-container-kind="epic"] .ContainersComponentStyle-containerImage,
+html[data-kasp-cn3d~="legendary"][data-kasp-container-kind="legendary"] .ContainersComponentStyle-containerImage {
+    opacity: 0 !important;
+    transition: none !important;
+}
+
 /* the dark side fades go */
 html[data-kasp-lobby-ui] :is(.ContainersComponentStyle-leftPane, .ContainersComponentStyle-rightPane) {
     background: none !important;

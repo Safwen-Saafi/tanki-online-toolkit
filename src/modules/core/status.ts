@@ -5,6 +5,12 @@
 // no state is copied between the worlds.
 import { describeBoxes } from './box';
 
+// A page-world feature's own line in the status, asked when the status is printed. Handed over because this file starts first.
+const lines: (() => string)[] = [];
+export function addStatusLine(line: () => string): void {
+    lines.push(line);
+}
+
 (function () {
     'use strict';
 
@@ -18,16 +24,16 @@ import { describeBoxes } from './box';
         value.length > SHOWN_LETTERS ? `${value.slice(0, SHOWN_LETTERS)}... (${value.length} letters)` : value;
 
     function savedSettings(): string[] {
-        const lines: string[] = [];
+        const saved: string[] = [];
         try {
             for (let i = 0; i < localStorage.length; i++) {
                 const key = localStorage.key(i);
-                if (key !== null && key.startsWith('kasp_')) lines.push(`  ${key} = ${shown(localStorage.getItem(key) ?? '')}`);
+                if (key !== null && key.startsWith('kasp_')) saved.push(`  ${key} = ${shown(localStorage.getItem(key) ?? '')}`);
             }
         } catch {
             return ['  (the storage cannot be read)'];
         }
-        return lines.sort();
+        return saved.sort();
     }
 
     window.__kaspStatus = (): void => {
@@ -43,6 +49,7 @@ import { describeBoxes } from './box';
         );
         const saved = savedSettings();
         log(`${LOG} saved settings (${saved.length}; a setting not listed is at its default):\n${saved.join('\n')}`);
+        for (const line of lines) log(`${LOG} ${line()}`);
         log(`${LOG} page world boxes: ${describeBoxes()}`);
         window.postMessage({ type: 'kasp:status' }, window.location.origin);
     };

@@ -5177,7 +5177,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // The game's own WebGL2 context, noted when the game makes it, while the lobby look is on (46, loading): lobby.ts builds its
     // graphics programs on it during the loading screen, so the lobby's first frames never wait for them. Only a context made with an
     // options object is noted (the game's real one asks for depth and stencil; its graphics card test asks with none, on a canvas it
-    // throws away). Every call still returns what the page's own getContext gives; nothing else changes.
+    // throws away), and never one of ours (data-kasp-our-canvas: the 3D containers, src/containers_3d.ts). Every call still returns
+    // what the page's own getContext gives; nothing else changes.
     function noteGraphics(): void {
         if (typeof HTMLCanvasElement === 'undefined' || typeof WebGL2RenderingContext === 'undefined') return;
         const original = HTMLCanvasElement.prototype.getContext;
@@ -5186,7 +5187,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]): unknown {
             const context: unknown = Reflect.apply(original, this, args);
             try {
-                if (args[0] === 'webgl2' && typeof args[1] === 'object' && args[1] !== null && context instanceof WebGL2RenderingContext && graphics.gl !== context) {
+                if (args[0] === 'webgl2' && typeof args[1] === 'object' && args[1] !== null && context instanceof WebGL2RenderingContext && graphics.gl !== context && !this.hasAttribute('data-kasp-our-canvas')) {
                     graphics.gl = context;
                     graphics.made?.(context);
                 }

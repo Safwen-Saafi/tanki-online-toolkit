@@ -92,7 +92,10 @@
         "battle_tab_copy/maps/*",
         "data/row_looks.json",
         "row_flags/*",
-        "js/game_file.js"
+        "js/game_file.js",
+        "js/containers_3d.js",
+        "containers/*",
+        "containers/basis/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"

@@ -49,7 +49,7 @@ startBox('settings-tab', (feature) => {
     const DIVIDER_CLASS = GAME_CLASS.settingsBorderLine;
     const DIVIDER_BLOCK_CLASS = GAME_CLASS.settingsBlock;
 
-    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'colour' | 'tabColours' | 'aim' | 'loading';
+    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'containers' | 'shop' | 'interface' | 'colour' | 'tabColours' | 'aim' | 'loading';
 
     interface Track {
         readonly file: string;
@@ -86,6 +86,7 @@ startBox('settings-tab', (feature) => {
         { id: 'garage', heading: { EN: 'Garage', RU: 'Гараж' } },
         { id: 'lobby', heading: { EN: 'Lobby', RU: 'Лобби' } },
         { id: 'search', heading: { EN: 'Battle search', RU: 'Поиск боя' } },
+        { id: 'containers', heading: { EN: 'Containers', RU: 'Контейнеры' } },
         { id: 'shop', heading: { EN: 'Shop', RU: 'Магазин' } },
         { id: 'interface', heading: { EN: 'Interface', RU: 'Интерфейс' } },
         // No switch: its row of colour circles (THEME_PALETTE).
@@ -477,6 +478,19 @@ startBox('settings-tab', (feature) => {
             },
             clip: { EN: 'The hangar fading into the rising lift, then a cancel', RU: 'Ангар сменяется поднимающимся лифтом, затем отмена' },
             needs: 'kasp_lobby',
+        },
+        // Read by containers_3d_loader.ts each time the Containers screen opens (build-plan 47b). It stands in that screen's glass look,
+        // which "Lobby buttons" brings.
+        {
+            key: 'kasp_containers3d',
+            group: 'containers',
+            live: true,
+            label: { EN: '3D containers', RU: '3D-контейнеры' },
+            hint: {
+                EN: "On the Containers screen all four containers stand in 3D in one row, and the mouse wheel glides from one to the next. While that screen is open they take about 660 MB of your graphics card's memory, and it is freed when you leave. A change shows the next time you open the screen.",
+                RU: 'На экране контейнеров все четыре контейнера стоят в ряд в 3D, а колесо мыши плавно переключает их. Пока экран открыт, они занимают около 660 МБ видеопамяти, а при выходе она освобождается. Изменение видно при следующем открытии экрана.',
+            },
+            needs: 'kasp_lobbyui',
         },
         // Read by the injector when the game starts: the daily offer's click buys without the success dialog (a change needs a reload).
         {
