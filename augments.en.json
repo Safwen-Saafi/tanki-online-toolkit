@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "language": "EN",
-  "generatedAt": "2026-12-08T16:59:48Z",
+  "generatedAt": "2026-12-19T10:55:34Z",
   "items": {
     "firebird": {
       "Adrenaline": {
@@ -2592,6 +2592,19 @@
         "advantages": [
           "Reload time reduction when hitting an enemy with its second shot: -90%",
           "Recoil: -50%"
+        ],
+        "disadvantages": [
+          "Additional combo damage: 0"
+        ],
+        "rarity": "exotic"
+      },
+      "\"Rapier\" Firing Mode": {
+        "name": "\"Rapier\" Firing Mode",
+        "advantages": [
+          "Damage: +30%",
+          "Critical damage chance: +50%",
+          "Reload time: -50%",
+          "Able to fire second shot independently"
         ],
         "disadvantages": [
           "Additional combo damage: 0"
