@@ -133,6 +133,13 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards {
     gap: var(--kasp-cn-cell-gap);
 }
 
+/* until the server has answered the row is empty: 3 plain glass tiles stand in, one rounded square drawn 3 times (a mask, so the glass
+   is the tiles' own) */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards:empty {
+    background: var(--kasp-lu-glass-hover) !important;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 81 75'%3E%3Crect width='75' height='75' rx='10'/%3E%3C/svg%3E") 0 0 / calc(var(--kasp-cn-cell) + var(--kasp-cn-cell-gap)) var(--kasp-cn-cell) repeat-x;
+}
+
 /* a tile: our glass in place of the card's own gradient, rounded, the game's rarity corner kept */
 html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards > div {
     width: var(--kasp-cn-cell) !important;
@@ -214,7 +221,9 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-moreButton {
 /* ---------- the middle: the picked container alone, larger ----------
    The strip is left as the game draws and scrolls it; its boxes only grow taller, so the larger picture is not cut at the top and
    bottom (the strip clips what leaves it). Each picture grows from its own middle and moves to 52% of the width; all but the picked
-   kind's (its slot is the kind's place plus one, after the empty first slot) fade out, so no other container shows. */
+   kind's (its slot is the kind's place plus one, after the empty first slot) fade out, so no other container shows. And the picked one
+   shows only when data-kasp-cn-pictures names it (containers_3d_loader.ts: its 3D failed, or is switched off; owner 2026-12-20: never
+   the old pictures before the 3D). */
 html[data-kasp-lobby-ui] .ContainersComponentStyle-containersBlock,
 html[data-kasp-lobby-ui] .ContainersComponentStyle-containers,
 html[data-kasp-lobby-ui] .ContainersComponentStyle-containers .ScrollBarStyle-scrollBarWrapper,
@@ -233,22 +242,21 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-containerImage {
     transition: opacity 0.25s ease !important;
 }
 
-html[data-kasp-lobby-ui][data-kasp-container-kind] .ContainersComponentStyle-containerImage {
+html[data-kasp-lobby-ui] .ContainersComponentStyle-containerImage {
     opacity: 0;
 }
 
-html[data-kasp-lobby-ui][data-kasp-container-kind="common"] .ContainersComponentStyle-containerBlock:nth-child(2 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
-html[data-kasp-lobby-ui][data-kasp-container-kind="rare"] .ContainersComponentStyle-containerBlock:nth-child(3 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
-html[data-kasp-lobby-ui][data-kasp-container-kind="epic"] .ContainersComponentStyle-containerBlock:nth-child(4 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
-html[data-kasp-lobby-ui][data-kasp-container-kind="legendary"] .ContainersComponentStyle-containerBlock:nth-child(5 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage {
+html[data-kasp-lobby-ui][data-kasp-cn-pictures~="common"][data-kasp-container-kind="common"] .ContainersComponentStyle-containerBlock:nth-child(2 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
+html[data-kasp-lobby-ui][data-kasp-cn-pictures~="rare"][data-kasp-container-kind="rare"] .ContainersComponentStyle-containerBlock:nth-child(3 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
+html[data-kasp-lobby-ui][data-kasp-cn-pictures~="epic"][data-kasp-container-kind="epic"] .ContainersComponentStyle-containerBlock:nth-child(4 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
+html[data-kasp-lobby-ui][data-kasp-cn-pictures~="legendary"][data-kasp-container-kind="legendary"] .ContainersComponentStyle-containerBlock:nth-child(5 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage {
     opacity: 1;
 }
 
 /* ---------- the 3D container in place of the picture (build-plan 47b) ----------
    containers_3d_loader.ts puts its canvas in the strip's box, over the whole screen: clear round the container, under the glass
    panels (z-index 3 and 4) and the game's click layer (2), and it takes no clicks itself. data-kasp-cn3d names the kinds
-   drawn already, one after the other: while the picked kind is one of them the canvas shows and the game's picture goes at once (no fade
-   between the two). */
+   drawn already, one after the other: while the picked kind is one of them the canvas shows; until then the spinner stands there. */
 .kasp-cn3d {
     position: fixed;
     left: 0;
@@ -266,12 +274,72 @@ html[data-kasp-cn3d~="legendary"][data-kasp-container-kind="legendary"] .kasp-cn
     visibility: visible;
 }
 
-html[data-kasp-cn3d~="common"][data-kasp-container-kind="common"] .ContainersComponentStyle-containerImage,
-html[data-kasp-cn3d~="rare"][data-kasp-container-kind="rare"] .ContainersComponentStyle-containerImage,
-html[data-kasp-cn3d~="epic"][data-kasp-container-kind="epic"] .ContainersComponentStyle-containerImage,
-html[data-kasp-cn3d~="legendary"][data-kasp-container-kind="legendary"] .ContainersComponentStyle-containerImage {
-    opacity: 0 !important;
-    transition: none !important;
+/* the mouse on the 3D key, and with the key in hand (containers_3d_loader.ts) */
+html[data-kasp-cn-key="over"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-key="over"] .ContainersComponentStyle-sideGradients * {
+    cursor: grab !important;
+}
+
+html[data-kasp-cn-key="held"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-key="held"] .ContainersComponentStyle-sideGradients * {
+    cursor: grabbing !important;
+}
+
+/* the spinner in the place of the container in front: the kind's diamond in a turning ring, and the words */
+.kasp-cn-wait {
+    position: fixed;
+    left: 52vw;
+    top: 50vh;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.6em;
+    pointer-events: none;
+    font-family: BaseFontRegular;
+    color: #d3dbf7;
+}
+
+.kasp-cn-wait > i {
+    position: relative;
+    display: block;
+    width: 5em;
+    height: 5em;
+}
+
+.kasp-cn-wait > i::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border: 0.28em solid rgb(255 255 255 / 0.12);
+    border-top-color: var(--kasp-cn-kind, #fff);
+    border-radius: 50%;
+    animation: kasp-cn-turn 0.9s linear infinite;
+}
+
+.kasp-cn-wait > i::after {
+    content: '';
+    position: absolute;
+    inset: 1.85em;
+    border-radius: 0.16em;
+    background: var(--kasp-cn-kind, #fff);
+    box-shadow: 0 0 1em var(--kasp-cn-kind, #fff);
+    animation: kasp-cn-beat 0.9s ease-in-out infinite alternate;
+}
+
+.kasp-cn-wait > span {
+    font-size: 1.15em;
+    letter-spacing: 0.06em;
+}
+
+@keyframes kasp-cn-turn {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes kasp-cn-beat {
+    from { transform: rotate(45deg) scale(0.75); opacity: 0.6; }
+    to { transform: rotate(45deg) scale(1.05); opacity: 1; }
 }
 
 /* the dark side fades go */
@@ -584,4 +652,143 @@ html[data-kasp-lobby-ui][data-kasp-showroom-floor] #app-root > div[class="-conta
     background:
         radial-gradient(ellipse 30% 55% at 14% 52%, --kasp-tint(hsl(205 75% 62% / 0.26)), --kasp-tint(hsl(205 75% 55% / 0.1)) 55%, transparent 100%),
         var(--kasp-showroom-calm, none) center / cover no-repeat !important;
+}
+
+/* ---------- the rewards out of the 3D container (src/container_show.ts) ----------
+   While they show, the screen's own parts step back (data-kasp-cn-show on <html>): the rewards strip, the kinds bar and OPEN (clicks on the
+   scene are kept from the game by containers_3d_loader.ts). What is over the scene is ours: the name and count of the reward, one button, and the summary. */
+html[data-kasp-cn-show] :is(.ContainersComponentStyle-infoPanel, .ContainersComponentStyle-navigationBlock, .ContainersComponentStyle-bottomBlock) {
+    visibility: hidden !important;
+}
+
+.kasp-cn-show {
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 5em;
+    box-sizing: border-box;
+    font-family: BaseFontRegular;
+    color: #fff;
+}
+
+.kasp-cns-note {
+    position: absolute;
+    top: 8em;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.5em 1.2em;
+    border-radius: 2em;
+    background: rgb(0 0 0 / 0.45);
+    font-size: 1em;
+    color: #ffd98a;
+}
+
+.kasp-cn-show [data-rank="COMMON"] { --kasp-cns: #d9d9d9; }
+.kasp-cn-show [data-rank="UNCOMMON"] { --kasp-cns: #76ff33; }
+.kasp-cn-show [data-rank="RARE"] { --kasp-cns: #00d4ff; }
+.kasp-cn-show [data-rank="EPIC"] { --kasp-cns: #aa80ff; }
+.kasp-cn-show [data-rank="LEGENDARY"] { --kasp-cns: #ffcc00; }
+.kasp-cn-show [data-rank="EXOTIC"] { --kasp-cns: #ff3333; }
+
+.kasp-cns-label {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6em;
+    margin-bottom: 1.6em;
+    font-family: BaseFontBold;
+    opacity: 0;
+    transform: translateY(0.6em);
+    transition: opacity 0.2s, transform 0.2s;
+    text-shadow: 0 0.1em 0.5em #000, 0 0 1em var(--kasp-cns);
+}
+
+.kasp-cns-label.kasp-cns-on {
+    opacity: 1;
+    transform: none;
+}
+
+.kasp-cns-title {
+    font-size: 2.4em;
+    color: var(--kasp-cns);
+}
+
+.kasp-cns-number {
+    font-size: 2em;
+}
+
+.kasp-cns-button {
+    pointer-events: auto;
+    min-width: 14em;
+    height: 3.6em;
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 1.8em;
+    background: var(--kasp-lu-glass);
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner);
+    color: #fff;
+    font-family: BaseFontBold;
+    font-size: 1.1em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.kasp-cns-button:hover {
+    background: var(--kasp-lu-glass-hover);
+    border-color: var(--kasp-lu-edge-hover);
+}
+
+/* the summary: every reward at once, the best first */
+.kasp-cns-grid {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.8em;
+    max-width: 62em;
+    margin-bottom: 2.4em;
+}
+
+.kasp-cns-tile {
+    position: relative;
+    width: 9.5em;
+    height: 11.5em;
+    box-sizing: border-box;
+    border: 2px solid var(--kasp-cns);
+    border-radius: 1em;
+    background: radial-gradient(80% 60% at 50% 100%, color-mix(in srgb, var(--kasp-cns) 35%, transparent), transparent), rgb(10 8 18 / 0.78);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.kasp-cns-picture {
+    flex: 1;
+    width: 76%;
+    margin-top: 0.7em;
+    background: center / contain no-repeat;
+}
+
+.kasp-cns-count {
+    position: absolute;
+    right: 0.6em;
+    top: 0.5em;
+    font-family: BaseFontBold;
+    font-size: 1.1em;
+    text-shadow: 0 0 0.4em #000;
+}
+
+.kasp-cns-name {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 0.4em 0.6em 0.7em;
+    font-size: 0.95em;
+    line-height: 1.2;
+    text-align: center;
+    color: var(--kasp-cns);
 }

@@ -4492,7 +4492,12 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return null;
     }
 
-    function findRewardList(start: object, shown: string, budget: { left: number }): { list: unknown[]; nameField: string } | null {
+    // nameFieldOf: null for a list that is not the one, else the name of its name field (empty when it does not matter)
+    function findRewardList(
+        start: object,
+        nameFieldOf: (list: readonly unknown[]) => string | null,
+        budget: { left: number },
+    ): { list: unknown[]; nameField: string } | null {
         const seen = new Set<object>([start]);
         let best: { list: unknown[]; nameField: string } | null = null;
         let level: object[] = [start];
@@ -4501,7 +4506,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             for (const holder of level) {
                 if (budget.left-- <= 0) return best;
                 if (Array.isArray(holder) && holder.length > (best?.list.length ?? 0)) {
-                    const nameField = rewardNameField(holder as unknown[], shown);
+                    const nameField = nameFieldOf(holder as unknown[]);
                     if (nameField !== null) best = { list: holder as unknown[], nameField };
                 }
                 for (const name of Object.getOwnPropertyNames(holder).slice(0, MAX_REWARD_FIELDS)) {
@@ -4550,7 +4555,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                 for (let up = 0; up < MAX_REWARD_FIBERS && isObject(fiber); up++) {
                     const component = fiber['stateNode'];
                     if (isObject(component) && !(component instanceof Node)) {
-                        const found = findRewardList(component, shown, budget);
+                        const found = findRewardList(component, (list) => rewardNameField(list, shown), budget);
                         const rewards = found === null ? null : readRewards(found.list, found.nameField);
                         if (rewards !== null) {
                             const value = JSON.stringify(rewards);
@@ -4565,6 +4570,52 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             }
         });
     }
+
+    // The same list, whole, for the 3D containers' pretend opening (build-plan 47d): asked for on the main Containers screen, where no
+    // name shows, so the list is known by what its class writes of itself, the game's own words "DescriptionRewards [category = ...".
+    // Only reads; nothing is changed, kept or sent.
+    const REWARD_TEXT = /^DescriptionRewards \[category = (\w+) count = (-?\d+) description = [\s\S]*? name = ([\s\S]*) preview = /;
+
+    function isRewardClass(entry: unknown): entry is object {
+        if (!isObject(entry)) return false;
+        const proto: unknown = Object.getPrototypeOf(entry);
+        const writes = isObject(proto) && proto !== Object.prototype ? plainField(proto, 'toString') : null;
+        return typeof writes === 'function' && Function.prototype.toString.call(writes).includes('DescriptionRewards [');
+    }
+
+    function possibleRewards(): KaspReward[] {
+        const tile = document.querySelector(`${dot(GAME_CLASS.containersContent)} ${REWARD_TILE_SELECTOR}`);
+        if (tile === null) return [];
+        const budget = { left: MAX_REWARD_OBJECTS };
+        let fiber = fiberOf(tile);
+        for (let up = 0; up < MAX_REWARD_FIBERS && isObject(fiber); up++) {
+            const component = fiber['stateNode'];
+            if (isObject(component) && !(component instanceof Node)) {
+                const found = findRewardList(component, (list) => (isRewardClass(list[0]) ? '' : null), budget);
+                if (found !== null) return found.list.flatMap(readReward);
+            }
+            fiber = fiber['return'];
+        }
+        return [];
+    }
+
+    function readReward(entry: unknown): KaspReward[] {
+        if (!isRewardClass(entry)) return [];
+        const [, rank, count, name] = REWARD_TEXT.exec(String(entry)) ?? [];
+        const picture = Object.getOwnPropertyNames(entry)
+            .map((field) => readPictureUrl(plainField(entry, field)))
+            .find((address) => address !== null);
+        if (rank === undefined || name === undefined || picture === undefined || picture === null) return [];
+        return [{ name: name.slice(0, MAX_CARD_NAME_LENGTH), count: Number(count), rank, picture }];
+    }
+
+    window.__kaspPossibleRewards = () => {
+        try {
+            return possibleRewards();
+        } catch {
+            return [];
+        }
+    };
 
     // ---- the game colour ----
 

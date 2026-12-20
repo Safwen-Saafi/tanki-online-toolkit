@@ -3,6 +3,11 @@
 export const CONTAINER_KINDS = ['common', 'rare', 'epic', 'legendary'] as const;
 export type ContainerKind = (typeof CONTAINER_KINDS)[number];
 
+// how long the magic entrance of a key plays (s), see containers_3d_magic.ts
+export const KEY_MAGIC_S = 2.7;
+// how long a container takes to fall and stand still (s), see containers_3d_fall.ts
+export const CONTAINER_FALL_S = 0.8;
+
 const COUNT = CONTAINER_KINDS.length;
 
 // Where the kind with this number stands when the camera is at this place: the copy of its place in the ring nearest the camera.
@@ -10,11 +15,18 @@ export function placeNear(index: number, camera: number): number {
     return index + COUNT * Math.round((camera - index) / COUNT);
 }
 
-// The kind to load next: the picked one first, then the others, nearest to it first; undefined when none is left.
-export function nextToLoad(picked: ContainerKind, done: ReadonlySet<ContainerKind>): ContainerKind | undefined {
+// The file to load next: the containers on the screen first, the picked one and then its two neighbours; then the keys of those that are
+// there, the picked one's first; the container across, out of sight, last, and its key (owner 2026-12-20: the three fall, then the key).
+// containers, keys: the kinds whose file was tried already. undefined when nothing is left.
+export function nextFile(picked: ContainerKind, containers: ReadonlySet<ContainerKind>, keys: ReadonlySet<ContainerKind>): { readonly kind: ContainerKind; readonly key: boolean } | undefined {
     const at = CONTAINER_KINDS.indexOf(picked);
     const far = (kind: ContainerKind): number => Math.abs(placeNear(CONTAINER_KINDS.indexOf(kind), at) - at);
-    return CONTAINER_KINDS.filter((kind) => !done.has(kind)).sort((a, b) => far(a) - far(b))[0];
+    const near = [...CONTAINER_KINDS].sort((a, b) => far(a) - far(b));
+    const container = near.find((kind) => !containers.has(kind));
+    if (container !== undefined && far(container) <= 1) return { kind: container, key: false };
+    const key = near.find((kind) => containers.has(kind) && !keys.has(kind));
+    if (key !== undefined) return { kind: key, key: true };
+    return container === undefined ? undefined : { kind: container, key: false };
 }
 
 // The kind in front when the camera is at this place.

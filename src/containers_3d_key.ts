@@ -1,0 +1,394 @@
+// The key of a 3D container (build-plan 47c), part of js/containers_3d.js: it floats beside its container, follows the mouse while it
+// is held, flies back when it is dropped elsewhere, and goes into the keyhole when it is dropped there, each kind the way the game's own
+// opening video shows it. Every number is the owner's, from his report on the test page containers-keys.html (2026-12-19).
+import { AdditiveBlending, CanvasTexture, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Sprite, SpriteMaterial, Vector3 } from 'three';
+import type { Object3D } from 'three';
+import type { ContainerKind } from './container_kinds';
+import { buildMagic, magicAt } from './containers_3d_magic';
+import { dress } from './containers_3d_rig';
+import type { Rig } from './containers_3d_rig';
+
+// Measured on the models with the lids shut, in the container's own place (m, its front toward +z).
+// hole: the middle of the keyhole. lean: how the key goes in (degrees; 0 straight down, 90 level, into the front). end: its lean once
+// in. turn: its turn in the hole once in. flip: its back goes to the player first, so its side tooth meets the hole's notch. size: how
+// much smaller than its file it fits the hole. stop: the height on the key that stays at the hole. line: the key's own middle line (x
+// and z in its file). yaw: the key's own turn in its file, taken back. tall: its height in its file. onLid: the hole is in the lid, so
+// the key rides it. deep: nothing of the key is drawn deeper in the hole than this, so it does not stick out inside the open box.
+interface Seat {
+    readonly hole: readonly [number, number, number];
+    readonly lean: number;
+    readonly end: number;
+    readonly turn: number;
+    readonly flip: boolean;
+    readonly size: number;
+    readonly stop: number;
+    readonly line: readonly [number, number];
+    readonly yaw: number;
+    readonly tall: number;
+    readonly onLid: boolean;
+    readonly deep: number;
+    readonly colour: string;
+}
+
+const SEATS: Readonly<Record<ContainerKind, Seat>> = {
+    common: {
+        hole: [-0.0017, 0.495, 0.218],
+        lean: 52,
+        end: 88,
+        turn: 0,
+        flip: false,
+        size: 0.235,
+        stop: 0.645,
+        line: [0.018, 0.001],
+        yaw: 0,
+        tall: 1,
+        onLid: true,
+        deep: 0.05,
+        colour: '#76ff33',
+    },
+    rare: {
+        hole: [0.0937, 0.1729, 0.3563],
+        lean: 90,
+        end: 90,
+        turn: 0,
+        flip: true,
+        size: 0.195,
+        stop: 0.74,
+        line: [0, 0],
+        yaw: 0,
+        tall: 1,
+        onLid: false,
+        deep: 0.03,
+        colour: '#00d4ff',
+    },
+    epic: {
+        hole: [0.0004, 0.5602, 0.2088],
+        lean: 0,
+        end: 0,
+        turn: 0,
+        flip: false,
+        size: 0.47,
+        stop: 0.342,
+        line: [-0.332, -0.124],
+        yaw: 0,
+        tall: 0.502,
+        onLid: true,
+        deep: 0.03,
+        colour: '#aa80ff',
+    },
+    legendary: {
+        hole: [0, 0.379, 0.3522],
+        lean: 90,
+        end: 90,
+        turn: 90,
+        flip: false,
+        size: 0.404,
+        stop: 0.272,
+        line: [-0.3185, -0.1612],
+        yaw: -11,
+        tall: 0.515,
+        onLid: false,
+        deep: 0.045,
+        colour: '#ffcc00',
+    },
+};
+
+const rad = MathUtils.degToRad;
+const X = new Vector3(1, 0, 0);
+const Y = new Vector3(0, 1, 0);
+const Z = new Vector3(0, 0, 1);
+
+const SIZE = 0.18; // the floating key's height (m)
+const TURN_S = 8;
+const FLOAT = 0.014; // m up and down
+const LEAN = new Quaternion().setFromAxisAngle(Z, rad(7));
+const HOME_PULL = 6; // how fast it goes to its place, and how fast it follows the mouse (1/s)
+const HAND_PULL = 9;
+const MAGNET = 190; // the keyhole pulls from this far on the screen (px of a 1080 px high one)
+const CATCH = 0.6; // dropped with this much of the pull, it goes in
+const GLOW = 0.7;
+const LEAVE = 0.03; // the tip stands this far out of the hole before it goes in (m)
+const LINE_UP_S = 0.18;
+const GO_IN_S = 0.45;
+const FAR = 1000;
+
+const angled = (axis: Vector3, angle: number): Quaternion => new Quaternion().setFromAxisAngle(axis, angle);
+const between = (x: number, a: number, b: number): number => MathUtils.clamp((x - a) / (b - a), 0, 1);
+const soft = (x: number): number => x * x * (3 - 2 * x);
+
+// Where a key stands: the place of its "stop" height in its container's place, its turn and its size.
+interface Pose {
+    readonly at: Vector3;
+    readonly turn: Quaternion;
+    size: number;
+}
+
+// home: it floats beside its container. held: in the player's hand. in: it goes into the hole. seated: it is in, the lid opens. shutting:
+// the lid goes down on it. out: it comes out again.
+type State = 'home' | 'held' | 'in' | 'seated' | 'shutting' | 'out';
+
+// What a step needs from the scene. home: the floating key's place when its container stands in front. face: the turn that faces the
+// camera. mouse: the key's place under the mouse. pixels: a point's place on the screen, as if the screen were 1080 px high.
+export interface KeyStep {
+    readonly time: number;
+    readonly dt: number;
+    readonly here: boolean; // its container stands in front
+    readonly home: Vector3;
+    readonly face: Quaternion;
+    readonly mouse: Vector3;
+    readonly pixels: (point: Vector3) => { readonly x: number; readonly y: number };
+}
+
+export interface ContainerKey {
+    readonly holder: Group;
+    readonly state: () => State;
+    // it stands at its full size, so it can be taken
+    readonly ready: () => boolean;
+    readonly middle: () => Vector3;
+    // the light its entrance throws on the container: where it is, in the container's place; null with no entrance on
+    readonly light: () => { readonly at: Vector3; readonly colour: string; readonly strength: number } | null;
+    readonly take: (mouse: Vector3) => void;
+    // true: let go over the keyhole, so it goes in
+    readonly letGo: (overHole: boolean) => void;
+    // shuts the lid, then the key comes out and flies home
+    readonly takeBack: () => void;
+    // at once back to floating, wherever it is
+    readonly reset: () => void;
+    readonly move: (step: KeyStep) => void;
+}
+
+// The soft round light over the keyhole while the key is held.
+function holeLight(colour: string): Sprite {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const g = canvas.getContext('2d');
+    if (g !== null) {
+        const light = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+        light.addColorStop(0, '#ffffffcc');
+        light.addColorStop(0.35, '#ffffff55');
+        light.addColorStop(1, '#ffffff00');
+        g.fillStyle = light;
+        g.fillRect(0, 0, 128, 128);
+    }
+    const sprite = new Sprite(
+        new SpriteMaterial({ map: new CanvasTexture(canvas), color: colour, blending: AdditiveBlending, depthTest: false, depthWrite: false, transparent: true, opacity: 0 }),
+    );
+    sprite.scale.setScalar(0.34);
+    sprite.visible = false;
+    return sprite;
+}
+
+// The key in a holder that stands at its "stop" height, in its container's place (slot). seated: called once when it is in. entered:
+// the key has its magic entrance (containers_3d_magic.ts) the first time its container stands in front, and this is called once it is
+// whole; null: it is simply there.
+export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig: Rig, sharpness: number, seated: () => void, entered: (() => void) | null = null): ContainerKey {
+    const seat = SEATS[kind];
+    const hole = new Vector3(...seat.hole);
+    const out = new Vector3(0, Math.cos(rad(seat.lean)), Math.sin(rad(seat.lean)));
+    dress(model, sharpness, false);
+    const cut = new Plane(Z.clone(), FAR);
+    model.traverse((o) => {
+        if (!(o instanceof Mesh)) return;
+        const material: unknown = o.material;
+        if (!(material instanceof MeshStandardMaterial)) return;
+        material.clippingPlanes = [cut];
+        material.clipShadows = true;
+    });
+    const holder = new Group();
+    const centre = new Group();
+    const own = new Group();
+    own.rotation.y = rad(seat.yaw);
+    centre.position.set(-seat.line[0], -seat.stop, -seat.line[1]);
+    own.add(model);
+    centre.add(own);
+    holder.add(centre);
+    holder.scale.setScalar(0.001);
+    const light = holeLight(seat.colour);
+    light.position.copy(hole);
+    slot.add(light);
+    let magic = entered === null ? null : buildMagic(model, seat.colour, seat.stop, seat.tall, hole, out);
+    let magicTime = 0;
+    if (magic !== null) slot.add(magic.group);
+
+    const floatSize = SIZE / seat.tall;
+    let state: State = 'home';
+    let placed = false;
+    let first = true; // drawn once even while it is away, so it is on the graphics card before it shows
+    let shown = 0; // 0 away to 1 at its full size
+    const now: Pose = { at: new Vector3(), turn: new Quaternion(), size: floatSize };
+    let from: Pose = now; // where it was when it was let go over the hole
+    const grip = new Vector3(); // from the mouse to the key's middle
+    const swing = { x: 0, y: 0 };
+    let pulled = 0; // how much the hole pulls it, 0 to 1
+    let since = 0;
+    let inHole = false;
+    let lidWhenShut: Matrix4 | null = null;
+
+    // The entrance's clock. Its container left before the key is whole: it starts anew the next time; after that: it is over.
+    function enter(step: KeyStep): void {
+        if (magic === null) return;
+        const before = magicAt(magicTime);
+        if (step.here) magicTime += step.dt;
+        const key = magicAt(magicTime);
+        if (key.whole && !before.whole) entered?.();
+        if (key.over || (key.whole && !step.here)) {
+            magic.done();
+            magic = null;
+            return;
+        }
+        shown = step.here ? 1 : 0;
+        magic.group.visible = step.here;
+        if (!step.here) magicTime = 0;
+    }
+
+    const up = (size: number, turn: Quaternion): Vector3 => new Vector3(0, (seat.tall / 2 - seat.stop) * size, 0).applyQuaternion(turn);
+    const middle = (): Vector3 => up(now.size, now.turn).add(now.at).add(slot.position);
+
+    // in or at the hole: pull = how far out of it
+    function atHole(pull: number, lean: number, turn: number): Pose {
+        return { at: out.clone().multiplyScalar(pull).add(hole), turn: angled(X, rad(lean)).multiply(angled(Y, (seat.flip ? Math.PI : 0) + rad(turn))), size: seat.size };
+    }
+    const OUTSIDE = seat.stop * seat.size + LEAVE;
+    const GOING_S = LINE_UP_S + GO_IN_S;
+    const ALL_S = GOING_S + (seat.end !== seat.lean ? 0.35 : seat.turn !== 0 ? 0.4 : 0.1);
+
+    function put(): void {
+        holder.position.copy(now.at);
+        holder.quaternion.copy(now.turn);
+        holder.scale.setScalar(now.size * Math.max(shown, 0.001));
+    }
+
+    function goIn(dt: number): void {
+        since += state === 'in' ? dt : -dt;
+        const go = between(since, LINE_UP_S, GOING_S);
+        const last = soft(between(since, GOING_S, ALL_S));
+        const to = atHole(OUTSIDE * (1 - go * go * (2 - go)), MathUtils.lerp(seat.lean, seat.end, last), seat.turn * last);
+        const line = state === 'in' ? soft(between(since, 0, LINE_UP_S)) : 1;
+        now.at.lerpVectors(from.at, to.at, line);
+        now.turn.slerpQuaternions(from.turn, to.turn, line);
+        now.size = MathUtils.lerp(from.size, to.size, line);
+        inHole = go > 0;
+        put();
+        if (state === 'in' && since >= ALL_S) {
+            state = 'seated';
+            if (seat.onLid) rig.lid.attach(holder);
+            rig.open();
+            seated();
+        } else if (state === 'out' && since <= LINE_UP_S) {
+            state = 'home';
+            inHole = false;
+        }
+    }
+
+    // at home or in the hand: it goes after the place it should be at
+    function follow(step: KeyStep): void {
+        const held = state === 'held';
+        const turn = step.face.clone();
+        const to = new Vector3();
+        let size = floatSize;
+        if (held) {
+            to.copy(step.mouse).add(grip);
+            const [a, b] = [step.pixels(to), step.pixels(middle())];
+            swing.x += (a.x - b.x - swing.x) * Math.min(1, step.dt * 10);
+            swing.y += (a.y - b.y - swing.y) * Math.min(1, step.dt * 10);
+            const lean = (px: number): number => MathUtils.clamp(px * 0.004, -0.6, 0.6);
+            turn.multiply(angled(Z, -lean(swing.x))).multiply(angled(X, lean(swing.y)));
+        } else {
+            to.copy(step.home);
+            to.y += Math.sin(step.time * 1.7) * FLOAT;
+            const extra = magic === null ? 0 : magicAt(magicTime).turn;
+            turn.multiply(angled(Y, (step.time / TURN_S) * Math.PI * 2 + extra)).multiply(LEAN);
+        }
+        const at = to.clone().sub(up(size, turn)).sub(slot.position);
+        pulled = 0;
+        if (held) {
+            const far = (point: Vector3): number => {
+                const [a, b] = [step.pixels(point), step.pixels(hole.clone().add(slot.position))];
+                return Math.hypot(a.x - b.x, a.y - b.y);
+            };
+            const tip = new Vector3(0, -seat.stop * size, 0).applyQuaternion(turn).add(at).add(slot.position);
+            pulled = 1 - MathUtils.smoothstep(Math.min(far(to), far(tip)), MAGNET * 0.4, MAGNET);
+            const before = atHole(OUTSIDE, seat.lean, 0);
+            at.lerp(before.at, pulled);
+            turn.slerp(before.turn, pulled);
+            size = MathUtils.lerp(size, before.size, pulled);
+        }
+        // in its entrance it stands in its place at once, so the fast spin is not smoothed away
+        const near = placed && (held || magic === null) ? 1 - Math.exp(-(held ? HAND_PULL : HOME_PULL) * step.dt) : 1;
+        placed = true;
+        now.at.lerp(at, near);
+        now.turn.slerp(turn, near);
+        now.size += (size - now.size) * near;
+        put();
+    }
+
+    // Nothing of the key is drawn deeper in the hole than "deep"; the hole moves with its container, and with the lid it is in.
+    function cutInHole(): void {
+        if (!inHole) {
+            cut.set(Z, FAR);
+            return;
+        }
+        const place = new Matrix4().setPosition(slot.position);
+        if (seat.onLid) {
+            rig.lid.updateWorldMatrix(true, false);
+            // first asked for while the lid is still shut
+            lidWhenShut ??= rig.lid.matrixWorld.clone().invert().multiply(place);
+            place.multiplyMatrices(rig.lid.matrixWorld, lidWhenShut);
+        }
+        cut.setFromNormalAndCoplanarPoint(out, out.clone().multiplyScalar(-seat.deep).add(hole)).applyMatrix4(place);
+    }
+
+    return {
+        holder,
+        state: () => state,
+        ready: () => state === 'home' && (magic === null ? shown > 0.9 : magicAt(magicTime).stands),
+        middle,
+        light: () => (magic === null || magicTime === 0 ? null : { at: middle().sub(slot.position), colour: seat.colour, strength: magicAt(magicTime).light }),
+        take(mouse) {
+            state = 'held';
+            grip.copy(middle()).sub(mouse);
+            swing.x = swing.y = 0;
+        },
+        letGo(overHole) {
+            if (state !== 'held') return;
+            if (!overHole || pulled <= CATCH) {
+                state = 'home';
+                return;
+            }
+            state = 'in';
+            since = 0;
+            from = { at: now.at.clone(), turn: now.turn.clone(), size: now.size };
+        },
+        takeBack() {
+            if (state !== 'seated') return;
+            state = 'shutting';
+            rig.shut();
+        },
+        reset() {
+            if (state === 'home') return;
+            state = 'home';
+            inHole = false;
+            slot.attach(holder);
+            rig.shut();
+        },
+        move(step) {
+            enter(step);
+            if (magic === null) shown += ((step.here ? 1 : 0) - shown) * Math.min(1, step.dt * 9);
+            if (state === 'shutting' && rig.isShut()) {
+                slot.attach(holder);
+                state = 'out';
+                since = ALL_S;
+            }
+            if (state === 'in' || state === 'out') goIn(step.dt);
+            else if (state === 'home' || state === 'held') follow(step);
+            // the sparks go where the key has just been put
+            if (magic !== null && step.here) magic.set(magicTime, holder, step.face);
+            holder.visible = (shown > 0.01 && (magic === null || magicAt(magicTime).begun)) || first;
+            first = false;
+            const glow = state === 'held' ? (0.55 + 0.45 * Math.sin(step.time * 5)) * GLOW + pulled * 0.4 : magic === null ? 0 : magicAt(magicTime).hole;
+            light.material.opacity += (glow - light.material.opacity) * Math.min(1, step.dt * 8);
+            light.visible = light.material.opacity > 0.01;
+            cutInHole();
+        },
+    };
+}

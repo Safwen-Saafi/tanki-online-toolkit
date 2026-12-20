@@ -132,7 +132,7 @@ test('every source file is imported by exactly one entry (core/box.ts by both)',
     // game_classes.ts (build-plan 34i), aim_marks.ts (39) and container_kinds.ts (47b) are plain data, imported by name wherever they
     // are used, so no entry
     // starts them
-    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'game_classes.ts', 'aim_marks.ts', 'container_kinds.ts', ...Object.keys(ENTRIES)]);
+    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'game_classes.ts', 'aim_marks.ts', 'container_kinds.ts', 'container_show.ts', 'containers_3d_show.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;
@@ -171,23 +171,26 @@ test('three.js is only in js/containers_3d.js, a module the page may import', ()
 
 // The browser refuses a packed picture whose width or height does not divide by 4, and the part is then drawn as a grey mirror or
 // flat black (seen on the owner's test page, 2026-12-19).
-test('every packed picture of the 3D containers has a size that divides by 4', () => {
+test('the 3D containers and keys have no bad picture size and no tangents', () => {
     const folder = path.join(EXTENSION, 'containers');
     const models = fs.readdirSync(folder).filter((name) => name.endsWith('.glb'));
-    assert.deepEqual(models.sort(), ['common.glb', 'epic.glb', 'legendary.glb', 'rare.glb']);
+    const kinds = ['common', 'epic', 'legendary', 'rare'];
+    assert.deepEqual(models.sort(), kinds.flatMap((kind) => [`${kind}-key.glb`, `${kind}.glb`]).sort());
     const wrong = [];
     for (const name of models) {
         const file = fs.readFileSync(path.join(folder, name));
         // a .glb: a 12-byte head, then the JSON part (its length, its type, its text), then the binary part (8 bytes before its data)
         const jsonEnd = 20 + file.readUInt32LE(12);
         const model = JSON.parse(file.toString('utf8', 20, jsonEnd));
+        // the keys came with a list of only zeros here, which draws a model flat black (seen on the owner's test page, 2026-12-19)
+        if (model.meshes.some((mesh) => mesh.primitives.some((part) => 'TANGENT' in part.attributes))) wrong.push(`${name} has a TANGENT list`);
         for (const picture of model.images) {
             const at = jsonEnd + 8 + (model.bufferViews[picture.bufferView].byteOffset ?? 0);
             const [width, height] = [file.readUInt32LE(at + 20), file.readUInt32LE(at + 24)];
             if (picture.mimeType !== 'image/ktx2' || width % 4 !== 0 || height % 4 !== 0) wrong.push(`${name} ${picture.name} ${picture.mimeType} ${width}x${height}`);
         }
     }
-    assert.deepEqual(wrong, [], `not packed, or not a multiple of 4: ${wrong.join(', ')}`);
+    assert.deepEqual(wrong, [], `not packed, not a multiple of 4, or with tangents: ${wrong.join(', ')}`);
 });
 
 test("the bundled picture decoder is the installed three.js's own", () => {

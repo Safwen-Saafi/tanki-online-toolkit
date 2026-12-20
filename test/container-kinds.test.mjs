@@ -6,12 +6,15 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { ROOT } from './page.mjs';
 
-const { CONTAINER_KINDS, glideStep, goalFor, kindAt, nextToLoad, placeNear } = await import(pathToFileURL(path.join(ROOT, 'src', 'container_kinds.ts')).href);
+const { CONTAINER_KINDS, glideStep, goalFor, kindAt, nextFile, placeNear } = await import(pathToFileURL(path.join(ROOT, 'src', 'container_kinds.ts')).href);
 
 const loadOrder = (picked) => {
-    const done = new Set();
-    for (let kind = nextToLoad(picked, done); kind !== undefined; kind = nextToLoad(picked, done)) done.add(kind);
-    return [...done];
+    const [containers, keys, order] = [new Set(), new Set(), []];
+    for (let file = nextFile(picked, containers, keys); file !== undefined; file = nextFile(picked, containers, keys)) {
+        (file.key ? keys : containers).add(file.kind);
+        order.push(file.key ? `${file.kind} key` : file.kind);
+    }
+    return order;
 };
 
 test('each container stands at the copy of its place nearest the camera, so both sides have a neighbour', () => {
@@ -21,14 +24,17 @@ test('each container stands at the copy of its place nearest the camera, so both
     assert.equal(placeNear(3, -1), -1, 'one step back from the first');
 });
 
-test('the picked container is loaded first, then its two neighbours, then the one across', () => {
-    assert.deepEqual(loadOrder('common'), ['common', 'rare', 'legendary', 'epic']);
-    assert.deepEqual(loadOrder('legendary'), ['legendary', 'common', 'epic', 'rare']);
-    for (const kind of CONTAINER_KINDS) assert.equal(new Set(loadOrder(kind)).size, 4);
+test('the picked container is loaded first, then its two neighbours, then the keys, then the one across', () => {
+    assert.deepEqual(loadOrder('common'), ['common', 'rare', 'legendary', 'common key', 'rare key', 'legendary key', 'epic', 'epic key']);
+    assert.deepEqual(loadOrder('legendary').slice(0, 4), ['legendary', 'common', 'epic', 'legendary key']);
+    for (const kind of CONTAINER_KINDS) assert.equal(new Set(loadOrder(kind)).size, 8);
 });
 
 test('a kind picked while the others load goes next', () => {
-    assert.equal(nextToLoad('epic', new Set(['common'])), 'epic');
+    assert.deepEqual(nextFile('epic', new Set(['common']), new Set()), { kind: 'epic', key: false });
+    const three = new Set(['common', 'rare', 'legendary']);
+    assert.deepEqual(nextFile('rare', three, new Set(['common'])), { kind: 'epic', key: false }, 'the one across has come beside it');
+    assert.deepEqual(nextFile('common', three, new Set(['common'])), { kind: 'rare', key: true });
 });
 
 test('one wheel notch goes to the next or previous kind, round both ends', () => {

@@ -419,8 +419,19 @@ interface KaspComboReport {
     readonly parts: readonly KaspComboReportPart[];
 }
 
+// One reward of a container, as the game's own list has it. rank: the game's word for its rarity, COMMON to EXOTIC.
+interface KaspReward {
+    readonly name: string;
+    readonly count: number;
+    readonly rank: string;
+    readonly picture: string;
+}
+
 interface Window {
     __kaspPage?: KaspPageSettings;
+    // The possible rewards of the container picked on the Containers screen, read from the game's own list (injector.ts); empty when
+    // the list is not there.
+    __kaspPossibleRewards?: () => KaspReward[];
     __kaspInjector?: KaspInjectorRecord;
     // The injector's entry for the game's main file (build-plan 34h): js/game_file.js, which the network rule runs in its place,
     // gives it the file's real address; the first call downloads, edits and runs it, any later one is ignored.
