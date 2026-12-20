@@ -4574,7 +4574,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // The same list, whole, for the 3D containers' pretend opening (build-plan 47d): asked for on the main Containers screen, where no
     // name shows, so the list is known by what its class writes of itself, the game's own words "DescriptionRewards [category = ...".
     // Only reads; nothing is changed, kept or sent.
-    const REWARD_TEXT = /^DescriptionRewards \[category = (\w+) count = (-?\d+) description = [\s\S]*? name = ([\s\S]*) preview = /;
+    const REWARD_TEXT = /^DescriptionRewards \[category = (\w+) count = (-?\d+) description = [\s\S]*? name = ([\s\S]*) preview = (?:[\s\S]* probability = (\S+) rewardType = (\S+) )?/;
 
     function isRewardClass(entry: unknown): entry is object {
         if (!isObject(entry)) return false;
@@ -4601,12 +4601,12 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
 
     function readReward(entry: unknown): KaspReward[] {
         if (!isRewardClass(entry)) return [];
-        const [, rank, count, name] = REWARD_TEXT.exec(String(entry)) ?? [];
+        const [, rank, count, name, chance, type] = REWARD_TEXT.exec(String(entry)) ?? [];
         const picture = Object.getOwnPropertyNames(entry)
             .map((field) => readPictureUrl(plainField(entry, field)))
             .find((address) => address !== null);
         if (rank === undefined || name === undefined || picture === undefined || picture === null) return [];
-        return [{ name: name.slice(0, MAX_CARD_NAME_LENGTH), count: Number(count), rank, picture }];
+        return [{ name: name.slice(0, MAX_CARD_NAME_LENGTH), count: Number(count), rank, picture, chance: Number(chance) || 0, type: type ?? '' }];
     }
 
     window.__kaspPossibleRewards = () => {

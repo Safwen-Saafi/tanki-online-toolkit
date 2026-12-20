@@ -9,7 +9,9 @@
 // panel until a reload, and closing settings no longer reloads for a start-up switch.
 import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture, DAMAGE_HEAT_FALLBACK, DAMAGE_HEAT_IDS, damageHeatPicture } from '../../aim_marks';
 import { GAME_CLASS } from '../../game_classes';
+import { CARD_EFFECT_FALLBACK, CARD_EFFECT_IDS, CARD_EFFECT_KEY } from '../../card_effects';
 import type { AimColour, AimMarkId, DamageHeatId } from '../../aim_marks';
+import type { CardEffectId } from '../../card_effects';
 import { kaspRowLooks } from '../battle/battle_tab';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
@@ -681,6 +683,16 @@ startBox('settings-tab', (feature) => {
         royal: { EN: 'Royal (pink, purple)', RU: 'Королевский (розовый, фиолетовый)' },
     };
 
+    // The effects round the Legendary and Exotic cards (build-plan 47d); the effects themselves and their order are src/card_effects.ts's.
+    const CARD_EFFECT_NAMES: Record<CardEffectId, Record<KaspLanguageCode, string>> = {
+        lightning: { EN: 'Lightning', RU: 'Молнии' },
+        fire: { EN: 'Fire', RU: 'Огонь' },
+        eclipse: { EN: 'Black sun rays', RU: 'Лучи затмения' },
+        edge: { EN: 'Burning edge', RU: 'Горящие края' },
+        sparks: { EN: 'Sparks', RU: 'Искры' },
+        none: { EN: 'No effect', RU: 'Без эффекта' },
+    };
+
     // The fallbacks are also written in chat_translation.ts (DEFAULT_TARGET and BUTTON_DEFAULTS), whose copy decides what happens
     // when nothing is saved. Change both together.
     const CHOICES: readonly ChoiceEntry[] = [
@@ -738,6 +750,18 @@ startBox('settings-tab', (feature) => {
                 { value: 'alarm', label: { EN: 'Alarm siren', RU: 'Сирена тревоги' } },
                 { value: 'redalert', label: { EN: 'Red alert buzzer', RU: 'Красная тревога' } },
             ],
+        },
+        // The moving light round the two best rarities' cards (build-plan 47d), read by container_show.ts at each opening.
+        {
+            key: CARD_EFFECT_KEY,
+            after: 'kasp_containers3d',
+            title: { EN: 'Legendary and Exotic cards', RU: 'Легендарные и экзотические карточки' },
+            hint: {
+                EN: 'What moves round a Legendary or Exotic reward when all the rewards of an opening stand together at the end: gold for Legendary, red for Exotic. A change shows at the next opening.',
+                RU: 'Какой эффект горит вокруг легендарной или экзотической награды, когда в конце открытия показаны все награды: золотой для легендарной, красный для экзотической. Изменение видно при следующем открытии.',
+            },
+            fallback: CARD_EFFECT_FALLBACK,
+            options: CARD_EFFECT_IDS.map((id) => ({ value: id, label: CARD_EFFECT_NAMES[id] })),
         },
         // The aim mark (build-plan 39), read by the injector when the game starts; its fallback is aim_marks.ts's, which the injector
         // reads too.

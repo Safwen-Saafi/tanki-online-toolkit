@@ -5,8 +5,8 @@
 // screen, so without that look (data-kasp-lobby-ui) nothing is loaded, and nothing with the switch "3D containers" off
 // (kasp_containers3d), which is read each time the screen opens.
 // The possible rewards come first (owner 2026-12-20): the 3D starts only once the game has drawn them, as its work would hold them up.
-// Its canvas is put in the picture box. The picked container loads first, then its two neighbours, then the picked one's
-// key (build-plan 47c) and the rest, one file at a time (nextFile); a key that fails leaves its container without one. Each one is named
+// Its canvas is put in the picture box. All four containers and their keys (build-plan 47c) load at the same time, and the first
+// one shows only when everything is there (owner 2026-12-20); a key that fails leaves its container without one. Each container is named
 // in data-kasp-cn3d on <html> only once it is drawn, and glass_containers.css shows the canvas while the picked kind is one of them.
 // Until then a spinner stands there. The game's own pictures never show, only those of the kinds named in data-kasp-cn-pictures: a
 // container that failed, or all four with the 3D off.
@@ -15,7 +15,7 @@
 // opening of a container are not leaving (page_marks.ts): the 3D is kept, so it stands there at once when they close.
 // With the switch "Containers in a room" (kasp_containersroom, off by default) they stand in a room (src/containers_3d_room.ts) in place of
 // the row: it fills the screen, the camera flies to the picked kind, and a container falls only when the camera first comes to it. The empty
-// room is drawn first of all, before the possible rewards, and the spinner stands in it, in the black sun, while the picked container loads
+// room is drawn first of all, before the possible rewards, and the spinner stands in it, in the black sun, while the containers load
 // (owner 2026-12-20). Until the room is drawn the screen is black, without a spinner: data-kasp-cn-space on <html> is there before the
 // screen opens, so the game's own backdrop never shows in this look (owner, the same day). Its colour is the game colour's.
 // There the container in front can be turned and zoomed (src/container_view.ts): a drag anywhere on the scene turns it, a click on it comes
@@ -32,7 +32,7 @@
 // While the opening is a pretend one (build-plan 47d, for the owner's checks), the key in its hole starts src/container_show.ts with
 // made-up rewards out of the container's own possible ones: nothing is sent to the game's server and no key is used.
 import { containerShow, pretendRewards } from '../../container_show';
-import { CONTAINER_FALL_S, CONTAINER_KINDS, glideStep, goalFor, KEY_MAGIC_S, kindAt, nextFile } from '../../container_kinds';
+import { CONTAINER_FALL_S, CONTAINER_KINDS, glideStep, goalFor, kindAt, nearFirst } from '../../container_kinds';
 import type { ContainerKind, Glide } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
@@ -194,7 +194,9 @@ startBox('containers-3d', (feature) => {
             scene.look(glide.at);
         }
         scene.showReward(rewardShow.step(dt));
+        scene.opening(rewardShow.on());
         scene.draw(time / 1000, dt, picked);
+        if (rewardShow.on()) rewardShow.place(scene.underReward());
         signs?.show(viewState(scene));
         const held = hold.move(dt);
         signs?.hold(mayPeek() ? held : null, scene.peeked(picked));
@@ -516,80 +518,56 @@ startBox('containers-3d', (feature) => {
         await feature.sleep(LOOK_MS * 2);
     }
 
-    // The neighbours wait for each other and then fall one right after the other (owner 2026-12-20).
-    const BESIDE_MS = 160;
-    const STAND_MS = 3000; // at most, for a camera still on its way to it
-    const waitingToFall = new Set<ContainerKind>();
-    async function dropNeighbours(made: Containers3d): Promise<void> {
-        for (const kind of waitingToFall) {
-            made.drop(kind);
-            await feature.sleep(BESIDE_MS);
+    // One kind's container and then its key; true when the container is there. What fails is left out until the next visit.
+    async function loadKind(made: Containers3d, kind: ContainerKind): Promise<boolean> {
+        const from = performance.now();
+        try {
+            await made.load(kind);
+        } catch (e: unknown) {
+            if (scene === made) failures.push(`${kind}: ${said(e)}`);
+            if (scene === made) note(e);
+            return false;
         }
-        waitingToFall.clear();
-        await feature.sleep(CONTAINER_FALL_S * 1000);
+        if (scene !== made) return false;
+        try {
+            await made.loadKey(kind, () => entrances.push(kind));
+            if (scene === made) keysReady.add(kind);
+        } catch (e: unknown) {
+            if (scene === made) failures.push(`${kind} key: ${said(e)}`);
+            if (scene === made) note(e);
+        }
+        times.push(`${kind} ${((performance.now() - from) / 1000).toFixed(2)} s`);
+        return true;
     }
 
-    // file after file in the order of nextFile; one that fails is left out until the next visit
+    const BESIDE_MS = 160; // the neighbours in the row fall one right after the other
+    const STAND_MS = 3000; // at most, for a camera still on its way to it
+
+    // All the containers and their keys load at once, and the first one falls only when everything is there (owner 2026-12-20): nothing
+    // loads during a fall, a key's entrance or the way to another container.
     async function fill(made: Containers3d): Promise<void> {
-        const containers = new Set<ContainerKind>();
-        const keys = new Set<ContainerKind>();
-        waitingToFall.clear();
-        for (let file = nextFile(picked, containers, keys, made.inRoom); file !== undefined; file = nextFile(picked, containers, keys, made.inRoom)) {
-            const { kind } = file;
-            if (file.key && waitingToFall.size > 0) {
-                await dropNeighbours(made);
-                if (scene !== made) return;
-                continue; // another container may have been picked meanwhile
-            }
-            if (file.key) {
-                keys.add(kind);
-                try {
-                    await made.loadKey(kind, () => entrances.push(kind));
-                } catch (e: unknown) {
-                    if (scene !== made) return;
-                    failures.push(`${kind} key: ${said(e)}`);
-                    note(e);
-                    continue;
-                }
-                if (scene !== made) return;
-                keysReady.add(kind);
-                place();
-                // nothing else loads during its entrance, so that does not stutter; what waits is out of sight
-                const until = performance.now() + KEY_MAGIC_S * 1000;
-                while (kind === picked && feature.on() && performance.now() < until) await feature.sleep(100);
-                if (scene !== made) return;
-                continue;
-            }
-            containers.add(kind);
-            const from = performance.now();
-            try {
-                await made.load(kind);
-            } catch (e: unknown) {
-                if (scene !== made) return;
-                failures.push(`${kind}: ${said(e)}`);
-                pictures.add(kind);
-                keys.add(kind); // no key without its container
-                waiting();
-                note(e);
-                continue;
-            }
-            // left, or switched off, while it loaded
-            if (scene !== made) return;
-            ready.add(kind);
-            times.push(`${kind} ${((performance.now() - from) / 1000).toFixed(2)} s`);
-            place();
-            if (kind !== picked) {
-                // in the room it waits until the camera first comes to it
-                if (!made.inRoom) waitingToFall.add(kind);
-                continue;
-            }
-            // it falls from the sky (containers_3d_fall.ts): the next file's loading would make that stutter
-            made.drop(kind);
+        const from = performance.now();
+        const loaded = await Promise.all(nearFirst(picked).map(async (kind) => ({ kind, there: await loadKind(made, kind) })));
+        // left, or switched off, while they loaded
+        if (scene !== made) return;
+        times.push(`all ${((performance.now() - from) / 1000).toFixed(2)} s`);
+        for (const { kind, there } of loaded) (there ? ready : pictures).add(kind);
+        place();
+        const first = picked;
+        made.drop(first);
+        if (!made.inRoom) {
             const until = performance.now() + STAND_MS;
-            while (kind === picked && feature.on() && !made.standing(kind) && performance.now() < until) await feature.sleep(50);
+            while (ready.has(first) && first === picked && feature.on() && !made.standing(first) && performance.now() < until) await feature.sleep(50);
+            for (const kind of nearFirst(picked)) {
+                if (scene !== made) return;
+                made.drop(kind);
+                await feature.sleep(BESIDE_MS);
+            }
+            await feature.sleep(CONTAINER_FALL_S * 1000);
             if (scene !== made) return;
         }
-        if (waitingToFall.size > 0) await dropNeighbours(made);
+        // in the room each container waits for the camera to come, and its key for it to stand
+        made.showKeys();
     }
 
     async function show(box: Element | null): Promise<void> {
@@ -663,7 +641,7 @@ startBox('containers-3d', (feature) => {
             scene?.resetKeys();
         }
         picked = kind;
-        scene?.drop(kind); // it does not wait for the others any more
+        if (ready.has(kind)) scene?.drop(kind); // not before everything is loaded
         go(goalFor(kind, goal));
         place();
     }

@@ -18,8 +18,10 @@ import {
     Sprite,
     SpriteMaterial,
     SRGBColorSpace,
+    Vector3,
 } from 'three';
-import type { Camera, Texture, Vector3 } from 'three';
+import type { Camera, Texture } from 'three';
+import type { ContainerKind } from './container_kinds';
 import type { Rank, ShowStep } from './container_show';
 
 // the game's colours of the glow, and how strong each rarity's show is
@@ -34,9 +36,11 @@ const LOOK: Readonly<Record<Rank, { readonly colour: string; readonly power: num
 const MOST_SPARKS = 60;
 
 const BOTTOM = 0.26; // where the light and the reward come from, inside the box (m)
-const TOP = 0.84; // where the reward stands
-const FRONT = 0.06; // a little to the front, clear of the open lid
-const SIZE = 0.46;
+// How high the reward stands (m): in the middle of the open lid, seen from the front (measured on the models with their lids open). Sideways it
+// is always in the middle of the screen, in one column with its number and the Skip button (owner 2026-12-20).
+const STAND: Readonly<Record<ContainerKind, number>> = { common: 0.7, rare: 0.71, epic: 0.82, legendary: 0.82 };
+const NEARER = 0.15; // this much towards the camera, clear of the open lid
+const SIZE = 0.38;
 const LIGHT = 2.4;
 
 const soft = (x: number): number => x * x * (3 - 2 * x);
@@ -82,8 +86,10 @@ const lightColumn = (): CanvasTexture =>
 
 export interface RewardShow {
     readonly group: Group;
-    // null: nothing of it shows
-    readonly set: (step: ShowStep | null, time: number, camera: Camera, yaw: number) => void;
+    // the middle of the standing reward's lower edge, in the group's place: its number goes under it. tall: ShowStep's
+    readonly foot: (kind: ContainerKind, camera: Camera, tall: number) => Vector3;
+    // out of this kind's box; null: nothing of it shows
+    readonly set: (step: ShowStep | null, kind: ContainerKind, time: number, camera: Camera) => void;
     // the light lent to something else in the scene while no reward shows, as a second light would cost every part a little more: where
     // it is (in the group's place), its colour and strength (1 a common reward's); null: dark again
     readonly lend: (to: { readonly at: Vector3; readonly colour: string; readonly strength: number } | null) => void;
@@ -91,6 +97,18 @@ export interface RewardShow {
 
 export function buildShow(): RewardShow {
     const group = new Group();
+    // from the box's middle to the camera, level
+    function towards(camera: Camera): Vector3 {
+        group.updateWorldMatrix(true, false);
+        return group.worldToLocal(camera.position.clone()).setY(0).normalize();
+    }
+    // the point at this height, this much nearer to the camera than the box's middle, moved sideways to the middle of the screen
+    function inMiddle(height: number, nearer: number, camera: Camera): Vector3 {
+        const at = group.localToWorld(towards(camera).multiplyScalar(nearer).setY(height)).applyMatrix4(camera.matrixWorldInverse);
+        const lens = camera.projectionMatrix.elements;
+        at.x = (-at.z * (lens[8] ?? 0)) / (lens[0] ?? 1);
+        return group.worldToLocal(at.applyMatrix4(camera.matrixWorld));
+    }
     // always in the scene, dark when nothing is shown: a light that comes and goes would make every part's graphics program anew
     const light = new PointLight(0xffffff, 0, 2.6, 1.6);
     light.position.set(0, BOTTOM + 0.12, 0);
@@ -98,7 +116,6 @@ export function buildShow(): RewardShow {
     const glowing = { transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending, toneMapped: false } as const;
     const dot = softDot();
     const column = new Mesh(new PlaneGeometry(0.95, 1.15), new MeshBasicMaterial({ ...glowing, map: lightColumn() }));
-    column.position.set(0, BOTTOM + 0.5, 0);
     const halo = new Sprite(new SpriteMaterial({ ...glowing, map: dot }));
     const sparkAt = new Float32Array(MOST_SPARKS * 3);
     const sparkShape = new BufferGeometry();
@@ -142,13 +159,14 @@ export function buildShow(): RewardShow {
 
     return {
         group,
+        foot: (kind, camera, tall) => inMiddle(STAND[kind] - (SIZE / 2) * tall, NEARER, camera),
         lend(to) {
             light.intensity = to === null ? 0 : LIGHT * to.strength;
             if (to === null) return;
             light.position.copy(to.at);
             light.color.set(to.colour);
         },
-        set(step, time, camera, yaw) {
+        set(step, kind, time, camera) {
             if (step === null) {
                 if (column.visible) clear();
                 return;
@@ -167,13 +185,15 @@ export function buildShow(): RewardShow {
             column.visible = halo.visible = true;
             column.material.color.copy(colour);
             column.material.opacity = Math.min(1, 0.5 * power);
-            column.rotation.y = yaw;
+            column.position.copy(inMiddle(BOTTOM + 0.5, 0, camera));
+            const way = towards(camera);
+            column.rotation.y = Math.atan2(way.x, way.z);
 
             const up = spring(step.rise);
-            const y = MathUtils.lerp(BOTTOM, TOP, up) + 0.1 * soft(step.away) + (step.rise === 1 ? 0.008 * Math.sin(time * 2.2) : 0);
+            const y = MathUtils.lerp(BOTTOM, STAND[kind], up) + 0.05 * soft(step.away) + (step.rise === 1 ? 0.008 * Math.sin(time * 2.2) : 0);
             halo.material.color.copy(colour);
             halo.material.opacity = Math.min(1, 0.75 * power);
-            halo.position.set(0, step.rise > 0 ? y : BOTTOM + 0.2, FRONT - 0.05);
+            halo.position.copy(inMiddle(step.rise > 0 ? y : BOTTOM + 0.2, NEARER - 0.05, camera));
             halo.scale.setScalar(0.7 + 0.5 * step.rise);
 
             sparks.visible = look.sparks > 0;
@@ -192,7 +212,7 @@ export function buildShow(): RewardShow {
             if (step.picture !== null && picture.visible) {
                 picture.material.map = textureOf(step.picture);
                 picture.material.opacity = Math.min(1, step.rise * 3) * there;
-                picture.position.set(0, y, FRONT);
+                picture.position.copy(inMiddle(y, NEARER, camera));
                 picture.quaternion.copy(camera.quaternion);
                 picture.scale.setScalar(SIZE * MathUtils.lerp(0.35, 1, up));
             }

@@ -920,7 +920,8 @@ html[data-kasp-lobby-ui][data-kasp-showroom-floor] #app-root > div[class="-conta
 
 /* ---------- the rewards out of the 3D container (src/container_show.ts) ----------
    While they show, the screen's own parts step back (data-kasp-cn-show on <html>): the rewards strip, the kinds bar and OPEN (clicks on the
-   scene are kept from the game by containers_3d_loader.ts). What is over the scene is ours: the name and count of the reward, one button, and the summary. */
+   scene are kept from the game by containers_3d_loader.ts). What is over the scene is ours: the reward's number, one button, and the cards at the end. No reward has its name written (owner
+   2026-12-20). */
 html[data-kasp-cn-show] :is(.ContainersComponentStyle-infoPanel, .ContainersComponentStyle-navigationBlock, .ContainersComponentStyle-bottomBlock) {
     visibility: hidden !important;
 }
@@ -959,30 +960,25 @@ html[data-kasp-cn-show] :is(.ContainersComponentStyle-infoPanel, .ContainersComp
 .kasp-cn-show [data-rank="LEGENDARY"] { --kasp-cns: #ffcc00; }
 .kasp-cn-show [data-rank="EXOTIC"] { --kasp-cns: #ff3333; }
 
+/* the number, right under the reward, in one column with it and the button: container_show.ts sets its height (translate) with each
+   drawing; no plate behind it, only a thin dark edge round the figures */
 .kasp-cns-label {
-    display: flex;
-    align-items: baseline;
-    gap: 0.6em;
-    margin-bottom: 1.6em;
+    position: fixed;
+    left: 50%;
+    top: 0;
+    white-space: nowrap;
+    font-size: 1.9em;
+    line-height: 1.2;
+    text-shadow: 0 0 0.12em #000, 0 0 0.12em #000, 0 0.06em 0.25em #000;
     font-family: BaseFontBold;
     opacity: 0;
-    transform: translateY(0.6em);
+    transform: translateY(0.4em);
     transition: opacity 0.2s, transform 0.2s;
-    text-shadow: 0 0.1em 0.5em #000, 0 0 1em var(--kasp-cns);
 }
 
 .kasp-cns-label.kasp-cns-on {
     opacity: 1;
     transform: none;
-}
-
-.kasp-cns-title {
-    font-size: 2.4em;
-    color: var(--kasp-cns);
-}
-
-.kasp-cns-number {
-    font-size: 2em;
 }
 
 .kasp-cns-button {
@@ -1007,52 +1003,84 @@ html[data-kasp-cn-show] :is(.ContainersComponentStyle-infoPanel, .ContainersComp
     border-color: var(--kasp-lu-edge-hover);
 }
 
-/* the summary: every reward at once, the best first */
-.kasp-cns-grid {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 0.8em;
-    max-width: 62em;
-    margin-bottom: 2.4em;
-}
-
-.kasp-cns-tile {
-    position: relative;
-    width: 9.5em;
-    height: 11.5em;
-    box-sizing: border-box;
-    border: 2px solid var(--kasp-cns);
-    border-radius: 1em;
-    background: radial-gradient(80% 60% at 50% 100%, color-mix(in srgb, var(--kasp-cns) 35%, transparent), transparent), rgb(10 8 18 / 0.78);
-    overflow: hidden;
+/* the end: every reward at once on a card, in the middle of the screen. The cards' size and rows are the game's own
+   (RewardCardComponentStyle and ReceivedRewardsComponentStyle, its 16 px being 1em). The look is "Lit from below", picked by the owner in a
+   prototype with his numbers on 2026-12-20: solid 73, blur 8, edge 30, glow 100, round 8, space 10 (px at 1080p, where 1em is 14.4).
+   The scene behind stays as it is (owner, the same day) */
+.kasp-cns-cards {
+    position: absolute;
+    inset: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
+    gap: 0.694em;
+}
+
+@keyframes kasp-cns-come {
+    from { opacity: 0; transform: translateY(0.97em); }
+}
+
+/* a Legendary or Exotic card comes from the front and hits its place */
+@keyframes kasp-cns-land {
+    from { opacity: 0; transform: scale(1.5); }
+    70% { opacity: 1; transform: scale(0.96); }
+}
+
+.kasp-cns-row {
+    display: flex;
+    justify-content: center;
+    gap: 0.694em;
+}
+
+.kasp-cns-card {
+    position: relative;
+    z-index: 3;
+    width: 9.375em;
+    height: 9.375em;
+    border-radius: 0.556em;
+    /* the rarity's light rises from the bottom, on dark glass */
+    background:
+        linear-gradient(0deg, color-mix(in srgb, var(--kasp-cns) 62%, transparent), color-mix(in srgb, var(--kasp-cns) 15%, transparent) 40%, transparent 78%),
+        rgb(9 9 12 / 0.73);
+    box-shadow: inset 0 -0.208em 0 color-mix(in srgb, var(--kasp-cns) 30%, transparent), 0 0.833em 1.806em -0.694em color-mix(in srgb, var(--kasp-cns) 70%, transparent);
+    backdrop-filter: blur(0.556em);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* one after the other, the best ones last: container_show.ts sets each one's delay */
+    animation: kasp-cns-come 0.22s ease-out backwards;
+}
+
+/* the moving light round the two best rarities (src/card_effects.ts): over their own cards, behind the others */
+.kasp-cns-card:is([data-rank="LEGENDARY"], [data-rank="EXOTIC"]) {
+    z-index: 1;
+    animation: kasp-cns-land 0.38s ease-out backwards;
+}
+
+.kasp-cns-effects {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
 }
 
 .kasp-cns-picture {
     flex: 1;
-    width: 76%;
-    margin-top: 0.7em;
+    width: 90%;
+    margin: 3% 0;
     background: center / contain no-repeat;
 }
 
-.kasp-cns-count {
-    position: absolute;
-    right: 0.6em;
-    top: 0.5em;
+.kasp-cns-card > .kasp-cns-number {
     font-family: BaseFontBold;
-    font-size: 1.1em;
-    text-shadow: 0 0 0.4em #000;
+    font-size: 1.125em;
+    line-height: 1.2;
+    padding-bottom: 0.5em;
+    text-shadow: 0 0.062em 0.185em #000;
 }
 
-.kasp-cns-name {
-    width: 100%;
-    box-sizing: border-box;
-    padding: 0.4em 0.6em 0.7em;
-    font-size: 0.95em;
-    line-height: 1.2;
-    text-align: center;
-    color: var(--kasp-cns);
+.kasp-cns-card > .kasp-cns-number:empty {
+    display: none;
 }

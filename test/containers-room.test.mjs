@@ -6,13 +6,13 @@ import { build } from 'esbuild';
 import { ROOT } from './page.mjs';
 
 const bundle = await build({
-    stdin: { contents: "export * from './src/containers_3d_room.ts'; export * from './src/containers_3d_camera.ts'; export * from './src/container_view.ts'; export { CONTAINER_KINDS } from './src/container_kinds.ts'; export { Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';", resolveDir: ROOT },
+    stdin: { contents: "export * from './src/containers_3d_room.ts'; export { buildRow } from './src/containers_3d_row.ts'; export * from './src/containers_3d_camera.ts'; export * from './src/container_view.ts'; export { CONTAINER_KINDS } from './src/container_kinds.ts'; export { Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';", resolveDir: ROOT },
     bundle: true,
     format: 'esm',
     write: false,
 });
 globalThis.document = { createElement: () => ({ getContext: () => null }), createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
-const { buildFlyer, buildRoom, CONTAINER_KINDS, holdToOpen, LENS, Mesh, MeshStandardMaterial, PerspectiveCamera, SPOTS, Vector3, viewHand } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { buildFlyer, buildRoom, buildRow, CONTAINER_KINDS, holdToOpen, LENS, Mesh, MeshStandardMaterial, PerspectiveCamera, SPOTS, Vector3, viewHand } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 const FRAME = 1 / 60;
 const rad = (degrees) => (degrees * Math.PI) / 180;
 
@@ -368,6 +368,82 @@ test('the eclipse left behind stays fully lit for the first half of the flight, 
         before = epic.x;
     }
     assert.ok(epic.x < 0.001 && rare.x > 0.85);
+});
+
+test('at the opening the container faces the player in the middle of the screen, the reward in the middle of its lid, and it turns back after', () => {
+    // the open lids on a 1920x1080 screen from the front, measured on the models opened by the extension's own rig (2026-12-20): top, bottom
+    const LIDS = { common: [254, 558], rare: [238, 566], epic: [193, 495], legendary: [160, 506] };
+    const { stage } = room();
+    const move = (kind, opening, seconds) => {
+        for (let t = 0; t < seconds; t += FRAME) stage.move(FRAME, kind, opening);
+    };
+    for (const kind of CONTAINER_KINDS) {
+        stage.arrive(kind);
+        stage.move(0, kind, false);
+        const camera = stage.camera(kind);
+        const rest = camera.position.clone();
+        const at = (point) => {
+            const { x, y } = point.project(camera);
+            return { x: ((x + 1) / 2) * 1920, y: ((1 - y) / 2) * 1080 };
+        };
+        for (const mouse of [0, 0.5]) {
+            stage.mouse(mouse, 0);
+            move(kind, true, 2);
+            const aside = Math.abs(Math.atan2(camera.position.x, camera.position.z));
+            assert.ok(aside < rad(mouse === 0 ? 0.1 : 2.5) && camera.position.z > 0, `${kind}: seen ${aside} beside its front`);
+            assert.ok(Math.abs(at(new Vector3(0, 0.42, 0)).x - 960) < 1, kind);
+            const show = stage.show(kind);
+            for (const rise of [0.2, 1]) {
+                show.set({ picture: {}, rank: 'COMMON', charge: 1, rise, away: 0 }, kind, 0, camera);
+                for (const part of show.group.children.filter((one) => one.renderOrder > 0 && one.renderOrder < 4)) {
+                    const { x } = at(show.group.localToWorld(part.position.clone()));
+                    assert.ok(Math.abs(x - 960) < 0.01, `${kind}: part ${part.renderOrder} is at ${x}`);
+                }
+            }
+            const picture = show.group.children.find((part) => part.renderOrder === 3);
+            const middle = at(show.group.localToWorld(picture.position.clone())).y;
+            const foot = at(show.foot(kind, camera, 2 / 3));
+            const [top, bottom] = LIDS[kind];
+            if (mouse === 0) assert.ok(Math.abs(middle - (top + bottom) / 2) < 20, `${kind}: the reward is at ${middle}, the lid's middle at ${(top + bottom) / 2}`);
+            assert.ok(Math.abs(foot.x - 960) < 0.01 && foot.y > middle && foot.y < bottom + 30, `${kind}: its name is at ${foot.x}, ${foot.y}`);
+        }
+        stage.mouse(0, 0);
+        move(kind, false, 4);
+        assert.ok(camera.position.distanceTo(rest) < 0.01, `${kind}: not back, ${camera.position.distanceTo(rest)} m off`);
+    }
+});
+
+test('in the row too the container faces the player at the opening, and the others and the keys keep their places on the screen', () => {
+    const stage = buildRow({});
+    stage.size(1920, 1080);
+    CONTAINER_KINDS.forEach((kind, i) => {
+        stage.arrive(kind);
+        stage.look(i);
+        stage.move(0, kind, false);
+        const camera = stage.camera(kind);
+        const at = (point) => {
+            const { x, y } = point.clone().project(camera);
+            return { x: ((x + 1) / 2) * 1920, y: ((1 - y) / 2) * 1080 };
+        };
+        const places = () => CONTAINER_KINDS.flatMap((one) => [at(stage.slots[one].position), at(stage.home(one))]);
+        const before = places();
+        const rest = camera.position.clone();
+        // the whole picture goes 2% (38 px) to the left, and the camera looks a few cm beside a box's middle; a row that stays behind moves hundreds
+        const same = (when) => places().forEach((now, n) => {
+            const was = before[n];
+            const farOff = Math.abs(was.x - 960) > 1900; // two places away: it only has to stay off the screen
+            assert.ok(farOff ? Math.abs(now.x - 960) > 1900 : Math.abs(now.x - was.x) < 60 && Math.abs(now.y - was.y) < 12, `${kind}, ${when}: part ${n} went from ${before[n].x}, ${before[n].y} to ${now.x}, ${now.y}`);
+        });
+        for (let t = 0; t < 2; t += FRAME) {
+            stage.move(FRAME, kind, true);
+            same('opening');
+        }
+        const seen = camera.position.clone().sub(stage.slots[kind].position);
+        assert.ok(Math.abs(Math.atan2(seen.x, seen.z)) < rad(2), `${kind}: seen ${seen.x} beside its front`);
+        assert.ok(Math.abs(at(stage.slots[kind].position).x - 960) < 25, `${kind}: it stands at ${at(stage.slots[kind].position).x}`);
+        for (let t = 0; t < 4; t += FRAME) stage.move(FRAME, kind, false);
+        assert.ok(camera.position.distanceTo(rest) < 0.01, `${kind}: not back`);
+    });
 });
 
 test('the floor is there only round the container in front, and its soft shadow only once it came down', () => {

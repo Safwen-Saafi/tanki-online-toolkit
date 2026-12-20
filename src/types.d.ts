@@ -419,12 +419,15 @@ interface KaspComboReport {
     readonly parts: readonly KaspComboReportPart[];
 }
 
-// One reward of a container, as the game's own list has it. rank: the game's word for its rarity, COMMON to EXOTIC.
+// One reward of a container, as the game's own list has it. rank: the game's word for its rarity, COMMON to EXOTIC. chance: the odds the
+// game shows for it (%), 0 when they cannot be read. type: the game's word for what it is ("crystals", "double_armor").
 interface KaspReward {
     readonly name: string;
     readonly count: number;
     readonly rank: string;
     readonly picture: string;
+    readonly chance: number;
+    readonly type: string;
 }
 
 interface Window {

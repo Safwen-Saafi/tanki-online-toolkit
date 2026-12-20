@@ -7,7 +7,7 @@ import { CONTAINER_KINDS, kindAt, placeNear } from './container_kinds';
 import type { ContainerKind } from './container_kinds';
 import { KINDS } from './containers_3d_rig';
 import { buildShow } from './containers_3d_show';
-import { atScreen, CAM_YAW, facing, KEY_AT, KEY_DOWN, KEY_RIGHT, MIDDLE, RIM_AT } from './containers_3d_stage';
+import { atScreen, buildFacing, CAM_YAW, facing, KEY_AT, KEY_DOWN, KEY_RIGHT, MIDDLE, RIM_AT } from './containers_3d_stage';
 import type { Stage } from './containers_3d_stage';
 
 const rad = MathUtils.degToRad;
@@ -18,6 +18,7 @@ const CAM_DISTANCE = 3.7;
 const GAP = 1.85;
 const ROW = new Vector3(Math.cos(CAM_YAW), 0, -Math.sin(CAM_YAW));
 const CAM_OFFSET = new Vector3(Math.cos(CAM_UP) * Math.sin(CAM_YAW), Math.sin(CAM_UP), Math.cos(CAM_UP) * Math.cos(CAM_YAW)).multiplyScalar(CAM_DISTANCE);
+const UPWARDS = new Vector3(0, 1, 0);
 const SHADOW_REACH = 2.2;
 const SHADOW_DETAIL = 4096;
 
@@ -47,6 +48,7 @@ export function buildRow(renderer: WebGLRenderer): Stage {
     const rewards = buildShow();
     scene.add(...Object.values(slots), rewards.group);
     let lookingAt = 0;
+    const along = ROW.clone();
     let inFront: ContainerKind = 'common';
     let width = 1;
     let height = 1;
@@ -55,12 +57,14 @@ export function buildRow(renderer: WebGLRenderer): Stage {
 
     function look(at: number): void {
         lookingAt = at;
-        CONTAINER_KINDS.forEach((kind, i) => slots[kind].position.copy(ROW).multiplyScalar(placeNear(i, at) * GAP));
         const front = new Vector3().copy(ROW).multiplyScalar(at * GAP);
+        // the row turns with the camera at the opening, so the others keep their places on the screen
+        along.copy(ROW).applyAxisAngle(UPWARDS, straight.turn());
+        for (const kind of CONTAINER_KINDS) slots[kind].position.copy(front).addScaledVector(along, aside(kind) * GAP);
         // between two kinds, between the points their own pages look at
         const before = Math.floor(at);
         const aim = new Vector3(...KINDS[kindAt(before)].aim).lerp(new Vector3(...KINDS[kindAt(before + 1)].aim), at - before).add(front);
-        camera.position.copy(aim).add(CAM_OFFSET);
+        camera.position.copy(CAM_OFFSET).applyAxisAngle(UPWARDS, straight.turn()).add(aim);
         camera.lookAt(aim);
         key.position.copy(front).add(KEY_AT);
         key.target.position.copy(front);
@@ -70,9 +74,12 @@ export function buildRow(renderer: WebGLRenderer): Stage {
     }
 
     const face = facing(CAM_UP);
+    const straight = buildFacing();
+    let lower = 0;
 
     function shift(down: number): void {
-        camera.setViewOffset(width, height, -(MIDDLE - 0.5) * width, -down * height, width, height);
+        lower = down;
+        camera.setViewOffset(width, height, (straight.left() + 0.5 - MIDDLE) * width, -down * height, width, height);
     }
 
     return {
@@ -83,7 +90,7 @@ export function buildRow(renderer: WebGLRenderer): Stage {
         show: () => rewards,
         scenes: [scene],
         face,
-        keyFace: () => face,
+        keyFace: () => facing(CAM_UP, CAM_YAW + straight.turn()),
         view: null,
         close: () => false,
         fine: () => false,
@@ -92,7 +99,9 @@ export function buildRow(renderer: WebGLRenderer): Stage {
             scene.environment = light;
         },
         look,
-        arrive() {},
+        arrive() {
+            straight.reset();
+        },
         size(w, h) {
             width = w;
             height = h;
@@ -101,14 +110,17 @@ export function buildRow(renderer: WebGLRenderer): Stage {
         },
         mouse() {},
         shift,
-        move(_dt, front) {
+        move(dt, front, opening) {
             inFront = front;
+            straight.move(dt, opening);
+            look(lookingAt);
+            shift(lower);
             rewards.group.position.copy(slots[front].position);
         },
         away: (kind) => Math.abs(aside(kind)),
         here: (kind) => kind === inFront && Math.abs(aside(kind)) < 0.35,
         // each key beside its own container, so a glide carries it along
-        home: (kind) => atScreen(camera, KEY_RIGHT, KEY_DOWN).addScaledVector(ROW, aside(kind) * GAP),
+        home: (kind) => atScreen(camera, KEY_RIGHT, KEY_DOWN).addScaledVector(along, aside(kind) * GAP),
         warm: (_kind, model) => renderer.compileAsync(model, camera, scene),
         first() {}, // the next drawing takes it along, on the screen or off it
         render: () => renderer.render(scene, camera),

@@ -19,6 +19,37 @@ export const KEY_RIGHT = 0.785;
 export const KEY_DOWN = 0.36;
 const KEY_DEPTH = 2.75;
 
+// The opening's view (owner 2026-12-20): while the rewards show, the container faces the player straight on, in the middle of the screen, so
+// its open lid stands round the reward. The camera goes round to the container's front as the lid opens, and back at the end.
+const FACE_PULL = 7; // there after about a second, as the first reward comes up
+
+export interface Facing {
+    // radians to add to the camera's way round the container, and how far to the left the picture moves (of the screen's width)
+    readonly turn: () => number;
+    readonly left: () => number;
+    // 0 the usual view, 1 straight on
+    readonly done: () => number;
+    readonly move: (dt: number, opening: boolean) => void;
+    readonly reset: () => void;
+}
+// softly off and softly there, from wherever it is
+export function buildFacing(): Facing {
+    let at = 0;
+    let speed = 0;
+    return {
+        turn: () => -CAM_YAW * at,
+        left: () => (MIDDLE - 0.5) * at,
+        done: () => at,
+        move(dt, opening) {
+            speed += (FACE_PULL * FACE_PULL * ((opening ? 1 : 0) - at) - 2 * FACE_PULL * speed) * dt;
+            at += speed * dt;
+        },
+        reset() {
+            at = speed = 0;
+        },
+    };
+}
+
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 
@@ -77,8 +108,8 @@ export interface Stage {
     readonly mouse: (right: number, down: number) => void;
     // the picture lower by this much of its height (a landing's jolt)
     readonly shift: (down: number) => void;
-    // one step of the camera, on its way to the kind in front
-    readonly move: (dt: number, front: ContainerKind) => void;
+    // one step of the camera, on its way to the kind in front; opening: its rewards show, so it faces the player
+    readonly move: (dt: number, front: ContainerKind, opening: boolean) => void;
     // how many places from the front a kind is; more than 1.5: out of sight, nothing of it needs to move
     readonly away: (kind: ContainerKind) => number;
     // the camera is close enough to this kind: its container may fall, its key may come

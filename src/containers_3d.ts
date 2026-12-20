@@ -20,7 +20,7 @@ import type { Rig } from './containers_3d_rig';
 import { buildRoom } from './containers_3d_room';
 import type { RoomPick } from './containers_3d_room';
 import { buildRow } from './containers_3d_row';
-import { atScreen, CAM_YAW } from './containers_3d_stage';
+import { atScreen } from './containers_3d_stage';
 import type { View } from './containers_3d_stage';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -46,6 +46,8 @@ export interface Containers3d {
     // loads the key of one kind; a failure throws, and the container stays without a key. It comes with its magic
     // entrance, the first time its container stands in front; entered: called once it is whole
     readonly loadKey: (kind: ContainerKind, entered: () => void) => Promise<void>;
+    // no key comes before this: in the row the containers fall first
+    readonly showKeys: () => void;
     // puts the camera at this place in the row: 1 is in front of Rare, 1.5 halfway from Rare to Epic. In the room the camera flies by itself
     // to the kind in front (draw)
     readonly look: (at: number) => void;
@@ -63,6 +65,10 @@ export interface Containers3d {
     readonly draw: (time: number, dt: number, front: ContainerKind) => void;
     // the rewards rising out of the container in front: what the next drawing shows of them, null for nothing
     readonly showReward: (step: ShowStep | null) => void;
+    // the opening is on, from the lid's first move to the end of the summary: the container faces the player
+    readonly opening: (on: boolean) => void;
+    // how far down the page (px) the reward of the container in front ends, as the last drawing had it
+    readonly underReward: () => number;
     // the key of the kind in front, with the mouse at this place on the page. overKey: the mouse is on it and it can be taken
     readonly overKey: (x: number, y: number) => boolean;
     readonly takeKey: (x: number, y: number) => void;
@@ -127,6 +133,8 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
     // the combo show's dust; without it a container lands without dust. The room has none (owner, 2026-12-20: no dust at all there)
     const dust = pick === null ? new TextureLoader().loadAsync(`${base}../showroom/ufo-dust.png`).catch(() => null) : null;
     let rewardStep: ShowStep | null = null;
+    let openingOn = false;
+    let keysOn = false;
     const keys = new Map<ContainerKind, ContainerKey>();
     let inFront: ContainerKind = 'common';
     const mouse = { right: 0, down: 0 };
@@ -148,7 +156,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
     function moveKeys(time: number, dt: number): void {
         const mouseIn = atScreen(stage.camera(inFront), mouse.right, mouse.down);
         for (const [kind, key] of keys) {
-            const here = stage.here(kind) && !stage.close(kind) && !peeks.has(kind) && standing(kind);
+            const here = keysOn && stage.here(kind) && !stage.close(kind) && !peeks.has(kind) && standing(kind);
             key.move({ time, dt, here, home: stage.home(kind), face: stage.keyFace(kind), mouse: mouseIn, pixels });
         }
     }
@@ -200,7 +208,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
     }
 
     let freed = false;
-    // the last load, so freeing waits for it: the library still asks the graphics card about a model it is getting ready
+    // the loads on their way, so freeing waits for them: the library still asks the graphics card about a model it is getting ready
     let busy: Promise<void> = Promise.resolve();
 
     async function read(file: string): Promise<Object3D> {
@@ -257,15 +265,15 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         if (await put(key.holder, kind)) keys.set(kind, key);
     }
 
-    // freeing waits for this load
+    // freeing waits for every load still on its way
     function waited(loading: Promise<void>): Promise<void> {
-        busy = loading.catch(() => {});
+        busy = Promise.allSettled([busy, loading]).then(() => {});
         return loading;
     }
 
     function freeAll(): void {
         pictures.dispose();
-        for (const kind of CONTAINER_KINDS) stage.show(kind).set(null, 0, stage.camera(kind), 0);
+        for (const kind of CONTAINER_KINDS) stage.show(kind).set(null, kind, 0, stage.camera(kind));
         const dispose = (o: Object3D): void => {
             if (o instanceof Points) {
                 o.geometry.dispose();
@@ -300,6 +308,9 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         },
         standing,
         loadKey: (kind, entered) => waited(addKey(kind, entered)),
+        showKeys() {
+            keysOn = true;
+        },
         look: stage.look,
         arrive: stage.arrive,
         mouse: (x, y) => stage.mouse(x / window.innerWidth - 0.5, y / window.innerHeight - 0.5),
@@ -321,15 +332,15 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
             inFront = front;
             moveFalls(dt);
             for (const rig of rigs.values()) rig.move(dt);
-            stage.move(dt, front);
+            stage.move(dt, front, openingOn);
             moveKeys(time, dt);
             const rewards = stage.show(front);
-            rewards.set(rewardStep, time, stage.camera(front), CAM_YAW);
+            rewards.set(rewardStep, front, time, stage.camera(front));
             if (rewardStep === null) rewards.lend(keys.get(front)?.light() ?? null);
             // the place the camera has left goes dark
             for (const show of CONTAINER_KINDS.map(stage.show)) {
                 if (show === rewards) continue;
-                show.set(null, time, stage.camera(front), CAM_YAW);
+                show.set(null, front, time, stage.camera(front));
                 show.lend(null);
             }
             for (const [kind, shapes] of levels) shapes.show(stage.fine(kind));
@@ -339,6 +350,14 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         },
         showReward(step) {
             rewardStep = step;
+        },
+        opening(on) {
+            openingOn = on;
+        },
+        underReward() {
+            const { foot, group } = stage.show(inFront);
+            const camera = stage.camera(inFront);
+            return ((1 - group.localToWorld(foot(inFront, camera, rewardStep?.tall ?? 1)).project(camera).y) / 2) * height;
         },
         overKey,
         takeKey(x, y) {

@@ -39,7 +39,7 @@ import { buildFlyer, LENS, NEAR, shortWay, SPOTS, UP } from './containers_3d_cam
 import { buildShow } from './containers_3d_show';
 import { buildSpace, ECLIPSES, NOISE } from './containers_3d_space';
 import type { Sun } from './containers_3d_space';
-import { AIM, atScreen, CAM_YAW, facing, KEY_AT, KEY_DOWN, KEY_RIGHT, MIDDLE, RIM_AT } from './containers_3d_stage';
+import { AIM, atScreen, buildFacing, CAM_YAW, facing, KEY_AT, KEY_DOWN, KEY_RIGHT, MIDDLE, RIM_AT } from './containers_3d_stage';
 import type { Stage } from './containers_3d_stage';
 
 const rad = MathUtils.degToRad;
@@ -232,6 +232,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
     }
 
     const flyer = buildFlyer('common');
+    const straight = buildFacing();
     let front: ContainerKind = 'common';
     let width = 1;
     let height = 1;
@@ -250,13 +251,13 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         mouse.atX += (mouse.x - mouse.atX) * k;
         mouse.atY += (mouse.y - mouse.atY) * k;
         const { x, y, z, way, up, far, lens } = flyer.pose;
-        const drift = Math.min(1, far / NEAR); // less of it close up
-        const a = way - mouse.atX * 0.3 * drift;
+        const drift = Math.min(1, far / NEAR) * (1 - 0.75 * straight.done()); // less of it close up, and while the container faces the player
+        const a = way + straight.turn() - mouse.atX * 0.3 * drift;
         const u = Math.min(rad(85), Math.max(rad(3), up + mouse.atY * 0.16 * drift));
         camera.fov = lens;
         camera.position.set(...standAt(x, y, z, a, u, far));
         camera.lookAt(x, y, z);
-        camera.setViewOffset(width, height, -(MIDDLE - 0.5) * width, -down * height, width, height);
+        camera.setViewOffset(width, height, (straight.left() + 0.5 - MIDDLE) * width, -down * height, width, height);
         camera.updateMatrixWorld();
         for (const one of all) seenFrom(one, camera);
     }
@@ -284,7 +285,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
 
     // the lamps of the one in front go round with a turned view, the others' back to their places
     function turnLamps(one: Place, dt: number): void {
-        const turn = one.kind === front ? flyer.away().turn : 0;
+        const turn = one.kind === front ? flyer.away().turn + straight.turn() : 0;
         one.lamps.rotation.y += shortWay(turn - (1 - FOLLOW) * Math.sin(turn) - one.lamps.rotation.y) * (1 - Math.exp(-dt * 9));
     }
 
@@ -370,6 +371,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         arrive(kind) {
             front = kind;
             flyer.arrive(kind);
+            straight.reset();
             for (const one of all) {
                 one.sun.up = 0; // its eclipse lights up as the screen opens
                 one.shown = one.kind === kind;
@@ -391,14 +393,15 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         shift(by) {
             down = by;
         },
-        move(dt, to) {
+        move(dt, to, opening) {
             if (to !== front) {
                 front = to;
                 flyer.go(to);
             }
             flyer.move(dt);
+            straight.move(dt, opening);
             const { turn, tilt } = flyer.away();
-            placeKey(places[front], turn, tilt);
+            placeKey(places[front], turn + straight.turn(), tilt);
             aim(dt);
         },
         away: (kind) => (kind === front ? 0 : 1),

@@ -5,11 +5,11 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { openPage, ROOT } from './page.mjs';
 
-const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
-const { pretendRewards, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts'; export { CARD_EFFECT_IDS, cardEffectOf } from './src/card_effects.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
+const { CARD_EFFECT_IDS, cardDelays, cardEffectOf, cardRows, pretendRewards, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const FRAME = 1 / 60;
-const reward = (rank, name = rank) => ({ name, count: 1, rank, picture: `https://s.eu.tankionline.com/${name}/image.webp` });
+const reward = (rank, name = rank, chance = 1) => ({ name, count: 1, rank, picture: `https://s.eu.tankionline.com/${name}/image.webp`, chance, type: 'paint' });
 
 // when each reward starts to rise, and when the summary comes (s)
 function play(ranks, ready = () => true, most = 60) {
@@ -38,11 +38,42 @@ test('a picture still loading holds the glow, and no rewards go straight to the 
     assert.equal(play([]).end, 0);
 });
 
-test('the pretend opening takes one reward of every rarity the container has, lowest first', () => {
-    const possible = [reward('EPIC', 'a'), reward('COMMON', 'b'), reward('EPIC', 'c'), reward('EXOTIC', 'd')];
-    assert.deepEqual(pretendRewards(possible, () => 0.99).map(({ name }) => name), ['b', 'c', 'd']);
+test('the pretend opening gives 15 rewards, drawn with the odds of the game', () => {
+    const names = (possible) => {
+        let n = 0;
+        return pretendRewards(possible, () => (n++ + 0.5) / 15).map(({ name }) => name).join('');
+    };
+    assert.equal(names([reward('COMMON', 'a', 80), reward('EPIC', 'b', 20)]), 'aaaaaaaaaaaabbb');
+    // odds that cannot be read: each one the same
+    assert.equal(names([reward('COMMON', 'a', 0), reward('EPIC', 'b', 0), reward('RARE', 'c', 0)]), 'aaaaabbbbbccccc');
+    assert.equal(pretendRewards([reward('RARE')], () => 1).length, 15);
     assert.deepEqual(pretendRewards([], Math.random), []);
     assert.equal(RANKS.length, 6);
+});
+
+test("the cards at the end stand in the game's own rows", () => {
+    const rows = (count) => cardRows(Array.from({ length: count })).map((row) => row.length);
+    assert.deepEqual(rows(0), []);
+    assert.deepEqual(rows(1), [1]);
+    assert.deepEqual(rows(4), [4]);
+    assert.deepEqual(rows(5), [3, 2]);
+    assert.deepEqual(rows(15), [8, 7]);
+    assert.deepEqual(rows(20), [11, 9]);
+    assert.deepEqual(rows(40), [11, 10, 9, 8, 2]);
+});
+
+test('the Legendary and Exotic cards come last, one by one, and a whole screen of them does not take long', () => {
+    assert.deepEqual(cardDelays(['COMMON', 'RARE', 'LEGENDARY', 'EXOTIC']), [0, 60, 370, 790]);
+    assert.deepEqual(cardDelays(['EXOTIC']), [0]);
+    const many = cardDelays(Array(40).fill('COMMON'));
+    assert.ok(many.at(-1) <= 500);
+    assert.ok(cardDelays(Array(15).fill('LEGENDARY')).at(-1) <= 1700);
+    assert.deepEqual(cardDelays([]), []);
+});
+
+test("the card effect is the saved one, and Lightning for anything else", () => {
+    for (const id of CARD_EFFECT_IDS) assert.equal(cardEffectOf(id), id);
+    for (const other of [null, '', 'toString']) assert.equal(cardEffectOf(other), 'lightning');
 });
 
 test("the possible rewards are read from the game's own list, from a tile on the Containers screen", async () => {
@@ -68,8 +99,8 @@ test("the possible rewards are read from the game's own list, from a tile on the
     page.document.querySelector = (selector) => (selector.includes('RewardCardComponentStyle') ? tile : find.call(page.document, selector));
     const read = JSON.parse(JSON.stringify(page.__kaspPossibleRewards()));
     assert.deepEqual(read, [
-        { name: 'Double damage', count: 250, rank: 'COMMON', picture: address(1) },
-        { name: 'A name [x]', count: 1, rank: 'EXOTIC', picture: address(2) },
+        { name: 'Double damage', count: 250, rank: 'COMMON', picture: address(1), chance: 1.5, type: 'PAINT' },
+        { name: 'A name [x]', count: 1, rank: 'EXOTIC', picture: address(2), chance: 1.5, type: 'PAINT' },
     ]);
     page.document.querySelector = () => null;
     assert.equal(page.__kaspPossibleRewards().length, 0);
