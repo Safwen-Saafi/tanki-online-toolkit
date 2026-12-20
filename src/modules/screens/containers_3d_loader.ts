@@ -373,14 +373,17 @@ startBox('containers-3d', (feature) => {
         });
     });
     // While the rewards show, the game's own keys of this screen (open, the next kind, the rewards window) rest: one of them opens real
-    // containers.
+    // containers. Z and X, the keys of the game's OPEN, rest whenever the 3D container stands there (owner 2026-12-20): only the 3D key
+    // opens, and the game's OPEN is hidden, not gone. A kind whose 3D failed keeps its OPEN and its keys.
     const SCREEN_KEYS = new Set(['KeyZ', 'KeyX', 'KeyQ', 'KeyE', 'KeyF', 'Enter', 'Space', 'ArrowLeft', 'ArrowRight']);
+    const OPEN_KEYS = new Set(['KeyZ', 'KeyX']);
+    const resting = (code: string): boolean => (rewardShow.on() && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing());
     for (const type of ['keydown', 'keyup'] as const) {
         feature.listen(
             window,
             type,
             (event) => {
-                if (rewardShow.on() && event instanceof KeyboardEvent && SCREEN_KEYS.has(event.code)) event.stopImmediatePropagation();
+                if (event instanceof KeyboardEvent && resting(event.code)) event.stopImmediatePropagation();
             },
             { capture: true },
         );
