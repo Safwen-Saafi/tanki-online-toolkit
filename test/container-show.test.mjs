@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { openPage, ROOT } from './page.mjs';
 
 const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts'; export { CARD_EFFECT_IDS, cardEffectOf } from './src/card_effects.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
-const { CARD_EFFECT_IDS, cardDelays, cardEffectOf, cardRows, pretendRewards, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, pretendRewards, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const FRAME = 1 / 60;
 const reward = (rank, name = rank, chance = 1) => ({ name, count: 1, rank, picture: `https://s.eu.tankionline.com/${name}/image.webp`, chance, type: 'paint' });
@@ -104,4 +104,14 @@ test("the possible rewards are read from the game's own list, from a tile on the
     ]);
     page.document.querySelector = () => null;
     assert.equal(page.__kaspPossibleRewards().length, 0);
+});
+
+test("a reward's picture is cut to what is drawn of it, so every reward fills the same box", () => {
+    // 6 x 4 pixels, see-through but for a 2 x 2 block at x 3, y 1 and one faint pixel that counts as empty
+    const width = 6;
+    const pixels = new Uint8ClampedArray(width * 4 * 4);
+    for (const [x, y] of [[3, 1], [4, 1], [3, 2], [4, 2]]) pixels[(y * width + x) * 4 + 3] = 255;
+    pixels[(3 * width + 0) * 4 + 3] = 10;
+    assert.deepEqual({ ...drawnBox(pixels, width, 4) }, { x: 3, y: 1, width: 2, height: 2 });
+    assert.equal(drawnBox(new Uint8ClampedArray(16), 2, 2), null);
 });

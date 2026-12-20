@@ -341,7 +341,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         underReward() {
             const { foot, group } = stage.show(inFront);
             const camera = stage.camera(inFront);
-            return ((1 - group.localToWorld(foot(inFront, camera, rewardStep?.tall ?? 1)).project(camera).y) / 2) * height;
+            return ((1 - group.localToWorld(foot(inFront, camera)).project(camera).y) / 2) * height;
         },
         overKey,
         takeKey(x, y) {

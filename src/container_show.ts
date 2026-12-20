@@ -23,9 +23,8 @@ const SKIP = 4;
 
 // What the 3D draws now. charge: the glow before the reward, 0 to 1. rise: the reward out of the box, 0 to 1. away: it leaves, 0 to 1.
 export interface ShowStep {
+    // the reward cut to what is drawn of it and fitted into the square, so every reward stands in the same box (owner 2026-12-20)
     readonly picture: HTMLCanvasElement | null;
-    // how much of the square picture's height the reward itself fills, 0 to 1: its number goes right under it
-    readonly tall: number;
     readonly rank: Rank;
     readonly charge: number;
     readonly rise: number;
@@ -120,26 +119,55 @@ export function cardDelays(ranks: readonly Rank[]): number[] {
     return ranks.map((_, i) => Math.round(i < plain ? i * apart : bestFrom + (i - plain) * bestApart));
 }
 
-interface Picture {
-    readonly canvas: HTMLCanvasElement;
-    readonly tall: number;
+type Picture = HTMLCanvasElement;
+
+const SEEN_ALPHA = 16; // a pixel less covered than this (of 255) is the picture's empty border
+// What is drawn of a picture: the smallest box round its pixels that are not see-through (alpha of width x height pixels, 4 values
+// each); null when nothing is.
+export function drawnBox(pixels: ArrayLike<number>, width: number, height: number): { x: number; y: number; width: number; height: number } | null {
+    let [left, top, right, bottom] = [width, height, -1, -1];
+    for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+            if ((pixels[(y * width + x) * 4 + 3] ?? 0) < SEEN_ALPHA) continue;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+        }
+    }
+    return right < 0 ? null : { x: left, y: top, width: right - left + 1, height: bottom - top + 1 };
 }
 
-// The reward's picture on a canvas of one size; null when it cannot be loaded (the reward then comes with its number only).
+// The reward's picture on a square canvas of one size, its empty border cut away and what is drawn fitted in the middle, so every
+// reward looks the same size, whatever border its file has; null when it cannot be loaded (the reward then comes with its number only).
 function loadPicture(address: string): Promise<Picture | null> {
     return new Promise((done) => {
         const image = new Image();
-        // the game's picture server lets other pages use its pictures, and the 3D needs that asked for
+        // the game's picture server lets other pages use its pictures, and the 3D needs that asked for (so are its pixels readable)
         image.crossOrigin = 'anonymous';
         image.onerror = () => done(null);
         image.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = canvas.height = PICTURE_PX;
             // a drawing without a size of its own fills the square
             const [w, h] = [image.naturalWidth || PICTURE_PX, image.naturalHeight || PICTURE_PX];
             const scale = PICTURE_PX / Math.max(w, h);
-            canvas.getContext('2d')?.drawImage(image, (PICTURE_PX - w * scale) / 2, (PICTURE_PX - h * scale) / 2, w * scale, h * scale);
-            done({ canvas, tall: (h * scale) / PICTURE_PX });
+            const whole = document.createElement('canvas');
+            whole.width = Math.max(1, Math.round(w * scale));
+            whole.height = Math.max(1, Math.round(h * scale));
+            const g = whole.getContext('2d', { willReadFrequently: true });
+            g?.drawImage(image, 0, 0, whole.width, whole.height);
+            let drawn: ReturnType<typeof drawnBox> = null;
+            try {
+                drawn = g === null ? null : drawnBox(g.getImageData(0, 0, whole.width, whole.height).data, whole.width, whole.height);
+            } catch {
+                drawn = null; // unreadable pixels: the whole picture
+            }
+            const cut = drawn ?? { x: 0, y: 0, width: whole.width, height: whole.height };
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = PICTURE_PX;
+            const fit = PICTURE_PX / Math.max(cut.width, cut.height);
+            const [cw, ch] = [cut.width * fit, cut.height * fit];
+            canvas.getContext('2d')?.drawImage(whole, cut.x, cut.y, cut.width, cut.height, (PICTURE_PX - cw) / 2, (PICTURE_PX - ch) / 2, cw, ch);
+            done(canvas);
         };
         image.src = address;
     });
@@ -264,7 +292,7 @@ export function containerShow(feature: KaspBox): ContainerShow {
                 if (!show.summary) summarise(show);
                 show.effects?.draw();
                 const best = show.rewards[show.rewards.length - 1];
-                return best === undefined ? null : { picture: null, tall: 1, rank: best.rank, charge: 1, rise: 0, away: 0 };
+                return best === undefined ? null : { picture: null, rank: best.rank, charge: 1, rise: 0, away: 0 };
             }
             const now = show.rewards[at.index];
             if (now === undefined) return null;
@@ -275,7 +303,7 @@ export function containerShow(feature: KaspBox): ContainerShow {
                 if (shown !== -1) show.label.replaceChildren(numberOf(now.reward));
             }
             const picture = show.pictures[at.index] ?? null;
-            return { picture: picture?.canvas ?? null, tall: picture?.tall ?? 1, rank: now.rank, charge: at.charge, rise: at.rise, away: at.away };
+            return { picture: picture ?? null, rank: now.rank, charge: at.charge, rise: at.rise, away: at.away };
         },
     };
 }

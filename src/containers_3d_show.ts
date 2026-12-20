@@ -86,8 +86,8 @@ const lightColumn = (): CanvasTexture =>
 
 export interface RewardShow {
     readonly group: Group;
-    // the middle of the standing reward's lower edge, in the group's place: its number goes under it. tall: ShowStep's
-    readonly foot: (kind: ContainerKind, camera: Camera, tall: number) => Vector3;
+    // the middle of the standing reward's box's lower edge, in the group's place: its number goes there, the same spot for every reward
+    readonly foot: (kind: ContainerKind, camera: Camera) => Vector3;
     // out of this kind's box; null: nothing of it shows
     readonly set: (step: ShowStep | null, kind: ContainerKind, time: number, camera: Camera) => void;
     // the light lent to something else in the scene while no reward shows, as a second light would cost every part a little more: where
@@ -159,7 +159,7 @@ export function buildShow(): RewardShow {
 
     return {
         group,
-        foot: (kind, camera, tall) => inMiddle(STAND[kind] - (SIZE / 2) * tall, NEARER, camera),
+        foot: (kind, camera) => inMiddle(STAND[kind] - SIZE / 2, NEARER, camera),
         lend(to) {
             light.intensity = to === null ? 0 : LIGHT * to.strength;
             if (to === null) return;

@@ -402,7 +402,7 @@ test('at the opening the container faces the player in the middle of the screen,
             }
             const picture = show.group.children.find((part) => part.renderOrder === 3);
             const middle = at(show.group.localToWorld(picture.position.clone())).y;
-            const foot = at(show.foot(kind, camera, 2 / 3));
+            const foot = at(show.foot(kind, camera));
             const [top, bottom] = LIDS[kind];
             if (mouse === 0) assert.ok(Math.abs(middle - (top + bottom) / 2) < 20, `${kind}: the reward is at ${middle}, the lid's middle at ${(top + bottom) / 2}`);
             assert.ok(Math.abs(foot.x - 960) < 0.01 && foot.y > middle && foot.y < bottom + 30, `${kind}: its name is at ${foot.x}, ${foot.y}`);
