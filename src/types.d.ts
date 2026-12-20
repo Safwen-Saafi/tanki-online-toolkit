@@ -435,6 +435,11 @@ interface Window {
     // The possible rewards of the container picked on the Containers screen, read from the game's own list (injector.ts); empty when
     // the list is not there.
     __kaspPossibleRewards?: () => KaspReward[];
+    // The game's ask for a container's possible rewards (injector.ts, patchContainerRewards): type is the container's, server the
+    // network half that asks; false: answered from memory, nothing is sent.
+    __kaspRewardsAsk?: (type: unknown, server: object) => boolean;
+    // The server's answer, before the game takes it: client is the half that takes it with this method; false: kept, not shown.
+    __kaspRewardsCame?: (list: unknown, client: object, method: string) => boolean;
     __kaspInjector?: KaspInjectorRecord;
     // The injector's entry for the game's main file (build-plan 34h): js/game_file.js, which the network rule runs in its place,
     // gives it the file's real address; the first call downloads, edits and runs it, any later one is ignored.

@@ -2772,6 +2772,42 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return [{ at: made.index, length: whole.length, text: `return new ${state[1]}(${open},window.__kaspLobbyChatList?window.__kaspLobbyChatList.call(this,${messages},${open},arguments[0]):${messages},!0,!${open},` }];
     }
 
+    // The possible rewards of a container, asked once (owner 2026-12-20). On every switch of container the game asks its server for that
+    // container's possible rewards and keeps only the last answer, so a switch shows the old container's icons until the answer is there,
+    // and their pictures load after it. The possible rewards change only when the game resets them (about every three weeks), and a reload
+    // asks again. Opening does not need this ask: its own request names the container. Read in main.3c2ed6ee (2026-12-20), the container
+    // part's network class: its server half asks with one value, the container's type, and its client half takes the answer by the
+    // name of its reader, which stays in the code:
+    //   li(ml).rb0=function(){var t,n;this.bez_1=(t=this,n=or(li(bl)),bl.call(n),n.sez_1=t,...
+    //   ...else if(sr(t,this.fez_1)){var r=function(t){var n=t.gez_1;if(null!=n)return n;mi("_setPossibleRewards_rewardsCodec")}(this).m7j(n);this.jez(...)}
+    //   li(bl).tez=function(t){this.nez_1.l7j(this.lez_1,t);...}
+    // Two changes: the ask goes first to window.__kaspRewardsAsk, which may answer from memory instead; the answer goes first to
+    // window.__kaspRewardsCame, which keeps it and may hold it back (an answer for a container the player has already left).
+    function patchContainerRewards(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the containers' ${what} in this bundle, each switch of container asks the server again`);
+            return null;
+        };
+        const came = exactlyOne(
+            code,
+            new RegExp(R`var (${N})=function\(t\)\{var n=t\.${N};if\(null!=n\)return n;${N}\("_setPossibleRewards_rewardsCodec"\)\}\(this\)\.${N}\(n\);this\.(${N})\(`, 'g'),
+        );
+        if (came === null || came.index === undefined) return skip('answer');
+        const [cameWhole, list, method] = came;
+        // the server half is made in the client half's start, the last class made before the answer's reader
+        const made = [...code.slice(Math.max(0, came.index - 3000), came.index).matchAll(new RegExp(R`${N}\(${N}\((${N})\)\),\1\.call\(n\)`, 'g'))].pop();
+        if (made === undefined) return skip('server half');
+        const ask = exactlyOne(code, new RegExp(R`${N}\(${asPattern(made[1])}\)\.${N}=function\((${N})\)\{`, 'g'));
+        if (ask === null || ask.index === undefined) return skip('ask');
+        const [askWhole, type] = ask;
+        return [
+            { at: ask.index + askWhole.length, length: 0, text: `if(window.__kaspRewardsAsk&&!window.__kaspRewardsAsk(${type},this))return;` },
+            { at: came.index + cameWhole.length - method.length - 6, length: 0, text: `if(window.__kaspRewardsCame&&!window.__kaspRewardsCame(${list},this,"${method}"))return;` },
+        ];
+    }
+
     // The lobby chat's private talks (build-plan 45b and 45c, owner 2026-12-17). The game takes in new chat messages in one loop,
     // filing each under its channel, or under the open one when it has none (a private message has none: live proof, 2026-12-17):
     //   for(var a=Dg(_),h=n,c=im(),f=h.t();f.u();){var l,v=f.v(),w=v.oia_1,d=null==w?o:w,...
@@ -4098,6 +4134,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         addGroup('chat-translation', patchChat(code));
         addGroup('chat-tab-key', patchChatTabKey(code));
         addGroup('chat-times', patchChatTimes(code));
+        addGroup('container-rewards', patchContainerRewards(code));
         addGroup('browser-tab-key', patchBrowserTabKey(code));
         addGroup('browser-fullscreen-key', patchBrowserFullscreenKey(code));
         if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));
@@ -4614,6 +4651,71 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             return possibleRewards();
         } catch {
             return [];
+        }
+    };
+
+    // ---- the possible rewards, kept (patchContainerRewards) ----
+    // Each container's answer is kept by its type's name until the game is reloaded; a later ask is answered from memory, right after
+    // the ask, and no request goes out. Answers come in the order of the asks and carry no type, so each one belongs to the oldest
+    // ask still waiting; one that nobody waits for goes to the game untouched and is not kept. All pictures of an answer load in the
+    // background, as the game shows 3 of them picked at random on each look. A new server half (a new connection) starts afresh.
+    const rewardLists = new Map<string, unknown>();
+    let rewardsAsked: string[] = [];
+    let rewardsWanted: string | null = null;
+    let rewardsServer: object | null = null;
+    let rewardsClient: { readonly half: object; readonly method: string } | null = null;
+    const preloaded = new Set<string>();
+
+    function preloadRewards(list: unknown): void {
+        if (!isObject(list) || typeof Image !== 'function') return;
+        const found = findRewardList(list, (entries) => (isRewardClass(entries[0]) ? '' : null), { left: MAX_REWARD_OBJECTS });
+        for (const { picture } of found?.list.flatMap(readReward) ?? []) {
+            if (preloaded.has(picture)) continue;
+            preloaded.add(picture);
+            new Image().src = picture;
+        }
+    }
+
+    window.__kaspRewardsAsk = (type, server) => {
+        try {
+            if (server !== rewardsServer) {
+                rewardsServer = server;
+                rewardLists.clear();
+                rewardsAsked = [];
+                rewardsClient = null;
+            }
+            const name = String(type);
+            rewardsWanted = name;
+            const kept = rewardLists.get(name);
+            const client = rewardsClient;
+            if (kept === undefined || client === null) {
+                rewardsAsked.push(name);
+                return true;
+            }
+            // after the ask, as the server's answer would come
+            void Promise.resolve().then(() => {
+                if (rewardsWanted !== name) return;
+                const give: unknown = Reflect.get(client.half, client.method);
+                if (typeof give === 'function') Reflect.apply(give, client.half, [kept]);
+            });
+            return false;
+        } catch {
+            return true;
+        }
+    };
+
+    window.__kaspRewardsCame = (list, client, method) => {
+        try {
+            rewardsClient = { half: client, method };
+            const name = rewardsAsked.shift();
+            if (name === undefined) return true;
+            // a type without a name of its own would mix the containers up
+            if (/^\[object /.test(name)) return true;
+            rewardLists.set(name, list);
+            preloadRewards(list);
+            return name === rewardsWanted;
+        } catch {
+            return true;
         }
     };
 
