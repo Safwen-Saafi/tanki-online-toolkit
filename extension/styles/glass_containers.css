@@ -48,7 +48,7 @@ html[data-kasp-lobby-ui] {
 
 html[data-kasp-lobby-ui][data-kasp-container-kind="common"] { --kasp-cn-kind: #76ff33; }
 html[data-kasp-lobby-ui][data-kasp-container-kind="rare"] { --kasp-cn-kind: #00d4ff; }
-html[data-kasp-lobby-ui][data-kasp-container-kind="epic"] { --kasp-cn-kind: #aa80ff; }
+html[data-kasp-lobby-ui][data-kasp-container-kind="epic"] { --kasp-cn-kind: #ff8a1f; }
 html[data-kasp-lobby-ui][data-kasp-container-kind="legendary"] { --kasp-cn-kind: #ffcc00; }
 
 /* ---------- the left: the kind's name, the 3 possible rewards ---------- */
@@ -274,6 +274,229 @@ html[data-kasp-cn3d~="legendary"][data-kasp-container-kind="legendary"] .kasp-cn
     visibility: visible;
 }
 
+/* what the mouse does in the studio room: turns the view, comes closer, goes back, goes to another container */
+html[data-kasp-cn-mouse="turn"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="turn"] .ContainersComponentStyle-sideGradients * {
+    cursor: grab !important;
+}
+
+html[data-kasp-cn-mouse="turning"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="turning"] .ContainersComponentStyle-sideGradients * {
+    cursor: grabbing !important;
+}
+
+html[data-kasp-cn-mouse="closer"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="closer"] .ContainersComponentStyle-sideGradients * {
+    cursor: zoom-in !important;
+}
+
+html[data-kasp-cn-mouse="back"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="back"] .ContainersComponentStyle-sideGradients * {
+    cursor: zoom-out !important;
+}
+
+html[data-kasp-cn-mouse="go"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="go"] .ContainersComponentStyle-sideGradients * {
+    cursor: pointer !important;
+}
+
+/* the signs of turning and zooming under the container (src/container_view.ts), the sizes of the owner's approved test page: the 360 sign at
+   the usual view; the round button once it is turned; the line about the wheel while zoomed. The layer is over the game's click layer and
+   takes no clicks itself, only its button does. */
+.kasp-cn-view {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    pointer-events: none;
+    font-family: BaseFontRegular;
+}
+
+.kasp-cn-view > * {
+    position: absolute;
+    opacity: 0;
+    transition: opacity 0.25s;
+}
+
+.kasp-cn-view > i {
+    left: calc(52vw - 19.2em);
+    bottom: 4.2em;
+    width: 7.5em;
+    height: 5.3em;
+    transform: translateX(-50%);
+    background: --kasp-tint(#bfd5ff);
+    mask: var(--kasp-cn-turn-icon) center / contain no-repeat;
+}
+
+.kasp-cn-view > span {
+    left: 52vw;
+    bottom: 7.2em;
+    transform: translateX(-50%);
+    padding: 0.5em 1em;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 0.7em;
+    background: rgb(10 14 24 / 0.55);
+    font-size: 1.63em;
+    color: #dfe6f5;
+    white-space: nowrap;
+}
+
+.kasp-cn-view > button {
+    left: calc(52vw + 15.5em);
+    bottom: 4.65em;
+    width: 4.7em;
+    height: 4.7em;
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    border: 2px solid rgb(255 255 255 / 0.28);
+    border-radius: 50%;
+    background: rgb(10 14 24 / 0.55);
+    font-size: inherit;
+    cursor: pointer;
+}
+
+.kasp-cn-view > button:hover {
+    border-color: var(--kasp-cn-kind, #fff);
+}
+
+.kasp-cn-view > button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 2.45em;
+    height: 2.45em;
+    background: #fff;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5v5h5M5.6 10A7.5 7.5 0 1 1 4.6 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.kasp-cn-view[data-view="usual"] > i {
+    opacity: 0.75;
+}
+
+.kasp-cn-view:is([data-view="turned"], [data-view="zoomed"]) > button {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.kasp-cn-view[data-view="zoomed"] > span {
+    opacity: 1;
+}
+
+/* "Hold to open" between the two: a mouse whose wheel is pressed again and again, the words, and the kind's colour filling it while held */
+.kasp-cn-view > div {
+    left: 52vw;
+    bottom: 3.9em;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 1.3em;
+    height: 6.2em;
+    padding: 0 2.6em 0 2.1em;
+    box-sizing: border-box;
+    border: 2px solid rgb(255 255 255 / 0.22);
+    border-radius: 1.65em;
+    overflow: hidden;
+    background: rgb(10 14 24 / 0.6);
+    color: #fff;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.25s, border-color 0.15s;
+    --kasp-word: 1.95;
+}
+
+/* the longer Russian line stays clear of the 360 sign */
+.kasp-cn-view:lang(ru) > div {
+    --kasp-word: 1.5;
+}
+
+.kasp-cn-view > div::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-cn-kind, #fff);
+    opacity: 0.5;
+    transform-origin: 0 50%;
+    transform: scaleX(var(--kasp-full, 0));
+}
+
+.kasp-cn-view > div > i {
+    position: relative;
+    flex: none;
+    width: 2.8em;
+    height: 4.1em;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 50' fill='none' stroke='white'%3E%3Crect x='2' y='2' width='30' height='46' rx='15' stroke-width='2.6'/%3E%3Cpath d='M17 2v6M2 24h30' stroke-opacity='.45' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.kasp-cn-view > div > i::after {
+    content: "";
+    position: absolute;
+    left: 36.8%;
+    top: 16%;
+    width: 26.4%;
+    height: 30%;
+    border-radius: 0.4em;
+    background: var(--kasp-cn-kind, #fff);
+}
+
+/* both lines in one place, so the sign keeps its width as they change */
+.kasp-cn-view > div > b {
+    position: relative;
+    font-family: BaseFontBold;
+    font-weight: normal;
+    font-size: calc(var(--kasp-word) * 1em);
+    white-space: nowrap;
+}
+
+.kasp-cn-view > div > b:last-child {
+    position: absolute;
+    left: calc(6.2em / var(--kasp-word));
+    right: calc(2.6em / var(--kasp-word));
+    text-align: center;
+    visibility: hidden;
+}
+
+.kasp-cn-view > div.kasp-told > b:last-child {
+    visibility: visible;
+}
+
+.kasp-cn-view > div.kasp-told > b:nth-child(2) {
+    visibility: hidden;
+}
+
+.kasp-cn-view > div.kasp-on {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.kasp-cn-view > div.kasp-held {
+    border-color: var(--kasp-cn-kind, #fff);
+}
+
+.kasp-cn-view > div.kasp-on > i::after {
+    animation: kasp-cn-press 2.2s ease-in-out infinite;
+}
+
+.kasp-cn-view > div.kasp-held > i::after {
+    animation: none;
+    transform: scale(1.25, 0.8);
+    background: #fff;
+}
+
+.kasp-cn-view > div.kasp-told {
+    animation: kasp-cn-nudge 0.3s;
+}
+
+@keyframes kasp-cn-press {
+    0%, 45%, 100% { transform: none; }
+    55%, 85% { transform: scale(1.3, 0.75); }
+}
+
+@keyframes kasp-cn-nudge {
+    25% { transform: translateX(calc(-50% - 0.57em)); }
+    75% { transform: translateX(calc(-50% + 0.57em)); }
+}
+
 /* the mouse on the 3D key, and with the key in hand (containers_3d_loader.ts) */
 html[data-kasp-cn-key="over"] .ContainersComponentStyle-sideGradients,
 html[data-kasp-cn-key="over"] .ContainersComponentStyle-sideGradients * {
@@ -340,6 +563,20 @@ html[data-kasp-cn-key="held"] .ContainersComponentStyle-sideGradients * {
 @keyframes kasp-cn-beat {
     from { transform: rotate(45deg) scale(0.75); opacity: 0.6; }
     to { transform: rotate(45deg) scale(1.05); opacity: 1; }
+}
+
+/* the containers in a room (data-kasp-cn-space, containers_3d_loader.ts): black from the screen's first moment until the room is drawn over
+   it, never the lobby's own backdrop; the spinner stands in the middle of the black sun (owner 2026-12-20) */
+html[data-kasp-lobby-ui][data-kasp-cn-space] .ContainersComponentStyle-containersBlock::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: #000;
+    pointer-events: none;
+}
+
+html[data-kasp-cn-space] .kasp-cn-wait {
+    top: 42vh;
 }
 
 /* the dark side fades go */
@@ -518,6 +755,33 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponen
 
 html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem[class*="activeMenu"] > span {
     color: var(--kasp-cn-lit-icon) !important;
+}
+
+/* the game's yellow "new key" dot (owner 2026-12-20: a new key lit the next kind). The game adds it behind the kind's box
+   (commonBlock), as its next neighbour, with offsets made for its own row (read in its code, build main.3c2ed6ee); in this column that is
+   the top of the kind below. So each kind is named by place and its dot is pinned to its own top right corner, out of the column's flow:
+   the garage column's way (showroom_tabs.css). */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-battleTitleCommunity > div {
+    & > .MenuComponentStyle-commonBlock:nth-child(1 of .MenuComponentStyle-commonBlock) { anchor-name: --kasp-cn-kind-1; }
+    & > .MenuComponentStyle-commonBlock:nth-child(2 of .MenuComponentStyle-commonBlock) { anchor-name: --kasp-cn-kind-2; }
+    & > .MenuComponentStyle-commonBlock:nth-child(3 of .MenuComponentStyle-commonBlock) { anchor-name: --kasp-cn-kind-3; }
+    & > .MenuComponentStyle-commonBlock:nth-child(4 of .MenuComponentStyle-commonBlock) { anchor-name: --kasp-cn-kind-4; }
+
+    & > .MenuComponentStyle-commonBlock:nth-child(1 of .MenuComponentStyle-commonBlock) + :not(.MenuComponentStyle-commonBlock) { position-anchor: --kasp-cn-kind-1; }
+    & > .MenuComponentStyle-commonBlock:nth-child(2 of .MenuComponentStyle-commonBlock) + :not(.MenuComponentStyle-commonBlock) { position-anchor: --kasp-cn-kind-2; }
+    & > .MenuComponentStyle-commonBlock:nth-child(3 of .MenuComponentStyle-commonBlock) + :not(.MenuComponentStyle-commonBlock) { position-anchor: --kasp-cn-kind-3; }
+    & > .MenuComponentStyle-commonBlock:nth-child(4 of .MenuComponentStyle-commonBlock) + :not(.MenuComponentStyle-commonBlock) { position-anchor: --kasp-cn-kind-4; }
+
+    & > .MenuComponentStyle-commonBlock + :not(.MenuComponentStyle-commonBlock) {
+        position: absolute !important;
+        top: calc(anchor(top) + 0.55em) !important;
+        left: calc(anchor(right) - 0.95em) !important;
+        right: auto !important;
+        bottom: auto !important;
+        margin: 0 !important;
+        z-index: 1 !important;
+        pointer-events: none !important;
+    }
 }
 
 /* a kind with no keys: its picture greyed, its 0 faint */

@@ -69,3 +69,15 @@ test('the glide settles on its goal in about its time, never passes it, and take
         assert.deepEqual([turned.at, turned.done], [2, true]);
     }
 });
+
+test('in the room the picked one and its key come before the neighbours', () => {
+    const containers = new Set();
+    const keys = new Set();
+    const order = [];
+    for (let file = nextFile('rare', containers, keys, true); file !== undefined; file = nextFile('rare', containers, keys, true)) {
+        (file.key ? keys : containers).add(file.kind);
+        order.push(`${file.kind}${file.key ? ' key' : ''}`);
+    }
+    assert.deepEqual(order.slice(0, 2), ['rare', 'rare key']);
+    assert.deepEqual([...order].sort(), CONTAINER_KINDS.flatMap((kind) => [kind, `${kind} key`]).sort());
+});

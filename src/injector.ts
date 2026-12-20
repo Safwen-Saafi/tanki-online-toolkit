@@ -56,7 +56,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // - choice(key): the text under a key (a dropdown's pick), null with no key or no storage: the reader's own default.
     // - volume(key): a volume slider, 0 to 100 (no key: 100), heard as the square of its share, so 50% sounds about half as loud.
     // - language(): the game's language as language.ts settled it and wrote it on <html> (data-kasp-language); English until then.
-    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact']);
+    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact', 'kasp_containersroom']);
 
     function choice(key: string): string | null {
         try {

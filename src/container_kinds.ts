@@ -17,13 +17,14 @@ export function placeNear(index: number, camera: number): number {
 
 // The file to load next: the containers on the screen first, the picked one and then its two neighbours; then the keys of those that are
 // there, the picked one's first; the container across, out of sight, last, and its key (owner 2026-12-20: the three fall, then the key).
-// containers, keys: the kinds whose file was tried already. undefined when nothing is left.
-export function nextFile(picked: ContainerKind, containers: ReadonlySet<ContainerKind>, keys: ReadonlySet<ContainerKind>): { readonly kind: ContainerKind; readonly key: boolean } | undefined {
+// containers, keys: the kinds whose file was tried already. inRoom: in the room the neighbours are out of sight too, so the picked
+// one's key comes before them. undefined when nothing is left.
+export function nextFile(picked: ContainerKind, containers: ReadonlySet<ContainerKind>, keys: ReadonlySet<ContainerKind>, inRoom = false): { readonly kind: ContainerKind; readonly key: boolean } | undefined {
     const at = CONTAINER_KINDS.indexOf(picked);
     const far = (kind: ContainerKind): number => Math.abs(placeNear(CONTAINER_KINDS.indexOf(kind), at) - at);
     const near = [...CONTAINER_KINDS].sort((a, b) => far(a) - far(b));
     const container = near.find((kind) => !containers.has(kind));
-    if (container !== undefined && far(container) <= 1) return { kind: container, key: false };
+    if (container !== undefined && far(container) <= (inRoom ? 0 : 1)) return { kind: container, key: false };
     const key = near.find((kind) => containers.has(kind) && !keys.has(kind));
     if (key !== undefined) return { kind: key, key: true };
     return container === undefined ? undefined : { kind: container, key: false };

@@ -8,7 +8,7 @@ import { ROOT } from './page.mjs';
 // one bundle with three.js in it, so the test and the code share the same three.js
 const bundle = await build({
     stdin: {
-        contents: "export * from './src/containers_3d_key.ts'; export * from './src/containers_3d_rig.ts'; export { CONTAINER_FALL_S, KEY_MAGIC_S } from './src/container_kinds.ts'; export * from './src/containers_3d_magic.ts'; export * from './src/containers_3d_fall.ts'; export { Group, Object3D, Quaternion, ShaderLib, Texture, Vector3 } from 'three';",
+        contents: "export * from './src/containers_3d_key.ts'; export * from './src/containers_3d_rig.ts'; export { CONTAINER_FALL_S, KEY_MAGIC_S } from './src/container_kinds.ts'; export * from './src/containers_3d_magic.ts'; export * from './src/containers_3d_fall.ts'; export * from './src/containers_3d_levels.ts'; export { BufferGeometry, Group, Mesh, Object3D, Quaternion, ShaderLib, Texture, Vector3 } from 'three';",
         resolveDir: ROOT,
     },
     bundle: true,
@@ -16,7 +16,7 @@ const bundle = await build({
     write: false,
 });
 globalThis.document = { createElement: () => ({ getContext: () => null }) };
-const { buildFall, buildKey, buildRig, CONTAINER_FALL_S, fallAt, FORGE_FRAGMENT, FORGE_VERTEX, Group, KEY_MAGIC_S, KINDS, Object3D, Quaternion, ShaderLib, swapLines, Texture, Vector3 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { BufferGeometry, buildFall, buildKey, buildRig, CONTAINER_FALL_S, fallAt, FORGE_FRAGMENT, FORGE_VERTEX, Group, KEY_MAGIC_S, KINDS, Mesh, Object3D, Quaternion, ShaderLib, swapLines, takeLevels, Texture, Vector3 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const HOLES = { common: [-0.0017, 0.495, 0.218], rare: [0.0937, 0.1729, 0.3563], epic: [0.0004, 0.5602, 0.2088], legendary: [0, 0.379, 0.3522] };
 const FRAME = 1 / 60;
@@ -198,5 +198,58 @@ test('a landing shakes the lid and the handles, and they come to rest; latches h
         assert.equal(s.rig.isShut(), kind === 'epic', kind);
         s.run(4);
         assert.ok(s.rig.isShut(), kind);
+    }
+});
+
+test('a container shows its lighter shapes, and the fine ones when asked', () => {
+    // as the loader gives them: a part of one material is drawn itself, one of two materials holds a piece for each
+    const shape = (name) => Object.assign(new BufferGeometry(), { name });
+    const drawn = (name) => new Mesh(shape(name));
+    const model = new Group();
+    const lid = drawn('lid');
+    const lidLight = drawn('lid light');
+    lidLight.userData.lod = 1;
+    lid.add(lidLight);
+    const latch = new Group();
+    const latchPieces = [drawn('steel'), drawn('rubber')];
+    const latchLight = new Group();
+    latchLight.userData.lod = 1;
+    latchLight.add(drawn('steel light'), drawn('rubber light'));
+    latch.add(...latchPieces, latchLight);
+    const badge = drawn('badge');
+    model.add(lid, latch, badge);
+    const names = () => [lid, ...latchPieces, badge].map((part) => part.geometry.name);
+    const levels = takeLevels(model);
+    assert.deepEqual(names(), ['lid light', 'steel light', 'rubber light', 'badge']);
+    let drawings = 0;
+    model.traverse((o) => (drawings += o instanceof Mesh ? 1 : 0));
+    assert.equal(drawings, 4, 'a lighter shape is drawn beside its part');
+    levels.show(true);
+    assert.deepEqual(names(), ['lid', 'steel', 'rubber', 'badge']);
+});
+
+test('the view turned round the container takes the key along, in the hand too', () => {
+    const { key, slot } = stage('rare');
+    const centre = new Vector3(0, 0.42, 0);
+    const start = new Vector3(0.7, 0.5, 1.3);
+    let angle = 0;
+    let time = 0;
+    const step = () => {
+        const face = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), angle);
+        const there = start.clone().applyQuaternion(face).add(centre).add(slot.position);
+        time += FRAME;
+        key.move({ time, dt: FRAME, here: true, home: there, face, mouse: there, pixels: (point) => ({ x: point.x * 300, y: -point.y * 300 }) });
+        return there;
+    };
+    for (let i = 0; i < 300; i++) step();
+    for (const held of [false, true]) {
+        if (held) key.take(step());
+        for (let i = 0; i < 60; i++) {
+            angle += 0.1; // a whole turn in about a second
+            const there = step();
+            const far = key.middle().distanceTo(there);
+            assert.ok(far < 0.08, `${held ? 'held' : 'floating'}: ${far} m from its place`);
+        }
+        assert.equal(key.state(), held ? 'held' : 'home');
     }
 });

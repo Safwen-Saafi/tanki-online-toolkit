@@ -492,6 +492,18 @@ startBox('settings-tab', (feature) => {
             },
             needs: 'kasp_lobbyui',
         },
+        // Read by containers_3d_loader.ts with the switch above (build-plan 47e); off by default, the row is what a player sees first.
+        {
+            key: 'kasp_containersroom',
+            group: 'containers',
+            live: true,
+            label: { EN: 'Containers in a room', RU: 'Контейнеры в комнате' },
+            hint: {
+                EN: 'The 3D containers stand in the universe, one at a time, on a dark polished floor, each before an eclipse in its own colour, and the mouse wheel flies the camera from one to the next. Drag to turn a container, click it to look from close up, hold the mouse wheel down to open or close it. The sky takes the game colour you picked. A change shows the next time you open the screen.',
+                RU: 'Контейнеры стоят в космосе по одному на тёмном блестящем полу, каждый на фоне затмения своего цвета, а колесо мыши переносит камеру от одного к другому. Тяните мышью, чтобы повернуть контейнер, и нажмите на него, чтобы рассмотреть вблизи, а чтобы открыть или закрыть его — зажмите колесо мыши. Космос окрашен в выбранный цвет игры. Изменение видно при следующем открытии экрана.',
+            },
+            needs: 'kasp_containers3d',
+        },
         // Read by the injector when the game starts: the daily offer's click buys without the success dialog (a change needs a reload).
         {
             key: 'kasp_shopquickbuy',

@@ -34,9 +34,10 @@ export const kaspSwitches: KaspSwitches = (function () {
     const ON = '1';
     // The Birthday banners in the lobby (build-plan 26e, owner 2026-11-21: there only if the player wants them) and the lobby sounds'
     // mute when away (owner 2026-12-14: off by default, the sounds play on in the background as before) and the battle tab's
-    // compact modules (owner 2026-12-15: off by default, every row shows all its protections as before). The page's world
+    // compact modules (owner 2026-12-15: off by default, every row shows all its protections as before) and the
+    // containers' room (owner 2026-12-20: the row stays what a player sees first). The page's world
     // reads switches with the same rule and its own copy of this list (window.__kaspPage in injector.ts): change both together.
-    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact']);
+    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact', 'kasp_containersroom']);
     const actions = new Map<string, Array<(on: boolean) => void>>();
     const choiceActions = new Map<string, Array<(value: string | null) => void>>();
 

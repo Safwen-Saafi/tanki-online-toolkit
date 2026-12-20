@@ -132,7 +132,7 @@ test('every source file is imported by exactly one entry (core/box.ts by both)',
     // game_classes.ts (build-plan 34i), aim_marks.ts (39) and container_kinds.ts (47b) are plain data, imported by name wherever they
     // are used, so no entry
     // starts them
-    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'game_classes.ts', 'aim_marks.ts', 'container_kinds.ts', 'container_show.ts', 'containers_3d_show.ts', ...Object.keys(ENTRIES)]);
+    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_row.ts', 'containers_3d_space.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'container_kinds.ts', 'container_show.ts', 'container_view.ts', 'containers_3d_show.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;
@@ -191,6 +191,28 @@ test('the 3D containers and keys have no bad picture size and no tangents', () =
         }
     }
     assert.deepEqual(wrong, [], `not packed, not a multiple of 4, or with tangents: ${wrong.join(', ')}`);
+});
+
+// Drawn with the full shapes, four containers kept the owner's RTX 5060 at 95% (measured 2026-12-20), so each part brings a lighter one.
+test('every part of a 3D container has a lighter shape with the same materials', () => {
+    const wrong = [];
+    for (const kind of ['common', 'epic', 'legendary', 'rare']) {
+        const file = fs.readFileSync(path.join(EXTENSION, 'containers', `${kind}.glb`));
+        const model = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+        const pieces = (node) => model.meshes[node.mesh].primitives;
+        const triangles = (node) => pieces(node).map((piece) => model.accessors[piece.indices].count / 3);
+        for (const part of model.nodes.filter((node) => node.mesh !== undefined && node.extras?.lod === undefined)) {
+            const lighter = (part.children ?? []).map((i) => model.nodes[i]).filter((node) => node.extras?.lod !== undefined);
+            if (lighter.length !== 1) {
+                wrong.push(`${kind} ${part.name} has ${lighter.length}`);
+                continue;
+            }
+            const [own, light] = [triangles(part), triangles(lighter[0])];
+            if (pieces(part).map((piece) => piece.material).join() !== pieces(lighter[0]).map((piece) => piece.material).join()) wrong.push(`${kind} ${part.name}: other materials`);
+            if (light.some((count, i) => count === 0 || count > own[i])) wrong.push(`${kind} ${part.name}: ${own} triangles, the lighter one ${light}`);
+        }
+    }
+    assert.deepEqual(wrong, [], wrong.join('; '));
 });
 
 test("the bundled picture decoder is the installed three.js's own", () => {

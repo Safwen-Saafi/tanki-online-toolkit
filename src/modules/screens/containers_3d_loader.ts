@@ -13,17 +13,31 @@
 // On every visit each key has its magic entrance (containers_3d_magic.ts) the first time its container stands in front (owner 2026-12-20).
 // When the player leaves the containers everything is freed, and the next visit loads it again. The possible rewards window and the
 // opening of a container are not leaving (page_marks.ts): the 3D is kept, so it stands there at once when they close.
+// With the switch "Containers in a room" (kasp_containersroom, off by default) they stand in a room (src/containers_3d_room.ts) in place of
+// the row: it fills the screen, the camera flies to the picked kind, and a container falls only when the camera first comes to it. The empty
+// room is drawn first of all, before the possible rewards, and the spinner stands in it, in the black sun, while the picked container loads
+// (owner 2026-12-20). Until the room is drawn the screen is black, without a spinner: data-kasp-cn-space on <html> is there before the
+// screen opens, so the game's own backdrop never shows in this look (owner, the same day). Its colour is the game colour's.
+// There the container in front can be turned and zoomed (src/container_view.ts): a drag anywhere on the scene turns it, a click on it comes
+// closer, a click on another one goes to it, and the signs under it say so. Taking its key brings the usual view back first, and while the
+// key is in use the view stays.
 // When the picked kind changes (a tab, Q or E, the sides) the camera glides to it. The wheel over the scene goes to the next or
 // previous kind, round both ends, by a click on the game's own tab; the game's own wheel there stops at the ends, so it does not get
 // the turn. The key in front floats and turns all the time, so frames run as long as the picked container's 3D is on the screen.
 // The key is taken with the mouse from the game's clear layer over the scene: only a press on the key itself is kept from the game, whose
 // own click there goes to the next kind. Let go over its keyhole it goes in and the lid opens; anywhere else it flies back.
+// In the room the sign "Hold to open" stands under the container: the mouse wheel held down anywhere over the screen, or the left button on
+// the sign, opens the lid to look inside, and held again shuts it. It has nothing to do with the key and the rewards, and the lid stays as
+// it is until then. A short press does nothing.
 // While the opening is a pretend one (build-plan 47d, for the owner's checks), the key in its hole starts src/container_show.ts with
 // made-up rewards out of the container's own possible ones: nothing is sent to the game's server and no key is used.
 import { containerShow, pretendRewards } from '../../container_show';
 import { CONTAINER_FALL_S, CONTAINER_KINDS, glideStep, goalFor, KEY_MAGIC_S, kindAt, nextFile } from '../../container_kinds';
 import type { ContainerKind, Glide } from '../../container_kinds';
+import { holdToOpen, viewHand, viewSigns } from '../../container_view';
+import type { ViewSigns, ViewState } from '../../container_view';
 import type { Containers3d } from '../../containers_3d';
+import type { RoomPick } from '../../containers_3d_room';
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
 import { linkContainers } from '../core/page_marks';
@@ -33,10 +47,13 @@ startBox('containers-3d', (feature) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_containers3d';
+    const ROOM_KEY = 'kasp_containersroom';
     const MARK = 'data-kasp-cn3d';
     const PICTURES_MARK = 'data-kasp-cn-pictures';
+    const SPACE_MARK = 'data-kasp-cn-space';
     const KEY_MARK = 'data-kasp-cn-key';
     const SHOW_MARK = 'data-kasp-cn-show';
+    const MOUSE_MARK = 'data-kasp-cn-mouse';
     const root = document.documentElement;
     let picked: ContainerKind = 'common';
     let pictureBox: Element | null = null;
@@ -72,13 +89,19 @@ startBox('containers-3d', (feature) => {
     });
     const said = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-    // The spinner in the picture box, while the picked container is neither drawn nor given up.
+    const switchedOn = (): boolean => window.__kaspPage?.isOn(SWITCH_KEY) ?? true;
+    const roomOn = (): boolean => window.__kaspPage?.isOn(ROOM_KEY) === true;
+
+    // The spinner in the picture box, while the picked container is neither drawn nor given up; in the room only once the room is drawn.
     const wait = document.createElement('div');
     wait.className = 'kasp-cn-wait';
     wait.append(document.createElement('i'), document.createElement('span'));
     function waiting(): void {
         root.setAttribute(PICTURES_MARK, [...pictures].join(' '));
-        if (pictureBox === null || ready.has(picked) || pictures.has(picked)) {
+        // without any 3D the game's pictures stand before the game's own backdrop
+        const space = roomOn() && switchedOn() && pictures.size < CONTAINER_KINDS.length;
+        root.toggleAttribute(SPACE_MARK, space);
+        if (pictureBox === null || ready.has(picked) || pictures.has(picked) || (space && scene === null)) {
             wait.remove();
             return;
         }
@@ -87,10 +110,17 @@ startBox('containers-3d', (feature) => {
         pictureBox.append(wait);
     }
 
+    // the canvas stands in for this kind: in the row once it is loaded, in the room from the start, unless it failed
+    const onCanvas = (kind: ContainerKind): boolean => ready.has(kind) || (scene?.inRoom === true && !pictures.has(kind));
+
     // shown: the kinds whose own game picture stands in from now on
     function drop(shown: readonly ContainerKind[]): void {
         root.removeAttribute(MARK);
         root.removeAttribute(KEY_MARK);
+        markMouse(null);
+        hold.cancel();
+        signs?.remove();
+        signs = null;
         feature.clear(returning);
         endShow();
         ready.clear();
@@ -121,31 +151,37 @@ startBox('containers-3d', (feature) => {
             return;
         }
         if (scene.canvas.parentElement !== pictureBox) pictureBox.append(scene.canvas);
+        const host = pictureBox.closest(having(GAME_CLASS.containersContent));
+        if (host !== null) signs?.stand(host);
         scene.fit();
         scene.look(glide.at);
-        if (ready.has(picked)) {
+        if (onCanvas(picked)) {
             scene.draw(performance.now() / 1000, 0, picked);
             run();
         }
-        root.setAttribute(MARK, [...ready].join(' '));
+        root.setAttribute(MARK, CONTAINER_KINDS.filter(onCanvas).join(' '));
         waiting();
         const at = scene.canvas.getBoundingClientRect();
         state =
             (ready.has(picked) ? `${picked} is drawn in front` : pictures.has(picked) ? `${picked} is the game's picture` : `${picked} is still loading`) +
-            `, ${ready.size} of 4 in the row, ${keysReady.size} of 4 keys, ${Math.round(at.width)}x${Math.round(at.height)} at ${Math.round(at.left)}, ${Math.round(at.top)}`;
+            `, ${ready.size} of 4 in the ${scene.inRoom ? 'room' : 'row'}, ${keysReady.size} of 4 keys, ${Math.round(at.width)}x${Math.round(at.height)} at ${Math.round(at.left)}, ${Math.round(at.top)}`;
     }
 
     function stand(): void {
         glide = { at: goal, speed: 0 };
+        scene?.arrive(kindAt(goal));
         running = false;
         feature.clear(nextFrame);
     }
 
-    const showing = (): boolean => pictureBox !== null && ready.has(picked);
+    const showing = (): boolean => pictureBox !== null && onCanvas(picked);
 
     function frame(time: number): void {
         // the screen is gone, or the picked kind is not loaded: nothing to draw
         if (scene === null || !showing()) {
+            signs?.show(null);
+            signs?.hold(null, false);
+            hold.cancel();
             stand();
             return;
         }
@@ -159,6 +195,9 @@ startBox('containers-3d', (feature) => {
         }
         scene.showReward(rewardShow.step(dt));
         scene.draw(time / 1000, dt, picked);
+        signs?.show(viewState(scene));
+        const held = hold.move(dt);
+        signs?.hold(mayPeek() ? held : null, scene.peeked(picked));
     }
 
     function run(): void {
@@ -172,7 +211,7 @@ startBox('containers-3d', (feature) => {
 
     function go(to: number): void {
         goal = to;
-        if (scene === null || pictureBox === null || !ready.has(kindAt(goal))) stand();
+        if (scene === null || pictureBox === null || !onCanvas(kindAt(goal))) stand();
     }
 
     // The wheel over the scene: one kind a notch (100 px); a trackpad's small moves add up until they make one.
@@ -184,44 +223,129 @@ startBox('containers-3d', (feature) => {
     let mouseOn: Element | null = null;
     function wheel(event: WheelEvent): void {
         // no 3D: the game's own wheel
-        if (scene === null || ready.size === 0) return;
+        if (scene === null || !CONTAINER_KINDS.some(onCanvas)) return;
         event.preventDefault();
         event.stopPropagation();
-        // the container stays in front while its key is in use
-        if (scene.keyBusy()) return;
+        // the container stays in front while its key is in use, and the wheel often slips a notch as it is pressed
+        if (scene.keyBusy() || hold.busy()) return;
         if (event.timeStamp - wheelAt > REST_MS) wheelSum = 0;
         wheelAt = event.timeStamp;
-        wheelSum += event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * LINE : event.deltaY;
+        const by = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * LINE : event.deltaY;
+        if (scene.view !== null && hand.wheel(by, event.timeStamp, scene.view)) {
+            wheelSum = 0;
+            return;
+        }
+        wheelSum += by;
         if (Math.abs(wheelSum) < NOTCH) return;
         const to = goal + Math.sign(wheelSum);
         wheelSum = 0;
+        goTo(to);
+    }
+    // to another kind, by a click on the game's own tab
+    function goTo(to: number): void {
         const tabs = document.querySelector(having(GAME_CLASS.containersNav))?.getElementsByClassName(GAME_CLASS.menuItem);
         const tab = tabs?.[CONTAINER_KINDS.indexOf(kindAt(to))];
         if (!(tab instanceof HTMLElement)) return;
         go(to);
         tab.click();
     }
+
+    // Turning and zooming, in the room. The signs say what can be done now; none while the key is in use.
+    const hand = viewHand();
+    let signs: ViewSigns | null = null;
+    function viewState(made: Containers3d): ViewState | null {
+        if (made.view === null || !made.standing(picked) || made.keyBusy() || rewardShow.on()) return null;
+        if (made.view.zoomed()) return 'zoomed';
+        return made.view.turned() ? 'turned' : 'usual';
+    }
+    const mayPeek = (): boolean => scene !== null && scene.view !== null && showing() && !hand.held() && !rewardShow.on() && scene.canPeek(picked);
+    const hold = holdToOpen(mayPeek, () => scene?.peek(picked));
+    feature.listen(
+        window,
+        'mousedown',
+        (event) => {
+            if (!(event instanceof MouseEvent) || signs === null || pictureBox === null) return;
+            const onSign = event.button === 0 && signs.isHold(event.target);
+            const inScreen = event.button === 1 && event.target instanceof Node && pictureBox.closest(having(GAME_CLASS.containersContent))?.contains(event.target) === true;
+            if (!onSign && !inScreen) return;
+            event.preventDefault(); // without the browser's own scroll circle
+            hold.press();
+        },
+        { capture: true },
+    );
+    feature.listen(window, 'mouseup', () => hold.letGo(), { capture: true });
+    feature.listen(window, 'blur', () => hold.cancel());
+    // what the mouse would do here, for its shape (glass_containers.css)
+    type MouseShape = 'turn' | 'turning' | 'closer' | 'back' | 'go';
+    let mouseShape: MouseShape | null = null;
+    function markMouse(shape: MouseShape | null): void {
+        if (shape === mouseShape) return;
+        mouseShape = shape;
+        if (shape === null) root.removeAttribute(MOUSE_MARK);
+        else root.setAttribute(MOUSE_MARK, shape);
+    }
+    function shapeAt(made: Containers3d, x: number, y: number): MouseShape | null {
+        if (made.view === null || made.keyBusy() || rewardShow.on()) return null;
+        const under = made.under(x, y);
+        if (under === null) return made.standing(picked) ? 'turn' : null;
+        if (under !== picked) return 'go';
+        return made.view.zoomed() ? 'back' : 'closer';
+    }
+    function clicked(made: Containers3d, x: number, y: number): void {
+        if (made.keyBusy() || rewardShow.on()) return;
+        const under = made.under(x, y);
+        if (under === null) return;
+        if (under !== picked) goTo(goalFor(under, goal));
+        else if (made.view?.zoomed() === true) made.view.back();
+        else made.view?.closer();
+    }
+
     // The key in the hand. The layer keeps the mouse until the button goes up, also outside the scene and the window.
     let holding = false;
     let ownClick = false; // the click that ends a press on the key is ours, not the game's
     function press(event: PointerEvent): void {
         ownClick = false;
-        if (scene === null || !showing() || event.button !== 0 || !scene.overKey(event.clientX, event.clientY)) return;
+        if (scene === null || !showing() || event.button !== 0) return;
+        const onKey = scene.overKey(event.clientX, event.clientY);
+        // in the row a press beside the key is the game's: its click goes to the next kind
+        if (!onKey && scene.view === null) return;
         event.preventDefault();
         event.stopPropagation();
-        holding = true;
         ownClick = true;
         if (event.currentTarget instanceof Element) event.currentTarget.setPointerCapture(event.pointerId);
+        if (!onKey) {
+            if (scene.view !== null && !scene.keyBusy() && !rewardShow.on()) hand.grab(event, scene.view, scene.standing(picked));
+            return;
+        }
+        holding = true;
+        markMouse(null);
+        // its keyhole is in front
+        if (scene.view?.turned() === true) scene.view.back();
         root.setAttribute(KEY_MARK, 'held');
         scene.takeKey(event.clientX, event.clientY);
     }
     function moveMouse(event: PointerEvent): void {
         if (scene === null || !showing()) return;
-        if (holding) scene.moveKey(event.clientX, event.clientY);
-        else if (scene.overKey(event.clientX, event.clientY)) root.setAttribute(KEY_MARK, 'over');
+        if (holding) {
+            scene.moveKey(event.clientX, event.clientY);
+            return;
+        }
+        if (hand.held()) {
+            if (scene.view !== null) hand.drag(event, scene.view);
+            if (hand.dragging()) markMouse('turning');
+            return;
+        }
+        const onKey = scene.overKey(event.clientX, event.clientY);
+        if (onKey) root.setAttribute(KEY_MARK, 'over');
         else root.removeAttribute(KEY_MARK);
+        markMouse(onKey ? null : shapeAt(scene, event.clientX, event.clientY));
     }
     function letGo(event: PointerEvent): void {
+        if (hand.held() && scene !== null && scene.view !== null) {
+            const click = hand.letGo(event, scene.view) && event.type === 'pointerup';
+            if (click) clicked(scene, event.clientX, event.clientY);
+            markMouse(shapeAt(scene, event.clientX, event.clientY));
+        }
         if (!holding) return;
         holding = false;
         root.removeAttribute(KEY_MARK);
@@ -273,6 +397,16 @@ startBox('containers-3d', (feature) => {
         );
     }
 
+    // the room's camera drifts with the mouse, wherever it is on the page
+    feature.listen(
+        window,
+        'pointermove',
+        (event) => {
+            if (pictureBox !== null && event instanceof PointerEvent) scene?.mouse(event.clientX, event.clientY);
+        },
+        { capture: true },
+    );
+
     // the clear layer that takes the mouse, once for each one the game draws
     function takeMouse(box: Element): void {
         const layer = box.closest(having(GAME_CLASS.containersContent))?.querySelector(having(GAME_CLASS.containersTouch)) ?? null;
@@ -283,6 +417,7 @@ startBox('containers-3d', (feature) => {
         feature.onElement(layer, 'pointermove', moveMouse, { capture: true });
         feature.onElement(layer, 'pointerleave', () => {
             if (!holding) root.removeAttribute(KEY_MARK);
+            if (!hand.held()) markMouse(null);
         });
         for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) feature.onElement(layer, type, letGo, { capture: true });
         feature.onElement(layer, 'click', click, { capture: true });
@@ -317,12 +452,19 @@ startBox('containers-3d', (feature) => {
         source.start(0, THUD_HIT_S);
     }
 
+    // The room in the game colour (the two variables the injector writes once at start); null with its switch off.
+    function roomPick(): RoomPick | null {
+        if (!roomOn()) return null;
+        const hue = Number.parseFloat(root.style.getPropertyValue('--kasp-theme-hue'));
+        return { hue: root.style.getPropertyValue('--kasp-theme-strength').trim() === '1' && Number.isFinite(hue) ? hue : null };
+    }
+
     async function open(): Promise<Containers3d> {
         const base = root.getAttribute('data-kasp-containers-base');
         if (base === null) throw new Error('the address of the containers folder is missing');
         const address = new URL('../js/containers_3d.js', base).href;
         const module = (await import(address)) as typeof import('../../containers_3d');
-        const made = module.openContainers(base, seated, feature.guard(thud));
+        const made = module.openContainers(base, seated, feature.guard(thud), roomPick());
         made.canvas.classList.add('kasp-cn3d');
         // the graphics card took our drawing context away: the game's pictures come back (freeing it ends in the same event)
         feature.onElement(made.canvas, 'webglcontextlost', () => {
@@ -331,6 +473,13 @@ startBox('containers-3d', (feature) => {
             state = 'failed: the graphics card took the drawing context away';
             throw new Error(state);
         });
+        try {
+            await made.ready;
+        } catch (e: unknown) {
+            made.free();
+            throw e;
+        }
+        if (made.view !== null) signs = viewSigns(feature, new URL('../showroom/turn-360.svg', base).href, () => scene?.view?.back());
         return made;
     }
 
@@ -369,6 +518,7 @@ startBox('containers-3d', (feature) => {
 
     // The neighbours wait for each other and then fall one right after the other (owner 2026-12-20).
     const BESIDE_MS = 160;
+    const STAND_MS = 3000; // at most, for a camera still on its way to it
     const waitingToFall = new Set<ContainerKind>();
     async function dropNeighbours(made: Containers3d): Promise<void> {
         for (const kind of waitingToFall) {
@@ -384,7 +534,7 @@ startBox('containers-3d', (feature) => {
         const containers = new Set<ContainerKind>();
         const keys = new Set<ContainerKind>();
         waitingToFall.clear();
-        for (let file = nextFile(picked, containers, keys); file !== undefined; file = nextFile(picked, containers, keys)) {
+        for (let file = nextFile(picked, containers, keys, made.inRoom); file !== undefined; file = nextFile(picked, containers, keys, made.inRoom)) {
             const { kind } = file;
             if (file.key && waitingToFall.size > 0) {
                 await dropNeighbours(made);
@@ -429,12 +579,14 @@ startBox('containers-3d', (feature) => {
             times.push(`${kind} ${((performance.now() - from) / 1000).toFixed(2)} s`);
             place();
             if (kind !== picked) {
-                waitingToFall.add(kind);
+                // in the room it waits until the camera first comes to it
+                if (!made.inRoom) waitingToFall.add(kind);
                 continue;
             }
             // it falls from the sky (containers_3d_fall.ts): the next file's loading would make that stutter
             made.drop(kind);
-            await feature.sleep(CONTAINER_FALL_S * 1000);
+            const until = performance.now() + STAND_MS;
+            while (kind === picked && feature.on() && !made.standing(kind) && performance.now() < until) await feature.sleep(50);
             if (scene !== made) return;
         }
         if (waitingToFall.size > 0) await dropNeighbours(made);
@@ -445,7 +597,7 @@ startBox('containers-3d', (feature) => {
         stand();
         if (box !== null) left = false;
         if (box === null) return;
-        if (!root.hasAttribute('data-kasp-lobby-ui') || !(window.__kaspPage?.isOn(SWITCH_KEY) ?? true)) {
+        if (!root.hasAttribute('data-kasp-lobby-ui') || !switchedOn()) {
             drop(CONTAINER_KINDS);
             state = 'off (the switch "3D containers" or "Lobby buttons")';
             return;
@@ -467,17 +619,20 @@ startBox('containers-3d', (feature) => {
         rewardsAfter = '';
         pictures.clear();
         waiting();
-        state = 'starting, waiting for the possible rewards';
+        state = 'starting';
         // without it the containers land in silence
         loadThud().catch((e: unknown) => failures.push(`landing sound: ${said(e)}`));
+        const from = performance.now();
         try {
-            await rewardsFirst();
+            // the empty room costs little and stands there at once; the row has nothing to show before its containers
+            if (roomPick() === null) await rewardsFirst();
             if (left || !feature.on()) {
                 state = 'not started, the Containers screen was left';
                 return;
             }
             state = 'starting';
             scene = await open();
+            stand();
         } catch (e: unknown) {
             // tried again the next time the screen opens
             drop(CONTAINER_KINDS);
@@ -490,8 +645,14 @@ startBox('containers-3d', (feature) => {
             leave();
             return;
         }
+        const made = scene;
         place();
-        await fill(scene);
+        if (made.inRoom) {
+            times.push(`empty room ${((performance.now() - from) / 1000).toFixed(2)} s`);
+            await rewardsFirst();
+            if (scene !== made) return;
+        }
+        await fill(made);
     }
 
     function pick(kind: ContainerKind): void {
@@ -510,9 +671,7 @@ startBox('containers-3d', (feature) => {
     linkContainers({ show: feature.guard(show), pick: feature.guard(pick), leave: feature.guard(leave) });
     feature.listen(window, 'resize', place);
     feature.onOff(() => drop(CONTAINER_KINDS));
-    // with the 3D off the game's pictures are there from the first moment
-    if (!(window.__kaspPage?.isOn(SWITCH_KEY) ?? true)) {
-        for (const kind of CONTAINER_KINDS) pictures.add(kind);
-        waiting();
-    }
+    // with the 3D off the game's pictures are there from the first moment, in the room the black before it
+    if (!switchedOn()) for (const kind of CONTAINER_KINDS) pictures.add(kind);
+    waiting();
 });

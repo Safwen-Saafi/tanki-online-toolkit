@@ -7,6 +7,7 @@ import type { ContainerKind } from './container_kinds';
 import { buildMagic, magicAt } from './containers_3d_magic';
 import { dress } from './containers_3d_rig';
 import type { Rig } from './containers_3d_rig';
+import { AIM } from './containers_3d_stage';
 
 // Measured on the models with the lids shut, in the container's own place (m, its front toward +z).
 // hole: the middle of the keyhole. lean: how the key goes in (degrees; 0 straight down, 90 level, into the front). end: its lean once
@@ -74,7 +75,7 @@ const SEATS: Readonly<Record<ContainerKind, Seat>> = {
         tall: 0.502,
         onLid: true,
         deep: 0.03,
-        colour: '#aa80ff',
+        colour: '#ff8a1f',
     },
     legendary: {
         hole: [0, 0.379, 0.3522],
@@ -220,6 +221,8 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
     const grip = new Vector3(); // from the mouse to the key's middle
     const swing = { x: 0, y: 0 };
     let pulled = 0; // how much the hole pulls it, 0 to 1
+    const faced = new Quaternion(); // the turn that faced the camera at the last step
+    let facedOnce = false;
     let since = 0;
     let inHole = false;
     let lidWhenShut: Matrix4 | null = null;
@@ -278,6 +281,20 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
             state = 'home';
             inHole = false;
         }
+    }
+
+    // The camera was turned round the container: the key goes round with it, so it keeps its place on the screen.
+    function goRound(face: Quaternion): void {
+        if (facedOnce && placed && (state === 'home' || state === 'held') && !faced.equals(face)) {
+            const round = face.clone().multiply(faced.clone().invert());
+            const centre = new Vector3(0, AIM, 0);
+            const from = up(now.size, now.turn).add(now.at).sub(centre);
+            now.turn.premultiply(round);
+            now.at.copy(from.applyQuaternion(round).add(centre).sub(up(now.size, now.turn)));
+            grip.applyQuaternion(round);
+        }
+        faced.copy(face);
+        facedOnce = true;
     }
 
     // at home or in the hand: it goes after the place it should be at
@@ -372,6 +389,7 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
             rig.shut();
         },
         move(step) {
+            goRound(step.face);
             enter(step);
             if (magic === null) shown += ((step.here ? 1 : 0) - shown) * Math.min(1, step.dt * 9);
             if (state === 'shutting' && rig.isShut()) {
