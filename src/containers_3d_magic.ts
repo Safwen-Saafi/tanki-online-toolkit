@@ -161,7 +161,7 @@ export function buildMagic(model: Object3D, colour: string, stop: number, tall: 
     const group = new Group();
     const map = spot();
     const GLOW = STREAM + SHED + BURST; // the last one: the light round the hot edge
-    const quads = buildQuads(GLOW + 1, map, true);
+    const quads = buildQuads(GLOW + 1, map);
     quads.mesh.renderOrder = 5;
     group.add(quads.mesh);
 

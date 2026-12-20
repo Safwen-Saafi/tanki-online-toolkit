@@ -168,7 +168,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         floor.add(part);
     });
 
-    // A container's own scene, in the frame of its own place, where the camera at rest stands as it does in the row: so its key, its
+    // A container's own scene, in the frame of its own place, where the camera at rest stands the same way for each: so its key, its
     // keyhole and its rewards need to know nothing of the room. into: from the room into that frame.
     function place(kind: ContainerKind) {
         const spot = SPOTS[kind];
@@ -338,7 +338,6 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         camera: (kind) => places[kind].camera,
         show: (kind) => places[kind].show,
         scenes: [space.back, floor, ...all.map((one) => one.scene)],
-        face: facing(rad(UP)),
         keyFace: (kind) => places[kind].keyFace,
         view: {
             hold: flyer.hold,
@@ -367,7 +366,6 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         surround(light) {
             for (const one of all) one.scene.environment = light;
         },
-        look() {}, // it flies its own way, see move
         arrive(kind) {
             front = kind;
             flyer.arrive(kind);

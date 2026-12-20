@@ -37,7 +37,7 @@ export const kaspSwitches: KaspSwitches = (function () {
     // compact modules (owner 2026-12-15: off by default, every row shows all its protections as before) and the
     // containers' room (owner 2026-12-20: the row stays what a player sees first). The page's world
     // reads switches with the same rule and its own copy of this list (window.__kaspPage in injector.ts): change both together.
-    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact', 'kasp_containersroom']);
+    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact']);
     const actions = new Map<string, Array<(on: boolean) => void>>();
     const choiceActions = new Map<string, Array<(value: string | null) => void>>();
 

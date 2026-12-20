@@ -123,7 +123,7 @@ export function holdToOpen(ready: () => boolean, done: () => void): Hold {
     };
 }
 
-// What the signs under the container show: the 360 sign at the usual view, the round button once it is turned, the line about the wheel
+// What the signs in OPEN's place show: the 360 sign at the usual view, the button back once it is turned, the line about the wheel
 // with it while zoomed.
 export type ViewState = 'usual' | 'turned' | 'zoomed';
 const WORDS = {
@@ -132,9 +132,9 @@ const WORDS = {
 } as const;
 
 export interface ViewSigns {
-    // null hides them all
+    // null dims them (glass_containers.css)
     readonly show: (state: ViewState | null) => void;
-    // the sign "Hold to open", or "Hold to close" while it is open: null hides it
+    // the sign "Hold to open", or "Hold to close" while it is open: null dims it
     readonly hold: (state: ReturnType<Hold['move']> | null, open: boolean) => void;
     readonly isHold: (target: EventTarget | null) => boolean;
     // puts them in this box of the screen
@@ -142,7 +142,7 @@ export interface ViewSigns {
     readonly remove: () => void;
 }
 
-// icon: the address of the 360 sign. back: the round button was pressed
+// icon: the address of the 360 sign. back: the button back was pressed
 export function viewSigns(feature: KaspBox, icon: string, back: () => void): ViewSigns {
     const russian = window.__kaspPage?.language() === 'RU';
     const words = WORDS[russian ? 'RU' : 'EN'];
@@ -181,7 +181,7 @@ export function viewSigns(feature: KaspBox, icon: string, back: () => void): Vie
         },
         hold(state, open) {
             hold.classList.toggle('kasp-on', state !== null);
-            // as it fades away it keeps its last look
+            // as it dims it keeps its last words
             if (state === null) return;
             const text = open ? words.shut : words.open;
             if (word.textContent !== text) word.textContent = text;

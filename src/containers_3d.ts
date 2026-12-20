@@ -1,10 +1,10 @@
 // The Containers screen's 3D (build-plan 47b, 47c and 47e): the owner's 3D containers and their keys, drawn with three.js. Built on its own
 // as js/containers_3d.js, an ES module the page imports only when the Containers screen first opens
 // (src/modules/screens/containers_3d_loader.ts), so the library costs nothing until then. It starts nothing by itself: the loader
-// calls it. Here are the files, the falls, the keys and the rewards; what the containers stand in is a stage of its own: the row of today's
-// look (containers_3d_row.ts) or the room (containers_3d_room.ts). The keys' numbers are those of the owner's report on
+// calls it. Here are the files, the falls, the keys and the rewards; what the containers stand in is a stage of its own, the room
+// (containers_3d_room.ts). The keys' numbers are those of the owner's report on
 // containers-keys.html (2026-12-19).
-import { Box3, Mesh, NeutralToneMapping, PCFSoftShadowMap, PMREMGenerator, Points, Ray, Sprite, Texture, TextureLoader, Vector3, WebGLRenderer } from 'three';
+import { Box3, Mesh, NeutralToneMapping, PCFSoftShadowMap, PMREMGenerator, Points, Ray, Sprite, Texture, Vector3, WebGLRenderer } from 'three';
 import type { BufferGeometry, Material, Object3D, WebGLRenderTarget } from 'three';
 import { CONTAINER_FALL_S, CONTAINER_KINDS } from './container_kinds';
 import type { ContainerKind } from './container_kinds';
@@ -19,7 +19,6 @@ import { buildRig, KINDS } from './containers_3d_rig';
 import type { Rig } from './containers_3d_rig';
 import { buildRoom } from './containers_3d_room';
 import type { RoomPick } from './containers_3d_room';
-import { buildRow } from './containers_3d_row';
 import { atScreen } from './containers_3d_stage';
 import type { View } from './containers_3d_stage';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -33,31 +32,26 @@ const JOLT = { far: 0.011, beat: 62, fade: 15, neighbour: 0.3, flat: 0.4 };
 
 export interface Containers3d {
     readonly canvas: HTMLCanvasElement;
-    // the room: it fills the screen by itself, and a container falls only when the camera first comes to it
-    readonly inRoom: boolean;
-    // done once the empty room can be drawn (at once in the row); a failure throws
+    // done once the empty room can be drawn; a failure throws
     readonly ready: Promise<unknown>;
     // loads one kind and puts it in its place, high over the screen; a file or a picture that fails throws, and nothing is added
     readonly load: (kind: ContainerKind) => Promise<void>;
-    // lets a loaded one fall into its place (once; nothing after that); in the room it waits for the camera
+    // lets a loaded one fall into its place (once; nothing after that), as soon as the camera comes to it
     readonly drop: (kind: ContainerKind) => void;
     // it has fallen and stands still
     readonly standing: (kind: ContainerKind) => boolean;
     // loads the key of one kind; a failure throws, and the container stays without a key. It comes with its magic
     // entrance, the first time its container stands in front; entered: called once it is whole
     readonly loadKey: (kind: ContainerKind, entered: () => void) => Promise<void>;
-    // no key comes before this: in the row the containers fall first
+    // no key comes before this
     readonly showKeys: () => void;
-    // puts the camera at this place in the row: 1 is in front of Rare, 1.5 halfway from Rare to Epic. In the room the camera flies by itself
-    // to the kind in front (draw)
-    readonly look: (at: number) => void;
-    // the camera is at once in front of this kind
+    // the camera is at once in front of this kind; otherwise it flies by itself to the kind in front (draw)
     readonly arrive: (kind: ContainerKind) => void;
-    // the mouse anywhere on the page: the room's camera drifts a little with it
+    // the mouse anywhere on the page: the camera drifts a little with it
     readonly mouse: (x: number, y: number) => void;
-    // turning and zooming the container in front, null in the row
-    readonly view: Omit<View, 'under'> | null;
-    // the nearest standing container under this place on the page, null in the row
+    // turning and zooming the container in front
+    readonly view: Omit<View, 'under'>;
+    // the nearest standing container under this place on the page, null for none
     readonly under: (x: number, y: number) => ContainerKind | null;
     // takes the canvas's size on the page
     readonly fit: () => void;
@@ -90,10 +84,10 @@ export interface Containers3d {
     readonly free: () => void;
 }
 
-// The empty row with its light, or the empty room. base: the address of the extension's containers/ folder. Throws when the browser gives no drawing
+// The empty room. base: the address of the extension's containers/ folder. Throws when the browser gives no drawing
 // context. seated: called when a key is in its keyhole and the lid starts to open. landed: called as a falling container hits the floor or is caught,
-// with true for the one in front. pick: the room and how it looks, or null for the row.
-export function openContainers(base: string, seated: (kind: ContainerKind) => void, landed: (inFront: boolean) => void, pick: RoomPick | null): Containers3d {
+// with true for the one in front. pick: how the room looks.
+export function openContainers(base: string, seated: (kind: ContainerKind) => void, landed: (inFront: boolean) => void, pick: RoomPick): Containers3d {
     const canvas = document.createElement('canvas');
     // the injector notes the game's own drawing context as the game makes it, and leaves a canvas with this mark out
     canvas.setAttribute('data-kasp-our-canvas', '');
@@ -106,7 +100,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
     const pictures = new KTX2Loader().setTranscoderPath(`${base}basis/`).detectSupport(renderer);
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(pictures);
 
-    const stage = pick === null ? buildRow(renderer) : buildRoom(renderer, pick);
+    const stage = buildRoom(renderer, pick);
     // what shines in the metal parts, made with the first container: the empty room stands there before
     let roomLight: WebGLRenderTarget | null = null;
     function lightRoom(): void {
@@ -130,15 +124,13 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
     // opened to look inside
     const peeks = new Set<ContainerKind>();
     const jolt = { strength: 0, since: 0 };
-    // the combo show's dust; without it a container lands without dust. The room has none (owner, 2026-12-20: no dust at all there)
-    const dust = pick === null ? new TextureLoader().loadAsync(`${base}../showroom/ufo-dust.png`).catch(() => null) : null;
     let rewardStep: ShowStep | null = null;
     let openingOn = false;
     let keysOn = false;
     const keys = new Map<ContainerKind, ContainerKey>();
     let inFront: ContainerKind = 'common';
     const mouse = { right: 0, down: 0 };
-    // parts not drawn yet: drawn once even off the screen, so their shapes and pictures are on the graphics card before a glide shows them
+    // parts not drawn yet: drawn once even off the screen, so their shapes and pictures are on the graphics card before the camera comes to them
     let fresh: Mesh[] = [];
     let width = 0;
     let height = 0;
@@ -165,7 +157,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
     function moveFalls(dt: number): void {
         for (const kind of waiting) {
             const fall = falls.get(kind);
-            if (fall === undefined || !(pick === null || stage.here(kind))) continue;
+            if (fall === undefined || !stage.here(kind)) continue;
             waiting.delete(kind);
             since.set(kind, 0);
             fall.drop();
@@ -173,10 +165,6 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         for (const [kind, time] of since) since.set(kind, time + dt);
         for (const [kind, fall] of falls) {
             const away = stage.away(kind);
-            if (away > 1.5) {
-                fall.skip();
-                continue;
-            }
             const knock = fall.move(dt);
             if (knock === null) continue;
             const strength = knock === 'hit' ? 1 : JOLT.flat;
@@ -241,14 +229,12 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         const shapes = takeLevels(model);
         levels.set(kind, shapes);
         const rig = buildRig(KINDS[kind], model, renderer.capabilities.getMaxAnisotropy());
-        const fall = buildFall(rig.root, CONTAINER_KINDS.indexOf(kind) % 2 === 0 ? 1 : -1, stage.face, await dust);
+        const fall = buildFall(rig.root, CONTAINER_KINDS.indexOf(kind) % 2 === 0 ? 1 : -1);
         if (!(await put(fall.group, kind))) return;
-        if (stage.view !== null) {
-            // the fine shapes go to the graphics card too, before the first look from close up
-            shapes.show(true);
-            stage.first(kind);
-            shapes.show(false);
-        }
+        // the fine shapes go to the graphics card too, before the first look from close up
+        shapes.show(true);
+        stage.first(kind);
+        shapes.show(false);
         rigs.set(kind, rig);
         falls.set(kind, fall);
     }
@@ -300,7 +286,6 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
 
     return {
         canvas,
-        inRoom: pick !== null,
         ready: stage.ready,
         load: (kind) => waited(add(kind)),
         drop(kind) {
@@ -311,13 +296,12 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         showKeys() {
             keysOn = true;
         },
-        look: stage.look,
         arrive: stage.arrive,
         mouse: (x, y) => stage.mouse(x / window.innerWidth - 0.5, y / window.innerHeight - 0.5),
         view: stage.view,
         under(x, y) {
             mouseAt(x, y);
-            return stage.view?.under(mouse.right, mouse.down, standing) ?? null;
+            return stage.view.under(mouse.right, mouse.down, standing);
         },
         fit() {
             width = canvas.clientWidth;

@@ -1,5 +1,5 @@
-// What the 3D containers stand in (build-plan 47e), part of js/containers_3d.js: the row of today's look (containers_3d_row.ts) or the
-// room (containers_3d_room.ts). src/containers_3d.ts brings the containers, the keys and the rewards and does not know which.
+// What the 3D containers stand in (build-plan 47e), part of js/containers_3d.js: the room (containers_3d_room.ts).
+// src/containers_3d.ts brings the containers, the keys and the rewards and knows only what is named here.
 // Each container has a place of its own (slot): its key, its keyhole light and its rewards are worked out in the scene of that place.
 import { MathUtils, Quaternion, Vector3 } from 'three';
 import type { Group, Object3D, PerspectiveCamera, Scene, Texture } from 'three';
@@ -88,11 +88,10 @@ export interface Stage {
     readonly show: (kind: ContainerKind) => RewardShow;
     // every scene, for freeing
     readonly scenes: readonly Scene[];
-    // the turn of what faces the camera at rest (a dust cloud), and of a kind's key, which goes round with the view
-    readonly face: Quaternion;
+    // the turn of a kind's key, which goes round with the view
     readonly keyFace: (kind: ContainerKind) => Quaternion;
-    // turning and zooming, null where it cannot be turned
-    readonly view: View | null;
+    // turning and zooming
+    readonly view: View;
     // the camera is zoomed in on this kind: its key steps aside. fine: so near that its fine shapes show
     readonly close: (kind: ContainerKind) => boolean;
     readonly fine: (kind: ContainerKind) => boolean;
@@ -100,8 +99,7 @@ export interface Stage {
     readonly ready: Promise<unknown>;
     // what shines in the metal parts, given before the first model comes
     readonly surround: (light: Texture) => void;
-    // the camera's place in the row (see Containers3d.look), and the camera at once in front of this kind
-    readonly look: (at: number) => void;
+    // the camera at once in front of this kind
     readonly arrive: (kind: ContainerKind) => void;
     readonly size: (width: number, height: number) => void;
     // the mouse on the page, from its middle (-0.5 to 0.5)
@@ -110,7 +108,7 @@ export interface Stage {
     readonly shift: (down: number) => void;
     // one step of the camera, on its way to the kind in front; opening: its rewards show, so it faces the player
     readonly move: (dt: number, front: ContainerKind, opening: boolean) => void;
-    // how many places from the front a kind is; more than 1.5: out of sight, nothing of it needs to move
+    // how many places from the front a kind is
     readonly away: (kind: ContainerKind) => number;
     // the camera is close enough to this kind: its container may fall, its key may come
     readonly here: (kind: ContainerKind) => boolean;

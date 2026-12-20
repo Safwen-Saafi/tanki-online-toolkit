@@ -6,13 +6,13 @@ import { build } from 'esbuild';
 import { ROOT } from './page.mjs';
 
 const bundle = await build({
-    stdin: { contents: "export * from './src/containers_3d_room.ts'; export { buildRow } from './src/containers_3d_row.ts'; export * from './src/containers_3d_camera.ts'; export * from './src/container_view.ts'; export { CONTAINER_KINDS } from './src/container_kinds.ts'; export { Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';", resolveDir: ROOT },
+    stdin: { contents: "export * from './src/containers_3d_room.ts'; export * from './src/containers_3d_camera.ts'; export * from './src/container_view.ts'; export { CONTAINER_KINDS } from './src/container_kinds.ts'; export { Mesh, MeshStandardMaterial, PerspectiveCamera, Vector3 } from 'three';", resolveDir: ROOT },
     bundle: true,
     format: 'esm',
     write: false,
 });
 globalThis.document = { createElement: () => ({ getContext: () => null }), createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
-const { buildFlyer, buildRoom, buildRow, CONTAINER_KINDS, holdToOpen, LENS, Mesh, MeshStandardMaterial, PerspectiveCamera, SPOTS, Vector3, viewHand } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { buildFlyer, buildRoom, CONTAINER_KINDS, holdToOpen, LENS, Mesh, MeshStandardMaterial, PerspectiveCamera, SPOTS, Vector3, viewHand } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 const FRAME = 1 / 60;
 const rad = (degrees) => (degrees * Math.PI) / 180;
 
@@ -40,7 +40,7 @@ function room() {
     return { stage, drawn, nameOf };
 }
 
-test('at rest each container is seen as in the row, and its key floats at its place on the screen', () => {
+test('at rest each container is seen the same way, and its key floats at its place on the screen', () => {
     const { stage } = room();
     for (const kind of CONTAINER_KINDS) {
         stage.arrive(kind);
@@ -411,39 +411,6 @@ test('at the opening the container faces the player in the middle of the screen,
         move(kind, false, 4);
         assert.ok(camera.position.distanceTo(rest) < 0.01, `${kind}: not back, ${camera.position.distanceTo(rest)} m off`);
     }
-});
-
-test('in the row too the container faces the player at the opening, and the others and the keys keep their places on the screen', () => {
-    const stage = buildRow({});
-    stage.size(1920, 1080);
-    CONTAINER_KINDS.forEach((kind, i) => {
-        stage.arrive(kind);
-        stage.look(i);
-        stage.move(0, kind, false);
-        const camera = stage.camera(kind);
-        const at = (point) => {
-            const { x, y } = point.clone().project(camera);
-            return { x: ((x + 1) / 2) * 1920, y: ((1 - y) / 2) * 1080 };
-        };
-        const places = () => CONTAINER_KINDS.flatMap((one) => [at(stage.slots[one].position), at(stage.home(one))]);
-        const before = places();
-        const rest = camera.position.clone();
-        // the whole picture goes 2% (38 px) to the left, and the camera looks a few cm beside a box's middle; a row that stays behind moves hundreds
-        const same = (when) => places().forEach((now, n) => {
-            const was = before[n];
-            const farOff = Math.abs(was.x - 960) > 1900; // two places away: it only has to stay off the screen
-            assert.ok(farOff ? Math.abs(now.x - 960) > 1900 : Math.abs(now.x - was.x) < 60 && Math.abs(now.y - was.y) < 12, `${kind}, ${when}: part ${n} went from ${before[n].x}, ${before[n].y} to ${now.x}, ${now.y}`);
-        });
-        for (let t = 0; t < 2; t += FRAME) {
-            stage.move(FRAME, kind, true);
-            same('opening');
-        }
-        const seen = camera.position.clone().sub(stage.slots[kind].position);
-        assert.ok(Math.abs(Math.atan2(seen.x, seen.z)) < rad(2), `${kind}: seen ${seen.x} beside its front`);
-        assert.ok(Math.abs(at(stage.slots[kind].position).x - 960) < 25, `${kind}: it stands at ${at(stage.slots[kind].position).x}`);
-        for (let t = 0; t < 4; t += FRAME) stage.move(FRAME, kind, false);
-        assert.ok(camera.position.distanceTo(rest) < 0.01, `${kind}: not back`);
-    });
 });
 
 test('the floor is there only round the container in front, and its soft shadow only once it came down', () => {

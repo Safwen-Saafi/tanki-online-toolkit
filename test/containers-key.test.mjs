@@ -8,7 +8,7 @@ import { ROOT } from './page.mjs';
 // one bundle with three.js in it, so the test and the code share the same three.js
 const bundle = await build({
     stdin: {
-        contents: "export * from './src/containers_3d_key.ts'; export * from './src/containers_3d_rig.ts'; export { CONTAINER_FALL_S, KEY_MAGIC_S } from './src/container_kinds.ts'; export * from './src/containers_3d_magic.ts'; export * from './src/containers_3d_fall.ts'; export * from './src/containers_3d_levels.ts'; export { BufferGeometry, Group, Mesh, Object3D, Quaternion, ShaderLib, Texture, Vector3 } from 'three';",
+        contents: "export * from './src/containers_3d_key.ts'; export * from './src/containers_3d_rig.ts'; export { CONTAINER_FALL_S, KEY_MAGIC_S } from './src/container_kinds.ts'; export * from './src/containers_3d_magic.ts'; export * from './src/containers_3d_fall.ts'; export * from './src/containers_3d_levels.ts'; export { BufferGeometry, Group, Mesh, Object3D, Quaternion, ShaderLib, Vector3 } from 'three';",
         resolveDir: ROOT,
     },
     bundle: true,
@@ -16,7 +16,7 @@ const bundle = await build({
     write: false,
 });
 globalThis.document = { createElement: () => ({ getContext: () => null }) };
-const { BufferGeometry, buildFall, buildKey, buildRig, CONTAINER_FALL_S, fallAt, FORGE_FRAGMENT, FORGE_VERTEX, Group, KEY_MAGIC_S, KINDS, Mesh, Object3D, Quaternion, ShaderLib, swapLines, takeLevels, Texture, Vector3 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { BufferGeometry, buildFall, buildKey, buildRig, CONTAINER_FALL_S, fallAt, FORGE_FRAGMENT, FORGE_VERTEX, Group, KEY_MAGIC_S, KINDS, Mesh, Object3D, Quaternion, ShaderLib, swapLines, takeLevels, Vector3 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const HOLES = { common: [-0.0017, 0.495, 0.218], rare: [0.0937, 0.1729, 0.3563], epic: [0.0004, 0.5602, 0.2088], legendary: [0, 0.379, 0.3522] };
 const FRAME = 1 / 60;
@@ -167,7 +167,7 @@ test("the key's own glow finds its lines in three.js's material", () => {
 
 test('a container falls from over the screen, is never in the floor, and stands flat and still in time', () => {
     const model = new Object3D();
-    const fall = buildFall(model, 1, new Quaternion(), new Texture());
+    const fall = buildFall(model, 1);
     const body = model.parent;
     for (let t = 0; t < 3; t += FRAME) assert.equal(fall.move(FRAME), null);
     assert.ok(body.position.y > 10, 'it waits out of sight until it is let go');
@@ -186,8 +186,6 @@ test('a container falls from over the screen, is never in the floor, and stands 
     assert.deepEqual(knocks, ['hit', 'flat']);
     assert.ok(fallAt(CONTAINER_FALL_S).still);
     assert.ok(Math.abs(body.position.y) < 1e-9 && Math.abs(body.rotation.z) < 1e-9);
-    for (let t = 0; t < 2; t += FRAME) fall.move(FRAME);
-    assert.equal(fall.group.children.length, 1, 'the dust is gone');
 });
 
 test('a landing shakes the lid and the handles, and they come to rest; latches hold the lid', () => {

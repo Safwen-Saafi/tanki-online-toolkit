@@ -1,6 +1,6 @@
 // Many small flat pictures drawn as one part of the 3D containers' scene (part of js/containers_3d.js): the sparks of the key's entrance
 // and the dust of a landing. Each one is set every frame by its middle and its two half sides, so it can be stretched along its way.
-import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, NormalBlending, Sphere, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DoubleSide, Mesh, MeshBasicMaterial, Sphere, Vector3 } from 'three';
 import type { Color, Texture } from 'three';
 
 const CORNERS = [
@@ -20,8 +20,8 @@ export interface Quads {
     readonly free: () => void;
 }
 
-// glowing: it adds its light to what is behind it; otherwise it covers it, as dust does
-export function buildQuads(count: number, map: Texture, glowing: boolean): Quads {
+// each one adds its light to what is behind it
+export function buildQuads(count: number, map: Texture): Quads {
     const at = new BufferAttribute(new Float32Array(count * 12), 3);
     // four numbers a corner: a picture fades by its last one, as a dark one would darken the see-through canvas
     const light = new BufferAttribute(new Float32Array(count * 16), 4);
@@ -40,7 +40,7 @@ export function buildQuads(count: number, map: Texture, glowing: boolean): Quads
         depthWrite: false,
         side: DoubleSide,
         toneMapped: false,
-        blending: glowing ? AdditiveBlending : NormalBlending,
+        blending: AdditiveBlending,
     });
     return {
         mesh: new Mesh(shape, material),

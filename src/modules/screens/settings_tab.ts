@@ -489,22 +489,10 @@ startBox('settings-tab', (feature) => {
             live: true,
             label: { EN: '3D containers', RU: '3D-контейнеры' },
             hint: {
-                EN: "On the Containers screen all four containers stand in 3D in one row, and the mouse wheel glides from one to the next. While that screen is open they take about 660 MB of your graphics card's memory, and it is freed when you leave. A change shows the next time you open the screen.",
-                RU: 'На экране контейнеров все четыре контейнера стоят в ряд в 3D, а колесо мыши плавно переключает их. Пока экран открыт, они занимают около 660 МБ видеопамяти, а при выходе она освобождается. Изменение видно при следующем открытии экрана.',
+                EN: "On the Containers screen the containers are in 3D, one at a time, in space on a dark polished floor, each before an eclipse in its own colour. The mouse wheel flies from one to the next. Drag to turn a container, click it to look from close up, hold the mouse wheel down to open or close it. The sky takes the game colour you picked. While that screen is open this takes about 700 MB of your graphics card's memory, and it is freed when you leave. A change shows the next time you open the screen.",
+                RU: 'На экране контейнеров контейнеры показаны в 3D: по одному, в космосе, на тёмном блестящем полу, каждый на фоне затмения своего цвета. Колесо мыши переносит камеру от одного к другому. Тяните мышью, чтобы повернуть контейнер, и нажмите на него, чтобы рассмотреть вблизи, а чтобы открыть или закрыть его — зажмите колесо мыши. Космос окрашен в выбранный цвет игры. Пока экран открыт, это занимает около 700 МБ видеопамяти, а при выходе она освобождается. Изменение видно при следующем открытии экрана.',
             },
             needs: 'kasp_lobbyui',
-        },
-        // Read by containers_3d_loader.ts with the switch above (build-plan 47e); off by default, the row is what a player sees first.
-        {
-            key: 'kasp_containersroom',
-            group: 'containers',
-            live: true,
-            label: { EN: 'Containers in a room', RU: 'Контейнеры в комнате' },
-            hint: {
-                EN: 'The 3D containers stand in the universe, one at a time, on a dark polished floor, each before an eclipse in its own colour, and the mouse wheel flies the camera from one to the next. Drag to turn a container, click it to look from close up, hold the mouse wheel down to open or close it. The sky takes the game colour you picked. A change shows the next time you open the screen.',
-                RU: 'Контейнеры стоят в космосе по одному на тёмном блестящем полу, каждый на фоне затмения своего цвета, а колесо мыши переносит камеру от одного к другому. Тяните мышью, чтобы повернуть контейнер, и нажмите на него, чтобы рассмотреть вблизи, а чтобы открыть или закрыть его — зажмите колесо мыши. Космос окрашен в выбранный цвет игры. Изменение видно при следующем открытии экрана.',
-            },
-            needs: 'kasp_containers3d',
         },
         // Read by the injector when the game starts: the daily offer's click buys without the success dialog (a change needs a reload).
         {
