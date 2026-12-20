@@ -439,7 +439,9 @@ interface Window {
     // network half that asks; false: answered from memory, nothing is sent.
     __kaspRewardsAsk?: (type: unknown, server: object) => boolean;
     // The server's answer, before the game takes it: client is the half that takes it with this method; false: kept, not shown.
-    __kaspRewardsCame?: (list: unknown, client: object, method: string) => boolean;
+    __kaspRewardsCame?: (list: unknown, client: object, method: string, empty?: unknown) => boolean;
+    // The player left the containers: the kept answers are forgotten, the game's kept list is emptied, and the next visit asks the server again.
+    __kaspRewardsForget?: () => void;
     __kaspInjector?: KaspInjectorRecord;
     // The injector's entry for the game's main file (build-plan 34h): js/game_file.js, which the network rule runs in its place,
     // gives it the file's real address; the first call downloads, edits and runs it, any later one is ignored.

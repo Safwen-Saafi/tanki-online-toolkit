@@ -2781,8 +2781,10 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     //   li(ml).rb0=function(){var t,n;this.bez_1=(t=this,n=or(li(bl)),bl.call(n),n.sez_1=t,...
     //   ...else if(sr(t,this.fez_1)){var r=function(t){var n=t.gez_1;if(null!=n)return n;mi("_setPossibleRewards_rewardsCodec")}(this).m7j(n);this.jez(...)}
     //   li(bl).tez=function(t){this.nez_1.l7j(this.lez_1,t);...}
+    //   ...this.jez(null!=r&&Ii(r,Ti)?r:di())
     // Two changes: the ask goes first to window.__kaspRewardsAsk, which may answer from memory instead; the answer goes first to
-    // window.__kaspRewardsCame, which keeps it and may hold it back (an answer for a container the player has already left).
+    // window.__kaspRewardsCame, which keeps it and may hold it back (an answer for a container the player has already left). It is
+    // also given the game's empty list maker (di above), so that leaving the containers can empty the list the game keeps.
     function patchContainerRewards(code: string): readonly Edit[] | null {
         const N = '[\\w$]+';
         const R = String.raw;
@@ -2802,9 +2804,14 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const ask = exactlyOne(code, new RegExp(R`${N}\(${asPattern(made[1])}\)\.${N}=function\((${N})\)\{`, 'g'));
         if (ask === null || ask.index === undefined) return skip('ask');
         const [askWhole, type] = ask;
+        const empty = new RegExp(R`^null!=${asPattern(list)}&&${N}\(${asPattern(list)},${N}\)\?${asPattern(list)}:(${N})\(\)\)`).exec(
+            code.slice(came.index + cameWhole.length),
+        );
+        if (empty === null) warn(`${LOG} could not find the containers' empty list, the last container's rewards show for a moment on the next visit`);
+        const emptyArg = empty === null ? '' : `,${empty[1]}`;
         return [
             { at: ask.index + askWhole.length, length: 0, text: `if(window.__kaspRewardsAsk&&!window.__kaspRewardsAsk(${type},this))return;` },
-            { at: came.index + cameWhole.length - method.length - 6, length: 0, text: `if(window.__kaspRewardsCame&&!window.__kaspRewardsCame(${list},this,"${method}"))return;` },
+            { at: came.index + cameWhole.length - method.length - 6, length: 0, text: `if(window.__kaspRewardsCame&&!window.__kaspRewardsCame(${list},this,"${method}"${emptyArg}))return;` },
         ];
     }
 
@@ -4655,16 +4662,38 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     };
 
     // ---- the possible rewards, kept (patchContainerRewards) ----
-    // Each container's answer is kept by its type's name until the game is reloaded; a later ask is answered from memory, right after
+    // Each container's answer is kept by its type's name until the player leaves the containers (page_marks.ts calls
+    // __kaspRewardsForget; the possible rewards window and an opening are not leaving) or the game is reloaded; a later ask is answered from memory, right after
     // the ask, and no request goes out. Answers come in the order of the asks and carry no type, so each one belongs to the oldest
     // ask still waiting; one that nobody waits for goes to the game untouched and is not kept. All pictures of an answer load in the
     // background, as the game shows 3 of them picked at random on each look. A new server half (a new connection) starts afresh.
+    // The game picks its 3 only when the list differs from the one it has, and a reward has no equals of its own, so two lists are the
+    // same only with the very same reward objects. The store keeps the last list when the screen is left, so the same objects again
+    // picked nothing on the next visit (no tiles, owner 2026-12-20): memory hands over copies, as the server's answer is always new.
     const rewardLists = new Map<string, unknown>();
-    let rewardsAsked: string[] = [];
+    // null: asked before the player left; its answer is dropped
+    let rewardsAsked: (string | null)[] = [];
     let rewardsWanted: string | null = null;
     let rewardsServer: object | null = null;
     let rewardsClient: { readonly half: object; readonly method: string } | null = null;
+    let rewardsEmpty: (() => unknown) | null = null;
     const preloaded = new Set<string>();
+
+    // A copy of the list down to its rewards, each reward a new object with the same fields (as a server answer has); what lies deeper
+    // than a list's own parts is kept as it is.
+    function freshCopy(value: unknown, depth = 0): unknown {
+        if (!isObject(value)) return value;
+        const proto = Object.getPrototypeOf(value) as object | null;
+        const copyOf = (from: object, field: (name: string) => unknown): Record<string, unknown> => {
+            const copy = Object.create(proto) as Record<string, unknown>;
+            for (const name of Object.getOwnPropertyNames(from)) copy[name] = field(name);
+            return copy;
+        };
+        if (isRewardClass(value)) return copyOf(value, (name) => plainField(value, name));
+        if (depth >= 3) return value;
+        if (Array.isArray(value as unknown)) return (value as unknown as unknown[]).map((entry) => freshCopy(entry, depth + 1));
+        return copyOf(value, (name) => freshCopy(plainField(value, name), depth + 1));
+    }
 
     function preloadRewards(list: unknown): void {
         if (!isObject(list) || typeof Image !== 'function') return;
@@ -4696,7 +4725,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             void Promise.resolve().then(() => {
                 if (rewardsWanted !== name) return;
                 const give: unknown = Reflect.get(client.half, client.method);
-                if (typeof give === 'function') Reflect.apply(give, client.half, [kept]);
+                if (typeof give === 'function') Reflect.apply(give, client.half, [freshCopy(kept)]);
             });
             return false;
         } catch {
@@ -4704,11 +4733,31 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         }
     };
 
-    window.__kaspRewardsCame = (list, client, method) => {
+    // Leaving the containers: memory is emptied, and so is the list the game keeps, which it would show on the next visit until the
+    // new answer is there (owner 2026-12-20). An answer still on its way is dropped. Only the game's own client side is called: nothing
+    // goes to the server.
+    window.__kaspRewardsForget = () => {
+        try {
+            rewardLists.clear();
+            rewardsAsked = rewardsAsked.map(() => null);
+            rewardsWanted = null;
+            const client = rewardsClient;
+            const empty = rewardsEmpty;
+            if (client === null || empty === null) return;
+            const give: unknown = Reflect.get(client.half, client.method);
+            if (typeof give === 'function') Reflect.apply(give, client.half, [empty()]);
+        } catch {
+            // the game keeps its last list, as without this part
+        }
+    };
+
+    window.__kaspRewardsCame = (list, client, method, empty) => {
         try {
             rewardsClient = { half: client, method };
+            if (typeof empty === 'function') rewardsEmpty = empty as () => unknown;
             const name = rewardsAsked.shift();
             if (name === undefined) return true;
+            if (name === null) return false;
             // a type without a name of its own would mix the containers up
             if (/^\[object /.test(name)) return true;
             rewardLists.set(name, list);

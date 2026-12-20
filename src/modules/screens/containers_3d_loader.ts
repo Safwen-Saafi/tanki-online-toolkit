@@ -168,6 +168,9 @@ startBox('containers-3d', (feature) => {
     }
 
     const showing = (): boolean => pictureBox !== null && onCanvas(picked);
+    // Until every container and key is loaded, the containers cannot be switched (owner 2026-12-20): not by the wheel, a click, a tab,
+    // Q, E or the arrows.
+    const loadingAll = (): boolean => pictureBox !== null && (starting || (scene !== null && ready.size + pictures.size < CONTAINER_KINDS.length));
 
     function frame(time: number): void {
         // the screen is gone, or the picked kind is not loaded: nothing to draw
@@ -217,6 +220,7 @@ startBox('containers-3d', (feature) => {
         if (scene === null || !CONTAINER_KINDS.some(onCanvas)) return;
         event.preventDefault();
         event.stopPropagation();
+        if (loadingAll()) return;
         // the container stays in front while its key is in use, and the wheel often slips a notch as it is pressed
         if (scene.keyBusy() || hold.busy()) return;
         if (event.timeStamp - wheelAt > REST_MS) wheelSum = 0;
@@ -283,7 +287,7 @@ startBox('containers-3d', (feature) => {
         return made.view.zoomed() ? 'back' : 'closer';
     }
     function clicked(made: Containers3d, x: number, y: number): void {
-        if (made.keyBusy() || rewardShow.on()) return;
+        if (made.keyBusy() || rewardShow.on() || loadingAll()) return;
         const under = made.under(x, y);
         if (under === null) return;
         if (under !== picked) goTo(under);
@@ -342,8 +346,8 @@ startBox('containers-3d', (feature) => {
         scene?.letGoKey(event.type === 'pointerup');
     }
     function click(event: MouseEvent): void {
-        // while the rewards show, a click on the scene does not go to the next kind either
-        if (!ownClick && !rewardShow.on()) return;
+        // while the rewards show or the containers load, a click on the scene does not go to the next kind either
+        if (!ownClick && !rewardShow.on() && !loadingAll()) return;
         ownClick = false;
         event.preventDefault();
         event.stopPropagation();
@@ -377,13 +381,29 @@ startBox('containers-3d', (feature) => {
     // opens, and the game's OPEN is hidden, not gone. A kind whose 3D failed keeps its OPEN and its keys.
     const SCREEN_KEYS = new Set(['KeyZ', 'KeyX', 'KeyQ', 'KeyE', 'KeyF', 'Enter', 'Space', 'ArrowLeft', 'ArrowRight']);
     const OPEN_KEYS = new Set(['KeyZ', 'KeyX']);
-    const resting = (code: string): boolean => (rewardShow.on() && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing());
+    const SWITCH_KEYS = new Set(['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight']);
+    const resting = (code: string): boolean =>
+        (rewardShow.on() && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing()) || (SWITCH_KEYS.has(code) && loadingAll());
     for (const type of ['keydown', 'keyup'] as const) {
         feature.listen(
             window,
             type,
             (event) => {
                 if (event instanceof KeyboardEvent && resting(event.code)) event.stopImmediatePropagation();
+            },
+            { capture: true },
+        );
+    }
+
+    // the game's tabs of the four kinds rest while the containers load
+    for (const type of ['pointerdown', 'mousedown', 'click'] as const) {
+        feature.listen(
+            window,
+            type,
+            (event) => {
+                if (!loadingAll() || !(event.target instanceof Element) || event.target.closest(having(GAME_CLASS.containersNav)) === null) return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
             },
             { capture: true },
         );

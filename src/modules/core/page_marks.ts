@@ -274,6 +274,8 @@ export function linkContainers(link: ContainersLink): void {
         if (cnHome !== null && !cnHome.isConnected) {
             cnHome = null;
             containers3d?.leave();
+            // the possible rewards kept in memory are forgotten: the next visit asks the server again (owner 2026-12-20)
+            window.__kaspRewardsForget?.();
         }
         rewardFilters();
         markPlayBoxes();
