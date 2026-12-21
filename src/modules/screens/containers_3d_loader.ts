@@ -30,7 +30,7 @@
 // While the opening is a pretend one (build-plan 47d, for the owner's checks), the key in its hole starts src/container_show.ts with
 // made-up rewards out of the container's own possible ones: nothing is sent to the game's server and no key is used.
 import { containerShow, pretendRewards } from '../../container_show';
-import { CONTAINER_KINDS, kindBeside, nearFirst } from '../../container_kinds';
+import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
@@ -464,10 +464,13 @@ startBox('containers-3d', (feature) => {
         source.start(0, THUD_HIT_S);
     }
 
-    // The room in the game colour (the two variables the injector writes once at start).
+    // The room in the game colour (the two variables the injector writes once at start), in the look picked in the settings.
     function roomPick(): RoomPick {
         const hue = Number.parseFloat(root.style.getPropertyValue('--kasp-theme-hue'));
-        return { hue: root.style.getPropertyValue('--kasp-theme-strength').trim() === '1' && Number.isFinite(hue) ? hue : null };
+        return {
+            hue: root.style.getPropertyValue('--kasp-theme-strength').trim() === '1' && Number.isFinite(hue) ? hue : null,
+            look: containersLookOf(window.__kaspPage?.choice(CONTAINERS_LOOK_KEY) ?? null),
+        };
     }
 
     async function open(): Promise<Containers3d> {

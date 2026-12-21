@@ -10,6 +10,7 @@
 import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture, DAMAGE_HEAT_FALLBACK, DAMAGE_HEAT_IDS, damageHeatPicture } from '../../aim_marks';
 import { GAME_CLASS } from '../../game_classes';
 import { CARD_EFFECT_FALLBACK, CARD_EFFECT_IDS, CARD_EFFECT_KEY } from '../../card_effects';
+import { CONTAINERS_LOOK_FALLBACK, CONTAINERS_LOOK_KEY } from '../../container_kinds';
 import type { AimColour, AimMarkId, DamageHeatId } from '../../aim_marks';
 import type { CardEffectId } from '../../card_effects';
 import { kaspRowLooks } from '../battle/battle_tab';
@@ -489,8 +490,8 @@ startBox('settings-tab', (feature) => {
             live: true,
             label: { EN: '3D containers', RU: '3D-контейнеры' },
             hint: {
-                EN: "On the Containers screen the containers are in 3D, one at a time, in space on a dark polished floor, each before an eclipse in its own colour. The mouse wheel flies from one to the next. Drag to turn a container, click it to look from close up, hold the mouse wheel down to open or close it. The sky takes the game colour you picked. While that screen is open this takes about 700 MB of your graphics card's memory, and it is freed when you leave. A change shows the next time you open the screen.",
-                RU: 'На экране контейнеров контейнеры показаны в 3D: по одному, в космосе, на тёмном блестящем полу, каждый на фоне затмения своего цвета. Колесо мыши переносит камеру от одного к другому. Тяните мышью, чтобы повернуть контейнер, и нажмите на него, чтобы рассмотреть вблизи, а чтобы открыть или закрыть его — зажмите колесо мыши. Космос окрашен в выбранный цвет игры. Пока экран открыт, это занимает около 700 МБ видеопамяти, а при выходе она освобождается. Изменение видно при следующем открытии экрана.',
+                EN: "On the Containers screen the containers are in 3D, one at a time, in space on a dark polished floor, each before an eclipse in its own colour or, in the space look, an object of the sky (pick the look below). The mouse wheel flies from one to the next. Drag to turn a container, click it to look from close up, hold the mouse wheel down to open or close it. In the eclipse look the sky takes the game colour you picked. While that screen is open this takes about 700 MB of your graphics card's memory, and it is freed when you leave. A change shows the next time you open the screen.",
+                RU: 'На экране контейнеров контейнеры показаны в 3D: по одному, в космосе, на тёмном блестящем полу, каждый на фоне затмения своего цвета или, в космическом виде, космического объекта (вид выбирается ниже). Колесо мыши переносит камеру от одного к другому. Тяните мышью, чтобы повернуть контейнер, и нажмите на него, чтобы рассмотреть вблизи, а чтобы открыть или закрыть его — зажмите колесо мыши. С затмением космос окрашен в выбранный цвет игры. Пока экран открыт, это занимает около 700 МБ видеопамяти, а при выходе она освобождается. Изменение видно при следующем открытии экрана.',
             },
             needs: 'kasp_lobbyui',
         },
@@ -737,6 +738,21 @@ startBox('settings-tab', (feature) => {
                 { value: 'sonar', label: { EN: 'Sonar (with the radar)', RU: 'Сонар (с радаром)' } },
                 { value: 'alarm', label: { EN: 'Alarm siren', RU: 'Сирена тревоги' } },
                 { value: 'redalert', label: { EN: 'Red alert buzzer', RU: 'Красная тревога' } },
+            ],
+        },
+        // The 3D look of the Containers screen (build-plan 47e), read by containers_3d_loader.ts each time the screen opens.
+        {
+            key: CONTAINERS_LOOK_KEY,
+            after: 'kasp_containers3d',
+            title: { EN: 'Look', RU: 'Вид' },
+            hint: {
+                EN: "What stands behind the containers. Eclipse: an eclipse in each container's colour, under a dark sky in the game colour. Kaspresky Space: a deep sky with the milky way, nebulae, passing comets and stars that flare up, and behind each container an object of its own: a green gas giant with its moon, a blue star, a planet with a surface like the Sun's, a black hole. The space look takes about 50 MB more of your graphics card's memory (two pictures of the sky in place of one) and more of its work each frame. A change shows the next time you open the screen.",
+                RU: 'Что стоит за контейнерами. Затмение: затмение цвета контейнера под тёмным небом в цвете игры. Kaspresky Space: глубокий космос с Млечным Путём, туманностями, пролетающими кометами и вспыхивающими звёздами, а за каждым контейнером свой объект: зелёный газовый гигант со спутником, голубая звезда, планета с поверхностью как у Солнца и чёрная дыра. Космический вид занимает примерно на 50 МБ больше видеопамяти (две картинки неба вместо одной) и сильнее нагружает видеокарту в каждом кадре. Изменение видно при следующем открытии экрана.',
+            },
+            fallback: CONTAINERS_LOOK_FALLBACK,
+            options: [
+                { value: 'eclipse', label: { EN: 'Eclipse', RU: 'Затмение' } },
+                { value: 'space', label: { EN: 'Kaspresky Space', RU: 'Kaspresky Space' } },
             ],
         },
         // The moving light round the two best rarities' cards (build-plan 47d), read by container_show.ts at each opening.

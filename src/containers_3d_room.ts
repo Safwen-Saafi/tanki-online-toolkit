@@ -34,7 +34,7 @@ import {
 } from 'three';
 import type { WebGLRenderer } from 'three';
 import { CONTAINER_KINDS } from './container_kinds';
-import type { ContainerKind } from './container_kinds';
+import type { ContainerKind, ContainersLook } from './container_kinds';
 import { buildFlyer, LENS, NEAR, shortWay, SPOTS, UP } from './containers_3d_camera';
 import { buildShow } from './containers_3d_show';
 import { buildSpace, ECLIPSES, NOISE } from './containers_3d_space';
@@ -57,9 +57,10 @@ const FLOOR = 14; // m: the floor reaches this far across
 // m: the floor round a container is whole this far from its spot, and gone into the stars this far
 const POOL = { whole: 0.9, gone: 3.3 };
 
-// The room's colour: the game colour's hue (degrees), null for the game's own blue.
+// The room's colour: the game colour's hue (degrees), null for the game's own blue. look: the eclipse or the space look.
 export interface RoomPick {
     readonly hue: number | null;
+    readonly look: ContainersLook;
 }
 const BLUE_HUE = 208;
 // the fire of each container's sun, as the screen shows it
@@ -125,7 +126,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
     const buffer = new Vector2(1, 1);
     const tone = new Color().setHSL((pick.hue ?? BLUE_HUE) / 360, 0.95, 0.62);
     const suns: Readonly<Record<ContainerKind, Sun>> = { common: sunOf('common'), rare: sunOf('rare'), epic: sunOf('epic'), legendary: sunOf('legendary') };
-    const space = buildSpace(renderer, camera, tone, buffer, CONTAINER_KINDS.map((kind) => suns[kind]));
+    const space = buildSpace(renderer, camera, tone, buffer, CONTAINER_KINDS.map((kind) => suns[kind]), pick.look);
 
     const pools = CONTAINER_KINDS.map((kind) => new Vector4(...SPOTS[kind].at, 0, 0));
     const ground = new PlaneGeometry(FLOOR, FLOOR).rotateX(-Math.PI / 2);
@@ -139,6 +140,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             transparent: true,
             depthWrite: false,
             toneMapped: false,
+            defines: space.defines,
             uniforms: {
                 ...space.eclipses,
                 ...onFloor,
