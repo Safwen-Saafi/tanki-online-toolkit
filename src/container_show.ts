@@ -3,7 +3,7 @@
 // The order and the waits are the game's own show's (main.3c2ed6ee.js): the lowest rarity first; the glow in the reward's colour comes
 // first and the reward only after the rarity's wait; Skip plays it 4 times faster, and Continue then goes to the summary, where Open more
 // starts the whole opening again while keys are left. Space is the one button and Enter Open more, the game's own keys.
-// Nothing here talks to the game or its server: it shows the list it is given.
+// Nothing here talks to the game or its server: it shows the list it is given (the server's rewards, containers_3d_loader.ts).
 import { CARD_EFFECT_KEY, cardEffectOf, cardEffects, isValuable } from './card_effects';
 import type { CardEffects, ValuableCard } from './card_effects';
 import type { ContainerKind } from './container_kinds';
@@ -43,18 +43,6 @@ export function openAmount(kind: ContainerKind, keys: number): number {
     if (kind === 'rare') return keys;
     if (kind === 'legendary') return 1;
     return Math.min(keys, MOST_AT_ONCE);
-}
-
-// A made-up opening of this many containers: one reward each, drawn with the odds the game shows; all the same odds when it shows none.
-export function pretendRewards(possible: readonly KaspReward[], random: () => number, count: number): KaspReward[] {
-    const known = possible.some(({ chance }) => chance > 0);
-    const odds = possible.map(({ chance }) => (known ? chance : 1));
-    const all = odds.reduce((sum, chance) => sum + chance, 0);
-    return Array.from({ length: possible.length === 0 ? 0 : Math.max(0, count) }, () => {
-        let left = random() * all;
-        const at = odds.findIndex((chance) => (left -= chance) < 0);
-        return possible[at === -1 ? possible.length - 1 : at];
-    }).filter((reward) => reward !== undefined);
 }
 
 // The rows of the cards at the end, as the game's own (ReceivedRewardsComponentStyle in main.3c2ed6ee.js): the first one is the longest,
@@ -107,8 +95,8 @@ export function showClock(ranks: readonly Rank[]): {
 }
 
 const TEXTS = {
-    EN: { skip: 'Skip', next: 'Continue', more: 'Open more', space: 'Space', enter: 'Enter', pretend: 'Test show: nothing was opened, no key was used' },
-    RU: { skip: 'Пропустить', next: 'Продолжить', more: 'Открыть ещё', space: 'Пробел', enter: 'Enter', pretend: 'Пробный показ: ничего не открыто, ключ не потрачен' },
+    EN: { skip: 'Skip', next: 'Continue', more: 'Open more', space: 'Space', enter: 'Enter' },
+    RU: { skip: 'Пропустить', next: 'Продолжить', more: 'Открыть ещё', space: 'Пробел', enter: 'Enter' },
 } as const;
 
 const PICTURE_PX = 512;
@@ -198,11 +186,11 @@ function numberOf({ count, type }: KaspReward): HTMLElement {
     return made;
 }
 
-// What the show's buttons do. over: the player leaves the summary. more: Open more, null when no keys of the kind are left. skip: false
-// for Legendary, which the game plays without a Skip button.
+// What the show's buttons do. over: the player leaves the summary. more: asked when the summary comes, Open more or null when no keys of
+// the kind are left (the server lowers the count with its answer). skip: false for Legendary, which the game plays without a Skip button.
 export interface ShowEnds {
     readonly over: () => void;
-    readonly more: (() => void) | null;
+    readonly more: () => (() => void) | null;
     readonly skip: boolean;
 }
 
@@ -230,6 +218,7 @@ export function containerShow(feature: KaspBox): ContainerShow {
         readonly words: HTMLElement; // the button's own text, beside its key
         readonly effects: CardEffects | null; // round the Legendary and Exotic cards at the end
         readonly ends: ShowEnds;
+        more: (() => void) | null; // Open more, from the summary on
         speed: number;
         shown: number; // the reward whose number the label shows, -1 none
         summary: boolean;
@@ -253,7 +242,7 @@ export function containerShow(feature: KaspBox): ContainerShow {
     }
 
     function openMore(): void {
-        const more = running?.ends.more;
+        const more = running?.more;
         if (!running?.summary || more === undefined || more === null) return;
         stop();
         more();
@@ -264,7 +253,8 @@ export function containerShow(feature: KaspBox): ContainerShow {
         show.label.remove();
         show.words.textContent = texts().next;
         show.button.hidden = false;
-        if (show.ends.more !== null) show.buttons.prepend(keyButton(texts().more, texts().enter, openMore).button);
+        show.more = show.ends.more();
+        if (show.more !== null) show.buttons.prepend(keyButton(texts().more, texts().enter, openMore).button);
         const cards = element('div', 'kasp-cns-cards');
         // in the order they came, as the game has them, and they come in that order too
         const delays = cardDelays(show.rewards.map(({ rank }) => rank));
@@ -324,11 +314,11 @@ export function containerShow(feature: KaspBox): ContainerShow {
             button.hidden = !ends.skip;
             const buttons = element('div', 'kasp-cns-buttons');
             buttons.append(button);
-            layer.append(element('div', 'kasp-cns-note', texts().pretend), label, buttons);
+            layer.append(label, buttons);
             host.append(layer);
             const pictures: (Picture | null | undefined)[] = rewards.map(() => undefined);
             const effects = rewards.some(({ rank }) => isValuable(rank)) ? cardEffects(cardEffectOf(window.__kaspPage?.choice(CARD_EFFECT_KEY) ?? null)) : null;
-            running = { rewards, pictures, clock: showClock(rewards.map(({ rank }) => rank)), layer, label, buttons, button, words, effects, ends, speed: 1, shown: -1, summary: false };
+            running = { rewards, pictures, clock: showClock(rewards.map(({ rank }) => rank)), layer, label, buttons, button, words, effects, ends, more: null, speed: 1, shown: -1, summary: false };
             rewards.forEach(({ reward }, i) => void loadPicture(reward.picture).then((picture) => (pictures[i] = picture)));
         },
         stop,

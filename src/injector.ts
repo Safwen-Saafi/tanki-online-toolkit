@@ -2521,6 +2521,54 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return [{ at: makerAt, length: 0, text }];
     }
 
+    // The real opening of the 3D containers (build-plan 47c step 4 and 47d, owner 2026-12-21). The key in its hole opens the containers the
+    // way the game's own "Open more" button does it on its rewards screen (read in main.3c2ed6ee.js), without its screen:
+    //   r.onClick=function(t,n,i){return function(){var r=t.v1nn_1;return null==r||r.j1nf(),W2t().iat().oas(ZL),W2t().iat().oas(new EL),
+    //   W2t().iat().oas(new IL(n,i)),Nj}}(t,n,i)
+    // with its amount from the game's own sum of the keys: var _=this.f1jg_1.o1nn_1,o=cC(this.f1jg_1.p1nn_1,_);if(o>0){var a=Tsn(_,o)
+    //   function Tsn(t,n){switch(Rsn(),t.k3_1){case 1:return n;case 3:return 1;default:return n>=15?15:n}}
+    // EL clears the rewards and IL is OpenContainer(amount, type), whose controller sends the game's own open to its server; ZL marks a
+    // reopen, which only stops the game's opening screen (not drawn here) from sending a second one, so it is left out. The screen's state
+    // is read where the rewards screen reads it:
+    //   function Yen(t,n,i){var r=t.nas_1.dq3_1,e=t.nas_1.dq3_1.ws1_1,u=t.nas_1.dq3_1.xs1_1,s=!t.nas_1.dq3_1.bs2_1.r();return new Ken(r.as2_1,...
+    // Added beside that reader: window.__kaspContainerOpen(kind) opens the picked container of that kind (its number in the game's order,
+    // STANDARD 0, RARE 1, EPIC 2, LEGENDARY 3) and answers the amount, 0 when it is not the picked one or has no keys, -1 on an error;
+    // window.__kaspContainerState() answers the store's rewards list and its own description (which says openingFailed). Nothing runs by
+    // itself: only the key in its hole calls it.
+    function patchContainerOpen(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the containers' ${what} in this bundle, the 3D key cannot open containers`);
+            return null;
+        };
+        const press = exactlyOne(
+            code,
+            new RegExp(R`return null==${N}\|\|${N}\.${N}\(\),(${N})\(\)\.(${N})\(\)\.(${N})\(${N}\),\1\(\)\.\2\(\)\.\3\(new (${N})\),\1\(\)\.\2\(\)\.\3\(new (${N})\(${N},${N}\)\),${N}\}`, 'g'),
+        );
+        if (press === null || press.index === undefined) return skip('Open more button');
+        const [, holder, get, dispatch, clear, open] = press;
+        const sumAt = code.slice(Math.max(0, press.index - 800), press.index);
+        const sumCall = new RegExp(R`var (${N})=this\.${N}\.${N},(${N})=(${N})\(this\.${N}\.${N},\1\);if\(\2>0\)\{var ${N}=(${N})\(\1,\2\)`).exec(sumAt);
+        if (sumCall === null) return skip('key count');
+        const [, , , keysOf, sum] = sumCall;
+        const sumBody = exactlyOne(code, new RegExp(R`function ${asPattern(sum)}\(t,n\)\{switch\(${N}\(\),t\.(${N})\)\{case 1:return n;case 3:return 1;default:return n>=\d+\?\d+:n\}\}`, 'g'));
+        if (sumBody === null) return skip('amount sum');
+        const ordinal = sumBody[1];
+        const reader = exactlyOne(
+            code,
+            new RegExp(R`function ${N}\(t,n,i\)\{var r=t\.(${N})\.(${N}),e=t\.\1\.\2\.(${N}),u=t\.\1\.\2\.(${N}),s=!t\.\1\.\2\.${N}\.${N}\(\);return new ${N}\(r\.(${N}),`, 'g'),
+        );
+        if (reader === null || reader.index === undefined) return skip('state');
+        const [, top, part, type, keys, rewards] = reader;
+        if (borderBetween(code, Math.min(reader.index, press.index), Math.max(reader.index, press.index))) return skip('module');
+        const text =
+            `window.__kaspContainerOpen=function(k){try{var s=${holder}().${get}(),c=s.${top}.${part},t=c.${type};if(t.${ordinal}!==k)return 0;` +
+            `var n=${keysOf}(c.${keys},t);if(!(n>0))return 0;var a=${sum}(t,n);s.${dispatch}(new ${clear});s.${dispatch}(new ${open}(a,t));return a}catch(e){return-1}};` +
+            `window.__kaspContainerState=function(){try{var c=${holder}().${get}().${top}.${part};return{rewards:c.${rewards},text:String(c)}}catch(e){return null}};`;
+        return [{ at: reader.index, length: 0, text }];
+    }
+
     // Friends over the lobby (26d, owner 2026-11-25, step 1, a TEST: friends to go in the lobby's dock with the news and the chat).
     // The game draws one screen at a time (read in its code, build of 2026-11-22): its root draws either the lobby (w2n: the main menu,
     // PLAY, the tiles, the bottom bar) or the screen switcher (R2n), which draws exactly one other screen from the store's current
@@ -4142,6 +4190,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         addGroup('chat-tab-key', patchChatTabKey(code));
         addGroup('chat-times', patchChatTimes(code));
         addGroup('container-rewards', patchContainerRewards(code));
+        addGroup('container-open', patchContainerOpen(code));
         addGroup('browser-tab-key', patchBrowserTabKey(code));
         addGroup('browser-fullscreen-key', patchBrowserFullscreenKey(code));
         if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));
@@ -4301,10 +4350,15 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     type PictureMethod = () => unknown;
     const pictureMethods = new WeakMap<object, PictureMethod>();
 
+    const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i;
+    const RELATIVE_PICTURE = /^[\w./-]*\/[\w.-]+\.(?:webp|png|jpe?g|svg|gif)$/i;
     function asPictureUrl(value: unknown): string | null {
         if (typeof value !== 'string' || value.length > MAX_PICTURE_LENGTH) return null;
         try {
-            const url = new URL(value);
+            // the live game gives whole addresses; the test server gives them from the page (../resources/537/.../image.webp)
+            // a relative one only when it is a picture file's path, as any other text would read as an address on the page's host
+            if (!ABSOLUTE.test(value) && !RELATIVE_PICTURE.test(value)) return null;
+            const url = ABSOLUTE.test(value) ? new URL(value) : new URL(value, document.baseURI);
             return url.protocol === 'https:' && PICTURE_HOST.test(url.hostname) ? url.href : null;
         } catch {
             return null;
@@ -4615,8 +4669,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         });
     }
 
-    // The same list, whole, for the 3D containers' pretend opening (build-plan 47d): asked for on the main Containers screen, where no
-    // name shows, so the list is known by what its class writes of itself, the game's own words "DescriptionRewards [category = ...".
+    // A possible reward is known by what its class writes of itself, the game's own words "DescriptionRewards [category = ..." (the pictures
+    // kept with each container's answer are read with it).
     // Only reads; nothing is changed, kept or sent.
     const REWARD_TEXT = /^DescriptionRewards \[category = (\w+) count = (-?\d+) description = [\s\S]*? name = ([\s\S]*) preview = (?:[\s\S]* probability = (\S+) rewardType = (\S+) )?/;
 
@@ -4625,22 +4679,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const proto: unknown = Object.getPrototypeOf(entry);
         const writes = isObject(proto) && proto !== Object.prototype ? plainField(proto, 'toString') : null;
         return typeof writes === 'function' && Function.prototype.toString.call(writes).includes('DescriptionRewards [');
-    }
-
-    function possibleRewards(): KaspReward[] {
-        const tile = document.querySelector(`${dot(GAME_CLASS.containersContent)} ${REWARD_TILE_SELECTOR}`);
-        if (tile === null) return [];
-        const budget = { left: MAX_REWARD_OBJECTS };
-        let fiber = fiberOf(tile);
-        for (let up = 0; up < MAX_REWARD_FIBERS && isObject(fiber); up++) {
-            const component = fiber['stateNode'];
-            if (isObject(component) && !(component instanceof Node)) {
-                const found = findRewardList(component, (list) => (isRewardClass(list[0]) ? '' : null), budget);
-                if (found !== null) return found.list.flatMap(readReward);
-            }
-            fiber = fiber['return'];
-        }
-        return [];
     }
 
     function readReward(entry: unknown): KaspReward[] {
@@ -4653,11 +4691,61 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return [{ name: name.slice(0, MAX_CARD_NAME_LENGTH), count: Number(count), rank, picture, chance: Number(chance) || 0, type: type ?? '' }];
     }
 
-    window.__kaspPossibleRewards = () => {
+    // The rewards the server gave for the last opening (patchContainerOpen), read from the store's list of ContainerGivenItem objects by what
+    // their class writes of itself; null while there is no store, failed when the store says the opening failed. Only reads.
+    const GIVEN_TEXT = /^ContainerGivenItem \[category = (\w+) count = (-?\d+) [\s\S]*? name = ([\s\S]*) rewardType = (\S*) \]$/;
+    function isGiven(entry: unknown): entry is object {
+        return isObject(entry) && String(entry).startsWith('ContainerGivenItem [');
+    }
+    function readGiven(entry: unknown): KaspReward[] {
+        if (!isGiven(entry)) return [];
+        const [, rank, count, name, type] = GIVEN_TEXT.exec(String(entry)) ?? [];
+        const picture = Object.getOwnPropertyNames(entry)
+            .map((field) => readPictureUrl(plainField(entry, field)))
+            .find((address) => address !== null);
+        if (rank === undefined || name === undefined || picture === undefined || picture === null) return [];
+        return [{ name: name.slice(0, MAX_CARD_NAME_LENGTH), count: Number(count), rank, picture, chance: 0, type: type ?? '' }];
+    }
+    // Why a given reward could not be read, for the status line: whether its text has the expected shape, and what text its picture's
+    // methods (no arguments) give, with the address's host.
+    function whyUnread(entry: unknown): string {
+        const text = String(entry);
+        const shape = GIVEN_TEXT.test(text) ? 'text ok' : `text does not match: ${text.slice(0, 120)}`;
+        const found: string[] = [];
+        if (!isObject(entry)) return `${shape}; not an object`;
+        for (const field of Object.getOwnPropertyNames(entry)) {
+            const picture = plainField(entry, field);
+            if (!isObject(picture)) continue;
+            let proto: unknown = Object.getPrototypeOf(picture);
+            for (let depth = 0; depth < PICTURE_METHOD_DEPTH && isObject(proto) && proto !== Object.prototype; depth++) {
+                for (const name of Object.getOwnPropertyNames(proto)) {
+                    const method = Object.getOwnPropertyDescriptor(proto, name)?.value as unknown;
+                    if (name === 'constructor' || typeof method !== 'function' || method.length !== 0) continue;
+                    try {
+                        const value: unknown = Reflect.apply(method as PictureMethod, picture, []);
+                        if (typeof value === 'string' && value.includes('/')) found.push(`${field}.${name}() = ${value.slice(0, 100)}`);
+                    } catch {
+                        // not this one
+                    }
+                }
+                proto = Object.getPrototypeOf(proto);
+            }
+        }
+        return `${shape}; picture texts: ${found.length === 0 ? 'none' : found.slice(0, 4).join(' | ')}`;
+    }
+    window.__kaspContainerOpened = () => {
         try {
-            return possibleRewards();
-        } catch {
-            return [];
+            const state = window.__kaspContainerState?.();
+            if (state === null || state === undefined) return null;
+            const failed = /openingFailed=true/.test(state.text);
+            if (!isObject(state.rewards)) return { failed, rewards: [] };
+            const found = findRewardList(state.rewards, (list) => (isGiven(list[0]) ? '' : null), { left: MAX_REWARD_OBJECTS });
+            const list = found?.list ?? [];
+            const rewards = list.flatMap(readGiven);
+            const lost = list.find((entry) => readGiven(entry).length === 0);
+            return lost === undefined ? { failed, rewards } : { failed, rewards, error: `${list.length - rewards.length} of ${list.length} rewards unread, the first: ${whyUnread(lost)}` };
+        } catch (e) {
+            return { failed: false, rewards: [], error: e instanceof Error ? e.message : String(e) };
         }
     };
 

@@ -432,9 +432,13 @@ interface KaspReward {
 
 interface Window {
     __kaspPage?: KaspPageSettings;
-    // The possible rewards of the container picked on the Containers screen, read from the game's own list (injector.ts); empty when
-    // the list is not there.
-    __kaspPossibleRewards?: () => KaspReward[];
+    // The real opening (injector.ts, patchContainerOpen): opens the picked container of this kind (0 Common, 1 Rare, 2 Epic, 3 Legendary)
+    // the way the game's own Open more does; answers the amount, 0 when it is not the picked one or has no keys, -1 on an error.
+    __kaspContainerOpen?: (kind: number) => number;
+    // the store's rewards list and its description, for the reader below
+    __kaspContainerState?: () => { readonly rewards: unknown; readonly text: string } | null;
+    // the server's rewards of the last opening; null while the store cannot be read
+    __kaspContainerOpened?: () => { readonly failed: boolean; readonly rewards: readonly KaspReward[]; readonly error?: string } | null;
     // The game's ask for a container's possible rewards (injector.ts, patchContainerRewards): type is the container's, server the
     // network half that asks; false: answered from memory, nothing is sent.
     __kaspRewardsAsk?: (type: unknown, server: object) => boolean;

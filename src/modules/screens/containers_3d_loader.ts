@@ -27,11 +27,9 @@
 // The sign "Hold to open": the mouse wheel held down anywhere over the screen, or the left button on
 // the sign, opens the lid to look inside, and held again shuts it. It has nothing to do with the key and the rewards, and the lid stays as
 // it is until then. A short press does nothing.
-// While the opening is a pretend one (build-plan 47d, for the owner's checks), the key in its hole starts src/container_show.ts with
-// made-up rewards out of the container's own possible ones: nothing is sent to the game's server and no key is used. As many as the
-// game would open (openAmount), counted from the keys the kind's tab shows less the ones the pretend openings of this visit took, so Open
-// more goes away as the game's would; with no keys at all one container, so it can still be tried.
-import { containerShow, openAmount, pretendRewards } from '../../container_show';
+// The key in its hole opens the picked container for real, the way the game's own Open more does (build-plan 47c step 4 and 47d), and
+// src/container_show.ts shows the server's rewards.
+import { containerShow, openAmount } from '../../container_show';
 import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
@@ -133,7 +131,6 @@ startBox('containers-3d', (feature) => {
 
     function leave(): void {
         left = true;
-        pretendUsed.clear();
         // closed, so a landing cut short does not go on at the next visit
         audio?.close().catch(() => {});
         audio = null;
@@ -357,11 +354,20 @@ startBox('containers-3d', (feature) => {
         event.stopPropagation();
     }
 
-    // The key is in and the lid opens: the pretend opening. Without the list of possible rewards the key just comes back.
+    // The key is in and the lid opens: the real opening. The game opens the picked container the way its own Open more does
+    // (__kaspContainerOpen, injector.ts), the amount by its own sum of the keys; the server's rewards come into the game's store and are
+    // shown here when they come. A failure, no answer, or no hook: a message, and the key comes back.
     const OPEN_MS = 2500;
+    const ANSWER_MS = 15000;
+    const ASK_MS = 150;
+    const FAILED_MS = 3500;
+    const FAILED = { EN: 'The containers could not be opened', RU: 'Не удалось открыть контейнеры' } as const;
     const rewardShow = containerShow(feature);
     let returning = 0;
+    let asking = 0;
+    let failNote: HTMLElement | null = null;
     function endShow(): void {
+        feature.clear(asking);
         rewardShow.stop();
         scene?.showReward(null);
         root.removeAttribute(SHOW_MARK);
@@ -372,34 +378,65 @@ startBox('containers-3d', (feature) => {
         const count = parseInt(tab?.querySelector(':scope > span')?.textContent ?? '', 10);
         return Number.isNaN(count) ? 0 : count;
     }
-    const pretendUsed = new Map<ContainerKind, number>();
+    function failed(host: Element | null, why: string): void {
+        lastShow = why;
+        failNote?.remove();
+        failNote = document.createElement('div');
+        failNote.className = 'kasp-cns-failed';
+        failNote.textContent = FAILED[window.__kaspPage?.language() ?? 'EN'];
+        host?.append(failNote);
+        const shown = failNote;
+        feature.timeout(() => shown.remove(), FAILED_MS);
+        returning = feature.timeout(() => scene?.returnKey(), OPEN_MS);
+    }
     const seated = feature.guard((kind: ContainerKind) => {
-        const keysLeft = Math.max(0, keysOf(kind) - (pretendUsed.get(kind) ?? 0));
-        const amount = Math.max(1, openAmount(kind, keysLeft));
-        pretendUsed.set(kind, (pretendUsed.get(kind) ?? 0) + amount);
-        const rewards = pretendRewards(window.__kaspPossibleRewards?.() ?? [], Math.random, amount);
         const host = pictureBox?.closest(having(GAME_CLASS.containersContent)) ?? null;
-        lastShow = `${rewards.length} made-up rewards, ${Math.max(0, keysLeft - amount)} ${kind} keys keysLeft`;
-        if (rewards.length === 0 || host === null) {
-            returning = feature.timeout(() => scene?.returnKey(), OPEN_MS);
+        const before = window.__kaspContainerOpened?.()?.failed ?? false;
+        const keysBefore = keysOf(kind);
+        const amount = window.__kaspContainerOpen?.(CONTAINER_KINDS.indexOf(kind)) ?? -1;
+        if (amount <= 0) {
+            failed(host, amount === 0 ? `${kind}: not opened, no keys or not the picked container` : `${kind}: not opened, the game's open cannot be reached`);
             return;
         }
-        root.setAttribute(SHOW_MARK, '');
-        rewardShow.start(host, rewards, {
-            over: () => {
-                endShow();
-                scene?.returnKey();
-            },
-            // the key comes out, goes in again by itself and the lid opens: the next show starts from seated
-            more:
-                keysLeft > amount
-                    ? () => {
-                          endShow();
-                          scene?.returnKey(true);
-                      }
-                    : null,
-            skip: kind !== 'legendary',
-        });
+        lastShow = `${kind}: ${amount} asked, waiting for the server`;
+        const from = performance.now();
+        const ask = (): void => {
+            const now = window.__kaspContainerOpened?.() ?? null;
+            const rewards = now?.rewards ?? [];
+            if (rewards.length === 0) {
+                if ((now?.failed === true && !before) || performance.now() - from > ANSWER_MS) {
+                    // what the game's store holds now, for the status line
+                    const text = window.__kaspContainerState?.()?.text ?? '(the store cannot be read)';
+                    const field = (name: string): string => new RegExp(`${name}=(\\[[^\\]]{0,160}\\]?|\\{[^}]{0,160}\\}?|[^,)]*)`).exec(text)?.[1] ?? '?';
+                    const seen = `keys ${keysBefore} before, ${keysOf(kind)} now; store: rewards=${field('rewards')}, isOpening=${field('isOpening')}, openingFailed=${field('openingFailed')}, keys=${field('keys')}`;
+                    failed(host, `${kind}: ${amount} asked, ${now?.failed === true ? 'the server said it failed' : 'no answer'}; ${now === null ? 'reader: no store' : now.error === undefined ? 'reader ok' : `reader error: ${now.error}`}; ${seen}`);
+                }
+                else asking = feature.timeout(ask, ASK_MS);
+                return;
+            }
+            lastShow = `${kind}: ${amount} opened, ${rewards.length} rewards in ${Math.round(performance.now() - from)} ms`;
+            if (host === null) {
+                returning = feature.timeout(() => scene?.returnKey(), OPEN_MS);
+                return;
+            }
+            root.setAttribute(SHOW_MARK, '');
+            rewardShow.start(host, rewards, {
+                over: () => {
+                    endShow();
+                    scene?.returnKey();
+                },
+                // the key comes out, goes in again by itself and the lid opens: the next opening starts from seated
+                more: () =>
+                    openAmount(kind, keysOf(kind)) > 0
+                        ? () => {
+                              endShow();
+                              scene?.returnKey(true);
+                          }
+                        : null,
+                skip: kind !== 'legendary',
+            });
+        };
+        ask();
     });
     // While the rewards show, the game's own keys of this screen (open, the next kind, the rewards window) rest: one of them opens real
     // containers. Z and X, the keys of the game's OPEN, rest whenever the 3D container stands there (owner 2026-12-20): only the 3D key

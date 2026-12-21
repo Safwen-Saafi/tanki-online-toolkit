@@ -1,12 +1,12 @@
-// The rewards out of the 3D container (build-plan 47d): the order and the waits of the show, the pretend opening's list, and the
-// reader of the game's own list of possible rewards, on classes that write themselves as the game's do (main.3c2ed6ee.js).
+// The rewards out of the 3D container (build-plan 47d): the order and the waits of the show, the opening's amount, and the
+// reader of the rewards the server gave, on classes that write themselves as the game's do (main.3c2ed6ee.js).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { build } from 'esbuild';
 import { openPage, ROOT } from './page.mjs';
 
 const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts'; export { CARD_EFFECT_IDS, cardEffectOf } from './src/card_effects.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
-const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, openAmount, pretendRewards, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, openAmount, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const FRAME = 1 / 60;
 const reward = (rank, name = rank, chance = 1) => ({ name, count: 1, rank, picture: `https://s.eu.tankionline.com/${name}/image.webp`, chance, type: 'paint' });
@@ -38,25 +38,13 @@ test('a picture still loading holds the glow, and no rewards go straight to the 
     assert.equal(play([]).end, 0);
 });
 
-test('the pretend opening gives as many rewards as asked, drawn with the odds of the game', () => {
-    const names = (possible) => {
-        let n = 0;
-        return pretendRewards(possible, () => (n++ + 0.5) / 15, 15).map(({ name }) => name).join('');
-    };
-    assert.equal(names([reward('COMMON', 'a', 80), reward('EPIC', 'b', 20)]), 'aaaaaaaaaaaabbb');
-    // odds that cannot be read: each one the same
-    assert.equal(names([reward('COMMON', 'a', 0), reward('EPIC', 'b', 0), reward('RARE', 'c', 0)]), 'aaaaabbbbbccccc');
-    assert.equal(pretendRewards([reward('RARE')], () => 1, 40).length, 40);
-    assert.deepEqual(pretendRewards([], Math.random, 15), []);
-    assert.equal(RANKS.length, 6);
-});
-
 test("one opening takes as many containers as the game's own sum", () => {
     assert.equal(openAmount('common', 40), 15);
     assert.equal(openAmount('epic', 7), 7);
     assert.equal(openAmount('rare', 100), 100);
     assert.equal(openAmount('legendary', 5), 1);
     for (const kind of ['common', 'rare', 'epic', 'legendary']) assert.equal(openAmount(kind, 0), 0);
+    assert.equal(RANKS.length, 6);
 });
 
 test("the cards at the end stand in the game's own rows", () => {
@@ -84,34 +72,38 @@ test("the card effect is the saved one, and Lightning for anything else", () => 
     for (const other of [null, '', 'toString']) assert.equal(cardEffectOf(other), 'lightning');
 });
 
-test("the possible rewards are read from the game's own list, from a tile on the Containers screen", async () => {
+test("the opened rewards are read from the game's store, and a failed opening says so", async () => {
     class Rank { constructor(word) { this.k3_1 = 3; this.word = word; } toString() { return this.word; } }
     class Picture { constructor(address) { this.x_1 = { address }; } r95() { return this.x_1.address; } toString() { return 'ResourceImage@1'; } }
-    class Description {
-        constructor(rank, count, description, name, address) {
-            Object.assign(this, { oce_1: new Rank(rank), pce_1: count, qce_1: description, rce_1: name, sce_1: new Picture(address), tce_1: 1.5, uce_1: 'PAINT' });
+    // ContainerGivenItem, as main.3c2ed6ee.js writes it of itself
+    class Given {
+        constructor(rank, count, name, address, type) {
+            Object.assign(this, { cce_1: new Rank(rank), dce_1: count, ece_1: null, fce_1: 7, gce_1: new Picture(address), hce_1: name, ice_1: type });
         }
-        m() { return this.rce_1; }
         toString() {
-            var t = 'DescriptionRewards [';
-            return (t = (t = (t = (t = (t = (t = (t = (t = t + 'category = ' + this.oce_1.toString() + ' ') + 'count = ' + this.pce_1 + ' ') + 'description = ' + this.qce_1 + ' ') + 'name = ' + this.m() + ' ') + 'preview = ' + this.sce_1 + ' ') + 'probability = ' + this.tce_1 + ' ') + 'rewardType = ' + this.uce_1 + ' ') + ']');
+            return `ContainerGivenItem [category = ${this.cce_1} count = ${this.dce_1} garageItemCategory = null garageItemId = ${this.fce_1} image = ${this.gce_1} name = ${this.hce_1} rewardType = ${this.ice_1} ]`;
         }
     }
     const address = (n) => `https://s.eu.tankionline.com/537/${n}/image.webp`;
-    const all = [new Description('COMMON', 250, 'Some\ntext', 'Double damage', address(1)), new Description('EXOTIC', 1, null, 'A name [x]', address(2))];
-    // the screen's component: a short random list, and the full one
-    const component = { xau_1: { i1nl_1: { a1_1: [all[1]] }, h1nl_1: { a1_1: all } } };
     const { page } = await openPage();
-    const tile = { __reactFiber$abc: { stateNode: null, return: { stateNode: component, return: null } } };
-    const find = page.document.querySelector;
-    page.document.querySelector = (selector) => (selector.includes('RewardCardComponentStyle') ? tile : find.call(page.document, selector));
-    const read = JSON.parse(JSON.stringify(page.__kaspPossibleRewards()));
-    assert.deepEqual(read, [
-        { name: 'Double damage', count: 250, rank: 'COMMON', picture: address(1), chance: 1.5, type: 'PAINT' },
-        { name: 'A name [x]', count: 1, rank: 'EXOTIC', picture: address(2), chance: 1.5, type: 'PAINT' },
-    ]);
-    page.document.querySelector = () => null;
-    assert.equal(page.__kaspPossibleRewards().length, 0);
+    let state = null;
+    page.__kaspContainerState = () => state;
+    assert.equal(page.__kaspContainerOpened(), null);
+    state = { rewards: { array_1: [new Given('RARE', 500, 'Crystals', address(1), 'crystals'), new Given('EPIC', 1, 'A [name]', address(2), '')] }, text: 'LootBoxes(openingFailed=false, isOpening=true)' };
+    assert.deepEqual(JSON.parse(JSON.stringify(page.__kaspContainerOpened())), {
+        failed: false,
+        rewards: [
+            { name: 'Crystals', count: 500, rank: 'RARE', picture: address(1), chance: 0, type: 'crystals' },
+            { name: 'A [name]', count: 1, rank: 'EPIC', picture: address(2), chance: 0, type: '' },
+        ],
+    });
+    // the test server's addresses come from the page
+    Object.defineProperty(page.document, 'baseURI', { value: 'https://test.tankionline.com/play/', configurable: true });
+    state = { rewards: { array_1: [new Given('COMMON', 3, 'Nitro', '../resources/537/1/image.webp', 'nitro')] }, text: 'LootBoxes(openingFailed=false)' };
+    const [read] = page.__kaspContainerOpened().rewards;
+    assert.equal(read.picture, 'https://test.tankionline.com/resources/537/1/image.webp');
+    state = { rewards: { array_1: [] }, text: 'LootBoxes(openingFailed=true)' };
+    assert.deepEqual(JSON.parse(JSON.stringify(page.__kaspContainerOpened())), { failed: true, rewards: [] });
 });
 
 test("a reward's picture is cut to what is drawn of it, so every reward fills the same box", () => {
