@@ -120,6 +120,12 @@ const GLOW = 0.7;
 const LEAVE = 0.03; // the tip stands this far out of the hole before it goes in (m)
 const LINE_UP_S = 0.18;
 const GO_IN_S = 0.45;
+// Open more (owner 2026-12-21): the key comes back in its floating place with a soft fade-in, then glides on a gentle arc to the front of
+// its keyhole and goes in as by hand. My numbers.
+const FADE_S = 1;
+const FADE_FROM = 0.55; // of its size
+const GLIDE_S = 1.1;
+const GLIDE_LIFT = 0.06; // m over the straight way, in the middle of the glide
 // Coming out (owner 2026-12-21: no more the going in played backwards): a key turned in its hole turns back first, then it is pulled
 // out along the hole, slowly at first and faster as it frees itself, and it carries that speed on into one smooth arc to its floating
 // place, slowing down to it, while it turns upright and takes its floating size.
@@ -166,8 +172,11 @@ export interface ContainerKey {
     readonly take: (mouse: Vector3) => void;
     // true: let go over the keyhole, so it goes in
     readonly letGo: (overHole: boolean) => void;
-    // shuts the lid, then the key comes out and flies home
-    readonly takeBack: () => void;
+    // wears its see-through twins (on) or its own materials (off): only to build their graphics programs while it loads
+    readonly ghosts: (on: boolean) => void;
+    readonly free: () => void;
+    // shuts the lid, then the key comes out and flies home; more: and from there into its hole again by itself (Open more)
+    readonly takeBack: (more: boolean) => void;
     // at once back to floating, wherever it is
     readonly reset: () => void;
     readonly move: (step: KeyStep) => void;
@@ -203,13 +212,29 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
     const out = new Vector3(0, Math.cos(rad(seat.lean)), Math.sin(rad(seat.lean)));
     dress(model, sharpness, false);
     const cut = new Plane(Z.clone(), FAR);
+    // Each part has a see-through twin, worn only while the key fades in (Open more). A see-through material is drawn by a graphics
+    // program of its own, so the twins are made here and their programs built with the key's own (ghosts), never in the middle of the show.
+    // The twin shares the part's pictures: no extra graphics memory.
+    const parts: { readonly mesh: Mesh; readonly own: MeshStandardMaterial; readonly twin: MeshStandardMaterial }[] = [];
     model.traverse((o) => {
         if (!(o instanceof Mesh)) return;
         const material: unknown = o.material;
         if (!(material instanceof MeshStandardMaterial)) return;
         material.clippingPlanes = [cut];
         material.clipShadows = true;
+        const twin = material.clone();
+        twin.clippingPlanes = [cut];
+        twin.transparent = true;
+        parts.push({ mesh: o, own: material, twin });
     });
+    function seeThrough(opacity: number): void {
+        for (const { mesh, own, twin } of parts) {
+            mesh.material = opacity < 1 ? twin : own;
+            twin.opacity = opacity;
+            // nearly invisible, it hides nothing behind it
+            twin.depthWrite = opacity > 0.5;
+        }
+    }
     const holder = new Group();
     const centre = new Group();
     const own = new Group();
@@ -241,6 +266,13 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
     let since = 0;
     let inHole = false;
     let lidWhenShut: Matrix4 | null = null;
+    // Open more: the key is gone from the hole at once and the lid shuts empty; then it fades in in its floating place and goes in by
+    // itself (owner 2026-12-21: never pulled out and flown home first)
+    let again = false;
+    let regrowing = false;
+    let fading = 0; // s since it began to fade in
+    let lineUp = LINE_UP_S; // how long it takes from where it was to the front of the hole
+    let arc = 0; // m it rises over the straight way there
 
     // The entrance's clock. Its container left before the key is whole: it starts anew the next time; after that: it is over.
     function enter(step: KeyStep): void {
@@ -267,8 +299,7 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
         return { at: out.clone().multiplyScalar(pull).add(hole), turn: angled(X, rad(lean)).multiply(angled(Y, (seat.flip ? Math.PI : 0) + rad(turn))), size: seat.size };
     }
     const OUTSIDE = seat.stop * seat.size + LEAVE;
-    const GOING_S = LINE_UP_S + GO_IN_S;
-    const ALL_S = GOING_S + (seat.end !== seat.lean ? 0.35 : seat.turn !== 0 ? 0.4 : 0.1);
+    const SETTLE_S = seat.end !== seat.lean ? 0.35 : seat.turn !== 0 ? 0.4 : 0.1;
 
     function put(): void {
         holder.position.copy(now.at);
@@ -278,16 +309,21 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
 
     function goIn(dt: number): void {
         since += dt;
-        const go = between(since, LINE_UP_S, GOING_S);
-        const last = soft(between(since, GOING_S, ALL_S));
+        const going = lineUp + GO_IN_S;
+        const all = going + SETTLE_S;
+        const go = between(since, lineUp, going);
+        const last = soft(between(since, going, all));
         const to = atHole(OUTSIDE * (1 - go * go * (2 - go)), MathUtils.lerp(seat.lean, seat.end, last), seat.turn * last);
-        const line = soft(between(since, 0, LINE_UP_S));
+        const t = between(since, 0, lineUp);
+        // the glide eases in and out more softly than the hand's short line-up
+        const line = arc > 0 ? t * t * t * (t * (6 * t - 15) + 10) : soft(t);
         now.at.lerpVectors(from.at, to.at, line);
+        now.at.y += arc * Math.sin(Math.PI * line);
         now.turn.slerpQuaternions(from.turn, to.turn, line);
         now.size = MathUtils.lerp(from.size, to.size, line);
         inHole = go > 0;
         put();
-        if (since < ALL_S) return;
+        if (since < all) return;
         state = 'seated';
         if (seat.onLid) rig.lid.attach(holder);
         rig.open();
@@ -337,6 +373,15 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
         now.size = MathUtils.lerp(start.size, end.size, soft(s));
         put();
         if (s >= 1) state = 'home';
+    }
+
+    // into the hole by itself, from where it is, as a hand would put it
+    function flyIn(): void {
+        state = 'in';
+        since = 0;
+        lineUp = GLIDE_S;
+        arc = GLIDE_LIFT;
+        from = { at: now.at.clone(), turn: now.turn.clone(), size: now.size };
     }
 
     // The camera was turned round the container: the key goes round with it, so it keeps its place on the screen.
@@ -408,8 +453,13 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
 
     return {
         holder,
-        state: () => state,
-        ready: () => state === 'home' && (magic === null ? shown > 0.9 : magicAt(magicTime).stands),
+        ghosts: (on) => seeThrough(on ? 0.5 : 1),
+        free() {
+            for (const { twin } of parts) twin.dispose();
+        },
+        // while it grows back for Open more it is already on its way in: busy, not to be taken
+        state: () => (regrowing ? 'in' : state),
+        ready: () => state === 'home' && !regrowing && (magic === null ? shown > 0.9 : magicAt(magicTime).stands),
         middle,
         light: () => (magic === null || magicTime === 0 ? null : { at: middle().sub(slot.position), colour: seat.colour, strength: magicAt(magicTime).light }),
         take(mouse) {
@@ -425,14 +475,21 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
             }
             state = 'in';
             since = 0;
+            lineUp = LINE_UP_S;
+            arc = 0;
             from = { at: now.at.clone(), turn: now.turn.clone(), size: now.size };
         },
-        takeBack() {
+        takeBack(more) {
             if (state !== 'seated') return;
+            again = more;
+            // Open more: gone from the hole at once, so the lid shuts empty
+            if (more) shown = 0;
             state = 'shutting';
             rig.shut();
         },
         reset() {
+            if (again || regrowing) seeThrough(1);
+            again = regrowing = false;
             if (state === 'home') return;
             state = 'home';
             inHole = false;
@@ -442,11 +499,31 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
         move(step) {
             goRound(step.face);
             enter(step);
-            if (magic === null) shown += ((step.here ? 1 : 0) - shown) * Math.min(1, step.dt * 9);
+            if (again) shown = 0;
+            else if (regrowing) {
+                fading += step.dt;
+                const f = soft(Math.min(1, fading / FADE_S));
+                shown = MathUtils.lerp(FADE_FROM, 1, f);
+                seeThrough(f);
+            } else if (magic === null) shown += ((step.here ? 1 : 0) - shown) * Math.min(1, step.dt * 9);
             if (state === 'shutting' && rig.isShut()) {
                 slot.attach(holder);
-                state = 'out';
+                state = again ? 'home' : 'out';
                 since = 0;
+                if (again) {
+                    again = false;
+                    regrowing = true;
+                    fading = 0;
+                    inHole = false;
+                    placed = false; // it stands in its floating place at once
+                    shown = FADE_FROM;
+                    seeThrough(0);
+                }
+            }
+            if (regrowing && state === 'home' && fading >= FADE_S) {
+                regrowing = false;
+                seeThrough(1);
+                flyIn();
             }
             if (state === 'in') goIn(step.dt);
             else if (state === 'out') comeOut(step);

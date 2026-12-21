@@ -62,6 +62,8 @@ export interface Containers3d {
     readonly showReward: (step: ShowStep | null) => void;
     // the opening is on, from the lid's first move to the end of the summary: the container faces the player
     readonly opening: (on: boolean) => void;
+    // every container and key is loaded (see Stage.loaded)
+    readonly loaded: (done: boolean) => void;
     // how far down the page (px) the reward of the container in front ends, as the last drawing had it
     readonly underReward: () => number;
     // the key of the kind in front, with the mouse at this place on the page. overKey: the mouse is on it and it can be taken
@@ -75,8 +77,8 @@ export interface Containers3d {
     readonly canPeek: (kind: ContainerKind) => boolean;
     readonly peeked: (kind: ContainerKind) => boolean;
     readonly peek: (kind: ContainerKind) => void;
-    // the seated key comes out again, after the lid has shut
-    readonly returnKey: () => void;
+    // the seated key comes out again, after the lid has shut; more: then it goes in again by itself and the lid opens anew (Open more)
+    readonly returnKey: (more?: boolean) => void;
     // a key is in use: in the hand, on its way in or out, or in its keyhole
     readonly keyBusy: () => boolean;
     // every key at once back to floating, every lid shut
@@ -248,9 +250,18 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         const model = await read(`${kind}-key`);
         if (freed) return;
         const key = buildKey(kind, model, slots[kind], rig, renderer.capabilities.getMaxAnisotropy(), () => seated(kind), entered);
-        // the entrance's own programs too, so its first frames do not wait for them
+        // the entrance's own programs too, so its first frames do not wait for them, and those of its see-through fade (Open more)
         await stage.warm(kind, slots[kind]);
-        if (freed) return;
+        key.ghosts(true);
+        try {
+            await stage.warm(kind, slots[kind]);
+        } finally {
+            key.ghosts(false);
+        }
+        if (freed) {
+            key.free();
+            return;
+        }
         if (await put(key.holder, kind)) keys.set(kind, key);
     }
 
@@ -281,6 +292,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
             material.dispose();
         };
         for (const scene of stage.scenes) scene.traverse(dispose);
+        for (const key of keys.values()) key.free();
         for (const level of levels.values()) level.free();
         stage.free();
         roomLight?.dispose();
@@ -342,6 +354,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         opening(on) {
             openingOn = on;
         },
+        loaded: (done) => stage.loaded(done),
         underReward() {
             const { foot, group } = stage.show(inFront);
             const camera = stage.camera(inFront);
@@ -365,8 +378,8 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
                 rigs.get(kind)?.open();
             }
         },
-        returnKey() {
-            for (const key of keys.values()) key.takeBack();
+        returnKey(more = false) {
+            for (const key of keys.values()) key.takeBack(more);
         },
         keyBusy: () => [...keys.values()].some((key) => key.state() !== 'home'),
         resetKeys() {

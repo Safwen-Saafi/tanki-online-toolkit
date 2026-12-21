@@ -120,5 +120,8 @@ export interface Stage {
     readonly first: (kind: ContainerKind) => void;
     // since: how long ago each container was let fall (s); one that still waits is not in it. open: its lid is up
     readonly render: (dt: number, since: ReadonlyMap<ContainerKind, number>, open: (kind: ContainerKind) => boolean) => void;
+    // every container and key is loaded: the room's fluid may pour into its doorways (owner 2026-12-21: before that it made the first
+    // moments lag, so the doorways stay empty and the fluid costs nothing until then)
+    readonly loaded: (done: boolean) => void;
     readonly free: () => void;
 }

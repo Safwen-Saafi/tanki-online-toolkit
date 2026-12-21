@@ -1016,6 +1016,32 @@ html[data-kasp-cn-show] :is(.ContainersComponentStyle-infoPanel, .ContainersComp
     border-color: var(--kasp-lu-edge-hover);
 }
 
+/* Open more beside Continue at the end, as the game's show has them; each button with its key in a small box (Space, Enter) */
+.kasp-cns-buttons {
+    display: flex;
+    gap: 1em;
+}
+
+.kasp-cns-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7em;
+    padding: 0 1.4em;
+}
+
+.kasp-cns-button[hidden] {
+    display: none;
+}
+
+.kasp-cns-key {
+    padding: 0.15em 0.5em;
+    border-radius: 0.3em;
+    background: rgb(255 255 255 / 0.16);
+    font-size: 0.75em;
+    letter-spacing: 0.04em;
+}
+
 /* the end: every reward at once on a card, in the middle of the screen. The cards' size and rows are the game's own
    (RewardCardComponentStyle and ReceivedRewardsComponentStyle, its 16 px being 1em). The look is "Lit from below", picked by the owner in a
    prototype with his numbers on 2026-12-20: solid 73, blur 8, edge 30, glow 100, round 8, space 10 (px at 1080p, where 1em is 14.4).

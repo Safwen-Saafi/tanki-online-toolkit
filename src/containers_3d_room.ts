@@ -59,6 +59,7 @@ const UP_AXIS = new Vector3(0, 1, 0);
 
 const FALL_FROM = 0.82; // a container falls, and a key comes, once this much of the flight to it is done
 const MIRROR = 0.24;
+const POUR_S = 1; // the fluid fills the doorways this long once everything is loaded (my number)
 const SHADOW = 0.42;
 const SHADOW_DETAIL = 2048;
 const FOLLOW = 0.7; // how much the lamps go round with a turned view, so a back is lit as well as a front
@@ -238,7 +239,7 @@ const ROOM_VERTEX = `
     }`;
 const ROOM_FRAGMENT = `
     varying float along; varying vec3 vp;
-    uniform vec4 spot[4]; uniform vec2 door[4]; uniform vec4 state[4]; uniform vec3 kinds[4]; uniform vec4 fluid[3]; uniform vec3 tone; uniform vec3 eye; uniform vec2 res;
+    uniform vec4 spot[4]; uniform vec2 door[4]; uniform vec4 state[4]; uniform vec3 kinds[4]; uniform vec4 fluid[3]; uniform float pour; uniform vec3 tone; uniform vec3 eye; uniform vec2 res;
     const vec2 HALFROOM = vec2(${HALF.x.toFixed(2)}, ${HALF.z.toFixed(2)}); const float CORNER = ${CORNER.toFixed(2)}, PANEL = ${PANEL.toFixed(5)};
     const float LOW = .13;
     float noise1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -291,7 +292,7 @@ const ROOM_FRAGMENT = `
         float within = smoothstep(soft + .004, -soft - .004, past);
         float w = exp(-pow(max(side - GATE, 0.), 2.) / .55); w *= w > .02 ? 1. : 0.;
         lit = max(lit, w * state[i].x); gate = max(gate, within);
-        float inside = smoothstep(0., F(11) + soft, -past) * smoothstep(0., F(11) + soft, y) * state[i].x;
+        float inside = smoothstep(0., F(11) + soft, -past) * smoothstep(0., F(11) + soft, y) * state[i].x * pour;
         if (inside > .002) poured += paint(i, vec2(across, y), soft) * inside * F(5) * (1. + F(9) * state[i].z);
       }
       float a = min(base, near), w = .011 + soft;
@@ -350,6 +351,9 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
     const states = CONTAINER_KINDS.map(() => new Vector4());
     // the room's fluid: the panel's numbers, read each frame, and how far each container's has swirled
     const fluid = [0, 1, 2].map(() => new Vector4());
+    // how full the doorways are: 0 until every model is loaded, then it pours in over about a second
+    const pouring = { value: 0 };
+    let poured = false;
     const swirled = CONTAINER_KINDS.map(() => 0);
     // the way each doorway stands from its container, in the room's own frame
     const doors = CONTAINER_KINDS.map((kind) => new Vector2(Math.sin(rad(spots[kind].way)), Math.cos(rad(spots[kind].way))));
@@ -382,6 +386,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
                       state: { value: states },
                       kinds: { value: CONTAINER_KINDS.map((kind) => new Vector3(...FIRES[kind])) },
                       fluid: { value: fluid },
+                      pour: pouring,
                       tone: { value: tone },
                       eye: { value: roomEye },
                       res: { value: buffer },
@@ -704,6 +709,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             // the room's doorways: lit as the eclipses are, their fluid brighter and swirling faster with the lid open; the soft shadow under
             // each container. The room goes round the container being opened with the camera (not with the mouse's drift).
             fluid.forEach((four, n) => four.fromArray(FLUID, n * 4));
+            pouring.value = poured ? Math.min(1, pouring.value + dt / POUR_S) : 0;
             const turned = straight.turn() + flyer.away().turn * MathUtils.clamp(straight.done(), 0, 1);
             pivot.set(spots[front].at[0], 0, spots[front].at[1]);
             swing.set(Math.cos(turned), Math.sin(turned));
@@ -721,6 +727,9 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             renderer.render(floor, camera);
             const far = (one: Place): number => one.at.distanceTo(camera.position);
             for (const one of inSight(since, false).sort((a, b) => far(b) - far(a))) renderer.render(one.scene, one.camera);
+        },
+        loaded(done) {
+            poured ||= done;
         },
         free() {
             space?.free();

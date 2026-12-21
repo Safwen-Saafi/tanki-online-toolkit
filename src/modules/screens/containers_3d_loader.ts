@@ -28,8 +28,10 @@
 // the sign, opens the lid to look inside, and held again shuts it. It has nothing to do with the key and the rewards, and the lid stays as
 // it is until then. A short press does nothing.
 // While the opening is a pretend one (build-plan 47d, for the owner's checks), the key in its hole starts src/container_show.ts with
-// made-up rewards out of the container's own possible ones: nothing is sent to the game's server and no key is used.
-import { containerShow, pretendRewards } from '../../container_show';
+// made-up rewards out of the container's own possible ones: nothing is sent to the game's server and no key is used. As many as the
+// game would open (openAmount), counted from the keys the kind's tab shows less the ones the pretend openings of this visit took, so Open
+// more goes away as the game's would; with no keys at all one container, so it can still be tried.
+import { containerShow, openAmount, pretendRewards } from '../../container_show';
 import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
@@ -131,6 +133,7 @@ startBox('containers-3d', (feature) => {
 
     function leave(): void {
         left = true;
+        pretendUsed.clear();
         // closed, so a landing cut short does not go on at the next visit
         audio?.close().catch(() => {});
         audio = null;
@@ -187,6 +190,7 @@ startBox('containers-3d', (feature) => {
         lastFrame = time;
         scene.showReward(rewardShow.step(dt));
         scene.opening(rewardShow.on());
+        scene.loaded(!loadingAll());
         scene.draw(time / 1000, dt, picked);
         if (rewardShow.on()) rewardShow.place(scene.underReward());
         signs?.show(viewState(scene));
@@ -362,24 +366,45 @@ startBox('containers-3d', (feature) => {
         scene?.showReward(null);
         root.removeAttribute(SHOW_MARK);
     }
-    const seated = feature.guard(() => {
-        const rewards = pretendRewards(window.__kaspPossibleRewards?.() ?? [], Math.random);
+    // the keys of a kind, as the number in its tab says (the game's own count)
+    function keysOf(kind: ContainerKind): number {
+        const tab = document.querySelector(having(GAME_CLASS.containersNav))?.getElementsByClassName(GAME_CLASS.menuItem)[CONTAINER_KINDS.indexOf(kind)];
+        const count = parseInt(tab?.querySelector(':scope > span')?.textContent ?? '', 10);
+        return Number.isNaN(count) ? 0 : count;
+    }
+    const pretendUsed = new Map<ContainerKind, number>();
+    const seated = feature.guard((kind: ContainerKind) => {
+        const keysLeft = Math.max(0, keysOf(kind) - (pretendUsed.get(kind) ?? 0));
+        const amount = Math.max(1, openAmount(kind, keysLeft));
+        pretendUsed.set(kind, (pretendUsed.get(kind) ?? 0) + amount);
+        const rewards = pretendRewards(window.__kaspPossibleRewards?.() ?? [], Math.random, amount);
         const host = pictureBox?.closest(having(GAME_CLASS.containersContent)) ?? null;
-        lastShow = `${rewards.length} made-up rewards`;
+        lastShow = `${rewards.length} made-up rewards, ${Math.max(0, keysLeft - amount)} ${kind} keys keysLeft`;
         if (rewards.length === 0 || host === null) {
             returning = feature.timeout(() => scene?.returnKey(), OPEN_MS);
             return;
         }
         root.setAttribute(SHOW_MARK, '');
-        rewardShow.start(host, rewards, () => {
-            endShow();
-            scene?.returnKey();
+        rewardShow.start(host, rewards, {
+            over: () => {
+                endShow();
+                scene?.returnKey();
+            },
+            // the key comes out, goes in again by itself and the lid opens: the next show starts from seated
+            more:
+                keysLeft > amount
+                    ? () => {
+                          endShow();
+                          scene?.returnKey(true);
+                      }
+                    : null,
+            skip: kind !== 'legendary',
         });
     });
     // While the rewards show, the game's own keys of this screen (open, the next kind, the rewards window) rest: one of them opens real
     // containers. Z and X, the keys of the game's OPEN, rest whenever the 3D container stands there (owner 2026-12-20): only the 3D key
     // opens, and the game's OPEN is hidden, not gone. A kind whose 3D failed keeps its OPEN and its keys.
-    const SCREEN_KEYS = new Set(['KeyZ', 'KeyX', 'KeyQ', 'KeyE', 'KeyF', 'Enter', 'Space', 'ArrowLeft', 'ArrowRight']);
+    const SCREEN_KEYS = new Set(['KeyZ', 'KeyX', 'KeyQ', 'KeyE', 'KeyF', 'Enter', 'NumpadEnter', 'Space', 'ArrowLeft', 'ArrowRight']);
     const OPEN_KEYS = new Set(['KeyZ', 'KeyX']);
     const SWITCH_KEYS = new Set(['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight']);
     const resting = (code: string): boolean =>
@@ -389,7 +414,10 @@ startBox('containers-3d', (feature) => {
             window,
             type,
             (event) => {
-                if (event instanceof KeyboardEvent && resting(event.code)) event.stopImmediatePropagation();
+                if (!(event instanceof KeyboardEvent) || !resting(event.code)) return;
+                event.stopImmediatePropagation();
+                // the show's own keys, as the game's show has them
+                if (type === 'keydown' && !event.repeat && rewardShow.key(event.code)) event.preventDefault();
             },
             { capture: true },
         );

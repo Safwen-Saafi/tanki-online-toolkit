@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { openPage, ROOT } from './page.mjs';
 
 const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts'; export { CARD_EFFECT_IDS, cardEffectOf } from './src/card_effects.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
-const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, pretendRewards, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, openAmount, pretendRewards, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const FRAME = 1 / 60;
 const reward = (rank, name = rank, chance = 1) => ({ name, count: 1, rank, picture: `https://s.eu.tankionline.com/${name}/image.webp`, chance, type: 'paint' });
@@ -38,17 +38,25 @@ test('a picture still loading holds the glow, and no rewards go straight to the 
     assert.equal(play([]).end, 0);
 });
 
-test('the pretend opening gives 15 rewards, drawn with the odds of the game', () => {
+test('the pretend opening gives as many rewards as asked, drawn with the odds of the game', () => {
     const names = (possible) => {
         let n = 0;
-        return pretendRewards(possible, () => (n++ + 0.5) / 15).map(({ name }) => name).join('');
+        return pretendRewards(possible, () => (n++ + 0.5) / 15, 15).map(({ name }) => name).join('');
     };
     assert.equal(names([reward('COMMON', 'a', 80), reward('EPIC', 'b', 20)]), 'aaaaaaaaaaaabbb');
     // odds that cannot be read: each one the same
     assert.equal(names([reward('COMMON', 'a', 0), reward('EPIC', 'b', 0), reward('RARE', 'c', 0)]), 'aaaaabbbbbccccc');
-    assert.equal(pretendRewards([reward('RARE')], () => 1).length, 15);
-    assert.deepEqual(pretendRewards([], Math.random), []);
+    assert.equal(pretendRewards([reward('RARE')], () => 1, 40).length, 40);
+    assert.deepEqual(pretendRewards([], Math.random, 15), []);
     assert.equal(RANKS.length, 6);
+});
+
+test("one opening takes as many containers as the game's own sum", () => {
+    assert.equal(openAmount('common', 40), 15);
+    assert.equal(openAmount('epic', 7), 7);
+    assert.equal(openAmount('rare', 100), 100);
+    assert.equal(openAmount('legendary', 5), 1);
+    for (const kind of ['common', 'rare', 'epic', 'legendary']) assert.equal(openAmount(kind, 0), 0);
 });
 
 test("the cards at the end stand in the game's own rows", () => {
