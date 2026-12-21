@@ -3,9 +3,10 @@
 export const CONTAINER_KINDS = ['common', 'rare', 'epic', 'legendary'] as const;
 export type ContainerKind = (typeof CONTAINER_KINDS)[number];
 
-// The 3D looks of the Containers screen (setting kasp_containerslook, read each time the screen opens; containers_3d_space.ts draws them):
-// the eclipse, or the space look with an object of its own behind each container (owner 2026-12-21; the eclipse stays the default).
-export const CONTAINERS_LOOKS = ['eclipse', 'space'] as const;
+// The 3D looks of the Containers screen (setting kasp_containerslook, read each time the screen opens): the eclipse, the room with a
+// doorway full of fluid behind each container (containers_3d_room.ts draws it), or the space look with an object of its own behind each container
+// (containers_3d_space.ts draws the eclipse and the space look; owner 2026-12-21; the eclipse stays the default).
+export const CONTAINERS_LOOKS = ['eclipse', 'fluid', 'space'] as const;
 export type ContainersLook = (typeof CONTAINERS_LOOKS)[number];
 export const CONTAINERS_LOOK_KEY = 'kasp_containerslook';
 export const CONTAINERS_LOOK_FALLBACK: ContainersLook = 'eclipse';

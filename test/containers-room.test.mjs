@@ -16,7 +16,7 @@ const { buildFlyer, buildRoom, CONTAINER_KINDS, holdToOpen, LENS, Mesh, MeshStan
 const FRAME = 1 / 60;
 const rad = (degrees) => (degrees * Math.PI) / 180;
 
-function room() {
+function room(look) {
     const drawn = [];
     let target = null;
     const renderer = {
@@ -34,7 +34,7 @@ function room() {
         compileAsync: async () => {},
         render: (scene, camera) => drawn.push({ scene, shadows: renderer.shadowMap.autoUpdate, at: camera.position.clone(), onScreen: target === null }),
     };
-    const stage = buildRoom(renderer, { hue: null });
+    const stage = buildRoom(renderer, { hue: null, look });
     stage.size(1920, 1080);
     const nameOf = (scene) => CONTAINER_KINDS.find((kind) => stage.scene(kind) === scene) ?? (scene === stage.scenes[0] ? 'sky' : scene === stage.scenes[1] ? 'floor' : 'other');
     return { stage, drawn, nameOf };
@@ -429,4 +429,38 @@ test('the floor is there only round the container in front, and its soft shadow 
         stage.render(FRAME, new Map([['epic', 3]]), () => false);
     }
     assert.ok(floor().rare.z > 0.99 && floor().epic.z < 0.01 && floor().epic.w < 0.01);
+});
+
+test('the fluid look draws its room with fluid in the doorway behind each container, each on a side of its own, swirling faster with the lid open, and no universe', () => {
+    const { stage, drawn } = room('fluid');
+    assert.equal(stage.scenes.length, 1 + CONTAINER_KINDS.length, 'the floor scene and one scene a container, no sky');
+    const [walls] = stage.scenes[0].children;
+    const { kinds, fluid, state, spot } = walls.material.uniforms;
+    assert.ok(walls.geometry.getAttribute('way') !== undefined && kinds.value.length === 4 && fluid.value.length === 3);
+    const ways = spot.value.map((one) => Math.round((Math.atan2(one.z, one.w) * 180) / Math.PI));
+    assert.deepEqual(ways, [0, 90, 180, -90], 'each container looks at a side of the room of its own');
+    stage.arrive('rare');
+    stage.move(FRAME, 'rare');
+    stage.render(FRAME, new Map(), () => false);
+    assert.equal(drawn.filter((one) => one.onScreen)[0]?.scene, stage.scenes[0], 'the room is drawn first');
+    assert.equal(fluid.value[0].x, 1.7, "the panel's numbers reach the room");
+    const rare = state.value[CONTAINER_KINDS.indexOf('rare')];
+    const swirl = (open) => {
+        const from = rare.w;
+        for (let t = 0; t < 1; t += FRAME) {
+            stage.move(FRAME, 'rare');
+            stage.render(FRAME, new Map(), (kind) => open && kind === 'rare');
+        }
+        return rare.w - from;
+    };
+    const shut = swirl(false);
+    swirl(true);
+    const opened = swirl(true);
+    assert.ok(shut > 0.04 && opened > shut * 2.5 && rare.z > 0.95, `swirled ${shut} shut, ${opened} open`);
+    for (let t = 0; t < 3; t += FRAME) {
+        stage.move(FRAME, 'rare', true);
+        stage.render(FRAME, new Map(), () => true);
+    }
+    const { swing } = walls.material.uniforms;
+    assert.ok(Math.abs(Math.atan2(swing.value.y, swing.value.x) + (32 * Math.PI) / 180) < 0.02, 'the room goes round with the camera as the container comes to face the player');
 });

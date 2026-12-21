@@ -11,6 +11,7 @@ import type { ContainerKind } from './container_kinds';
 import type { ShowStep } from './container_show';
 import { buildFall } from './containers_3d_fall';
 import type { Fall } from './containers_3d_fall';
+import { openFluidPanel } from './containers_3d_fluid_tune';
 import { buildKey } from './containers_3d_key';
 import type { ContainerKey } from './containers_3d_key';
 import { takeLevels } from './containers_3d_levels';
@@ -101,6 +102,8 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(pictures);
 
     const stage = buildRoom(renderer, pick);
+    // the fluid doorways' tuning panel, while the owner tunes them
+    const closePanel = pick.look === 'fluid' ? openFluidPanel() : (): void => undefined;
     // what shines in the metal parts, made with the first container: the empty room stands there before
     let roomLight: WebGLRenderTarget | null = null;
     function lightRoom(): void {
@@ -258,6 +261,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
     }
 
     function freeAll(): void {
+        closePanel();
         pictures.dispose();
         for (const kind of CONTAINER_KINDS) stage.show(kind).set(null, kind, 0, stage.camera(kind));
         const dispose = (o: Object3D): void => {

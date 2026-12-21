@@ -5,13 +5,23 @@
 // of sight (a fade was ugly to the owner).
 // The owner's no's: the garage's floor picture, a wall with gates of light, any line between the floor and the sky (so the floor is only a
 // round pool under the container that melts into the stars), the other containers in view, dust (all 2026-12-20).
+// The look "fluid" (type 3, the room as it first was on 2026-12-20, which the owner asked back for on 2026-12-21) has no universe: a dark
+// showroom with a polished tiled floor and a wall that curves up from its foot, a line of light round that foot in the game colour, which
+// climbs over a doorway behind each container; each doorway is full of the marbled fluid he picked on the paint test page (2026-12-21), in
+// its container's colour, melting softly into its line (his asks), its numbers on a panel (containers_3d_fluid_tune.ts). Each container
+// stands in the middle of a side of the room of its own (ROOM_SPOTS, his ask). The floor mirrors that light. Its falls, keys and lids are
+// the others'. (A fluid wall, a void painted on the wall and a void gate came between; the fluid wall and the void gate are parked in
+// blueprint/history/research.)
 // How it is drawn (owner's speed review 2026-12-20: the first page kept an RTX 5060 at 95%): the universe and the floor have scenes of their
 // own, and so has each container, in its own place's frame, with only its own two lamps and its shadow on the floor. Only the containers in
 // sight are drawn; the floor's faint mirror of them is a pass of its own; a container's shadow is drawn again only while something of it
 // moves.
 import {
     Box3,
+    BufferGeometry,
     Color,
+    DoubleSide,
+    Float32BufferAttribute,
     Frustum,
     Group,
     HalfFloatType,
@@ -35,7 +45,9 @@ import {
 import type { WebGLRenderer } from 'three';
 import { CONTAINER_KINDS } from './container_kinds';
 import type { ContainerKind, ContainersLook } from './container_kinds';
-import { buildFlyer, LENS, NEAR, shortWay, SPOTS, UP } from './containers_3d_camera';
+import { buildFlyer, LENS, NEAR, ROOM_SPOTS, shortWay, SPOTS, UP } from './containers_3d_camera';
+import type { Spots } from './containers_3d_camera';
+import { FLUID } from './containers_3d_fluid_tune';
 import { buildShow } from './containers_3d_show';
 import { buildSpace, ECLIPSES, NOISE } from './containers_3d_space';
 import type { Sun } from './containers_3d_space';
@@ -43,6 +55,7 @@ import { AIM, atScreen, buildFacing, CAM_YAW, facing, KEY_AT, KEY_DOWN, KEY_RIGH
 import type { Stage } from './containers_3d_stage';
 
 const rad = MathUtils.degToRad;
+const UP_AXIS = new Vector3(0, 1, 0);
 
 const FALL_FROM = 0.82; // a container falls, and a key comes, once this much of the flight to it is done
 const MIRROR = 0.24;
@@ -57,7 +70,7 @@ const FLOOR = 14; // m: the floor reaches this far across
 // m: the floor round a container is whole this far from its spot, and gone into the stars this far
 const POOL = { whole: 0.9, gone: 3.3 };
 
-// The room's colour: the game colour's hue (degrees), null for the game's own blue. look: the eclipse or the space look.
+// The room's colour: the game colour's hue (degrees), null for the game's own blue. look: the eclipse, the room with its fluid doorways or the space look.
 export interface RoomPick {
     readonly hue: number | null;
     readonly look: ContainersLook;
@@ -68,7 +81,7 @@ const FIRES: Readonly<Record<ContainerKind, readonly [number, number, number]>> 
 
 const RIM = 1.5;
 // the point of a container the camera looks at
-const sunOf = (kind: ContainerKind): Sun => ({ fire: new Vector3(...FIRES[kind]), at: new Vector3(SPOTS[kind].at[0], AIM, SPOTS[kind].at[1]), up: 0, blaze: 0 });
+const sunOf = (spots: Spots, kind: ContainerKind): Sun => ({ fire: new Vector3(...FIRES[kind]), at: new Vector3(spots[kind].at[0], AIM, spots[kind].at[1]), up: 0, blaze: 0 });
 
 // ---------- the floor ----------
 // pools: each container's x and z, how much of its floor is there, how much of its soft shadow. ways: the sine and cosine of the way the
@@ -116,6 +129,209 @@ const MIRROR_FRAGMENT = `
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`;
+// ---------- the look "fluid": the room ----------
+// a rounded floor (half its sides and its corners' radius, m) and a wall that curves up from its foot
+const HALF = { x: 5.6, z: 4.7 };
+const CORNER = 3;
+// the wall's cross-section: how far past its foot, how high (m)
+const WALL: readonly (readonly [number, number])[] = [
+    [0, 0],
+    [0.364, 0.036],
+    [0.727, 0.108],
+    [1.076, 0.214],
+    [1.332, 0.32],
+    [1.749, 0.599],
+    [2.075, 0.924],
+    [2.192, 1.1],
+    [2.352, 1.4],
+    [2.488, 1.727],
+    [2.587, 2.053],
+    [2.627, 2.371],
+    [2.651, 2.616],
+    [2.674, 3.075],
+    [2.674, 5.312],
+];
+// between those points it is a smooth curve, or the lines of light on it would have elbows
+function smoothWall(): [number, number][] {
+    const steps = 5;
+    const at = (i: number): readonly [number, number] => WALL[MathUtils.clamp(i, 0, WALL.length - 1)] ?? [0, 0];
+    const curve = (a: number, b: number, c: number, d: number, t: number): number => b + (t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)))) / 2;
+    return WALL.slice(1).flatMap((_, i) =>
+        Array.from({ length: steps }, (_unused, n): [number, number] => {
+            const t = (n + 1) / steps;
+            const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+            return [curve(a[0], b[0], c[0], d[0], t), curve(a[1], b[1], c[1], d[1], t)];
+        }),
+    );
+}
+// the wall's panels: as many whole ones as go round it, about 1.1 m each
+const ROUND = 4 * (HALF.x + HALF.z - 2 * CORNER) + 2 * Math.PI * CORNER;
+const PANEL = ROUND / Math.round(ROUND / 1.1);
+// The floor and the wall round it, walked once along the wall's foot. along: the way walked there (m).
+function roomShape(): BufferGeometry {
+    const feet: [number, number, number, number, number][] = []; // x, z, the way out of the room there, and the way walked
+    const step = 0.2;
+    let walked = 0;
+    const line = (x0: number, z0: number, x1: number, z1: number, nx: number, nz: number): void => {
+        const long = Math.hypot(x1 - x0, z1 - z0);
+        const n = Math.ceil(long / step);
+        for (let i = 0; i < n; i++) feet.push([x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n, nx, nz, walked + (long * i) / n]);
+        walked += long;
+    };
+    const arc = (cx: number, cz: number, from: number): void => {
+        const long = (CORNER * Math.PI) / 2;
+        const n = Math.ceil(long / step);
+        for (let i = 0; i < n; i++) {
+            const t = from + ((Math.PI / 2) * i) / n;
+            feet.push([cx + CORNER * Math.cos(t), cz + CORNER * Math.sin(t), Math.cos(t), Math.sin(t), walked + (long * i) / n]);
+        }
+        walked += long;
+    };
+    const [x, z, c] = [HALF.x, HALF.z, CORNER];
+    line(-x + c, -z, x - c, -z, 0, -1);
+    arc(x - c, -z + c, -Math.PI / 2);
+    line(x, -z + c, x, z - c, 1, 0);
+    arc(x - c, z - c, 0);
+    line(x - c, z, -x + c, z, 0, 1);
+    arc(-x + c, z - c, Math.PI / 2);
+    line(-x, z - c, -x, -z + c, -1, 0);
+    arc(-x + c, -z + c, Math.PI);
+    const [x0, z0, nx0, nz0] = feet[0] ?? [0, 0, 0, 0];
+    feet.push([x0, z0, nx0, nz0, walked]);
+    const p: number[] = [];
+    const along: number[] = [];
+    const floor = [0, 0.25, 0.5, 0.7, 0.85, 1];
+    for (const f of floor) {
+        for (const [fx, fz, , , way] of feet) {
+            p.push(fx * f, 0, fz * f);
+            along.push(way);
+        }
+    }
+    const wall = smoothWall();
+    for (const [d, y] of wall) {
+        for (const [fx, fz, nx, nz, way] of feet) {
+            p.push(fx + nx * d, y, fz + nz * d);
+            along.push(way);
+        }
+    }
+    const cols = feet.length;
+    const index: number[] = [];
+    for (let i = 0; i < floor.length + wall.length - 1; i++) {
+        for (let j = 0; j < cols - 1; j++) {
+            const a = i * cols + j;
+            index.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1);
+        }
+    }
+    return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(p, 3)).setAttribute('way', new Float32BufferAttribute(along, 1)).setIndex(index);
+}
+// spot: each container's x and z, and the sine and cosine of the way the camera looks at it. state: how much its lights are up, how much
+// of its shadow shows, how open its lid is and how far its fluid has swirled. kinds: their colours. fluid: the panel's numbers. tone: the
+// room's colour. The floor shows the wall's light where a straight look from the eye by
+// way of the floor meets the wall, the softer the further away.
+// pivot and swing: the room turns round the opened container as the camera does (the cosine and sine of the turn), so it stays behind it
+// as it was; vp is the room's own place, unturned.
+const ROOM_VERTEX = `
+    attribute float way; varying float along; varying vec3 vp; uniform vec3 pivot; uniform vec2 swing;
+    void main() {
+      along = way; vp = position; vec3 d = position - pivot;
+      gl_Position = projectionMatrix * viewMatrix * vec4(pivot + vec3(swing.x * d.x + swing.y * d.z, d.y, swing.x * d.z - swing.y * d.x), 1.0);
+    }`;
+const ROOM_FRAGMENT = `
+    varying float along; varying vec3 vp;
+    uniform vec4 spot[4]; uniform vec2 door[4]; uniform vec4 state[4]; uniform vec3 kinds[4]; uniform vec4 fluid[3]; uniform vec3 tone; uniform vec3 eye; uniform vec2 res;
+    const vec2 HALFROOM = vec2(${HALF.x.toFixed(2)}, ${HALF.z.toFixed(2)}); const float CORNER = ${CORNER.toFixed(2)}, PANEL = ${PANEL.toFixed(5)};
+    const float LOW = .13;
+    float noise1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float foot(vec2 p) { vec2 b = abs(p) - (HALFROOM - CORNER); return length(max(b, 0.)) + min(max(b.x, b.y), 0.) - CORNER; }
+    float stretch(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, e = b - a; return length(q - e * clamp(dot(q, e) / dot(e, e), 0., 1.)); }
+    // the panel's numbers (containers_3d_fluid_tune.ts, in its rows' order)
+    float F(int n) { return fluid[n / 4][n - (n / 4) * 4]; }
+    float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(noise1(i), noise1(i + vec2(1., 0.)), f.x), mix(noise1(i + vec2(0., 1.)), noise1(i + vec2(1., 1.)), f.x), f.y); }
+    // keep: how much of the fine detail stays (none where the floor's mirror blurs it, and then its steps are skipped)
+    float fbm(vec2 p, float keep) {
+      float s = 0., a = .5, sum = 0.;
+      for (int k = 0; k < 5; k++) { if (k > 1 && keep <= 0.) break; float w = k < 2 ? 1. : keep; s += a * w * vn(p); sum += a * w; p = p * 2.03 + vec2(1.7, 9.2); a *= .5; }
+      return s / sum;
+    }
+    // The fluid in the doorway behind container i at q (m: across from its middle, up from the floor), seen this blurred (soft, m): shades
+    // of the container's colour swirling slowly into each other, dark veins and light lace. state.w: how far it has swirled (counted in the
+    // code, faster with the lid open). Its brightness is set by the caller.
+    vec3 paint(int i, vec2 q, float soft) {
+      float keep = clamp(1. - soft * 12., 0., 1.), t = state[i].w;
+      vec2 p = q * F(3) + float(i) * 13.7;
+      vec2 a = vec2(fbm(p + vec2(0., t), keep), fbm(p + vec2(5.2, 1.3 - t), keep)), b = a;
+      if (soft < .05) b = vec2(fbm(p + 3.5 * a * F(6) + vec2(1.7, 9.2) + t * .5, keep), fbm(p + 3.5 * a * F(6) + vec2(8.3, 2.8), keep));
+      float f = fbm(p + 3.5 * b * F(6), keep);
+      vec3 g = kinds[i], col = mix(g * .10, g * .85, smoothstep(.28, .62, f));
+      col = mix(col, mix(g, vec3(1.), .55), smoothstep(.62, .78, f) * F(8));
+      return col * (1. - F(7) * .7 * (1. - smoothstep(0., .035 + soft, abs(b.x - .5))));
+    }
+    // The colour of the container in front (two blended while the camera flies), the game colour before any is lit (his ask: the room's
+    // lines take it).
+    vec3 inFront() {
+      float sum = 0.; vec3 g = vec3(0.);
+      for (int i = 0; i < 4; i++) { g += kinds[i] * state[i].x; sum += state[i].x; }
+      return mix(tone, g / max(sum, .001), min(sum, 1.));
+    }
+    // The light on the wall over this point of the floor plan, at this height: a line along the room's foot in the colour of the container in
+    // front, which climbs over a doorway behind each container, the doorway full of its fluid, which melts softly into the line. door: the
+    // way each doorway stands from its container (its spot's way, or for the container opened, the camera's, so it is right behind it). soft:
+    // how blurred it is seen (m). gate: how much of a doorway's own panel this is.
+    vec3 wall(vec2 p, float y, float soft, out float gate) {
+      float GATE = F(0), TALL = F(1), SLOPE = F(2);
+      float base = abs(y - LOW), near = 9., lit = 0.; vec3 c = inFront(), poured = vec3(0.); gate = 0.;
+      for (int i = 0; i < 4; i++) {
+        vec2 rel = p - spot[i].xy; float front = dot(rel, door[i]), across = dot(rel, vec2(-door[i].y, door[i].x)), side = abs(across);
+        if (front < .4) continue;
+        if (side < GATE + SLOPE) base = 9.;
+        vec2 at = vec2(side, y);
+        float a = min(stretch(at, vec2(GATE + SLOPE, LOW), vec2(GATE, TALL)), stretch(at, vec2(GATE, TALL), vec2(0., TALL)));
+        near = min(near, a);
+        float past = max((side - GATE - SLOPE * (TALL - y) / max(TALL - LOW, .01)) * .93, y - TALL);
+        float within = smoothstep(soft + .004, -soft - .004, past);
+        float w = exp(-pow(max(side - GATE, 0.), 2.) / .55); w *= w > .02 ? 1. : 0.;
+        lit = max(lit, w * state[i].x); gate = max(gate, within);
+        float inside = smoothstep(0., F(11) + soft, -past) * smoothstep(0., F(11) + soft, y) * state[i].x;
+        if (inside > .002) poured += paint(i, vec2(across, y), soft) * inside * F(5) * (1. + F(9) * state[i].z);
+      }
+      float a = min(base, near), w = .011 + soft;
+      float core = w * w / (w * w + a * a) * min(1., .03 / w), halo = .24 * exp(-a / (.09 + soft)) + .10 * exp(-a / .5);
+      vec3 hot = mix(c, vec3(1.), .45 * exp(-a * a / .00010) * step(soft, .001));
+      return (hot * core * 1.35 + c * halo) * (.42 + .58 * lit) + poured;
+    }
+    void main() {
+      vec3 ray = normalize(vp - eye); bool ground = vp.y < .004; float gate;
+      vec3 deep = tone * .045 + vec3(.008, .009, .012), c;
+      if (!ground) {
+        float y = vp.y, cell = along / PANEL, panel = (.5 - abs(fract(cell) - .5)) * PANEL, tint = noise1(vec2(floor(cell), 3.)), px = fwidth(along);
+        vec3 glow = wall(vp.xz, y, 0., gate);
+        float plain = 1. - gate, gap = (1. - smoothstep(.005, .006 + px, panel)) * plain, lip = smoothstep(.03 + px, .006, panel) * (1. - gap) * plain;
+        c = deep * (1. + .4 * tint * plain) * mix(1.7, .45, smoothstep(0., 2.4, y));
+        c += glow * (.9 + .2 * tint * plain) * (1. - .7 * gap) + lip * (glow * .25 + deep * .35);
+        c *= 1. - .5 * gap;
+        c += inFront() * (.16 * exp(-abs(y - 2.7) / .025) + .04 * exp(-abs(y - 2.7) / .4));
+      } else {
+        vec2 tile = vp.xz / 1.4, g = .5 - abs(fract(tile) - .5); float e = min(g.x, g.y) * 1.4, px = fwidth(vp.x) + fwidth(vp.z), rough = noise1(floor(tile));
+        float seam = (1. - smoothstep(.002, .003 + px, e)) * min(1., .006 / px), lip = smoothstep(.012 + px, .003, e) * (1. - seam) * min(1., .01 / px);
+        vec2 dir = normalize(ray.xz); float level = max(length(ray.xz), .05), t = 0.; for (int i = 0; i < 14; i++) t += max(-foot(vp.xz + dir * t), 0.);
+        t += t * -ray.y / level * .9; // the wall leans outwards, so the light is met a little further on
+        float fres = mix(.10, .62, pow(1. - abs(ray.y), 3.));
+        vec3 seen = wall(vp.xz + dir * t, t * -ray.y / level, .10 + .05 * t * (.7 + .6 * rough), gate);
+        float dark = 1.; vec3 pool = vec3(0.);
+        for (int i = 0; i < 4; i++) {
+          vec2 rel = vp.xz - spot[i].xy, at = vec2(dot(rel, vec2(-spot[i].w, spot[i].z)), -dot(rel, spot[i].zw)); float r2 = dot(rel, rel);
+          pool += mix(tone, vec3(.75, .82, 1.), .45) * (.15 * exp(-r2 / 1.6) + .075 * exp(-r2 / 8.)) * state[i].x;
+          vec2 hf = vec2(${Math.cos(CAM_YAW).toFixed(5)}, ${Math.sin(CAM_YAW).toFixed(5)}), hq = abs(vec2(dot(at, hf), dot(at, vec2(-hf.y, hf.x)))) - vec2(.45, .30); float hd = length(max(hq, 0.)) + min(max(hq.x, hq.y), 0.) - .04, ho = max(hd, 0.);
+          dark *= 1. - state[i].y * (.66 * (1. - smoothstep(-.1, .16, hd)) + .25 * exp(-ho * ho / .16));
+        }
+        c = (deep * (1.15 + .25 * rough) + pool * (.92 + .16 * rough) + seen * fres) * dark;
+        c *= 1. - .6 * seam; c += lip * (pool * .3 + seen * fres * .3 + deep * .4) * dark;
+      }
+      vec2 sc = gl_FragCoord.xy / res - .5; c *= 1. - .6 * dot(sc, sc);
+      c += (noise1(gl_FragCoord.xy) - .5) / 255.;
+      gl_FragColor = vec4(c, 1.);
+    }`;
+
 // from the screen's -1 to 1 to a picture's 0 to 1
 const HALVES = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
@@ -125,16 +341,56 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
 
     const buffer = new Vector2(1, 1);
     const tone = new Color().setHSL((pick.hue ?? BLUE_HUE) / 360, 0.95, 0.62);
-    const suns: Readonly<Record<ContainerKind, Sun>> = { common: sunOf('common'), rare: sunOf('rare'), epic: sunOf('epic'), legendary: sunOf('legendary') };
-    const space = buildSpace(renderer, camera, tone, buffer, CONTAINER_KINDS.map((kind) => suns[kind]), pick.look);
+    const room = pick.look === 'fluid';
+    // where the containers stand: in the room each on a side of its own
+    const spots = room ? ROOM_SPOTS : SPOTS;
+    const suns: Readonly<Record<ContainerKind, Sun>> = { common: sunOf(spots, 'common'), rare: sunOf(spots, 'rare'), epic: sunOf(spots, 'epic'), legendary: sunOf(spots, 'legendary') };
+    // the universe, in every look but the room
+    const space = room ? null : buildSpace(renderer, camera, tone, buffer, CONTAINER_KINDS.map((kind) => suns[kind]), pick.look);
+    const states = CONTAINER_KINDS.map(() => new Vector4());
+    // the room's fluid: the panel's numbers, read each frame, and how far each container's has swirled
+    const fluid = [0, 1, 2].map(() => new Vector4());
+    const swirled = CONTAINER_KINDS.map(() => 0);
+    // the way each doorway stands from its container, in the room's own frame
+    const doors = CONTAINER_KINDS.map((kind) => new Vector2(Math.sin(rad(spots[kind].way)), Math.cos(rad(spots[kind].way))));
+    // As a container comes to face the player to be opened, the camera goes round it, and the room goes round it with the camera (his ask:
+    // its doorway stays right behind it, facing the camera): the room's turn round the container in front, the camera in the room's frame,
+    // and each container's spot there.
+    const pivot = new Vector3();
+    const swing = new Vector2(1, 0);
+    const roomEye = new Vector3();
+    const roomSpots = CONTAINER_KINDS.map((kind) => new Vector4(...spots[kind].at, Math.sin(rad(spots[kind].way)), Math.cos(rad(spots[kind].way))));
 
-    const pools = CONTAINER_KINDS.map((kind) => new Vector4(...SPOTS[kind].at, 0, 0));
+    const pools = CONTAINER_KINDS.map((kind) => new Vector4(...spots[kind].at, 0, 0));
     const ground = new PlaneGeometry(FLOOR, FLOOR).rotateX(-Math.PI / 2);
     const mirrored = new WebGLRenderTarget(1280, 720, { type: HalfFloatType, samples: 2 });
     const mirrorCamera = new PerspectiveCamera();
     const inMirror = new Matrix4();
     const onFloor = { at4: { value: inMirror }, pools: { value: pools } };
-    const floorTop = new Mesh(
+    const floorTop = space === null
+        ? new Mesh(
+              roomShape(),
+              new ShaderMaterial({
+                  side: DoubleSide,
+                  depthWrite: false,
+                  toneMapped: false,
+                  uniforms: {
+                      spot: { value: roomSpots },
+                      door: { value: doors },
+                      pivot: { value: pivot },
+                      swing: { value: swing },
+                      state: { value: states },
+                      kinds: { value: CONTAINER_KINDS.map((kind) => new Vector3(...FIRES[kind])) },
+                      fluid: { value: fluid },
+                      tone: { value: tone },
+                      eye: { value: roomEye },
+                      res: { value: buffer },
+                  },
+                  vertexShader: ROOM_VERTEX,
+                  fragmentShader: ROOM_FRAGMENT,
+              }),
+          )
+        : new Mesh(
         ground,
         new ShaderMaterial({
             transparent: true,
@@ -144,7 +400,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             uniforms: {
                 ...space.eclipses,
                 ...onFloor,
-                ways: { value: CONTAINER_KINDS.map((kind) => new Vector2(Math.sin(rad(SPOTS[kind].way)), Math.cos(rad(SPOTS[kind].way)))) },
+                ways: { value: CONTAINER_KINDS.map((kind) => new Vector2(Math.sin(rad(spots[kind].way)), Math.cos(rad(spots[kind].way)))) },
                 tone: { value: tone },
                 eye: { value: camera.position },
             },
@@ -173,7 +429,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
     // A container's own scene, in the frame of its own place, where the camera at rest stands the same way for each: so its key, its
     // keyhole and its rewards need to know nothing of the room. into: from the room into that frame.
     function place(kind: ContainerKind) {
-        const spot = SPOTS[kind];
+        const spot = spots[kind];
         const turn = rad(spot.way) + Math.PI - CAM_YAW;
         const own = new Scene();
         own.environmentRotation.y = -turn; // the surroundings stay with the room
@@ -233,7 +489,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         return to;
     }
 
-    const flyer = buildFlyer('common');
+    const flyer = buildFlyer('common', spots);
     const straight = buildFacing();
     let front: ContainerKind = 'common';
     let width = 1;
@@ -268,7 +524,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
     // camera drifts and goes round with a turned view.
     const rest = new PerspectiveCamera(LENS, 1, 0.1, 80);
     function placeKey(one: Place, turn: number, tilt: number): void {
-        const up = rad(UP + SPOTS[one.kind].tilt) + tilt;
+        const up = rad(UP + spots[one.kind].tilt) + tilt;
         const yaw = CAM_YAW + turn;
         rest.position.set(Math.cos(up) * Math.sin(yaw), Math.sin(up), Math.cos(up) * Math.cos(yaw)).multiplyScalar(NEAR);
         rest.position.y += AIM;
@@ -339,7 +595,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         scene: (kind) => places[kind].scene,
         camera: (kind) => places[kind].camera,
         show: (kind) => places[kind].show,
-        scenes: [space.back, floor, ...all.map((one) => one.scene)],
+        scenes: [...(space === null ? [] : [space.back]), floor, ...all.map((one) => one.scene)],
         keyFace: (kind) => places[kind].keyFace,
         view: {
             hold: flyer.hold,
@@ -364,7 +620,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         close: (kind) => kind === front && (flyer.zoomed() || flyer.pose.far < 0.85 * NEAR),
         fine: (kind) => Math.hypot(places[kind].at.x - camera.position.x, AIM - camera.position.y, places[kind].at.z - camera.position.z) < FINE,
         // the universe's and the floor's own programs, built beside the page's work
-        ready: Promise.all([space.ready, renderer.compileAsync(floor, camera)]),
+        ready: Promise.all([space?.ready, renderer.compileAsync(floor, camera)]),
         surround(light) {
             for (const one of all) one.scene.environment = light;
         },
@@ -444,16 +700,30 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
                 if (one.lively > 0) one.key.shadow.needsUpdate = true;
             }
             sight.setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-            space.move(dt);
+            space?.move(dt);
+            // the room's doorways: lit as the eclipses are, their fluid brighter and swirling faster with the lid open; the soft shadow under
+            // each container. The room goes round the container being opened with the camera (not with the mouse's drift).
+            fluid.forEach((four, n) => four.fromArray(FLUID, n * 4));
+            const turned = straight.turn() + flyer.away().turn * MathUtils.clamp(straight.done(), 0, 1);
+            pivot.set(spots[front].at[0], 0, spots[front].at[1]);
+            swing.set(Math.cos(turned), Math.sin(turned));
+            roomEye.copy(camera.position).sub(pivot).applyAxisAngle(UP_AXIS, -turned).add(pivot);
+            CONTAINER_KINDS.forEach((kind, i) => {
+                const { sun, pool } = places[kind];
+                const way = rad(spots[kind].way) - (kind === front ? turned : 0);
+                roomSpots[i]?.set(...spots[kind].at, Math.sin(way), Math.cos(way));
+                swirled[i] = ((swirled[i] ?? 0) + dt * (FLUID[4] ?? 0) * (1 + (FLUID[10] ?? 0) * sun.blaze)) % 1000;
+                states[i]?.set(sun.up, pool.w, sun.blaze, swirled[i] ?? 0);
+            });
             drawMirror(inSight(since, true));
             renderer.clear();
-            renderer.render(space.back, camera);
+            if (space !== null) renderer.render(space.back, camera);
             renderer.render(floor, camera);
             const far = (one: Place): number => one.at.distanceTo(camera.position);
             for (const one of inSight(since, false).sort((a, b) => far(b) - far(a))) renderer.render(one.scene, one.camera);
         },
         free() {
-            space.free();
+            space?.free();
             mirrored.dispose();
             for (const one of all) one.key.dispose();
         },

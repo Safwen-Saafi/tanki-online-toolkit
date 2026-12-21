@@ -16,11 +16,20 @@ interface Spot {
     readonly tilt: number;
     readonly lift: number;
 }
-export const SPOTS: Readonly<Record<ContainerKind, Spot>> = {
+export type Spots = Readonly<Record<ContainerKind, Spot>>;
+export const SPOTS: Spots = {
     common: { at: [0.86, 1.94], way: -33, tilt: 0, lift: 0.6 },
     rare: { at: [-3, -1.53], way: -110, tilt: 2, lift: 1 },
     epic: { at: [-2.88, 1.57], way: -26, tilt: -1, lift: 0.2 },
     legendary: { at: [3.39, 0.09], way: 34, tilt: 1, lift: 1.5 },
+};
+// The room look's spots (the owner's ask, 2026-12-21: each container takes one side of the room): each in the middle of a side of its own,
+// 2.5 m from the wall's foot, the camera looking straight at that side, and the next container one side further round.
+export const ROOM_SPOTS: Spots = {
+    common: { ...SPOTS.common, at: [0, 2.2], way: 0 },
+    rare: { ...SPOTS.rare, at: [3.1, 0], way: 90 },
+    epic: { ...SPOTS.epic, at: [0, -2.2], way: 180 },
+    legendary: { ...SPOTS.legendary, at: [-3.1, 0], way: -90 },
 };
 export const UP = 14; // degrees over the level line
 export const NEAR = 4.1; // m from the container
@@ -42,8 +51,8 @@ const RUN_ON = 5; // how fast it stops once let go (1/s)
 // its lens.
 const PARTS = ['x', 'y', 'z', 'way', 'up', 'far', 'lens'] as const;
 type Pose = Record<(typeof PARTS)[number], number>;
-const spotPose = (kind: ContainerKind): Pose => {
-    const { at, way, tilt } = SPOTS[kind];
+const spotPose = (spots: Spots, kind: ContainerKind): Pose => {
+    const { at, way, tilt } = spots[kind];
     return { x: at[0], y: AIM, z: at[1], way: rad(way), up: rad(UP + tilt), far: NEAR, lens: LENS };
 };
 const still = (): Pose => ({ x: 0, y: 0, z: 0, way: 0, up: 0, far: 0, lens: 0 });
@@ -80,11 +89,12 @@ export interface Flyer extends Omit<View, 'under'> {
     readonly away: () => { readonly turn: number; readonly tilt: number };
 }
 
-export function buildFlyer(first: ContainerKind): Flyer {
+// spots: where the containers stand in this look (the room has its own)
+export function buildFlyer(first: ContainerKind, spots: Spots = SPOTS): Flyer {
     let front = first;
     let moving = still();
     // where the flights have brought it, without what the player added
-    const base = spotPose(first);
+    const base = spotPose(spots, first);
     let flight: { readonly from: Pose; readonly to: Pose; readonly speed: Pose; readonly long: number; readonly lift: number; readonly back: boolean; time: number } | null = null;
     const turn: Pulled = { at: 0, to: 0, speed: 0, pull: 22 };
     const tilt: Pulled = { at: 0, to: 0, speed: 0, pull: 22 };
@@ -95,7 +105,7 @@ export function buildFlyer(first: ContainerKind): Flyer {
     const between = (): boolean => flight !== null && !flight.back;
     const zoomed = (): boolean => zoom.to < 0.999;
     const away = (): { turn: number; tilt: number } =>
-        between() ? { turn: 0, tilt: 0 } : { turn: shortWay(base.way + turn.at - rad(SPOTS[front].way)), tilt: base.up + tilt.at - rad(UP + SPOTS[front].tilt) };
+        between() ? { turn: 0, tilt: 0 } : { turn: shortWay(base.way + turn.at - rad(spots[front].way)), tilt: base.up + tilt.at - rad(UP + spots[front].tilt) };
 
     function straight(): void {
         Object.assign(turn, { at: 0, to: 0, speed: 0 });
@@ -114,7 +124,7 @@ export function buildFlyer(first: ContainerKind): Flyer {
         moving.way += turn.speed;
         moving.up += tilt.speed;
         straight();
-        const to = spotPose(kind);
+        const to = spotPose(spots, kind);
         to.way = base.way + shortWay(to.way - base.way);
         const far = Math.hypot(to.x - base.x, to.z - base.z);
         flight = {
@@ -123,7 +133,7 @@ export function buildFlyer(first: ContainerKind): Flyer {
             speed: { ...moving },
             // a longer way takes a little longer, not twice as long
             long: seconds ?? GLIDE_S * (0.8 + 0.03 * far),
-            lift: SPOTS[kind].lift * LIFT,
+            lift: spots[kind].lift * LIFT,
             back: seconds !== null,
             time: 0,
         };
@@ -172,7 +182,7 @@ export function buildFlyer(first: ContainerKind): Flyer {
         go: (kind) => fly(kind, null),
         arrive(kind) {
             front = kind;
-            Object.assign(base, spotPose(kind));
+            Object.assign(base, spotPose(spots, kind));
             moving = still();
             flight = null;
             held = false;
