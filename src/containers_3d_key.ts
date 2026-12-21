@@ -14,7 +14,8 @@ import { AIM } from './containers_3d_stage';
 // in. turn: its turn in the hole once in. flip: its back goes to the player first, so its side tooth meets the hole's notch. size: how
 // much smaller than its file it fits the hole. stop: the height on the key that stays at the hole. line: the key's own middle line (x
 // and z in its file). yaw: the key's own turn in its file, taken back. tall: its height in its file. onLid: the hole is in the lid, so
-// the key rides it. deep: nothing of the key is drawn deeper in the hole than this, so it does not stick out inside the open box.
+// the key rides it. deep: nothing of the key is drawn deeper in the hole than this, so it does not stick out inside the open box (minus:
+// that far out of the hole point).
 interface Seat {
     readonly hole: readonly [number, number, number];
     readonly lean: number;
@@ -33,18 +34,24 @@ interface Seat {
 
 const SEATS: Readonly<Record<ContainerKind, Seat>> = {
     common: {
-        hole: [-0.0017, 0.495, 0.218],
+        // 12 mm lower than measured (owner 2026-12-21): the key's head now fills the lock's opening down to its lower edge
+        hole: [-0.0017, 0.483, 0.218],
         lean: 52,
-        end: 88,
+        // it stays at its lean once in: no fold after it (owner 2026-12-21, the game's video has none)
+        end: 52,
         turn: 0,
         flip: false,
         size: 0.235,
-        stop: 0.645,
+        // 6 mm deeper along its way in than measured (owner 2026-12-21: it stood a little too high)
+        stop: 0.671,
         line: [0.018, 0.001],
         yaw: 0,
         tall: 1,
         onLid: true,
-        deep: 0.05,
+        // cut at the lock's top (owner 2026-12-21): the lock's pocket is about 17 mm tall and open at the front, the blade 28 mm thick, so
+        // its glowing logo showed through the opening. Measured from the hole as first measured, the lock's top lies 25 to 34 mm out
+        // across the whole key; the hole above is 12 mm lower, which puts the same cut 32.4 mm out of it
+        deep: -0.0324,
         colour: '#76ff33',
     },
     rare: {
@@ -81,8 +88,10 @@ const SEATS: Readonly<Record<ContainerKind, Seat>> = {
         hole: [0, 0.379, 0.3522],
         lean: 90,
         end: 90,
-        turn: 90,
-        flip: false,
+        // no turn in the hole (owner 2026-12-21: in the game's video only the key's outer handle turns, and we leave it out)
+        turn: 0,
+        // upside down, so its logo faces up to the player and not the floor (owner 2026-12-21)
+        flip: true,
         size: 0.404,
         stop: 0.272,
         line: [-0.3185, -0.1612],
@@ -111,6 +120,12 @@ const GLOW = 0.7;
 const LEAVE = 0.03; // the tip stands this far out of the hole before it goes in (m)
 const LINE_UP_S = 0.18;
 const GO_IN_S = 0.45;
+// Coming out (owner 2026-12-21: no more the going in played backwards): a key turned in its hole turns back first, then it is pulled
+// out along the hole, slowly at first and faster as it frees itself, and it carries that speed on into one smooth arc to its floating
+// place, slowing down to it, while it turns upright and takes its floating size.
+const UNTURN_S = 0.4;
+const PULL_S = 0.3;
+const BACK_S = 0.75;
 const FAR = 1000;
 
 const angled = (axis: Vector3, angle: number): Quaternion => new Quaternion().setFromAxisAngle(axis, angle);
@@ -262,25 +277,66 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
     }
 
     function goIn(dt: number): void {
-        since += state === 'in' ? dt : -dt;
+        since += dt;
         const go = between(since, LINE_UP_S, GOING_S);
         const last = soft(between(since, GOING_S, ALL_S));
         const to = atHole(OUTSIDE * (1 - go * go * (2 - go)), MathUtils.lerp(seat.lean, seat.end, last), seat.turn * last);
-        const line = state === 'in' ? soft(between(since, 0, LINE_UP_S)) : 1;
+        const line = soft(between(since, 0, LINE_UP_S));
         now.at.lerpVectors(from.at, to.at, line);
         now.turn.slerpQuaternions(from.turn, to.turn, line);
         now.size = MathUtils.lerp(from.size, to.size, line);
         inHole = go > 0;
         put();
-        if (state === 'in' && since >= ALL_S) {
-            state = 'seated';
-            if (seat.onLid) rig.lid.attach(holder);
-            rig.open();
-            seated();
-        } else if (state === 'out' && since <= LINE_UP_S) {
-            state = 'home';
-            inHole = false;
+        if (since < ALL_S) return;
+        state = 'seated';
+        if (seat.onLid) rig.lid.attach(holder);
+        rig.open();
+        seated();
+    }
+
+    // where it floats beside its container at this step
+    function homePose(step: KeyStep): Pose {
+        const to = step.home.clone();
+        to.y += Math.sin(step.time * 1.7) * FLOAT;
+        const extra = magic === null ? 0 : magicAt(magicTime).turn;
+        const turn = step.face.clone().multiply(angled(Y, (step.time / TURN_S) * Math.PI * 2 + extra)).multiply(LEAN);
+        return { at: to.sub(up(floatSize, turn)).sub(slot.position), turn, size: floatSize };
+    }
+
+    // From the shut lid back to its floating place (see UNTURN_S).
+    const unturnS = seat.end !== seat.lean || seat.turn !== 0 ? UNTURN_S : 0;
+    function comeOut(step: KeyStep): void {
+        since += step.dt;
+        const turned = 1 - soft(between(since, 0, unturnS));
+        const pulling = since - unturnS;
+        if (pulling < PULL_S) {
+            const a = Math.max(0, pulling) / PULL_S;
+            const at = atHole(OUTSIDE * a * a, MathUtils.lerp(seat.lean, seat.end, turned), seat.turn * turned);
+            now.at.copy(at.at);
+            now.turn.copy(at.turn);
+            now.size = at.size;
+            inHole = true;
+            put();
+            return;
         }
+        inHole = false;
+        const s = Math.min(1, (pulling - PULL_S) / BACK_S);
+        const start = atHole(OUTSIDE, seat.lean, 0);
+        const end = homePose(step);
+        // the speed it had at the end of the pull, in this arc's own time
+        const push = out.clone().multiplyScalar(((2 * OUTSIDE) / PULL_S) * BACK_S);
+        const s2 = s * s;
+        const s3 = s2 * s;
+        now.at
+            .copy(start.at)
+            .multiplyScalar(2 * s3 - 3 * s2 + 1)
+            .addScaledVector(push, s3 - 2 * s2 + s)
+            .addScaledVector(end.at, 3 * s2 - 2 * s3);
+        // it leaves the hole still pointing along it, and stands upright as it comes
+        now.turn.slerpQuaternions(start.turn, end.turn, soft(between(s, 0.08, 1)));
+        now.size = MathUtils.lerp(start.size, end.size, soft(s));
+        put();
+        if (s >= 1) state = 'home';
     }
 
     // The camera was turned round the container: the key goes round with it, so it keeps its place on the screen.
@@ -300,23 +356,18 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
     // at home or in the hand: it goes after the place it should be at
     function follow(step: KeyStep): void {
         const held = state === 'held';
-        const turn = step.face.clone();
-        const to = new Vector3();
+        const home = held ? null : homePose(step);
+        const turn = home?.turn ?? step.face.clone();
+        const to = step.mouse.clone().add(grip);
         let size = floatSize;
         if (held) {
-            to.copy(step.mouse).add(grip);
             const [a, b] = [step.pixels(to), step.pixels(middle())];
             swing.x += (a.x - b.x - swing.x) * Math.min(1, step.dt * 10);
             swing.y += (a.y - b.y - swing.y) * Math.min(1, step.dt * 10);
             const lean = (px: number): number => MathUtils.clamp(px * 0.004, -0.6, 0.6);
             turn.multiply(angled(Z, -lean(swing.x))).multiply(angled(X, lean(swing.y)));
-        } else {
-            to.copy(step.home);
-            to.y += Math.sin(step.time * 1.7) * FLOAT;
-            const extra = magic === null ? 0 : magicAt(magicTime).turn;
-            turn.multiply(angled(Y, (step.time / TURN_S) * Math.PI * 2 + extra)).multiply(LEAN);
         }
-        const at = to.clone().sub(up(size, turn)).sub(slot.position);
+        const at = home?.at ?? to.clone().sub(up(size, turn)).sub(slot.position);
         pulled = 0;
         if (held) {
             const far = (point: Vector3): number => {
@@ -395,9 +446,10 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
             if (state === 'shutting' && rig.isShut()) {
                 slot.attach(holder);
                 state = 'out';
-                since = ALL_S;
+                since = 0;
             }
-            if (state === 'in' || state === 'out') goIn(step.dt);
+            if (state === 'in') goIn(step.dt);
+            else if (state === 'out') comeOut(step);
             else if (state === 'home' || state === 'held') follow(step);
             // the sparks go where the key has just been put
             if (magic !== null && step.here) magic.set(magicTime, holder, step.face);

@@ -409,12 +409,13 @@ startBox('containers-3d', (feature) => {
         );
     }
 
-    // the camera drifts with the mouse, wherever it is on the page
+    // the camera drifts with the mouse, wherever it is on the page; not while the containers load (owner 2026-12-21: it lags then, in
+    // every look), and after that it eases to the mouse at its next move
     feature.listen(
         window,
         'pointermove',
         (event) => {
-            if (pictureBox !== null && event instanceof PointerEvent) scene?.mouse(event.clientX, event.clientY);
+            if (pictureBox !== null && event instanceof PointerEvent && !loadingAll()) scene?.mouse(event.clientX, event.clientY);
         },
         { capture: true },
     );

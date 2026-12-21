@@ -18,7 +18,7 @@ const bundle = await build({
 globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const { BufferGeometry, buildFall, buildKey, buildRig, CONTAINER_FALL_S, fallAt, FORGE_FRAGMENT, FORGE_VERTEX, Group, KEY_MAGIC_S, KINDS, Mesh, Object3D, Quaternion, ShaderLib, swapLines, takeLevels, Vector3 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
-const HOLES = { common: [-0.0017, 0.495, 0.218], rare: [0.0937, 0.1729, 0.3563], epic: [0.0004, 0.5602, 0.2088], legendary: [0, 0.379, 0.3522] };
+const HOLES = { common: [-0.0017, 0.483, 0.218], rare: [0.0937, 0.1729, 0.3563], epic: [0.0004, 0.5602, 0.2088], legendary: [0, 0.379, 0.3522] };
 const FRAME = 1 / 60;
 
 function stage(kind) {
