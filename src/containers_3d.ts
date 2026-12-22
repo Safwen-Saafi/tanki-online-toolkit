@@ -15,6 +15,7 @@ import { buildKey } from './containers_3d_key';
 import type { ContainerKey } from './containers_3d_key';
 import { takeLevels } from './containers_3d_levels';
 import type { Levels } from './containers_3d_levels';
+import { keepOnCardOnly, release } from './containers_3d_release';
 import { buildRig, KINDS } from './containers_3d_rig';
 import type { Rig } from './containers_3d_rig';
 import { buildRoom } from './containers_3d_room';
@@ -212,12 +213,34 @@ export function openContainers(
     // the loads on their way, so freeing waits for them: the library still asks the graphics card about a model it is getting ready
     let busy: Promise<void> = Promise.resolve();
 
+    // for each model read: frees what never came to the graphics card (left while it loaded)
+    const letGo: (() => void)[] = [];
+
     async function read(file: string): Promise<Object3D> {
-        const gltf = await loader.loadAsync(`${base}${file}.glb`);
+        const answer = await fetch(`${base}${file}.glb`);
+        if (!answer.ok) throw new Error(`the file could not be read (${answer.status})`);
+        const packed = await answer.arrayBuffer();
+        const parsing = loader.parseAsync(packed, base);
+        release(packed); // the loader has made its own copy by now
+        const { parser, scene } = await parsing;
+        letGo.push(keepOnCardOnly(scene));
         // the loader goes on without a picture it could not unpack (the part would be grey): that is a failure here
-        const unpacked: unknown[] = await gltf.parser.getDependencies('texture');
+        const unpacked: unknown[] = await parser.getDependencies('texture');
         if (unpacked.some((picture) => picture === null)) throw new Error('a picture of the model could not be unpacked');
-        return gltf.scene;
+        // the loader's copy of the file and its packed pictures are read: out of RAM too (with the file itself about 220 MB for all eight)
+        const { images = [] } = parser.json as { images?: { bufferView?: number }[] };
+        const views = images.flatMap(({ bufferView }) => (bufferView === undefined ? [] : [parser.getDependency('bufferView', bufferView) as Promise<ArrayBuffer>]));
+        const { body } = (parser.extensions as Record<string, { body?: ArrayBuffer | null }>)['KHR_binary_glTF'] ?? {};
+        for (const block of [body, ...(await Promise.all(views))]) if (block instanceof ArrayBuffer) release(block);
+        return scene;
+    }
+
+    // The workers that unpack the pictures, stopped once everything is loaded: their memory is not kept for the visit.
+    let unpacking = true;
+    function stopUnpacking(): void {
+        if (!unpacking) return;
+        unpacking = false;
+        pictures.dispose();
     }
 
     // Puts a model in its place; false when everything was freed meanwhile.
@@ -280,7 +303,7 @@ export function openContainers(
     }
 
     function freeAll(): void {
-        pictures.dispose();
+        stopUnpacking();
         for (const kind of CONTAINER_KINDS) stage.show(kind).set(null, kind, 0, stage.camera(kind));
         const dispose = (o: Object3D): void => {
             if (o instanceof Points) {
@@ -303,8 +326,12 @@ export function openContainers(
         for (const level of levels.values()) level.free();
         stage.free();
         roomLight?.dispose();
+        // three.js draws every Sprite with one shape that lives as long as the page, and each renderer leaves a listener on it: without
+        // this the listener keeps the drawing context, the canvas and through it the whole left scene (about 550 MB a visit, 2026-12-22)
+        new Sprite().geometry.dispose();
         renderer.dispose();
         renderer.forceContextLoss();
+        for (const free of letGo) free();
     }
 
     return {
@@ -364,7 +391,10 @@ export function openContainers(
         opening(on) {
             openingOn = on;
         },
-        loaded: (done) => stage.loaded(done),
+        loaded(done) {
+            if (done) stopUnpacking();
+            stage.loaded(done);
+        },
         underReward() {
             const { foot, group } = stage.show(inFront);
             const camera = stage.camera(inFront);

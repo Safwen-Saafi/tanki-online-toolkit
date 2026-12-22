@@ -1,0 +1,2 @@
+# three.js's picture decoder is checked byte for byte against node_modules (test/rules.test.mjs): never change its line ends
+extension/containers/basis/* -text
