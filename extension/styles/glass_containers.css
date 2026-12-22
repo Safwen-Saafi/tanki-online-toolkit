@@ -615,7 +615,9 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponen
     left: auto !important;
     top: calc(50vh + 2em - var(--kasp-cn-bar-h) / 2) !important;
     bottom: auto !important;
-    width: 9em !important;
+    /* as wide as its longest key count needs, 9 em at least: it grows to the left, every kind as wide as the others */
+    width: max-content !important;
+    min-width: 9em !important;
     height: auto !important;
     margin: 0 !important;
     padding: 0.6em !important;
@@ -699,14 +701,22 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponen
     margin: 0 !important;
 }
 
-/* a kind: its key picture at the left, its count at the right, its name hidden */
+/* a kind: its key picture at the left, its count at the right, its name hidden. The game draws in it its name (a bare text), its
+   count (a span: "0" to "999", then "1k", "1.2k", "12.3k", "100k", "999m"; read in main.3c2ed6ee.js, Min) and, on the picked kind, a
+   line hidden above. Three columns (owner 2026-12-22: a long count ran over the picture): the picture at its own size, the count at
+   its whole width, and the name in the empty middle one; the longest count makes the bar wider (above), nothing shrinks. */
 html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem {
     position: relative !important;
-    display: block !important;
+    display: grid !important;
+    grid-template-columns: 4.2em 0 max-content;
+    grid-template-rows: 100%;
+    justify-content: space-between;
+    align-items: center;
+    column-gap: 0.1em;
     width: 100% !important;
     height: 5.2em !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 0 0.45em 0 0.4em !important;
     box-sizing: border-box !important;
     overflow: hidden !important;
     white-space: nowrap !important;
@@ -726,21 +736,18 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponen
 
 html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem::before {
     content: '';
-    position: absolute;
-    left: 0.4em;
-    top: 50%;
-    width: 4.2em;
+    grid-column: 1;
+    grid-row: 1;
     height: 4.2em;
-    transform: translateY(-50%);
     background: var(--kasp-cn-key) center / contain no-repeat;
     filter: drop-shadow(0 0.35em 0.45em rgb(0 0 0 / 0.4));
 }
 
 html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem > span {
-    position: absolute !important;
-    right: 0.45em !important;
-    top: 50% !important;
-    transform: translateY(-50%);
+    grid-column: 3;
+    grid-row: 1;
+    position: static !important;
+    transform: none;
     width: auto !important;
     height: auto !important;
     margin: 0 !important;
