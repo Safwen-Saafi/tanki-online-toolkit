@@ -500,7 +500,7 @@ export function buildKey(
             // Open more: gone from the hole at once, so the lid shuts empty
             if (more) shown = 0;
             state = 'shutting';
-            rig.shut();
+            heard('shut', rig.shut());
         },
         reset() {
             if (again || regrowing) seeThrough(1);

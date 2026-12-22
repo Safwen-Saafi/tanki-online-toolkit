@@ -9,6 +9,8 @@
 // loudness, in 50 ms steps), matched to what the video shows then; Legendary's key in and lid, and Common's key in, have no sharp hit
 // and stand on the loudest part of the stretch. The game's lid has two sounds a second apart (it comes loose, then swings); ours swings
 // at once, so the second follows the first by SWING_AFTER_S.
+// The game never shuts a lid, so it has no closing sound; ours is cut from the same file (owner's pick "Knock and lock", 2026-12-22):
+// the lid's knock (where it comes loose; Legendary's lock, one sound with its lid there), then the lock LOCK_AFTER_S later.
 import type { ContainerKind, KeyMoment } from './container_kinds';
 
 // a piece of a file (s): from where it starts, its hit, where it ends
@@ -17,22 +19,26 @@ interface Cut {
     readonly hit: number;
     readonly to: number;
 }
-type Piece = 'back' | 'in' | 'click' | 'loose' | 'swing';
+type Piece = 'back' | 'in' | 'click' | 'loose' | 'swing' | 'knock' | 'lock';
 
 const CUTS: Readonly<Record<ContainerKind, Readonly<Partial<Record<Piece, Cut>>>>> = {
     common: {
-        back: { from: 0.3, hit: 0.4, to: 1.1 },
+        back: { from: 0.2, hit: 0.4, to: 1.1 },
         in: { from: 1.15, hit: 1.45, to: 2.3 },
         click: { from: 2.4, hit: 2.45, to: 3.1 },
         loose: { from: 3.95, hit: 4.0, to: 4.9 },
         swing: { from: 5.3, hit: 5.35, to: 7.05 },
+        knock: { from: 3.98, hit: 4.0, to: 4.73 },
+        lock: { from: 2.43, hit: 2.45, to: 2.8 },
     },
     rare: {
-        back: { from: 0.3, hit: 0.4, to: 1.2 },
+        back: { from: 0.2, hit: 0.4, to: 1.4 },
         in: { from: 1.55, hit: 1.75, to: 2.3 },
         click: { from: 2.35, hit: 2.4, to: 2.7 },
         loose: { from: 2.7, hit: 2.75, to: 3.6 },
         swing: { from: 4.45, hit: 4.55, to: 6.06 },
+        knock: { from: 2.73, hit: 2.75, to: 3.48 },
+        lock: { from: 2.38, hit: 2.4, to: 2.7 },
     },
     epic: {
         back: { from: 0.15, hit: 0.25, to: 1.1 },
@@ -40,6 +46,8 @@ const CUTS: Readonly<Record<ContainerKind, Readonly<Partial<Record<Piece, Cut>>>
         click: { from: 2.55, hit: 2.6, to: 3.2 },
         loose: { from: 3.2, hit: 3.25, to: 4.1 },
         swing: { from: 4.3, hit: 4.4, to: 6.06 },
+        knock: { from: 3.23, hit: 3.25, to: 3.98 },
+        lock: { from: 2.58, hit: 2.6, to: 2.95 },
     },
     // its lock and its lid coming loose are one sound in the game
     legendary: {
@@ -47,9 +55,12 @@ const CUTS: Readonly<Record<ContainerKind, Readonly<Partial<Record<Piece, Cut>>>
         in: { from: 1.55, hit: 1.95, to: 2.6 },
         click: { from: 2.8, hit: 2.85, to: 3.8 },
         swing: { from: 4.3, hit: 4.6, to: 6.77 },
+        knock: { from: 2.83, hit: 2.85, to: 3.58 },
+        lock: { from: 2.83, hit: 2.85, to: 3.2 },
     },
 };
 const SWING_AFTER_S = 0.15;
+const LOCK_AFTER_S = 0.16;
 const FADE_IN_S = 0.015;
 const FADE_OUT_S = 0.12;
 
@@ -80,6 +91,7 @@ export function piecesOf(kind: ContainerKind, moment: KeyMoment, inS: number): {
         const cut = cuts[piece];
         return cut === undefined ? [] : [{ cut, hitIn }];
     };
+    if (moment === 'shut') return [...at('knock', inS), ...at('lock', inS + LOCK_AFTER_S)];
     if (moment === 'lid') return [...at('loose', inS), ...at('swing', inS + (cuts.loose === undefined ? 0 : SWING_AFTER_S))];
     return at(moment === 'seat' ? 'click' : moment, inS);
 }
@@ -145,7 +157,9 @@ export function containerSounds(): ContainerSounds {
             );
         },
         key(kind, moment, inS) {
-            if (moment === 'in') rate = 1; // a new opening
+            // the key only moves out of the rewards' show, so its sounds are never sped up by its Skip (the key coming back on Open more
+            // was played 4 times faster)
+            rate = 1;
             for (const { cut, hitIn } of piecesOf(kind, moment, inS)) {
                 const { wait, offset } = pieceStart(cut, hitIn);
                 play(FILES[kind], offset, wait, cut.to);

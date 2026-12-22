@@ -145,7 +145,8 @@ export interface Rig {
     // turns with the lid: what is attached to it rides the lid
     readonly lid: Group;
     readonly open: () => void;
-    readonly shut: () => void;
+    // the lid starts to shut: how long until it lands (s), for its sound
+    readonly shut: () => number;
     // a knock from below (a landing, 1 a hard one): the handles jump, and the lid too unless latches hold it
     readonly jolt: (strength: number) => void;
     // the lid is down, at rest and locked
@@ -289,6 +290,16 @@ export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
         },
         shut() {
             wanted = 0;
+            // the shutting spring played ahead, in fine steps, from where the lid is now
+            const step = 1 / 240;
+            let at = opened;
+            let fast = speed;
+            for (let t = 0; t < 3; t += step) {
+                fast += -at * SHUTTING.pull * step - fast * SHUTTING.drag * step;
+                at += fast * step;
+                if (at <= 0) return t + step;
+            }
+            return 0;
         },
         jolt(strength) {
             if (wanted === 0 && latches.length === 0) speed += LID_JUMP * strength;

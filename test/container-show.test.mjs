@@ -96,6 +96,12 @@ test("the game's opening sound is cut so each piece's hit falls on the key's own
     // the swing follows the lid coming loose, and comes at once where the game has one sound for both
     assert.deepEqual(piecesOf('common', 'lid', 0.37).map(({ hitIn }) => hitIn), [0.37, 0.52]);
     assert.deepEqual(piecesOf('legendary', 'lid', 0).map(({ hitIn }) => hitIn), [0]);
+    // the lid lands: its knock on the landing, the lock a moment later, for every kind
+    for (const kind of ['common', 'rare', 'epic', 'legendary']) {
+        const shut = piecesOf(kind, 'shut', 0.22);
+        assert.deepEqual(shut.map(({ hitIn }) => Math.round(hitIn * 100) / 100), [0.22, 0.38], kind);
+        for (const { cut: c } of shut) assert.ok(c.from <= c.hit && c.hit < c.to, `${kind}: ${JSON.stringify(c)}`);
+    }
 });
 
 test('the Legendary and Exotic cards come last, one by one, and a whole screen of them does not take long', () => {

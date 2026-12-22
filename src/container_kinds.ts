@@ -16,8 +16,8 @@ export const containersLookOf = (saved: string | null): ContainersLook => CONTAI
 export const JOIN_CARDS_KEY = 'kasp_joincards';
 
 // The key's moments the opening sounds follow (container_sounds.ts): it comes back for Open more, starts its way into the hole, is in
-// (the lock), and the lid starts to swing. Each comes with the seconds until it really happens.
-export type KeyMoment = 'back' | 'in' | 'seat' | 'lid';
+// (the lock), the lid starts to swing, and the lid lands shut. Each comes with the seconds until it really happens.
+export type KeyMoment = 'back' | 'in' | 'seat' | 'lid' | 'shut';
 
 // how long the magic entrance of a key plays (s), see containers_3d_magic.ts
 export const KEY_MAGIC_S = 2.7;
