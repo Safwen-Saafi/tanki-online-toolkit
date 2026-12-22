@@ -192,6 +192,7 @@ startBox('containers-3d', (feature) => {
         scene.showReward(rewardShow.step(dt));
         scene.opening(rewardShow.on());
         scene.loaded(!loadingAll());
+        readKeys(scene, time / 1000);
         scene.draw(time / 1000, dt, picked);
         if (rewardShow.on()) rewardShow.place(scene.underReward());
         signs?.show(viewState(scene));
@@ -376,11 +377,23 @@ startBox('containers-3d', (feature) => {
         scene?.showReward(null);
         root.removeAttribute(SHOW_MARK);
     }
-    // the keys of a kind, as the number in its tab says (the game's own count)
-    function keysOf(kind: ContainerKind): number {
-        const tab = document.querySelector(having(GAME_CLASS.containersNav))?.getElementsByClassName(GAME_CLASS.menuItem)[CONTAINER_KINDS.indexOf(kind)];
-        const count = parseInt(tab?.querySelector(':scope > span')?.textContent ?? '', 10);
-        return Number.isNaN(count) ? 0 : count;
+    // The keys of a kind, as the number in its tab says (the game's own count, always there, "0" too; 1000 and more as "1k", "1.2k",
+    // read as 1); null when the tab cannot be read.
+    function tabKeys(tabs: HTMLCollectionOf<Element> | undefined, kind: ContainerKind): number | null {
+        const count = parseInt(tabs?.[CONTAINER_KINDS.indexOf(kind)]?.querySelector(':scope > span')?.textContent ?? '', 10);
+        return Number.isNaN(count) ? null : count;
+    }
+    const keyTabs = (): HTMLCollectionOf<Element> | undefined => document.querySelector(having(GAME_CLASS.containersNav))?.getElementsByClassName(GAME_CLASS.menuItem);
+    const keysOf = (kind: ContainerKind): number => tabKeys(keyTabs(), kind) ?? 0;
+    // A kind without keys has no 3D key (owner 2026-12-22): read with the frames, a few times a second, so a key comes back as soon as
+    // the game's count does (keys bought) and goes once an opening has used the last one. A tab that cannot be read keeps its key.
+    const KEYS_READ_S = 0.25;
+    let keysReadAt = -Infinity;
+    function readKeys(made: Containers3d, time: number): void {
+        if (time - keysReadAt < KEYS_READ_S) return;
+        keysReadAt = time;
+        const tabs = keyTabs();
+        made.keyless(CONTAINER_KINDS.filter((kind) => tabKeys(tabs, kind) === 0));
     }
     function failed(host: Element | null, why: string): void {
         lastShow = why;

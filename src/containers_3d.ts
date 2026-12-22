@@ -46,6 +46,8 @@ export interface Containers3d {
     readonly loadKey: (kind: ContainerKind, entered: () => void) => Promise<void>;
     // no key comes before this
     readonly showKeys: () => void;
+    // the kinds without keys: their key shrinks away once it is back in its floating place, and comes again when they have keys
+    readonly keyless: (kinds: readonly ContainerKind[]) => void;
     // the camera is at once in front of this kind; otherwise it flies by itself to the kind in front (draw)
     readonly arrive: (kind: ContainerKind) => void;
     // the mouse anywhere on the page: the camera drifts a little with it
@@ -139,6 +141,7 @@ export function openContainers(
     let openingOn = false;
     let keysOn = false;
     const keys = new Map<ContainerKind, ContainerKey>();
+    let keyless: readonly ContainerKind[] = [];
     let inFront: ContainerKind = 'common';
     const mouse = { right: 0, down: 0 };
     // parts not drawn yet: drawn once even off the screen, so their shapes and pictures are on the graphics card before the camera comes to them
@@ -155,11 +158,13 @@ export function openContainers(
 
     const standing = (kind: ContainerKind): boolean => (since.get(kind) ?? 0) > CONTAINER_FALL_S;
 
-    // Only the key of the container in front is there, the others shrink away; it waits until its container stands.
+    // Only the key of the container in front is there, the others shrink away; it waits until its container stands. A kind without keys
+    // has none, but a key in use (the last one opening) first comes back to its floating place.
     function moveKeys(time: number, dt: number): void {
         const mouseIn = atScreen(stage.camera(inFront), mouse.right, mouse.down);
         for (const [kind, key] of keys) {
-            const here = keysOn && stage.here(kind) && !stage.close(kind) && !peeks.has(kind) && standing(kind);
+            const used = keyless.includes(kind) && key.state() === 'home';
+            const here = keysOn && stage.here(kind) && !stage.close(kind) && !peeks.has(kind) && standing(kind) && !used;
             key.move({ time, dt, here, home: stage.home(kind), face: stage.keyFace(kind), mouse: mouseIn, pixels });
         }
     }
@@ -317,6 +322,9 @@ export function openContainers(
         loadKey: (kind, entered) => waited(addKey(kind, entered)),
         showKeys() {
             keysOn = true;
+        },
+        keyless(kinds) {
+            keyless = kinds;
         },
         arrive: stage.arrive,
         mouse: (x, y) => stage.mouse(x / window.innerWidth - 0.5, y / window.innerHeight - 0.5),
