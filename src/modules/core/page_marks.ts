@@ -13,7 +13,7 @@
 // Before any style is worked out in a frame it also marks the boxes round PLAY (data-kasp-play-box, F-80), so lobby_ui.css keeps
 // them still with a plain attribute rule instead of asking every div of the page whether it holds PLAY.
 
-import { CONTAINER_KINDS } from '../../container_kinds';
+import { CONTAINER_KINDS, tabKeyCount } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { GAME_CLASS, having } from '../../game_classes';
 import type { KaspLobbyCombos } from '../lobby/lobby_combos';
@@ -143,9 +143,9 @@ export function linkContainers(link: ContainersLink): void {
         for (let i = 0; i < tabs.length && i < KINDS.length; i++) {
             const tab = tabs[i];
             if (lit < 0 && tab.classList.contains(LIT)) lit = i;
-            const n = parseInt(tab.querySelector(':scope > span')?.textContent ?? '', 10);
-            counts[i] = Number.isNaN(n) ? 0 : n;
-            const empty = counts[i] === 0;
+            const n = tabKeyCount(tab);
+            counts[i] = n ?? 0;
+            const empty = n === 0;
             if (tab.hasAttribute('data-kasp-empty') !== empty) tab.toggleAttribute('data-kasp-empty', empty);
         }
         if (lit >= 0 && counts[lit] > 0) {

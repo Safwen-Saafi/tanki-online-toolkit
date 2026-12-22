@@ -104,7 +104,7 @@ export interface ContainerSounds {
     readonly reward: (rank: string) => void;
     // Skip: everything playing and to come this many times faster; 1 again at the next show
     readonly speed: (rate: number) => void;
-    // everything stops and the sound is let go (the screen was left)
+    // everything stops and the sound is let go, its decoded files too (the screen was left; owner 2026-12-22: about 13 MB not kept)
     readonly free: () => void;
 }
 
@@ -177,6 +177,7 @@ export function containerSounds(): ContainerSounds {
             for (const source of playing) source.stop();
             playing.clear();
             lastReward = null;
+            buffers.clear();
             audio?.close().catch(() => {});
             audio = null;
         },

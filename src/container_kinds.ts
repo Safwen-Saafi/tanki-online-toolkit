@@ -19,6 +19,14 @@ export const JOIN_CARDS_KEY = 'kasp_joincards';
 // (the lock), the lid starts to swing, and the lid lands shut. Each comes with the seconds until it really happens.
 export type KeyMoment = 'back' | 'in' | 'seat' | 'lid' | 'shut';
 
+// The keys of a kind, as the number in its tab says (the game's own count, always drawn, "0" too; 1000 and more as "1k", "1.2k", read
+// as 1); null when the tab or its number cannot be read. The one reader of it: page_marks.ts dims a kind at 0, containers_3d_loader.ts
+// hides its 3D key at 0, and both leave a kind they cannot read as it is.
+export function tabKeyCount(tab: Element | undefined): number | null {
+    const count = parseInt(tab?.querySelector(':scope > span')?.textContent ?? '', 10);
+    return Number.isNaN(count) ? null : count;
+}
+
 // how long the magic entrance of a key plays (s), see containers_3d_magic.ts
 export const KEY_MAGIC_S = 2.7;
 // how long a container takes to fall and stand still (s), see containers_3d_fall.ts

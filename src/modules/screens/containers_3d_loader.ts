@@ -31,7 +31,7 @@
 // src/container_show.ts shows the server's rewards.
 import { containerShow, openAmount } from '../../container_show';
 import { containerSounds } from '../../container_sounds';
-import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst } from '../../container_kinds';
+import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst, tabKeyCount } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
@@ -377,12 +377,8 @@ startBox('containers-3d', (feature) => {
         scene?.showReward(null);
         root.removeAttribute(SHOW_MARK);
     }
-    // The keys of a kind, as the number in its tab says (the game's own count, always there, "0" too; 1000 and more as "1k", "1.2k",
-    // read as 1); null when the tab cannot be read.
-    function tabKeys(tabs: HTMLCollectionOf<Element> | undefined, kind: ContainerKind): number | null {
-        const count = parseInt(tabs?.[CONTAINER_KINDS.indexOf(kind)]?.querySelector(':scope > span')?.textContent ?? '', 10);
-        return Number.isNaN(count) ? null : count;
-    }
+    // the keys of a kind, as its tab says (tabKeyCount, container_kinds.ts); null when it cannot be read
+    const tabKeys = (tabs: HTMLCollectionOf<Element> | undefined, kind: ContainerKind): number | null => tabKeyCount(tabs?.[CONTAINER_KINDS.indexOf(kind)]);
     const keyTabs = (): HTMLCollectionOf<Element> | undefined => document.querySelector(having(GAME_CLASS.containersNav))?.getElementsByClassName(GAME_CLASS.menuItem);
     const keysOf = (kind: ContainerKind): number => tabKeys(keyTabs(), kind) ?? 0;
     // A kind without keys has no 3D key (owner 2026-12-22): read with the frames, a few times a second, so a key comes back as soon as
@@ -464,8 +460,11 @@ startBox('containers-3d', (feature) => {
     // Z is also the game's second key to go back, beside Escape (its close keys, read in main.3c2ed6ee.js): resting, it stopped leaving the
     // screen (owner 2026-12-22). So out of the show a resting Z hands the game an Escape, and it leaves as before; X only opens.
     const BACK_KEYS = new Set(['KeyZ']);
+    // No switching while a key is in use (owner 2026-12-22): between the key going in and the show, the server has already opened the
+    // containers, and another kind would throw their show away (the rewards are still given).
+    const keyInUse = (): boolean => showing() && scene?.keyBusy() === true;
     const resting = (code: string): boolean =>
-        (rewardShow.on() && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing()) || (SWITCH_KEYS.has(code) && loadingAll());
+        (rewardShow.on() && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing()) || (SWITCH_KEYS.has(code) && (loadingAll() || keyInUse()));
     for (const type of ['keydown', 'keyup'] as const) {
         feature.listen(
             window,
@@ -485,13 +484,13 @@ startBox('containers-3d', (feature) => {
         );
     }
 
-    // the game's tabs of the four kinds rest while the containers load
+    // the game's tabs of the four kinds rest while the containers load, and while a key is in use
     for (const type of ['pointerdown', 'mousedown', 'click'] as const) {
         feature.listen(
             window,
             type,
             (event) => {
-                if (!loadingAll() || !(event.target instanceof Element) || event.target.closest(having(GAME_CLASS.containersNav)) === null) return;
+                if (!(loadingAll() || keyInUse()) || !(event.target instanceof Element) || event.target.closest(having(GAME_CLASS.containersNav)) === null) return;
                 event.preventDefault();
                 event.stopImmediatePropagation();
             },
