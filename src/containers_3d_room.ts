@@ -8,7 +8,7 @@
 // The look "fluid" (type 3, the room as it first was on 2026-12-20, which the owner asked back for on 2026-12-21) has no universe: a dark
 // showroom with a polished tiled floor and a wall that curves up from its foot, a line of light round that foot in the game colour, which
 // climbs over a doorway behind each container; each doorway is full of the marbled fluid he picked on the paint test page (2026-12-21), in
-// its container's colour, melting softly into its line (his asks), its numbers on a panel (containers_3d_fluid_tune.ts). Each container
+// its container's colour, melting softly into its line (his asks), with the numbers he set on its tuning panel (FLUID). Each container
 // stands in the middle of a side of the room of its own (ROOM_SPOTS, his ask). The floor mirrors that light. Its falls, keys and lids are
 // the others'. (A fluid wall, a void painted on the wall and a void gate came between; the fluid wall and the void gate are parked in
 // blueprint/history/research.)
@@ -47,7 +47,6 @@ import { CONTAINER_KINDS } from './container_kinds';
 import type { ContainerKind, ContainersLook } from './container_kinds';
 import { buildFlyer, LENS, NEAR, ROOM_SPOTS, shortWay, SPOTS, UP } from './containers_3d_camera';
 import type { Spots } from './containers_3d_camera';
-import { FLUID } from './containers_3d_fluid_tune';
 import { buildShow } from './containers_3d_show';
 import { buildSpace, ECLIPSES, NOISE } from './containers_3d_space';
 import type { Sun } from './containers_3d_space';
@@ -60,6 +59,22 @@ const UP_AXIS = new Vector3(0, 1, 0);
 const FALL_FROM = 0.82; // a container falls, and a key comes, once this much of the flight to it is done
 const MIRROR = 0.24;
 const POUR_S = 1; // the fluid fills the doorways this long once everything is loaded (my number)
+// The fluid doorways, the owner's numbers from his tuning panel (fluid-doorway-numbers.json, 2026-12-21; the panel removed 2026-12-22),
+// in the shader's order (F(n)).
+const FLUID: readonly number[] = [
+    1.7, // 0 the doorway's half width at its top (m)
+    1.2, // 1 how high it reaches (m)
+    0.5, // 2 how much wider it is at its foot, each side (m)
+    1.4, // 3 swirl size
+    0.145, // 4 flow speed
+    1.2, // 5 brightness
+    1, // 6 swirl strength
+    0.6, // 7 dark veins
+    0.4, // 8 light lace
+    0.5, // 9 brighter with the lid open
+    2, // 10 faster with the lid open
+    0.12, // 11 edge softness: how far in from the doorway's line of light the fluid melts into it (m)
+];
 const SHADOW = 0.42;
 const SHADOW_DETAIL = 2048;
 const FOLLOW = 0.7; // how much the lamps go round with a turned view, so a back is lit as well as a front
@@ -226,7 +241,7 @@ function roomShape(): BufferGeometry {
     return new BufferGeometry().setAttribute('position', new Float32BufferAttribute(p, 3)).setAttribute('way', new Float32BufferAttribute(along, 1)).setIndex(index);
 }
 // spot: each container's x and z, and the sine and cosine of the way the camera looks at it. state: how much its lights are up, how much
-// of its shadow shows, how open its lid is and how far its fluid has swirled. kinds: their colours. fluid: the panel's numbers. tone: the
+// of its shadow shows, how open its lid is and how far its fluid has swirled. kinds: their colours. fluid: the FLUID numbers. tone: the
 // room's colour. The floor shows the wall's light where a straight look from the eye by
 // way of the floor meets the wall, the softer the further away.
 // pivot and swing: the room turns round the opened container as the camera does (the cosine and sine of the turn), so it stays behind it
@@ -245,7 +260,7 @@ const ROOM_FRAGMENT = `
     float noise1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float foot(vec2 p) { vec2 b = abs(p) - (HALFROOM - CORNER); return length(max(b, 0.)) + min(max(b.x, b.y), 0.) - CORNER; }
     float stretch(vec2 p, vec2 a, vec2 b) { vec2 q = p - a, e = b - a; return length(q - e * clamp(dot(q, e) / dot(e, e), 0., 1.)); }
-    // the panel's numbers (containers_3d_fluid_tune.ts, in its rows' order)
+    // the FLUID numbers, in their order
     float F(int n) { return fluid[n / 4][n - (n / 4) * 4]; }
     float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(noise1(i), noise1(i + vec2(1., 0.)), f.x), mix(noise1(i + vec2(0., 1.)), noise1(i + vec2(1., 1.)), f.x), f.y); }
     // keep: how much of the fine detail stays (none where the floor's mirror blurs it, and then its steps are skipped)
@@ -349,8 +364,8 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
     // the universe, in every look but the room
     const space = room ? null : buildSpace(renderer, camera, tone, buffer, CONTAINER_KINDS.map((kind) => suns[kind]), pick.look);
     const states = CONTAINER_KINDS.map(() => new Vector4());
-    // the room's fluid: the panel's numbers, read each frame, and how far each container's has swirled
-    const fluid = [0, 1, 2].map(() => new Vector4());
+    // the room's fluid: the FLUID numbers, and how far each container's has swirled
+    const fluid = [0, 1, 2].map((n) => new Vector4().fromArray(FLUID, n * 4));
     // how full the doorways are: 0 until every model is loaded, then it pours in over about a second
     const pouring = { value: 0 };
     let poured = false;
@@ -708,7 +723,6 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             space?.move(dt);
             // the room's doorways: lit as the eclipses are, their fluid brighter and swirling faster with the lid open; the soft shadow under
             // each container. The room goes round the container being opened with the camera (not with the mouse's drift).
-            fluid.forEach((four, n) => four.fromArray(FLUID, n * 4));
             pouring.value = poured ? Math.min(1, pouring.value + dt / POUR_S) : 0;
             const turned = straight.turn() + flyer.away().turn * MathUtils.clamp(straight.done(), 0, 1);
             pivot.set(spots[front].at[0], 0, spots[front].at[1]);
