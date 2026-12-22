@@ -220,6 +220,9 @@ startBox('containers-3d', (feature) => {
     const REST_MS = 250;
     let wheelSum = 0;
     let wheelAt = 0;
+    // One kind for each turn of the wheel (owner 2026-12-22: one swipe went 3 kinds on): after a move the wheel waits until it has rested
+    // REST_MS, however long it keeps turning.
+    let wheelMoved = false;
     let mouseOn: Element | null = null;
     function wheel(event: WheelEvent): void {
         // no 3D: the game's own wheel
@@ -229,8 +232,12 @@ startBox('containers-3d', (feature) => {
         if (loadingAll()) return;
         // the container stays in front while its key is in use, and the wheel often slips a notch as it is pressed
         if (scene.keyBusy() || hold.busy()) return;
-        if (event.timeStamp - wheelAt > REST_MS) wheelSum = 0;
+        if (event.timeStamp - wheelAt > REST_MS) {
+            wheelSum = 0;
+            wheelMoved = false;
+        }
         wheelAt = event.timeStamp;
+        if (wheelMoved) return;
         const by = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? event.deltaY * LINE : event.deltaY;
         if (hand.wheel(by, event.timeStamp, scene.view)) {
             wheelSum = 0;
@@ -240,6 +247,7 @@ startBox('containers-3d', (feature) => {
         if (Math.abs(wheelSum) < NOTCH) return;
         const to = kindBeside(heading, Math.sign(wheelSum));
         wheelSum = 0;
+        wheelMoved = true;
         goTo(to);
     }
     // to another kind, by a click on the game's own tab
