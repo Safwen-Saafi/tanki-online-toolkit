@@ -562,7 +562,8 @@ export function buildSpace(renderer: WebGLRenderer, camera: PerspectiveCamera, t
     const back = new Scene();
     // the space look's deep sky, or the eclipse look's sky, its clouds painted once into a picture of the whole sky
     const deep = space ? buildDeepSky(renderer, eye, res, { value: DEEP.look }, { value: DEEP.starPower }, { value: DEEP.life }) : null;
-    const painted = space ? null : new WebGLCubeRenderTarget(SKY_DETAIL, { generateMipmaps: false });
+    // nothing in a sky hides anything, so no depth buffer (24 MB)
+    const painted = space ? null : new WebGLCubeRenderTarget(SKY_DETAIL, { generateMipmaps: false, depthBuffer: false });
     const maker = new Scene();
     const parts: (Mesh | Points)[] = [];
     if (deep !== null) parts.push(deep.sky, deep.stars, deep.near);

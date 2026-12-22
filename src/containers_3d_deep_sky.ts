@@ -465,8 +465,9 @@ export function buildDeepSky(renderer: WebGLRenderer, eye: { value: Vector3 }, r
     const nova = { value: new Vector2() };
     const alive = { time, life, cometAt, cometTail, cometSide, comet, novaAt, nova };
     const none = { depthTest: false, depthWrite: false, toneMapped: false } as const;
-    const milky = new WebGLCubeRenderTarget(DETAIL, { generateMipmaps: false });
-    const nebulae = new WebGLCubeRenderTarget(DETAIL, { generateMipmaps: false });
+    // nothing in a sky hides anything, so no depth buffer (24 MB each)
+    const milky = new WebGLCubeRenderTarget(DETAIL, { generateMipmaps: false, depthBuffer: false });
+    const nebulae = new WebGLCubeRenderTarget(DETAIL, { generateMipmaps: false, depthBuffer: false });
     const round = new BoxGeometry(BOX, BOX, BOX);
     const pictures = { milky: { value: milky.texture }, nebulae: { value: nebulae.texture } };
     const sky = new Mesh(round, new ShaderMaterial({ ...none, side: BackSide, uniforms: { ...pictures, eye, look, ...alive }, vertexShader: VERTEX, fragmentShader: SKY_FRAGMENT }));

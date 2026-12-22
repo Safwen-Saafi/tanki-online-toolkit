@@ -20,6 +20,7 @@ import {
     Box3,
     BufferGeometry,
     Color,
+    DepthTexture,
     DoubleSide,
     Float32BufferAttribute,
     Frustum,
@@ -29,6 +30,7 @@ import {
     MathUtils,
     Matrix4,
     Mesh,
+    NearestFilter,
     PerspectiveCamera,
     PlaneGeometry,
     Raycaster,
@@ -446,6 +448,9 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         floor.add(part);
     });
 
+    // The four shadows are drawn one after another and each clears it first, so one depth buffer does for all (16 MB, not 64).
+    const shadowDepth = new DepthTexture(SHADOW_DETAIL, SHADOW_DETAIL);
+
     // A container's own scene, in the frame of its own place, where the camera at rest stands the same way for each: so its key, its
     // keyhole and its rewards need to know nothing of the room. into: from the room into that frame.
     function place(kind: ContainerKind) {
@@ -463,6 +468,8 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         key.castShadow = true;
         key.shadow.bias = -0.0004;
         key.shadow.mapSize.set(SHADOW_DETAIL, SHADOW_DETAIL);
+        // as three.js makes it, but for the depth buffer
+        key.shadow.map = new WebGLRenderTarget(SHADOW_DETAIL, SHADOW_DETAIL, { minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: shadowDepth });
         Object.assign(key.shadow.camera, { near: 1, far: 9 });
         key.shadow.autoUpdate = false;
         key.shadow.needsUpdate = true;
