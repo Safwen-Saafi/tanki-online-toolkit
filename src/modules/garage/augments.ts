@@ -1344,13 +1344,20 @@ startBox('augments', (feature) => {
         'click',
         (event) => {
             const target = event.target;
-            if (!(target instanceof Element) || target.closest(REWARD_ROOT_SELECTOR) === null) return;
+            if (!(target instanceof Element)) return;
+            const root = target.closest(REWARD_ROOT_SELECTOR);
+            if (root === null) return;
             const tile = target.closest(REWARD_TILE_SELECTOR)
                 ?? target.closest(`:has(> ${REWARD_TILE_SELECTOR})`)?.querySelector(`:scope > ${REWARD_TILE_SELECTOR}`)
                 ?? null;
             // A click that lands on no tile (the left panel, the space between tiles) picks nothing: the game keeps showing its
             // reward, so ours stays too, as in the garage's list (owner 2026-12-12: the spec went away on such a click).
-            if (tile !== null) clickedReward = tile;
+            if (tile === null) return;
+            clickedReward = tile;
+            // The game keeps the panel's elements and only writes the new name and picture into them, which the page watcher (added and
+            // removed nodes only) does not see, so the spec stayed the old reward's until the timer's next pass. The game has drawn the
+            // click by the next frame, so both change in the same picture.
+            feature.frame(() => rewardSpecTick(root));
         },
         true,
     );
