@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { openPage, ROOT } from './page.mjs';
 
 const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts'; export { CARD_EFFECT_IDS, cardEffectOf } from './src/card_effects.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
-const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, openAmount, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, joinRewards, openAmount, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const FRAME = 1 / 60;
 const reward = (rank, name = rank, chance = 1) => ({ name, count: 1, rank, picture: `https://s.eu.tankionline.com/${name}/image.webp`, chance, type: 'paint' });
@@ -56,6 +56,25 @@ test("the cards at the end stand in the game's own rows", () => {
     assert.deepEqual(rows(15), [8, 7]);
     assert.deepEqual(rows(20), [11, 9]);
     assert.deepEqual(rows(40), [11, 10, 9, 8, 2]);
+});
+
+test('the same rewards stand on one card with their total, where the first of them stood', () => {
+    const card = (rank, name, count, type, n = 1) => ({ reward: { name, count, rank, picture: `https://s.eu.tankionline.com/${n}/image.webp`, chance: 0, type }, rank });
+    const cards = [
+        card('COMMON', 'Crystals', 1000, 'crystals', 1),
+        card('COMMON', 'Nitro', 3, 'nitro'),
+        card('COMMON', 'Crystals', 500, 'crystals', 2),
+        card('COMMON', 'A paint', 1, ''),
+        card('COMMON', 'Another paint', 1, ''),
+        card('COMMON', 'A paint', 1, ''),
+        card('RARE', 'Crystals', 5000, 'crystals'),
+        card('COMMON', 'Crystals', 1000, 'crystals', 3),
+    ];
+    const joined = joinRewards(cards).map(({ reward, rank }) => `${rank} ${reward.name} ${reward.count} ${reward.picture.split('/')[3]}`);
+    assert.deepEqual(joined, ['COMMON Crystals 2500 1', 'COMMON Nitro 3 1', 'COMMON A paint 2 1', 'COMMON Another paint 1 1', 'RARE Crystals 5000 1']);
+    // the show's own list is left as it was
+    assert.equal(cards[0].reward.count, 1000);
+    assert.deepEqual(joinRewards([]), []);
 });
 
 test('the Legendary and Exotic cards come last, one by one, and a whole screen of them does not take long', () => {

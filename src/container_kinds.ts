@@ -12,6 +12,9 @@ export const CONTAINERS_LOOK_KEY = 'kasp_containerslook';
 export const CONTAINERS_LOOK_FALLBACK: ContainersLook = 'eclipse';
 export const containersLookOf = (saved: string | null): ContainersLook => CONTAINERS_LOOKS.find((look) => look === saved) ?? CONTAINERS_LOOK_FALLBACK;
 
+// The switch that joins the same rewards on one card at the end of an opening (owner 2026-12-22, on by default; container_show.ts).
+export const JOIN_CARDS_KEY = 'kasp_joincards';
+
 // how long the magic entrance of a key plays (s), see containers_3d_magic.ts
 export const KEY_MAGIC_S = 2.7;
 // how long a container takes to fall and stand still (s), see containers_3d_fall.ts

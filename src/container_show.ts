@@ -6,6 +6,7 @@
 // Nothing here talks to the game or its server: it shows the list it is given (the server's rewards, containers_3d_loader.ts).
 import { CARD_EFFECT_KEY, cardEffectOf, cardEffects, isValuable } from './card_effects';
 import type { CardEffects, ValuableCard } from './card_effects';
+import { JOIN_CARDS_KEY } from './container_kinds';
 import type { ContainerKind } from './container_kinds';
 import type { KaspBox } from './modules/core/box';
 
@@ -68,6 +69,21 @@ const NUMBER_COLOURS: Readonly<Record<string, string>> = {
     mine: '#00c11e',
     first_aid: '#86e3bd',
 };
+
+// The cards at the end with the same rewards joined on one card with their total (owner 2026-12-22): crystals, rubies, coins and
+// supplies by their type whatever the pack, anything else by its name; never two rarities on one card (the game gives packs of one
+// thing at different rarities). A joined card stands where the first of its rewards stood and has that one's picture.
+export function joinRewards<T extends { readonly reward: KaspReward; readonly rank: Rank }>(cards: readonly T[]): T[] {
+    const joined = new Map<string, T>();
+    for (const card of cards) {
+        const { reward, rank } = card;
+        const counted = Object.prototype.hasOwnProperty.call(NUMBER_COLOURS, reward.type);
+        const key = `${rank} ${reward.type} ${counted ? '' : reward.name}`;
+        const first = joined.get(key);
+        joined.set(key, first === undefined ? card : { ...first, reward: { ...first.reward, count: first.reward.count + reward.count } });
+    }
+    return [...joined.values()];
+}
 
 // The show's clock: which reward is on, and where it stands. ready: its picture is there (the glow waits for it).
 export function showClock(ranks: readonly Rank[]): {
@@ -256,11 +272,12 @@ export function containerShow(feature: KaspBox): ContainerShow {
         show.more = show.ends.more();
         if (show.more !== null) show.buttons.prepend(keyButton(texts().more, texts().enter, openMore).button);
         const cards = element('div', 'kasp-cns-cards');
+        const shown = (window.__kaspPage?.isOn(JOIN_CARDS_KEY) ?? true) ? joinRewards(show.rewards) : show.rewards;
         // in the order they came, as the game has them, and they come in that order too
-        const delays = cardDelays(show.rewards.map(({ rank }) => rank));
+        const delays = cardDelays(shown.map(({ rank }) => rank));
         const best: ValuableCard[] = [];
         let nth = 0;
-        for (const row of cardRows(show.rewards)) {
+        for (const row of cardRows(shown)) {
             const line = element('div', 'kasp-cns-row');
             for (const { reward, rank } of row) {
                 const card = element('div', 'kasp-cns-card');

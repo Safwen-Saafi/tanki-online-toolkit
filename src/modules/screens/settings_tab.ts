@@ -10,7 +10,7 @@
 import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture, DAMAGE_HEAT_FALLBACK, DAMAGE_HEAT_IDS, damageHeatPicture } from '../../aim_marks';
 import { GAME_CLASS } from '../../game_classes';
 import { CARD_EFFECT_FALLBACK, CARD_EFFECT_IDS, CARD_EFFECT_KEY } from '../../card_effects';
-import { CONTAINERS_LOOK_FALLBACK, CONTAINERS_LOOK_KEY } from '../../container_kinds';
+import { CONTAINERS_LOOK_FALLBACK, CONTAINERS_LOOK_KEY, JOIN_CARDS_KEY } from '../../container_kinds';
 import type { AimColour, AimMarkId, DamageHeatId } from '../../aim_marks';
 import type { CardEffectId } from '../../card_effects';
 import { kaspRowLooks } from '../battle/battle_tab';
@@ -494,6 +494,18 @@ startBox('settings-tab', (feature) => {
                 RU: 'На экране контейнеров контейнеры показаны в 3D: по одному, на тёмном блестящем полу, каждый на фоне затмения своего цвета, арки со светящейся жидкостью в тёмном зале или космического объекта (вид выбирается ниже). Колесо мыши переносит камеру от одного к другому. Тяните мышью, чтобы повернуть контейнер, и нажмите на него, чтобы рассмотреть вблизи, а чтобы открыть или закрыть его — зажмите колесо мыши. С затмением космос окрашен в выбранный цвет игры. Пока экран открыт, это занимает около 700 МБ видеопамяти, а при выходе она освобождается. Изменение видно при следующем открытии экрана.',
             },
             needs: 'kasp_lobbyui',
+        },
+        // Read by container_show.ts when the cards at the end of an opening come (build-plan 47d): the same rewards on one card.
+        {
+            key: JOIN_CARDS_KEY,
+            group: 'containers',
+            live: true,
+            label: { EN: 'Same rewards on one card', RU: 'Одинаковые награды на одной карточке' },
+            hint: {
+                EN: 'At the end of an opening, the same rewards stand on one card with their total: 13 cards of 1 000 crystals become one card of 13 000. Crystals, rubies, coins and supplies join whatever their pack, but only with others of the same rarity. The rewards still come out of the container one at a time.',
+                RU: 'В конце открытия одинаковые награды собираются на одной карточке с общим числом: 13 карточек по 1 000 кристаллов становятся одной на 13 000. Кристаллы, рубины, монеты и припасы собираются вместе при любом количестве, но только с наградами той же редкости. Из контейнера награды всё так же вылетают по одной.',
+            },
+            needs: 'kasp_containers3d',
         },
         // Read by the injector when the game starts: the daily offer's click buys without the success dialog (a change needs a reload).
         {
