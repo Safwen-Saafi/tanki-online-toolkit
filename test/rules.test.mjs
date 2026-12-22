@@ -132,7 +132,7 @@ test('every source file is imported by exactly one entry (core/box.ts by both)',
     // game_classes.ts (build-plan 34i), aim_marks.ts (39) and container_kinds.ts (47b) are plain data, imported by name wherever they
     // are used, so no entry
     // starts them
-    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_fluid_tune.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_view.ts', 'containers_3d_show.ts', ...Object.keys(ENTRIES)]);
+    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_fluid_tune.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'containers_3d_show.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;

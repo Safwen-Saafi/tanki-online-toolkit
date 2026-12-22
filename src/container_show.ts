@@ -7,6 +7,7 @@
 import { CARD_EFFECT_KEY, cardEffectOf, cardEffects, isValuable } from './card_effects';
 import type { CardEffects, ValuableCard } from './card_effects';
 import { JOIN_CARDS_KEY } from './container_kinds';
+import type { ContainerSounds } from './container_sounds';
 import type { ContainerKind } from './container_kinds';
 import type { KaspBox } from './modules/core/box';
 
@@ -222,7 +223,8 @@ export interface ContainerShow {
     readonly place: (down: number) => void;
 }
 
-export function containerShow(feature: KaspBox): ContainerShow {
+// sounds: the reward sound as each reward starts to rise, and Skip's speed (container_sounds.ts)
+export function containerShow(feature: KaspBox, sounds: Pick<ContainerSounds, 'reward' | 'speed'>): ContainerShow {
     interface Running {
         readonly rewards: readonly { readonly reward: KaspReward; readonly rank: Rank }[];
         readonly pictures: (Picture | null | undefined)[]; // undefined: still loading
@@ -237,6 +239,7 @@ export function containerShow(feature: KaspBox): ContainerShow {
         more: (() => void) | null; // Open more, from the summary on
         speed: number;
         shown: number; // the reward whose number the label shows, -1 none
+        risen: number; // the last reward whose sound was played, -1 none
         summary: boolean;
     }
     let running: Running | null = null;
@@ -306,6 +309,7 @@ export function containerShow(feature: KaspBox): ContainerShow {
         } else if (!running.ends.skip) return;
         else if (running.speed === 1) {
             running.speed = SKIP;
+            sounds.speed(SKIP);
             running.words.textContent = texts().next;
         } else summarise(running);
     }
@@ -335,7 +339,7 @@ export function containerShow(feature: KaspBox): ContainerShow {
             host.append(layer);
             const pictures: (Picture | null | undefined)[] = rewards.map(() => undefined);
             const effects = rewards.some(({ rank }) => isValuable(rank)) ? cardEffects(cardEffectOf(window.__kaspPage?.choice(CARD_EFFECT_KEY) ?? null)) : null;
-            running = { rewards, pictures, clock: showClock(rewards.map(({ rank }) => rank)), layer, label, buttons, button, words, effects, ends, more: null, speed: 1, shown: -1, summary: false };
+            running = { rewards, pictures, clock: showClock(rewards.map(({ rank }) => rank)), layer, label, buttons, button, words, effects, ends, more: null, speed: 1, shown: -1, risen: -1, summary: false };
             rewards.forEach(({ reward }, i) => void loadPicture(reward.picture).then((picture) => (pictures[i] = picture)));
         },
         stop,
@@ -355,6 +359,11 @@ export function containerShow(feature: KaspBox): ContainerShow {
             }
             const now = show.rewards[at.index];
             if (now === undefined) return null;
+            // the reward sound comes with the reward, after its rarity's wait: the game's, or Legendary's and Exotic's own
+            if (at.rise > 0 && show.risen !== at.index) {
+                show.risen = at.index;
+                sounds.reward(now.rank);
+            }
             const shown = at.rise > 0.5 && at.away === 0 ? at.index : -1;
             if (shown !== show.shown) {
                 show.shown = shown;

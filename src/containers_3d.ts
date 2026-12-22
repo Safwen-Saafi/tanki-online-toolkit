@@ -7,7 +7,7 @@
 import { Box3, Mesh, NeutralToneMapping, PCFSoftShadowMap, PMREMGenerator, Points, Ray, Sprite, Texture, Vector3, WebGLRenderer } from 'three';
 import type { BufferGeometry, Material, Object3D, WebGLRenderTarget } from 'three';
 import { CONTAINER_FALL_S, CONTAINER_KINDS } from './container_kinds';
-import type { ContainerKind } from './container_kinds';
+import type { ContainerKind, KeyMoment } from './container_kinds';
 import type { ShowStep } from './container_show';
 import { buildFall } from './containers_3d_fall';
 import type { Fall } from './containers_3d_fall';
@@ -89,8 +89,14 @@ export interface Containers3d {
 
 // The empty room. base: the address of the extension's containers/ folder. Throws when the browser gives no drawing
 // context. seated: called when a key is in its keyhole and the lid starts to open. landed: called as a falling container hits the floor or is caught,
-// with true for the one in front. pick: how the room looks.
-export function openContainers(base: string, seated: (kind: ContainerKind) => void, landed: (inFront: boolean) => void, pick: RoomPick): Containers3d {
+// with true for the one in front. pick: how the room looks. heard: a key's moments the opening sounds follow (container_sounds.ts).
+export function openContainers(
+    base: string,
+    seated: (kind: ContainerKind) => void,
+    landed: (inFront: boolean) => void,
+    pick: RoomPick,
+    heard: (kind: ContainerKind, moment: KeyMoment, inS: number) => void,
+): Containers3d {
     const canvas = document.createElement('canvas');
     // the injector notes the game's own drawing context as the game makes it, and leaves a canvas with this mark out
     canvas.setAttribute('data-kasp-our-canvas', '');
@@ -249,7 +255,7 @@ export function openContainers(base: string, seated: (kind: ContainerKind) => vo
         if (rig === undefined) throw new Error('its container is not there');
         const model = await read(`${kind}-key`);
         if (freed) return;
-        const key = buildKey(kind, model, slots[kind], rig, renderer.capabilities.getMaxAnisotropy(), () => seated(kind), entered);
+        const key = buildKey(kind, model, slots[kind], rig, renderer.capabilities.getMaxAnisotropy(), () => seated(kind), entered, (moment, inS) => heard(kind, moment, inS));
         // the entrance's own programs too, so its first frames do not wait for them, and those of its see-through fade (Open more)
         await stage.warm(kind, slots[kind]);
         key.ghosts(true);

@@ -5,8 +5,8 @@ import test from 'node:test';
 import { build } from 'esbuild';
 import { openPage, ROOT } from './page.mjs';
 
-const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts'; export { CARD_EFFECT_IDS, cardEffectOf } from './src/card_effects.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
-const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, joinRewards, openAmount, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts'; export { CARD_EFFECT_IDS, cardEffectOf } from './src/card_effects.ts'; export { pieceStart, piecesOf } from './src/container_sounds.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
+const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, joinRewards, openAmount, pieceStart, piecesOf, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const FRAME = 1 / 60;
 const reward = (rank, name = rank, chance = 1) => ({ name, count: 1, rank, picture: `https://s.eu.tankionline.com/${name}/image.webp`, chance, type: 'paint' });
@@ -75,6 +75,27 @@ test('the same rewards stand on one card with their total, where the first of th
     // the show's own list is left as it was
     assert.equal(cards[0].reward.count, 1000);
     assert.deepEqual(joinRewards([]), []);
+});
+
+test("the game's opening sound is cut so each piece's hit falls on the key's own moment", () => {
+    const cut = { from: 1, hit: 1.25, to: 2 };
+    // a hit due later than the piece's lead: the piece waits, from its start
+    assert.deepEqual(pieceStart(cut, 0.5), { wait: 0.25, offset: 1 });
+    // due sooner: it starts at once, further in, so the hit still lands on time
+    const soon = pieceStart(cut, 0.1);
+    assert.equal(soon.wait, 0);
+    assert.ok(Math.abs(soon.offset - 1.15) < 1e-9);
+    for (const kind of ['common', 'rare', 'epic', 'legendary']) {
+        const pieces = [...piecesOf(kind, 'back', 0.3), ...piecesOf(kind, 'in', 0.63), ...piecesOf(kind, 'seat', 0), ...piecesOf(kind, 'lid', 0)];
+        for (const { cut: c } of pieces) assert.ok(c.from <= c.hit && c.hit < c.to, `${kind}: ${JSON.stringify(c)}`);
+        // the key comes back, goes in, clicks, and the lid swings: in the file's own order
+        const hits = pieces.map(({ cut: c }) => c.hit);
+        assert.deepEqual(hits, [...hits].sort((a, b) => a - b), kind);
+        assert.ok(piecesOf(kind, 'lid', 0).length >= 1);
+    }
+    // the swing follows the lid coming loose, and comes at once where the game has one sound for both
+    assert.deepEqual(piecesOf('common', 'lid', 0.37).map(({ hitIn }) => hitIn), [0.37, 0.52]);
+    assert.deepEqual(piecesOf('legendary', 'lid', 0).map(({ hitIn }) => hitIn), [0]);
 });
 
 test('the Legendary and Exotic cards come last, one by one, and a whole screen of them does not take long', () => {

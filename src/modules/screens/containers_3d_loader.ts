@@ -30,6 +30,7 @@
 // The key in its hole opens the picked container for real, the way the game's own Open more does (build-plan 47c step 4 and 47d), and
 // src/container_show.ts shows the server's rewards.
 import { containerShow, openAmount } from '../../container_show';
+import { containerSounds } from '../../container_sounds';
 import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
@@ -45,6 +46,8 @@ startBox('containers-3d', (feature) => {
     'use strict';
 
     const SWITCH_KEY = 'kasp_containers3d';
+    // the game's own opening sounds, at the game's own loudness (src/container_sounds.ts)
+    const sounds = containerSounds();
     const MARK = 'data-kasp-cn3d';
     const PICTURES_MARK = 'data-kasp-cn-pictures';
     const SPACE_MARK = 'data-kasp-cn-space';
@@ -134,6 +137,7 @@ startBox('containers-3d', (feature) => {
         // closed, so a landing cut short does not go on at the next visit
         audio?.close().catch(() => {});
         audio = null;
+        sounds.free();
         if (scene === null) return;
         drop([]);
         state = 'freed, the Containers screen was left';
@@ -362,7 +366,7 @@ startBox('containers-3d', (feature) => {
     const ASK_MS = 150;
     const FAILED_MS = 3500;
     const FAILED = { EN: 'The containers could not be opened', RU: 'Не удалось открыть контейнеры' } as const;
-    const rewardShow = containerShow(feature);
+    const rewardShow = containerShow(feature, sounds);
     let returning = 0;
     let asking = 0;
     let failNote: HTMLElement | null = null;
@@ -544,7 +548,7 @@ startBox('containers-3d', (feature) => {
         if (base === null) throw new Error('the address of the containers folder is missing');
         const address = new URL('../js/containers_3d.js', base).href;
         const module = (await import(address)) as typeof import('../../containers_3d');
-        const made = module.openContainers(base, seated, feature.guard(thud), roomPick());
+        const made = module.openContainers(base, seated, feature.guard(thud), roomPick(), feature.guard(sounds.key));
         made.canvas.classList.add('kasp-cn3d');
         // the graphics card took our drawing context away: the game's pictures come back (freeing it ends in the same event)
         feature.onElement(made.canvas, 'webglcontextlost', () => {
@@ -663,6 +667,8 @@ startBox('containers-3d', (feature) => {
         state = 'starting';
         // without it the containers land in silence
         loadThud().catch((e: unknown) => failures.push(`landing sound: ${said(e)}`));
+        const soundsBase = root.getAttribute('data-kasp-sounds-base');
+        if (soundsBase !== null) sounds.load(soundsBase).catch((e: unknown) => failures.push(`opening sounds: ${said(e)}`));
         const from = performance.now();
         try {
             // the empty room costs little and stands there at once

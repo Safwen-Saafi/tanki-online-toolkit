@@ -2562,10 +2562,22 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (reader === null || reader.index === undefined) return skip('state');
         const [, top, part, type, keys, rewards] = reader;
         if (borderBetween(code, Math.min(reader.index, press.index), Math.max(reader.index, press.index))) return skip('module');
+        // The loudness of the game's own opening show (owner 2026-12-22: our opening sounds follow it), where the show sets it on its sound:
+        //   var r=$8t(t).nas_1.dq4_1,e=r.wtm_1/100*(r.vtm_1/100),u=C8t(t);null==u||(u.volume=e,u.muted=r.ctn_1);
+        // the store's sound settings: uiVolume x masterVolume, muted by mute. Only field names are taken, so no module border matters.
+        const loudness = exactlyOne(
+            code,
+            new RegExp(R`var (${N})=${N}\(t\)\.${asPattern(top)}\.(${N}),${N}=\1\.(${N})\/100\*\(\1\.(${N})\/100\),${N}=${N}\(t\);null==${N}\|\|\(${N}\.volume=${N},${N}\.muted=\1\.(${N})\)`, 'g'),
+        );
+        if (loudness === null) warn(`${LOG} could not find the containers show's loudness in this bundle, the 3D containers stay silent`);
+        const [, , sound, ui, master, mute] = loudness ?? [];
         const text =
             `window.__kaspContainerOpen=function(k){try{var s=${holder}().${get}(),c=s.${top}.${part},t=c.${type};if(t.${ordinal}!==k)return 0;` +
             `var n=${keysOf}(c.${keys},t);if(!(n>0))return 0;var a=${sum}(t,n);s.${dispatch}(new ${clear});s.${dispatch}(new ${open}(a,t));return a}catch(e){return-1}};` +
-            `window.__kaspContainerState=function(){try{var c=${holder}().${get}().${top}.${part};return{rewards:c.${rewards},text:String(c)}}catch(e){return null}};`;
+            `window.__kaspContainerState=function(){try{var c=${holder}().${get}().${top}.${part};return{rewards:c.${rewards},text:String(c)}}catch(e){return null}};` +
+            (loudness === null
+                ? ''
+                : `window.__kaspContainerVolume=function(){try{var o=${holder}().${get}().${top}.${sound};return o.${mute}?0:o.${ui}/100*(o.${master}/100)}catch(e){return-1}};`);
         return [{ at: reader.index, length: 0, text }];
     }
 

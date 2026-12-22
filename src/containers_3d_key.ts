@@ -3,7 +3,7 @@
 // opening video shows it. Every number is the owner's, from his report on the test page containers-keys.html (2026-12-19).
 import { AdditiveBlending, CanvasTexture, Group, MathUtils, Matrix4, Mesh, MeshStandardMaterial, Plane, Quaternion, Sprite, SpriteMaterial, Vector3 } from 'three';
 import type { Object3D } from 'three';
-import type { ContainerKind } from './container_kinds';
+import type { ContainerKind, KeyMoment } from './container_kinds';
 import { buildMagic, magicAt } from './containers_3d_magic';
 import { dress } from './containers_3d_rig';
 import type { Rig } from './containers_3d_rig';
@@ -123,6 +123,8 @@ const GO_IN_S = 0.45;
 // Open more (owner 2026-12-21): the key comes back in its floating place with a soft fade-in, then glides on a gentle arc to the front of
 // its keyhole and goes in as by hand. My numbers.
 const FADE_S = 1;
+// the game's sound of its key coming out of the container hits this far into the fade-in (s)
+const BACK_HIT_S = 0.3;
 const FADE_FROM = 0.55; // of its size
 const GLIDE_S = 1.1;
 const GLIDE_LIFT = 0.06; // m over the straight way, in the middle of the glide
@@ -205,8 +207,17 @@ function holeLight(colour: string): Sprite {
 
 // The key in a holder that stands at its "stop" height, in its container's place (slot). seated: called once when it is in. entered:
 // the key has its magic entrance (containers_3d_magic.ts) the first time its container stands in front, and this is called once it is
-// whole; null: it is simply there.
-export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig: Rig, sharpness: number, seated: () => void, entered: (() => void) | null = null): ContainerKey {
+// whole; null: it is simply there. heard: the moments the opening sounds follow, with the seconds until each really happens.
+export function buildKey(
+    kind: ContainerKind,
+    model: Object3D,
+    slot: Group,
+    rig: Rig,
+    sharpness: number,
+    seated: () => void,
+    entered: (() => void) | null = null,
+    heard: (moment: KeyMoment, inS: number) => void = () => undefined,
+): ContainerKey {
     const seat = SEATS[kind];
     const hole = new Vector3(...seat.hole);
     const out = new Vector3(0, Math.cos(rad(seat.lean)), Math.sin(rad(seat.lean)));
@@ -327,6 +338,8 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
         state = 'seated';
         if (seat.onLid) rig.lid.attach(holder);
         rig.open();
+        heard('seat', 0);
+        heard('lid', rig.unlockS);
         seated();
     }
 
@@ -382,6 +395,7 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
         lineUp = GLIDE_S;
         arc = GLIDE_LIFT;
         from = { at: now.at.clone(), turn: now.turn.clone(), size: now.size };
+        heard('in', lineUp + GO_IN_S);
     }
 
     // The camera was turned round the container: the key goes round with it, so it keeps its place on the screen.
@@ -478,6 +492,7 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
             lineUp = LINE_UP_S;
             arc = 0;
             from = { at: now.at.clone(), turn: now.turn.clone(), size: now.size };
+            heard('in', lineUp + GO_IN_S);
         },
         takeBack(more) {
             if (state !== 'seated') return;
@@ -518,6 +533,7 @@ export function buildKey(kind: ContainerKind, model: Object3D, slot: Group, rig:
                     placed = false; // it stands in its floating place at once
                     shown = FADE_FROM;
                     seeThrough(0);
+                    heard('back', BACK_HIT_S);
                 }
             }
             if (regrowing && state === 'home' && fading >= FADE_S) {

@@ -439,6 +439,9 @@ interface Window {
     __kaspContainerState?: () => { readonly rewards: unknown; readonly text: string } | null;
     // the server's rewards of the last opening; null while the store cannot be read
     __kaspContainerOpened?: () => { readonly failed: boolean; readonly rewards: readonly KaspReward[]; readonly error?: string } | null;
+    // The loudness of the game's own opening show (injector.ts, patchContainerOpen): its UI volume times its master volume, 0 to 1, 0
+    // when its sound is muted, -1 when the store cannot be read; missing when the game file has no such line.
+    __kaspContainerVolume?: () => number;
     // The game's ask for a container's possible rewards (injector.ts, patchContainerRewards): type is the container's, server the
     // network half that asks; false: answered from memory, nothing is sent.
     __kaspRewardsAsk?: (type: unknown, server: object) => boolean;

@@ -15,6 +15,10 @@ export const containersLookOf = (saved: string | null): ContainersLook => CONTAI
 // The switch that joins the same rewards on one card at the end of an opening (owner 2026-12-22, on by default; container_show.ts).
 export const JOIN_CARDS_KEY = 'kasp_joincards';
 
+// The key's moments the opening sounds follow (container_sounds.ts): it comes back for Open more, starts its way into the hole, is in
+// (the lock), and the lid starts to swing. Each comes with the seconds until it really happens.
+export type KeyMoment = 'back' | 'in' | 'seat' | 'lid';
+
 // how long the magic entrance of a key plays (s), see containers_3d_magic.ts
 export const KEY_MAGIC_S = 2.7;
 // how long a container takes to fall and stand still (s), see containers_3d_fall.ts
