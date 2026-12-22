@@ -103,6 +103,19 @@ export const GAME_CLASS = {
     containersScreen: 'ContainerInfoComponentStyle-lootBoxContainer',
     rewardTile: 'RewardCardComponentStyle-imageBlock',
     rewardName: 'ContainerInfoComponentStyle-rewardNameContainer',
+    // the main Containers screen's tab menu (one tab per kind: Common, Rare, Epic, Legendary) and its 4 key pictures, same order
+    containersNav: 'ContainersComponentStyle-navigationBlock',
+    containersKeyImage: 'ContainersComponentStyle-keyImage',
+    // the whole screen under its tab menu, and in it the picture box, the full width, with the strip of container pictures
+    containersContent: 'ContainersComponentStyle-contentContainer',
+    // the row of 3 possible rewards: empty until the server has answered, which the game asks each time the screen opens
+    containersRewards: 'ContainersComponentStyle-rewards',
+    // the clear layer over the pictures that takes the clicks and the wheel
+    containersTouch: 'ContainersComponentStyle-sideGradients',
+    containersPictures: 'ContainersComponentStyle-containersBlock',
+    // the possible rewards window's rarity filters (All, then the 6 rarities) and its Q and E key boxes among them
+    rewardsMenu: 'ContainerInfoComponentStyle-rewardsMenu',
+    rewardsMenuHotkey: 'ContainerInfoComponentStyle-rewardsMenuHotkey',
 
     // ---- the settings screen ----
     settingsWindow: 'SettingsComponentStyle-containerBlock',

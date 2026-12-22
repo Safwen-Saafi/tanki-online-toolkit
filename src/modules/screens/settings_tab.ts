@@ -9,7 +9,10 @@
 // panel until a reload, and closing settings no longer reloads for a start-up switch.
 import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture, DAMAGE_HEAT_FALLBACK, DAMAGE_HEAT_IDS, damageHeatPicture } from '../../aim_marks';
 import { GAME_CLASS } from '../../game_classes';
+import { CARD_EFFECT_FALLBACK, CARD_EFFECT_IDS, CARD_EFFECT_KEY } from '../../card_effects';
+import { CONTAINERS_LOOK_FALLBACK, CONTAINERS_LOOK_KEY, JOIN_CARDS_KEY } from '../../container_kinds';
 import type { AimColour, AimMarkId, DamageHeatId } from '../../aim_marks';
+import type { CardEffectId } from '../../card_effects';
 import { kaspRowLooks } from '../battle/battle_tab';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
@@ -49,7 +52,7 @@ startBox('settings-tab', (feature) => {
     const DIVIDER_CLASS = GAME_CLASS.settingsBorderLine;
     const DIVIDER_BLOCK_CLASS = GAME_CLASS.settingsBlock;
 
-    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'shop' | 'interface' | 'colour' | 'tabColours' | 'aim' | 'loading';
+    type SwitchGroup = 'kills' | 'grenade' | 'weapons' | 'music' | 'battle' | 'chat' | 'garage' | 'lobby' | 'search' | 'containers' | 'shop' | 'interface' | 'colour' | 'tabColours' | 'aim' | 'loading';
 
     interface Track {
         readonly file: string;
@@ -86,6 +89,7 @@ startBox('settings-tab', (feature) => {
         { id: 'garage', heading: { EN: 'Garage', RU: 'Гараж' } },
         { id: 'lobby', heading: { EN: 'Lobby', RU: 'Лобби' } },
         { id: 'search', heading: { EN: 'Battle search', RU: 'Поиск боя' } },
+        { id: 'containers', heading: { EN: 'Containers', RU: 'Контейнеры' } },
         { id: 'shop', heading: { EN: 'Shop', RU: 'Магазин' } },
         { id: 'interface', heading: { EN: 'Interface', RU: 'Интерфейс' } },
         // No switch: its row of colour circles (THEME_PALETTE).
@@ -478,6 +482,31 @@ startBox('settings-tab', (feature) => {
             clip: { EN: 'The hangar fading into the rising lift, then a cancel', RU: 'Ангар сменяется поднимающимся лифтом, затем отмена' },
             needs: 'kasp_lobby',
         },
+        // Read by containers_3d_loader.ts each time the Containers screen opens (build-plan 47b). It stands in that screen's glass look,
+        // which "Lobby buttons" brings.
+        {
+            key: 'kasp_containers3d',
+            group: 'containers',
+            live: true,
+            label: { EN: '3D containers', RU: '3D-контейнеры' },
+            hint: {
+                EN: "On the Containers screen the containers are in 3D, one at a time, on a dark polished floor, each before an eclipse in its own colour, a doorway of glowing fluid in a dark room or an object of the sky (pick the look below). The mouse wheel flies from one to the next. Drag to turn a container, click it to look from close up, hold the mouse wheel down to open or close it. In the eclipse look the sky takes the game colour you picked. While that screen is open this takes about 700 MB of your graphics card's memory, and it is freed when you leave. A change shows the next time you open the screen.",
+                RU: 'На экране контейнеров контейнеры показаны в 3D: по одному, на тёмном блестящем полу, каждый на фоне затмения своего цвета, арки со светящейся жидкостью в тёмном зале или космического объекта (вид выбирается ниже). Колесо мыши переносит камеру от одного к другому. Тяните мышью, чтобы повернуть контейнер, и нажмите на него, чтобы рассмотреть вблизи, а чтобы открыть или закрыть его — зажмите колесо мыши. С затмением космос окрашен в выбранный цвет игры. Пока экран открыт, это занимает около 700 МБ видеопамяти, а при выходе она освобождается. Изменение видно при следующем открытии экрана.',
+            },
+            needs: 'kasp_lobbyui',
+        },
+        // Read by container_show.ts when the cards at the end of an opening come (build-plan 47d): the same rewards on one card.
+        {
+            key: JOIN_CARDS_KEY,
+            group: 'containers',
+            live: true,
+            label: { EN: 'Same rewards on one card', RU: 'Одинаковые награды на одной карточке' },
+            hint: {
+                EN: 'At the end of an opening, the same rewards stand on one card with their total: 13 cards of 1 000 crystals become one card of 13 000. Crystals, rubies, coins and supplies join whatever their pack, but only with others of the same rarity. The rewards still come out of the container one at a time.',
+                RU: 'В конце открытия одинаковые награды собираются на одной карточке с общим числом: 13 карточек по 1 000 кристаллов становятся одной на 13 000. Кристаллы, рубины, монеты и припасы собираются вместе при любом количестве, но только с наградами той же редкости. Из контейнера награды всё так же вылетают по одной.',
+            },
+            needs: 'kasp_containers3d',
+        },
         // Read by the injector when the game starts: the daily offer's click buys without the success dialog (a change needs a reload).
         {
             key: 'kasp_shopquickbuy',
@@ -655,6 +684,16 @@ startBox('settings-tab', (feature) => {
         royal: { EN: 'Royal (pink, purple)', RU: 'Королевский (розовый, фиолетовый)' },
     };
 
+    // The effects round the Legendary and Exotic cards (build-plan 47d); the effects themselves and their order are src/card_effects.ts's.
+    const CARD_EFFECT_NAMES: Record<CardEffectId, Record<KaspLanguageCode, string>> = {
+        lightning: { EN: 'Lightning', RU: 'Молнии' },
+        fire: { EN: 'Fire', RU: 'Огонь' },
+        eclipse: { EN: 'Black sun rays', RU: 'Лучи затмения' },
+        edge: { EN: 'Burning edge', RU: 'Горящие края' },
+        sparks: { EN: 'Sparks', RU: 'Искры' },
+        none: { EN: 'No effect', RU: 'Без эффекта' },
+    };
+
     // The fallbacks are also written in chat_translation.ts (DEFAULT_TARGET and BUTTON_DEFAULTS), whose copy decides what happens
     // when nothing is saved. Change both together.
     const CHOICES: readonly ChoiceEntry[] = [
@@ -712,6 +751,34 @@ startBox('settings-tab', (feature) => {
                 { value: 'alarm', label: { EN: 'Alarm siren', RU: 'Сирена тревоги' } },
                 { value: 'redalert', label: { EN: 'Red alert buzzer', RU: 'Красная тревога' } },
             ],
+        },
+        // The 3D look of the Containers screen (build-plan 47e), read by containers_3d_loader.ts each time the screen opens.
+        {
+            key: CONTAINERS_LOOK_KEY,
+            after: 'kasp_containers3d',
+            title: { EN: 'Look', RU: 'Вид' },
+            hint: {
+                EN: "What stands behind the containers. Eclipse: an eclipse in each container's colour, under a dark sky in the game colour. Fluid doorways: a dark room with a polished floor and a line of light round the foot of its wall in the colour of the container in front, which climbs over a doorway behind each container. Each doorway is full of glowing fluid paint in its container's colour, its shades swirling slowly into each other and melting softly into the line. Each container stands before a side of the room of its own, and as it opens it turns to face you with its doorway right behind it. While the lid is open the fluid swirls faster and glows brighter. Kaspresky Space: a deep sky with the milky way, nebulae, passing comets and stars that flare up, and behind each container an object of its own: a green gas giant with its moon, a blue star, a planet with a surface like the Sun's, a black hole. The space look takes about 50 MB more of your graphics card's memory (two pictures of the sky in place of one) and more of its work each frame. A change shows the next time you open the screen.",
+                RU: 'Что стоит за контейнерами. Затмение: затмение цвета контейнера под тёмным небом в цвете игры. Жидкие арки: тёмный зал с блестящим полом и полоса света цвета контейнера перед тобой вдоль низа его стены, которая за каждым контейнером поднимается аркой. Каждая арка заполнена светящейся жидкой краской цвета своего контейнера: её оттенки медленно перетекают друг в друга и мягко растворяются в полосе света. У каждого контейнера своя сторона зала, а при открытии он поворачивается к тебе, и его арка оказывается прямо за ним. Пока крышка открыта, краска течёт быстрее и светится ярче. Kaspresky Space: глубокий космос с Млечным Путём, туманностями, пролетающими кометами и вспыхивающими звёздами, а за каждым контейнером свой объект: зелёный газовый гигант со спутником, голубая звезда, планета с поверхностью как у Солнца и чёрная дыра. Космический вид занимает примерно на 50 МБ больше видеопамяти (две картинки неба вместо одной) и сильнее нагружает видеокарту в каждом кадре. Изменение видно при следующем открытии экрана.',
+            },
+            fallback: CONTAINERS_LOOK_FALLBACK,
+            options: [
+                { value: 'eclipse', label: { EN: 'Eclipse', RU: 'Затмение' } },
+                { value: 'fluid', label: { EN: 'Fluid doorways', RU: 'Жидкие арки' } },
+                { value: 'space', label: { EN: 'Kaspresky Space', RU: 'Kaspresky Space' } },
+            ],
+        },
+        // The moving light round the two best rarities' cards (build-plan 47d), read by container_show.ts at each opening.
+        {
+            key: CARD_EFFECT_KEY,
+            after: 'kasp_containers3d',
+            title: { EN: 'Legendary and Exotic cards', RU: 'Легендарные и экзотические карточки' },
+            hint: {
+                EN: 'What moves round a Legendary or Exotic reward when all the rewards of an opening stand together at the end: gold for Legendary, red for Exotic. A change shows at the next opening.',
+                RU: 'Какой эффект горит вокруг легендарной или экзотической награды, когда в конце открытия показаны все награды: золотой для легендарной, красный для экзотической. Изменение видно при следующем открытии.',
+            },
+            fallback: CARD_EFFECT_FALLBACK,
+            options: CARD_EFFECT_IDS.map((id) => ({ value: id, label: CARD_EFFECT_NAMES[id] })),
         },
         // The aim mark (build-plan 39), read by the injector when the game starts; its fallback is aim_marks.ts's, which the injector
         // reads too.

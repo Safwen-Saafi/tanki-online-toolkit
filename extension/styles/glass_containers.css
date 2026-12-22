@@ -1,0 +1,1128 @@
+/* The Containers screen in our glass (build-plan 35a, the owner's approved prototypes/containers-glass.html, 2026-12-10, with his
+   live-check fixes of 2026-12-11): on the left one block, the kind's diamond and name in the kind's colour, the 3 possible rewards
+   as glass tiles and the game's own OPEN as wide as them, the same space between the three rows; the picked container alone and larger in the middle; on the right the kinds bar in the look
+   of the garage's tab column: Q and E at its ends, each kind as its key picture and its key count, the picked one lit green, a kind at
+   0 dimmed. No description, no "All possible rewards" line, no key blocks under the container, no chat button, no buy keys button.
+   Every rule waits for the "Lobby buttons" switch's mark (data-kasp-lobby-ui), like the glass top bar of every screen. The screen's own
+   class names (ContainersComponentStyle-*) are only on this screen; the game's shared parts in it (the tab menu's MenuComponentStyle-*,
+   the scroll strip's ScrollBarStyle-*, the button's DeviceButtonComponentStyle-*) are reached only from inside the screen's parts.
+   Three marks come from page_marks.ts: data-kasp-container-kind on <html> (the picked kind), and on each kind's tab data-kasp-empty
+   (no keys) and --kasp-cn-key (the game's own key picture for that kind).
+   Measured on the live screen (blueprint/reference/containers-dom-probe.js, the owner's run of 2026-12-10, a 1121 x 988 window, the
+   page's font 11.21 px; the game sets that font from the window's height, so every size here is in em and grows with the game):
+   - contentContainer (the whole screen under the top) holds sideGradients (full size, z-index 2: the dark side fades leftPane and
+     rightPane and an empty centerPane, all catching clicks), infoPanel (absolute, z-index 3: the name and description, then
+     possibleRewardsBlock 22.5 x 10.5 em with the 3 reward cards of 6.75 em and the "All possible rewards" line), containersBlock
+     (50 em high, the full width: containers > the scroll strip, whose itemsWrapper clips (overflow auto hidden) a row of 6 slots of
+     59 em, an empty one, Common, Rare, Epic, Legendary, an empty one, each with its 45 em picture; the game scrolls the row so the picked
+     slot is in the screen's middle) and bottomBlock (absolute, no z-index: the 18 x 5 em OPEN or the "no keys" text, at z-index 2
+     inside it).
+   - read from the game's code (main.01e07fd1.js): possibleRewardsBlock is drawn with backdrop-filter blur(3.125em), a light fill and a
+     1 px edge that grows to 2 px when the mouse is anywhere on it (the same blur the garage's blocks had); the buy keys button is
+     moreButton, drawn only on the Epic kind.
+   Lessons of the first live check (2026-12-11): a transform on any box round the strip breaks the game's own centring of the picked
+   container (it measures the strip), so only the pictures are scaled; a clip window on the strip leaves hard vertical cut lines, so the
+   other containers are faded out instead; a block given position: fixed becomes its own layer, under sideGradients' z-index 2 unless it
+   gets its own z-index (OPEN could not be clicked).
+   Fonts: the game's Rubik faces, BaseFontRegular and BaseFontBold, each at weight normal (a heavier weight is drawn as a fake bold). */
+html[data-kasp-lobby-ui] {
+    --kasp-cn-left: 6em;
+    /* the left block (owner 2026-12-11: the same space between its three rows): the name row (1.8 em), the gap, the 3 reward tiles,
+       the gap, OPEN as wide as the 3 tiles; about 16 em, centred a little under the middle, in the room under the top bar */
+    --kasp-cn-top: calc(50vh - 6em);
+    --kasp-cn-gap: 1.4em;
+    --kasp-cn-cell: 7.5em;
+    --kasp-cn-cell-gap: 0.6em;
+    --kasp-cn-row: calc(3 * var(--kasp-cn-cell) + 2 * var(--kasp-cn-cell-gap));
+    --kasp-cn-icon: #d3dbf7;
+    --kasp-cn-lit: rgb(48 118 42 / 0.92);
+    --kasp-cn-lit-edge: rgb(118 255 51 / 0.35);
+    --kasp-cn-lit-icon: #79ff3a;
+    /* the kinds bar: 0.6 em padding, Q and E 2 em, 4 kinds of 5.2 em, 0.45 em between: 28.25 em */
+    --kasp-cn-bar-h: 28.25em;
+    /* the picked container: 1.4 times the game's 45 em picture, moved to 52% of the width and 8 em up, off the screen's bottom edge
+       (owner 2026-12-11) */
+    --kasp-cn-crate: 1.4;
+    --kasp-cn-crate-up: 8em;
+}
+
+html[data-kasp-lobby-ui][data-kasp-container-kind="common"] { --kasp-cn-kind: #76ff33; }
+html[data-kasp-lobby-ui][data-kasp-container-kind="rare"] { --kasp-cn-kind: #00d4ff; }
+html[data-kasp-lobby-ui][data-kasp-container-kind="epic"] { --kasp-cn-kind: #ff8a1f; }
+html[data-kasp-lobby-ui][data-kasp-container-kind="legendary"] { --kasp-cn-kind: #ffcc00; }
+
+/* ---------- the left: the kind's name, the 3 possible rewards ---------- */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel {
+    position: fixed !important;
+    left: var(--kasp-cn-left) !important;
+    top: var(--kasp-cn-top) !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: auto !important;
+    height: auto !important;
+    transform: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel > div:first-child,
+html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel .ItemDescriptionComponentStyle-descriptionBlockDevice {
+    width: auto !important;
+    height: auto !important;
+}
+
+/* the name: the kind's diamond, then the game's own name on one line in the kind's colour */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel .ItemDescriptionComponentStyle-nameItem {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.8em;
+    width: max-content !important;
+    height: 1.8em !important;
+    overflow: visible !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel .ItemDescriptionComponentStyle-nameItem::before {
+    content: '';
+    flex: none;
+    width: 1em;
+    height: 1em;
+    margin-left: 0.2em;
+    border-radius: 0.13em;
+    transform: rotate(45deg);
+    background: var(--kasp-cn-kind, #fff);
+    box-shadow: 0 0 0.6em var(--kasp-cn-kind, #fff);
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel .ItemDescriptionComponentStyle-nameItem > span {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    white-space: nowrap !important;
+    font-family: BaseFontBold !important;
+    font-weight: normal !important;
+    font-size: 1.5em !important;
+    line-height: 1.2 !important;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--kasp-cn-kind, #fff) !important;
+}
+
+/* no description and no Read more (owner): the box that holds both */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel .ContainersComponentStyle-description {
+    display: none !important;
+}
+
+/* the 3 possible rewards: the game's cards as glass tiles (owner 2026-12-11, the first build's tiles, in our glass), without the
+   block's blur, fill and edge round them (the garage's blur problem); a click anywhere on them still opens the rewards window */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock,
+html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock:hover {
+    width: auto !important;
+    height: auto !important;
+    margin: var(--kasp-cn-gap) 0 0 !important;
+    padding: 0 !important;
+    align-items: flex-start !important;
+    background: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards {
+    width: var(--kasp-cn-row) !important;
+    height: var(--kasp-cn-cell) !important;
+    margin: 0 !important;
+    justify-content: flex-start !important;
+    gap: var(--kasp-cn-cell-gap);
+}
+
+/* until the server has answered the row is empty: 3 plain glass tiles stand in, one rounded square drawn 3 times (a mask, so the glass
+   is the tiles' own) */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards:empty {
+    background: var(--kasp-lu-glass-hover) !important;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 81 75'%3E%3Crect width='75' height='75' rx='10'/%3E%3C/svg%3E") 0 0 / calc(var(--kasp-cn-cell) + var(--kasp-cn-cell-gap)) var(--kasp-cn-cell) repeat-x;
+}
+
+/* a tile: our glass in place of the card's own gradient, rounded, the game's rarity corner kept */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards > div {
+    width: var(--kasp-cn-cell) !important;
+    height: var(--kasp-cn-cell) !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 1em !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+/* the mouse lights one tile */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards > div:hover {
+    background: var(--kasp-lu-glass-hover) !important;
+    border-color: var(--kasp-lu-edge-hover) !important;
+}
+
+/* the rarity corner: the card's first box, the game's own colour, larger */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards > div > div:first-child {
+    width: 1.5em !important;
+    height: 1.5em !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards .RewardCardComponentStyle-imageBlock {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+/* no "F All possible rewards" line (owner) */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock > .DeviceButtonComponentStyle-blockAlterations {
+    display: none !important;
+}
+
+/* ---------- under the rewards: the game's own OPEN (or its "no keys" text) ---------- */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock {
+    position: fixed !important;
+    left: var(--kasp-cn-left) !important;
+    top: calc(var(--kasp-cn-top) + 1.8em + 2 * var(--kasp-cn-gap) + var(--kasp-cn-cell)) !important;
+    right: auto !important;
+    bottom: auto !important;
+    width: var(--kasp-cn-row) !important;
+    height: auto !important;
+    align-items: stretch !important;
+    /* above sideGradients (z-index 2): as a fixed box it is a layer of its own */
+    z-index: 3 !important;
+    transform: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock > .DeviceButtonComponentStyle-blockAlterations {
+    width: 100% !important;
+    height: auto !important;
+}
+
+/* OPEN (or the "no keys" text) as wide as the 3 tiles, its text in the middle. Everything else is the game's own (owner 2026-12-22: the
+   vanilla look, its colours and its Z and X key letters, which it draws inside the button in the room its 4 em left pad leaves) */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock > .DeviceButtonComponentStyle-blockAlterations > * {
+    width: 100% !important;
+    margin: 0 !important;
+    box-sizing: border-box !important;
+    justify-content: center !important;
+    text-align: center !important;
+}
+
+/* no buy keys button (owner): the game draws it on the Epic kind only */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-moreButton {
+    display: none !important;
+}
+
+/* ---------- the middle: the picked container alone, larger ----------
+   The strip is left as the game draws and scrolls it; its boxes only grow taller, so the larger picture is not cut at the top and
+   bottom (the strip clips what leaves it). Each picture grows from its own middle and moves to 52% of the width; all but the picked
+   kind's (its slot is the kind's place plus one, after the empty first slot) fade out, so no other container shows. And the picked one
+   shows only when data-kasp-cn-pictures names it (containers_3d_loader.ts: its 3D failed, or is switched off; owner 2026-12-20: never
+   the old pictures before the 3D). */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-containersBlock,
+html[data-kasp-lobby-ui] .ContainersComponentStyle-containers,
+html[data-kasp-lobby-ui] .ContainersComponentStyle-containers .ScrollBarStyle-scrollBarWrapper,
+html[data-kasp-lobby-ui] .ContainersComponentStyle-containers .ScrollBarStyle-itemsWrapper {
+    height: 70em !important;
+}
+
+/* the whole strip up (it is placed relative already, top 0): up and down does not touch the game's sideways centring, and the
+   picture stays inside the strip's clip */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-containersBlock {
+    top: calc(-1 * var(--kasp-cn-crate-up)) !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-containerImage {
+    transform: translateX(2vw) scale(var(--kasp-cn-crate));
+    transition: opacity 0.25s ease !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-containerImage {
+    opacity: 0;
+}
+
+html[data-kasp-lobby-ui][data-kasp-cn-pictures~="common"][data-kasp-container-kind="common"] .ContainersComponentStyle-containerBlock:nth-child(2 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
+html[data-kasp-lobby-ui][data-kasp-cn-pictures~="rare"][data-kasp-container-kind="rare"] .ContainersComponentStyle-containerBlock:nth-child(3 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
+html[data-kasp-lobby-ui][data-kasp-cn-pictures~="epic"][data-kasp-container-kind="epic"] .ContainersComponentStyle-containerBlock:nth-child(4 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage,
+html[data-kasp-lobby-ui][data-kasp-cn-pictures~="legendary"][data-kasp-container-kind="legendary"] .ContainersComponentStyle-containerBlock:nth-child(5 of .ContainersComponentStyle-containerBlock) .ContainersComponentStyle-containerImage {
+    opacity: 1;
+}
+
+/* ---------- the 3D container in place of the picture (build-plan 47b) ----------
+   containers_3d_loader.ts puts its canvas in the strip's box, over the whole screen: clear round the container, under the glass
+   panels (z-index 3 and 4) and the game's click layer (2), and it takes no clicks itself. data-kasp-cn3d names the kinds
+   drawn already, one after the other: while the picked kind is one of them the canvas shows; until then the spinner stands there. */
+.kasp-cn3d {
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 100vw;
+    height: 100vh;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+html[data-kasp-cn3d~="common"][data-kasp-container-kind="common"] .kasp-cn3d,
+html[data-kasp-cn3d~="rare"][data-kasp-container-kind="rare"] .kasp-cn3d,
+html[data-kasp-cn3d~="epic"][data-kasp-container-kind="epic"] .kasp-cn3d,
+html[data-kasp-cn3d~="legendary"][data-kasp-container-kind="legendary"] .kasp-cn3d {
+    visibility: visible;
+}
+
+/* what the mouse does over the 3D: turns the view, comes closer, goes back, goes to another container */
+html[data-kasp-cn-mouse="turn"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="turn"] .ContainersComponentStyle-sideGradients * {
+    cursor: grab !important;
+}
+
+html[data-kasp-cn-mouse="turning"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="turning"] .ContainersComponentStyle-sideGradients * {
+    cursor: grabbing !important;
+}
+
+html[data-kasp-cn-mouse="closer"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="closer"] .ContainersComponentStyle-sideGradients * {
+    cursor: zoom-in !important;
+}
+
+html[data-kasp-cn-mouse="back"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="back"] .ContainersComponentStyle-sideGradients * {
+    cursor: zoom-out !important;
+}
+
+html[data-kasp-cn-mouse="go"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-mouse="go"] .ContainersComponentStyle-sideGradients * {
+    cursor: pointer !important;
+}
+
+/* ---------- the signs in OPEN's place (owner 2026-12-20) ----------
+   In 3D (data-kasp-cn-space) the containers open only with the 3D key, so the game's OPEN is gone and the signs of src/container_view.ts
+   stand in its place, as one row as wide as the 3 tiles: the 360 sign (once the view is turned, the button that turns it back) and "Hold to
+   open". They stay there and only dim while they cannot be used. A kind whose 3D failed (data-kasp-cn-pictures) has no key, so it keeps
+   OPEN. The line about the wheel while zoomed stands under the container. The layer is over the game's click layer and takes no clicks
+   itself. */
+html[data-kasp-lobby-ui][data-kasp-cn-space]:not([data-kasp-cn-pictures~="common"][data-kasp-container-kind="common"], [data-kasp-cn-pictures~="rare"][data-kasp-container-kind="rare"], [data-kasp-cn-pictures~="epic"][data-kasp-container-kind="epic"], [data-kasp-cn-pictures~="legendary"][data-kasp-container-kind="legendary"]) .ContainersComponentStyle-bottomBlock {
+    display: none !important;
+}
+
+.kasp-cn-view {
+    --kasp-cn-sign-h: 3.8em;
+    --kasp-cn-sign-w: 5em;
+    --kasp-cn-sign-top: calc(var(--kasp-cn-top) + 1.8em + 2 * var(--kasp-cn-gap) + var(--kasp-cn-cell));
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    visibility: hidden;
+    pointer-events: none;
+    font-family: BaseFontRegular;
+}
+
+html[data-kasp-lobby-ui][data-kasp-cn-space]:not([data-kasp-cn-pictures~="common"][data-kasp-container-kind="common"], [data-kasp-cn-pictures~="rare"][data-kasp-container-kind="rare"], [data-kasp-cn-pictures~="epic"][data-kasp-container-kind="epic"], [data-kasp-cn-pictures~="legendary"][data-kasp-container-kind="legendary"]) .kasp-cn-view {
+    visibility: visible;
+}
+
+/* the rewards are showing: away with the rest of the screen */
+html[data-kasp-cn-show] .kasp-cn-view {
+    opacity: 0;
+}
+
+.kasp-cn-view > * {
+    position: absolute;
+    transition: opacity 0.25s, border-color 0.15s;
+}
+
+.kasp-cn-view > :is(i, button, div) {
+    top: var(--kasp-cn-sign-top);
+    height: var(--kasp-cn-sign-h);
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 0.7em;
+    background: var(--kasp-lu-glass);
+}
+
+.kasp-cn-view > :is(i, button) {
+    left: var(--kasp-cn-left);
+    width: var(--kasp-cn-sign-w);
+    opacity: 0;
+}
+
+.kasp-cn-view > i::before,
+.kasp-cn-view > button::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+}
+
+.kasp-cn-view > i::before {
+    width: 3.7em;
+    height: 2.62em;
+    background: --kasp-tint(#bfd5ff);
+    mask: var(--kasp-cn-turn-icon) center / contain no-repeat;
+}
+
+.kasp-cn-view > button {
+    font-size: inherit;
+    cursor: pointer;
+}
+
+.kasp-cn-view > button:hover {
+    border-color: var(--kasp-cn-kind, #fff);
+}
+
+.kasp-cn-view > button::after {
+    width: 2.1em;
+    height: 2.1em;
+    background: #fff;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 5v5h5M5.6 10A7.5 7.5 0 1 1 4.6 14' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.kasp-cn-view:not([data-view]) > i {
+    opacity: 0.4;
+}
+
+.kasp-cn-view[data-view="usual"] > i {
+    opacity: 1;
+}
+
+.kasp-cn-view:is([data-view="turned"], [data-view="zoomed"]) > button {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.kasp-cn-view > span {
+    left: 52vw;
+    bottom: 4.6em;
+    transform: translateX(-50%);
+    padding: 0.5em 1em;
+    border: 1px solid rgb(255 255 255 / 0.16);
+    border-radius: 0.7em;
+    background: rgb(10 14 24 / 0.55);
+    font-size: 1.63em;
+    color: #dfe6f5;
+    white-space: nowrap;
+    opacity: 0;
+}
+
+.kasp-cn-view[data-view="zoomed"] > span {
+    opacity: 1;
+}
+
+/* "Hold to open": a mouse whose wheel is pressed again and again, the words, and the kind's colour filling it while held */
+.kasp-cn-view > div {
+    left: calc(var(--kasp-cn-left) + var(--kasp-cn-sign-w) + var(--kasp-cn-cell-gap));
+    width: calc(var(--kasp-cn-row) - var(--kasp-cn-sign-w) - var(--kasp-cn-cell-gap));
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    justify-content: center;
+    gap: 0.9em;
+    overflow: hidden;
+    color: #fff;
+    opacity: 0.4;
+    cursor: pointer;
+    user-select: none;
+    --kasp-word: 1.35;
+}
+
+/* the longer Russian line has to fit too */
+.kasp-cn-view:lang(ru) > div {
+    --kasp-word: 1;
+}
+
+.kasp-cn-view > div::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-cn-kind, #fff);
+    opacity: 0.5;
+    transform-origin: 0 50%;
+    transform: scaleX(var(--kasp-full, 0));
+}
+
+.kasp-cn-view > div > i {
+    position: relative;
+    width: 1.8em;
+    height: 2.65em;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 50' fill='none' stroke='white'%3E%3Crect x='2' y='2' width='30' height='46' rx='15' stroke-width='2.6'/%3E%3Cpath d='M17 2v6M2 24h30' stroke-opacity='.45' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.kasp-cn-view > div > i::after {
+    content: "";
+    position: absolute;
+    left: 36.8%;
+    top: 16%;
+    width: 26.4%;
+    height: 30%;
+    border-radius: 0.26em;
+    background: var(--kasp-cn-kind, #fff);
+}
+
+/* both lines in one place, so nothing moves as they change */
+.kasp-cn-view > div > b {
+    position: relative;
+    grid-area: 1 / 2;
+    font-family: BaseFontBold;
+    font-weight: normal;
+    font-size: calc(var(--kasp-word) * 1em);
+    text-align: center;
+    white-space: nowrap;
+}
+
+.kasp-cn-view > div:not(.kasp-told) > b:last-child,
+.kasp-cn-view > div.kasp-told > b:nth-child(2) {
+    visibility: hidden;
+}
+
+.kasp-cn-view > div.kasp-on {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.kasp-cn-view > div:is(.kasp-on:hover, .kasp-held) {
+    border-color: var(--kasp-cn-kind, #fff);
+}
+
+.kasp-cn-view > div.kasp-on > i::after {
+    animation: kasp-cn-press 2.2s ease-in-out infinite;
+}
+
+.kasp-cn-view > div.kasp-held > i::after {
+    animation: none;
+    transform: scale(1.25, 0.8);
+    background: #fff;
+}
+
+.kasp-cn-view > div.kasp-told {
+    animation: kasp-cn-nudge 0.3s;
+}
+
+@keyframes kasp-cn-press {
+    0%, 45%, 100% { transform: none; }
+    55%, 85% { transform: scale(1.3, 0.75); }
+}
+
+@keyframes kasp-cn-nudge {
+    25% { transform: translateX(-0.4em); }
+    75% { transform: translateX(0.4em); }
+}
+
+/* the mouse on the 3D key, and with the key in hand (containers_3d_loader.ts) */
+html[data-kasp-cn-key="over"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-key="over"] .ContainersComponentStyle-sideGradients * {
+    cursor: grab !important;
+}
+
+html[data-kasp-cn-key="held"] .ContainersComponentStyle-sideGradients,
+html[data-kasp-cn-key="held"] .ContainersComponentStyle-sideGradients * {
+    cursor: grabbing !important;
+}
+
+/* the spinner in the place of the container in front: the kind's diamond in a turning ring, and the words */
+.kasp-cn-wait {
+    position: fixed;
+    left: 52vw;
+    top: 42vh;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1.6em;
+    pointer-events: none;
+    font-family: BaseFontRegular;
+    color: #d3dbf7;
+}
+
+.kasp-cn-wait > i {
+    position: relative;
+    display: block;
+    width: 5em;
+    height: 5em;
+}
+
+.kasp-cn-wait > i::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    border: 0.28em solid rgb(255 255 255 / 0.12);
+    border-top-color: var(--kasp-cn-kind, #fff);
+    border-radius: 50%;
+    animation: kasp-cn-turn 0.9s linear infinite;
+}
+
+.kasp-cn-wait > i::after {
+    content: '';
+    position: absolute;
+    inset: 1.85em;
+    border-radius: 0.16em;
+    background: var(--kasp-cn-kind, #fff);
+    box-shadow: 0 0 1em var(--kasp-cn-kind, #fff);
+    animation: kasp-cn-beat 0.9s ease-in-out infinite alternate;
+}
+
+.kasp-cn-wait > span {
+    font-size: 1.15em;
+    letter-spacing: 0.06em;
+}
+
+@keyframes kasp-cn-turn {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes kasp-cn-beat {
+    from { transform: rotate(45deg) scale(0.75); opacity: 0.6; }
+    to { transform: rotate(45deg) scale(1.05); opacity: 1; }
+}
+
+/* the containers in 3D (data-kasp-cn-space, containers_3d_loader.ts): black from the screen's first moment until the room is drawn over
+   it, never the lobby's own backdrop; the spinner stands in the middle of the black sun (owner 2026-12-20) */
+html[data-kasp-lobby-ui][data-kasp-cn-space] .ContainersComponentStyle-containersBlock::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: #000;
+    pointer-events: none;
+}
+
+/* the dark side fades go */
+html[data-kasp-lobby-ui] :is(.ContainersComponentStyle-leftPane, .ContainersComponentStyle-rightPane) {
+    background: none !important;
+}
+
+/* the game's key blocks: their pictures move into the kinds bar (page_marks.ts), and their count is the picked kind's, which the
+   bar shows already */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-keyBlock {
+    display: none !important;
+}
+
+/* no chat button (owner): the chat still opens with its key */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-chatBlock {
+    display: none !important;
+}
+
+/* ---------- the right: the kinds bar, the game's tab menu as the garage's glass column ---------- */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-blockButtonsQECommunity {
+    position: fixed !important;
+    right: 1.8em !important;
+    left: auto !important;
+    top: calc(50vh + 2em - var(--kasp-cn-bar-h) / 2) !important;
+    bottom: auto !important;
+    /* as wide as its longest key count needs, 9 em at least: it grows to the left, every kind as wide as the others */
+    width: max-content !important;
+    min-width: 9em !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0.6em !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.45em !important;
+    z-index: 4;
+    transform: none !important;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 1em !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock :is([class*="-arrowLeft"], [class*="-arrowRight"], [class*="-menuItemActive"], .MenuComponentStyle-decorLineMenu) {
+    display: none !important;
+}
+
+/* Q and E at the ends: the game's own keys (their click stays), their letters in the bar's colour, as in the garage's column */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-blockButtonsQECommunity > :not(.MenuComponentStyle-battleTitleCommunity) {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    position: relative !important;
+    flex: none !important;
+    width: 100% !important;
+    height: 2em !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: var(--kasp-cn-icon) !important;
+    background: transparent !important;
+    border: 0 !important;
+    border-radius: 0.65em !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    cursor: pointer !important;
+    transition: background 0.2s ease, color 0.2s ease !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-blockButtonsQECommunity > :not(.MenuComponentStyle-battleTitleCommunity) * {
+    font-size: 1.15em !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    color: inherit !important;
+    background: none !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-blockButtonsQECommunity > :not(.MenuComponentStyle-battleTitleCommunity):hover {
+    color: #fff !important;
+    background: var(--kasp-lu-cell-hover) !important;
+}
+
+/* the box of the 4 kinds */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-battleTitleCommunity {
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-battleTitleCommunity > div {
+    width: 100% !important;
+    height: auto !important;
+    flex-direction: column !important;
+    gap: 0.45em;
+    transform: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-commonBlock {
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+}
+
+/* a kind: its key picture at the left, its count at the right, its name hidden. The game draws in it its name (a bare text), its
+   count (a span: "0" to "999", then "1k", "1.2k", "12.3k", "100k", "999m"; read in main.3c2ed6ee.js, Min) and, on the picked kind, a
+   line hidden above. Three columns (owner 2026-12-22: a long count ran over the picture): the picture at its own size, the count at
+   its whole width, and the name in the empty middle one; the longest count makes the bar wider (above), nothing shrinks. */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem {
+    position: relative !important;
+    display: grid !important;
+    grid-template-columns: 4.2em 0 max-content;
+    grid-template-rows: 100%;
+    justify-content: space-between;
+    align-items: center;
+    column-gap: 0.1em;
+    width: 100% !important;
+    height: 5.2em !important;
+    margin: 0 !important;
+    padding: 0 0.45em 0 0.4em !important;
+    box-sizing: border-box !important;
+    overflow: hidden !important;
+    white-space: nowrap !important;
+    text-indent: 300% !important;
+    font-size: 1em !important;
+    color: transparent !important;
+    text-shadow: none !important;
+    cursor: pointer;
+    background: transparent !important;
+    border: 2px solid transparent !important;
+    border-radius: 0.85em !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem::before {
+    content: '';
+    grid-column: 1;
+    grid-row: 1;
+    height: 4.2em;
+    background: var(--kasp-cn-key) center / contain no-repeat;
+    filter: drop-shadow(0 0.35em 0.45em rgb(0 0 0 / 0.4));
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem > span {
+    grid-column: 3;
+    grid-row: 1;
+    position: static !important;
+    transform: none;
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    text-indent: 0 !important;
+    overflow: visible !important;
+    background: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    font-family: BaseFontRegular !important;
+    font-weight: normal !important;
+    font-size: 1.7em !important;
+    line-height: 1 !important;
+    color: var(--kasp-cn-icon) !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem[class*="activeMenu"] {
+    background: var(--kasp-cn-lit) !important;
+    border-color: var(--kasp-cn-lit-edge) !important;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem[class*="activeMenu"] > span {
+    color: var(--kasp-cn-lit-icon) !important;
+}
+
+/* the game's yellow "new key" dot (owner 2026-12-20: a new key lit the next kind). The game adds it behind the kind's box
+   (commonBlock), as its next neighbour, with offsets made for its own row (read in its code, build main.3c2ed6ee); in this column that is
+   the top of the kind below. So each kind is named by place and its dot is pinned to its own top right corner, out of the column's flow:
+   the garage column's way (showroom_tabs.css). */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-battleTitleCommunity > div {
+    & > .MenuComponentStyle-commonBlock:nth-child(1 of .MenuComponentStyle-commonBlock) { anchor-name: --kasp-cn-kind-1; }
+    & > .MenuComponentStyle-commonBlock:nth-child(2 of .MenuComponentStyle-commonBlock) { anchor-name: --kasp-cn-kind-2; }
+    & > .MenuComponentStyle-commonBlock:nth-child(3 of .MenuComponentStyle-commonBlock) { anchor-name: --kasp-cn-kind-3; }
+    & > .MenuComponentStyle-commonBlock:nth-child(4 of .MenuComponentStyle-commonBlock) { anchor-name: --kasp-cn-kind-4; }
+
+    & > .MenuComponentStyle-commonBlock:nth-child(1 of .MenuComponentStyle-commonBlock) + :not(.MenuComponentStyle-commonBlock) { position-anchor: --kasp-cn-kind-1; }
+    & > .MenuComponentStyle-commonBlock:nth-child(2 of .MenuComponentStyle-commonBlock) + :not(.MenuComponentStyle-commonBlock) { position-anchor: --kasp-cn-kind-2; }
+    & > .MenuComponentStyle-commonBlock:nth-child(3 of .MenuComponentStyle-commonBlock) + :not(.MenuComponentStyle-commonBlock) { position-anchor: --kasp-cn-kind-3; }
+    & > .MenuComponentStyle-commonBlock:nth-child(4 of .MenuComponentStyle-commonBlock) + :not(.MenuComponentStyle-commonBlock) { position-anchor: --kasp-cn-kind-4; }
+
+    & > .MenuComponentStyle-commonBlock + :not(.MenuComponentStyle-commonBlock) {
+        position: absolute !important;
+        top: calc(anchor(top) + 0.55em) !important;
+        left: calc(anchor(right) - 0.95em) !important;
+        right: auto !important;
+        bottom: auto !important;
+        margin: 0 !important;
+        z-index: 1 !important;
+        pointer-events: none !important;
+    }
+}
+
+/* a kind with no keys: its picture greyed, its 0 faint */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem[data-kasp-empty]::before {
+    filter: grayscale(0.6) brightness(0.7) drop-shadow(0 0.35em 0.45em rgb(0 0 0 / 0.4));
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlock .MenuComponentStyle-mainMenuItem[data-kasp-empty] > span {
+    color: rgb(211 219 247 / 0.4) !important;
+}
+
+/* ---------- the possible rewards window: the game's own window, only its details in our style (owner 2026-12-11) ----------
+   Measured (the owner's probe of 2026-12-11, blueprint/reference/containers-rewards-probe.json) and read in the game's code (build
+   main.01e07fd1): under the top bar a 4 em row (navigationBlockForCategories, a 1 px white line at its bottom) holds the rarity
+   filters (rewardsMenu: the Q key box, 7 round 2.5 em filters, All first, each with the game's icon, the picked one with a 15% white
+   fill, a white ring under the mouse, then the E key box) and, at the right, the picked filter's name and count (typeRewardsBlock).
+   The picked filter has no fixed class name: page_marks.ts marks it data-kasp-lit. The tiles, the left panel and the scroll are the
+   game's, untouched, except the strip's ends (below). */
+/* the row: no line under it; it is the box the count is placed in (see the count below) */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-navigationBlockForCategories {
+    position: relative !important;
+    border-bottom: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-section {
+    margin: 0 !important;
+}
+
+/* the filters in one glass pill; the count is placed beside it */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenu {
+    height: auto !important;
+    padding: 0.35em 0.45em;
+    gap: 0.3em;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 2em !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+    anchor-name: --kasp-rewards-filters;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenu > :not(.ContainerInfoComponentStyle-rewardsMenuHotkey) {
+    margin: 0 !important;
+    background-color: transparent !important;
+    box-shadow: none !important;
+    transition: background-color 0.2s ease;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenu > :not(.ContainerInfoComponentStyle-rewardsMenuHotkey):hover {
+    background-color: var(--kasp-lu-cell-hover) !important;
+}
+
+/* the picked filter lit green, like the kinds bar */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenu > [data-kasp-lit] {
+    background-color: var(--kasp-cn-lit) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-cn-lit-edge) !important;
+}
+
+/* Q and E as plain letters, as in the garage's column and the kinds bar */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenuHotkey {
+    margin: 0 0.5em !important;
+    opacity: 1 !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenuHotkey [class*="-commonBlockForHotKey"] {
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--kasp-cn-icon) !important;
+    font-size: 1.15em !important;
+    font-weight: 700 !important;
+    transition: color 0.2s ease;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-rewardsMenuHotkey:hover [class*="-commonBlockForHotKey"] {
+    color: #fff !important;
+}
+
+/* the picked filter's name and count in a glass pill right beside the filters' pill, the same height on the same line (owner
+   2026-12-11). The game places it at the screen's right (absolute); it is anchored to the filters' pill instead (CSS anchor
+   positioning: the pill comes before it inside the row, the row is its box), so it follows the pill whatever its width. */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-typeRewardsBlock {
+    position-anchor: --kasp-rewards-filters;
+    left: calc(anchor(right) + 0.6em) !important;
+    right: auto !important;
+    top: anchor(top) !important;
+    bottom: anchor(bottom) !important;
+    height: auto !important;
+    padding: 0 1.1em !important;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 2em !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-typeRewardsBlock > p {
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+
+/* the strip's ends in the Augments screen's way (owner 2026-12-12: "the same exact style, the same exact logic"; showroom_lists.css):
+   - no dark fade at either end: the game draws one behind each scroll arrow, a fixed dark purple (rgb(22, 0, 38)) that ended on a
+     straight edge where the strip starts and blended badly with the page (owner 2026-12-11); the arrows stay;
+   - the left panel without background or line;
+   - the tiles fade out over the strip's first 2.2 em, where they pass the left panel, and the first column starts exactly 2.2 em in
+     (the game's 2 em), so at rest no tile is in the fade: it shows only once the strip is scrolled. No fade at the right end (owner
+     2026-12-11), so this replaces showroom_lists.css's fade at both ends (this file comes later in the manifest). */
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-possibleRewardsContainer :is(.ScrollBarStyle-leftScrollArrow, .ScrollBarStyle-rightScrollArrow) {
+    background: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-lootBoxDescriptionContainer {
+    background: none !important;
+    border-right: none !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-possibleRewardsContainer .ScrollBarStyle-itemsWrapper {
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 2.2em) !important;
+    mask-image: linear-gradient(to right, transparent 0, #000 2.2em) !important;
+}
+
+html[data-kasp-lobby-ui] .ContainerInfoComponentStyle-itemsContainer > :first-child {
+    margin-left: 2.2em !important;
+}
+
+/* the window's backdrop: the studio light on the picked reward too (owner 2026-12-12: the left too dark, the right lighter, the
+   balance ugly). Every lobby screen's backdrop is the garage studio's calm floor (showroom.css, --kasp-showroom-calm: one still
+   picture in the main pose, the same on every screen, only its colour follows the Game colour), whose light falls on the right,
+   where the tank stands in the garage; the left, under the description, stays dark. A second soft light, in the floor's own colour
+   (the game's blue turned by --kasp-tint, like the floor), is laid over that picture behind the left panel, so the room is lit on
+   both sides and the reward stands in its own light. Only the backdrop changes: the tiles and the panel are drawn over it as before.
+   Only with the studio floor on (the calm picture exists) and only on this window's box (the one holding its lootBoxContainer). */
+html[data-kasp-lobby-ui][data-kasp-showroom-floor] #app-root > div[class="-container"]:has(> .ContainerInfoComponentStyle-lootBoxContainer) {
+    background:
+        radial-gradient(ellipse 30% 55% at 14% 52%, --kasp-tint(hsl(205 75% 62% / 0.26)), --kasp-tint(hsl(205 75% 55% / 0.1)) 55%, transparent 100%),
+        var(--kasp-showroom-calm, none) center / cover no-repeat !important;
+}
+
+/* ---------- the rewards out of the 3D container (src/container_show.ts) ----------
+   While they show, the screen's own parts step back (data-kasp-cn-show on <html>): the rewards strip, the kinds bar and OPEN (clicks on the
+   scene are kept from the game by containers_3d_loader.ts). What is over the scene is ours: the reward's number, one button, and the cards at the end. No reward has its name written (owner
+   2026-12-20). */
+html[data-kasp-cn-show] :is(.ContainersComponentStyle-infoPanel, .ContainersComponentStyle-navigationBlock, .ContainersComponentStyle-bottomBlock) {
+    visibility: hidden !important;
+}
+
+.kasp-cn-show {
+    position: fixed;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    padding-bottom: 5em;
+    box-sizing: border-box;
+    font-family: BaseFontRegular;
+    color: #fff;
+}
+
+/* an opening that failed: says so for a moment, the key comes back (containers_3d_loader.ts) */
+.kasp-cns-failed {
+    position: fixed;
+    z-index: 6;
+    top: 8em;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 0.5em 1.2em;
+    border-radius: 2em;
+    background: rgb(0 0 0 / 0.55);
+    font-size: 1em;
+    color: #ff8a8a;
+    pointer-events: none;
+}
+
+.kasp-cn-show [data-rank="COMMON"] { --kasp-cns: #d9d9d9; }
+.kasp-cn-show [data-rank="UNCOMMON"] { --kasp-cns: #76ff33; }
+.kasp-cn-show [data-rank="RARE"] { --kasp-cns: #00d4ff; }
+.kasp-cn-show [data-rank="EPIC"] { --kasp-cns: #aa80ff; }
+.kasp-cn-show [data-rank="LEGENDARY"] { --kasp-cns: #ffcc00; }
+.kasp-cn-show [data-rank="EXOTIC"] { --kasp-cns: #ff3333; }
+
+/* the number, right under the reward, in one column with it and the button: container_show.ts sets its height (translate) with each
+   drawing; no plate behind it, only a thin dark edge round the figures */
+.kasp-cns-label {
+    position: fixed;
+    left: 50%;
+    top: 0;
+    white-space: nowrap;
+    font-size: 1.9em;
+    line-height: 1.2;
+    text-shadow: 0 0 0.12em #000, 0 0 0.12em #000, 0 0.06em 0.25em #000;
+    font-family: BaseFontBold;
+    opacity: 0;
+    transform: translateY(0.4em);
+    transition: opacity 0.2s, transform 0.2s;
+}
+
+.kasp-cns-label.kasp-cns-on {
+    opacity: 1;
+    transform: none;
+}
+
+.kasp-cns-button {
+    pointer-events: auto;
+    min-width: 14em;
+    height: 3.6em;
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 1.8em;
+    background: var(--kasp-lu-glass);
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner);
+    color: #fff;
+    font-family: BaseFontBold;
+    font-size: 1.1em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s;
+}
+
+.kasp-cns-button:hover {
+    background: var(--kasp-lu-glass-hover);
+    border-color: var(--kasp-lu-edge-hover);
+}
+
+/* Open more beside Continue at the end, as the game's show has them; each button with its key in a small box (Space, Enter) */
+.kasp-cns-buttons {
+    display: flex;
+    gap: 1em;
+}
+
+.kasp-cns-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.7em;
+    padding: 0 1.4em;
+}
+
+.kasp-cns-button[hidden] {
+    display: none;
+}
+
+.kasp-cns-key {
+    padding: 0.15em 0.5em;
+    border-radius: 0.3em;
+    background: rgb(255 255 255 / 0.16);
+    font-size: 0.75em;
+    letter-spacing: 0.04em;
+}
+
+/* the end: every reward at once on a card, in the middle of the screen. The cards' size and rows are the game's own
+   (RewardCardComponentStyle and ReceivedRewardsComponentStyle, its 16 px being 1em). The look is "Lit from below", picked by the owner in a
+   prototype with his numbers on 2026-12-20: solid 73, blur 8, edge 30, glow 100, round 8, space 10 (px at 1080p, where 1em is 14.4).
+   The scene behind stays as it is (owner, the same day) */
+.kasp-cns-cards {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.694em;
+}
+
+@keyframes kasp-cns-come {
+    from { opacity: 0; transform: translateY(0.97em); }
+}
+
+/* a Legendary or Exotic card comes from the front and hits its place */
+@keyframes kasp-cns-land {
+    from { opacity: 0; transform: scale(1.5); }
+    70% { opacity: 1; transform: scale(0.96); }
+}
+
+.kasp-cns-row {
+    display: flex;
+    justify-content: center;
+    gap: 0.694em;
+}
+
+.kasp-cns-card {
+    position: relative;
+    z-index: 3;
+    width: 9.375em;
+    height: 9.375em;
+    border-radius: 0.556em;
+    /* the rarity's light rises from the bottom, on dark glass */
+    background:
+        linear-gradient(0deg, color-mix(in srgb, var(--kasp-cns) 62%, transparent), color-mix(in srgb, var(--kasp-cns) 15%, transparent) 40%, transparent 78%),
+        rgb(9 9 12 / 0.73);
+    box-shadow: inset 0 -0.208em 0 color-mix(in srgb, var(--kasp-cns) 30%, transparent), 0 0.833em 1.806em -0.694em color-mix(in srgb, var(--kasp-cns) 70%, transparent);
+    backdrop-filter: blur(0.556em);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    /* one after the other, the best ones last: container_show.ts sets each one's delay */
+    animation: kasp-cns-come 0.22s ease-out backwards;
+}
+
+/* the moving light round the two best rarities (src/card_effects.ts): over their own cards, behind the others */
+.kasp-cns-card:is([data-rank="LEGENDARY"], [data-rank="EXOTIC"]) {
+    z-index: 1;
+    animation: kasp-cns-land 0.38s ease-out backwards;
+}
+
+.kasp-cns-effects {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+}
+
+.kasp-cns-picture {
+    flex: 1;
+    width: 90%;
+    margin: 3% 0;
+    background: center / contain no-repeat;
+}
+
+.kasp-cns-card > .kasp-cns-number {
+    font-family: BaseFontBold;
+    font-size: 1.125em;
+    line-height: 1.2;
+    padding-bottom: 0.5em;
+    text-shadow: 0 0.062em 0.185em #000;
+}
+
+.kasp-cns-card > .kasp-cns-number:empty {
+    display: none;
+}

@@ -1,0 +1,15 @@
+Containers screen opening sounds (container_sounds.ts), played as the 3D key opens a container and its rewards come out.
+
+container-common.mp3, container-rare.mp3, container-epic.mp3, container-legendary.mp3, container-reward.mp3
+                      = the game's own sounds (Tanki Online, static/sound/standard, rare, epic, legendary and show_container_item),
+                      which the game plays only in its own opening show, which the 3D skips.
+                      Changes: none to the files; each kind's sound is played in pieces, cut at its hits.
+
+container-reward-legendary.ogg
+                      = a sound from Pixabay, downloaded by the owner on 2026-12-22 (title and author not noted), Pixabay Content
+                      License (https://pixabay.com/service/license-summary/), no credit required.
+                      Changes: cut from its main hit (1.00 s) to 4.00 s, the last 0.9 s faded out, loudness set to -27 LUFS,
+                      saved as Ogg Vorbis.
+
+container-reward-exotic.ogg
+                      = made for this extension with code ("Dark surge": a heavy hit and a low growl rising), no outside source.

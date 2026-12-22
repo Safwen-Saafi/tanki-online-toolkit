@@ -19,4 +19,5 @@ ufo-strike.mp3     = "IY Impact 6" (the file's name; it has no tags). Where it w
 
 ufo-touchdown.mp3  = "hard heavy impact" (Pixabay file 515256, by Dragon Studio), Pixabay Content License
                      (https://pixabay.com/service/license-summary/), no credit required; kept here anyway.
-                     Changes: none to the file; played as the new tank touches down.
+                     Changes: none to the file; played as the new tank touches down, and as a 3D container
+                     lands on the Containers screen (src/modules/screens/containers_3d_loader.ts).

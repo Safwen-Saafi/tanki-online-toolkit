@@ -2521,6 +2521,66 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return [{ at: makerAt, length: 0, text }];
     }
 
+    // The real opening of the 3D containers (build-plan 47c step 4 and 47d, owner 2026-12-21). The key in its hole opens the containers the
+    // way the game's own "Open more" button does it on its rewards screen (read in main.3c2ed6ee.js), without its screen:
+    //   r.onClick=function(t,n,i){return function(){var r=t.v1nn_1;return null==r||r.j1nf(),W2t().iat().oas(ZL),W2t().iat().oas(new EL),
+    //   W2t().iat().oas(new IL(n,i)),Nj}}(t,n,i)
+    // with its amount from the game's own sum of the keys: var _=this.f1jg_1.o1nn_1,o=cC(this.f1jg_1.p1nn_1,_);if(o>0){var a=Tsn(_,o)
+    //   function Tsn(t,n){switch(Rsn(),t.k3_1){case 1:return n;case 3:return 1;default:return n>=15?15:n}}
+    // EL clears the rewards and IL is OpenContainer(amount, type), whose controller sends the game's own open to its server; ZL marks a
+    // reopen, which only stops the game's opening screen (not drawn here) from sending a second one, so it is left out. The screen's state
+    // is read where the rewards screen reads it:
+    //   function Yen(t,n,i){var r=t.nas_1.dq3_1,e=t.nas_1.dq3_1.ws1_1,u=t.nas_1.dq3_1.xs1_1,s=!t.nas_1.dq3_1.bs2_1.r();return new Ken(r.as2_1,...
+    // Added beside that reader: window.__kaspContainerOpen(kind) opens the picked container of that kind (its number in the game's order,
+    // STANDARD 0, RARE 1, EPIC 2, LEGENDARY 3) and answers the amount, 0 when it is not the picked one or has no keys, -1 on an error;
+    // window.__kaspContainerState() answers the store's rewards list and its own description (which says openingFailed). Nothing runs by
+    // itself: only the key in its hole calls it.
+    function patchContainerOpen(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the containers' ${what} in this bundle, the 3D key cannot open containers`);
+            return null;
+        };
+        const press = exactlyOne(
+            code,
+            new RegExp(R`return null==${N}\|\|${N}\.${N}\(\),(${N})\(\)\.(${N})\(\)\.(${N})\(${N}\),\1\(\)\.\2\(\)\.\3\(new (${N})\),\1\(\)\.\2\(\)\.\3\(new (${N})\(${N},${N}\)\),${N}\}`, 'g'),
+        );
+        if (press === null || press.index === undefined) return skip('Open more button');
+        const [, holder, get, dispatch, clear, open] = press;
+        const sumAt = code.slice(Math.max(0, press.index - 800), press.index);
+        const sumCall = new RegExp(R`var (${N})=this\.${N}\.${N},(${N})=(${N})\(this\.${N}\.${N},\1\);if\(\2>0\)\{var ${N}=(${N})\(\1,\2\)`).exec(sumAt);
+        if (sumCall === null) return skip('key count');
+        const [, , , keysOf, sum] = sumCall;
+        const sumBody = exactlyOne(code, new RegExp(R`function ${asPattern(sum)}\(t,n\)\{switch\(${N}\(\),t\.(${N})\)\{case 1:return n;case 3:return 1;default:return n>=\d+\?\d+:n\}\}`, 'g'));
+        if (sumBody === null) return skip('amount sum');
+        const ordinal = sumBody[1];
+        const reader = exactlyOne(
+            code,
+            new RegExp(R`function ${N}\(t,n,i\)\{var r=t\.(${N})\.(${N}),e=t\.\1\.\2\.(${N}),u=t\.\1\.\2\.(${N}),s=!t\.\1\.\2\.${N}\.${N}\(\);return new ${N}\(r\.(${N}),`, 'g'),
+        );
+        if (reader === null || reader.index === undefined) return skip('state');
+        const [, top, part, type, keys, rewards] = reader;
+        if (borderBetween(code, Math.min(reader.index, press.index), Math.max(reader.index, press.index))) return skip('module');
+        // The loudness of the game's own opening show (owner 2026-12-22: our opening sounds follow it), where the show sets it on its sound:
+        //   var r=$8t(t).nas_1.dq4_1,e=r.wtm_1/100*(r.vtm_1/100),u=C8t(t);null==u||(u.volume=e,u.muted=r.ctn_1);
+        // the store's sound settings: uiVolume x masterVolume, muted by mute. Only field names are taken, so no module border matters.
+        const loudness = exactlyOne(
+            code,
+            new RegExp(R`var (${N})=${N}\(t\)\.${asPattern(top)}\.(${N}),${N}=\1\.(${N})\/100\*\(\1\.(${N})\/100\),${N}=${N}\(t\);null==${N}\|\|\(${N}\.volume=${N},${N}\.muted=\1\.(${N})\)`, 'g'),
+        );
+        if (loudness === null) warn(`${LOG} could not find the containers show's loudness in this bundle, the 3D containers stay silent`);
+        const [, , sound, ui, master, mute] = loudness ?? [];
+        const text =
+            `window.__kaspContainerOpen=function(k){try{var s=${holder}().${get}(),c=s.${top}.${part},t=c.${type};if(t.${ordinal}!==k)return 0;` +
+            `var n=${keysOf}(c.${keys},t);if(!(n>0))return 0;var a=${sum}(t,n);s.${dispatch}(new ${clear});s.${dispatch}(new ${open}(a,t));return a}catch(e){return-1}};` +
+            `window.__kaspContainerState=function(){try{var c=${holder}().${get}().${top}.${part};return{rewards:c.${rewards},text:String(c)}}catch(e){return null}};` +
+            (loudness === null
+                ? ''
+                : `window.__kaspContainerVolume=function(){try{var o=${holder}().${get}().${top}.${sound};return o.${mute}?0:o.${ui}/100*(o.${master}/100)}catch(e){return-1}};`);
+        return [{ at: reader.index, length: 0, text }];
+    }
+
     // Friends over the lobby (26d, owner 2026-11-25, step 1, a TEST: friends to go in the lobby's dock with the news and the chat).
     // The game draws one screen at a time (read in its code, build of 2026-11-22): its root draws either the lobby (w2n: the main menu,
     // PLAY, the tiles, the bottom bar) or the screen switcher (R2n), which draws exactly one other screen from the store's current
@@ -2770,6 +2830,49 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // the state maker's first value is the game's store, handed over for the switch bar's redraw, with the chat's messages part
         // (it runs as that part's method, but for its first ask)
         return [{ at: made.index, length: whole.length, text: `return new ${state[1]}(${open},window.__kaspLobbyChatList?window.__kaspLobbyChatList.call(this,${messages},${open},arguments[0]):${messages},!0,!${open},` }];
+    }
+
+    // The possible rewards of a container, asked once (owner 2026-12-20). On every switch of container the game asks its server for that
+    // container's possible rewards and keeps only the last answer, so a switch shows the old container's icons until the answer is there,
+    // and their pictures load after it. The possible rewards change only when the game resets them (about every three weeks), and a reload
+    // asks again. Opening does not need this ask: its own request names the container. Read in main.3c2ed6ee (2026-12-20), the container
+    // part's network class: its server half asks with one value, the container's type, and its client half takes the answer by the
+    // name of its reader, which stays in the code:
+    //   li(ml).rb0=function(){var t,n;this.bez_1=(t=this,n=or(li(bl)),bl.call(n),n.sez_1=t,...
+    //   ...else if(sr(t,this.fez_1)){var r=function(t){var n=t.gez_1;if(null!=n)return n;mi("_setPossibleRewards_rewardsCodec")}(this).m7j(n);this.jez(...)}
+    //   li(bl).tez=function(t){this.nez_1.l7j(this.lez_1,t);...}
+    //   ...this.jez(null!=r&&Ii(r,Ti)?r:di())
+    // Two changes: the ask goes first to window.__kaspRewardsAsk, which may answer from memory instead; the answer goes first to
+    // window.__kaspRewardsCame, which keeps it and may hold it back (an answer for a container the player has already left). It is
+    // also given the game's empty list maker (di above), so that leaving the containers can empty the list the game keeps.
+    function patchContainerRewards(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the containers' ${what} in this bundle, each switch of container asks the server again`);
+            return null;
+        };
+        const came = exactlyOne(
+            code,
+            new RegExp(R`var (${N})=function\(t\)\{var n=t\.${N};if\(null!=n\)return n;${N}\("_setPossibleRewards_rewardsCodec"\)\}\(this\)\.${N}\(n\);this\.(${N})\(`, 'g'),
+        );
+        if (came === null || came.index === undefined) return skip('answer');
+        const [cameWhole, list, method] = came;
+        // the server half is made in the client half's start, the last class made before the answer's reader
+        const made = [...code.slice(Math.max(0, came.index - 3000), came.index).matchAll(new RegExp(R`${N}\(${N}\((${N})\)\),\1\.call\(n\)`, 'g'))].pop();
+        if (made === undefined) return skip('server half');
+        const ask = exactlyOne(code, new RegExp(R`${N}\(${asPattern(made[1])}\)\.${N}=function\((${N})\)\{`, 'g'));
+        if (ask === null || ask.index === undefined) return skip('ask');
+        const [askWhole, type] = ask;
+        const empty = new RegExp(R`^null!=${asPattern(list)}&&${N}\(${asPattern(list)},${N}\)\?${asPattern(list)}:(${N})\(\)\)`).exec(
+            code.slice(came.index + cameWhole.length),
+        );
+        if (empty === null) warn(`${LOG} could not find the containers' empty list, the last container's rewards show for a moment on the next visit`);
+        const emptyArg = empty === null ? '' : `,${empty[1]}`;
+        return [
+            { at: ask.index + askWhole.length, length: 0, text: `if(window.__kaspRewardsAsk&&!window.__kaspRewardsAsk(${type},this))return;` },
+            { at: came.index + cameWhole.length - method.length - 6, length: 0, text: `if(window.__kaspRewardsCame&&!window.__kaspRewardsCame(${list},this,"${method}"${emptyArg}))return;` },
+        ];
     }
 
     // The lobby chat's private talks (build-plan 45b and 45c, owner 2026-12-17). The game takes in new chat messages in one loop,
@@ -4098,6 +4201,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         addGroup('chat-translation', patchChat(code));
         addGroup('chat-tab-key', patchChatTabKey(code));
         addGroup('chat-times', patchChatTimes(code));
+        addGroup('container-rewards', patchContainerRewards(code));
+        addGroup('container-open', patchContainerOpen(code));
         addGroup('browser-tab-key', patchBrowserTabKey(code));
         addGroup('browser-fullscreen-key', patchBrowserFullscreenKey(code));
         if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));
@@ -4257,10 +4362,15 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     type PictureMethod = () => unknown;
     const pictureMethods = new WeakMap<object, PictureMethod>();
 
+    const ABSOLUTE = /^[a-z][a-z\d+.-]*:/i;
+    const RELATIVE_PICTURE = /^[\w./-]*\/[\w.-]+\.(?:webp|png|jpe?g|svg|gif)$/i;
     function asPictureUrl(value: unknown): string | null {
         if (typeof value !== 'string' || value.length > MAX_PICTURE_LENGTH) return null;
         try {
-            const url = new URL(value);
+            // the live game gives whole addresses; the test server gives them from the page (../resources/537/.../image.webp)
+            // a relative one only when it is a picture file's path, as any other text would read as an address on the page's host
+            if (!ABSOLUTE.test(value) && !RELATIVE_PICTURE.test(value)) return null;
+            const url = ABSOLUTE.test(value) ? new URL(value) : new URL(value, document.baseURI);
             return url.protocol === 'https:' && PICTURE_HOST.test(url.hostname) ? url.href : null;
         } catch {
             return null;
@@ -4492,7 +4602,12 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return null;
     }
 
-    function findRewardList(start: object, shown: string, budget: { left: number }): { list: unknown[]; nameField: string } | null {
+    // nameFieldOf: null for a list that is not the one, else the name of its name field (empty when it does not matter)
+    function findRewardList(
+        start: object,
+        nameFieldOf: (list: readonly unknown[]) => string | null,
+        budget: { left: number },
+    ): { list: unknown[]; nameField: string } | null {
         const seen = new Set<object>([start]);
         let best: { list: unknown[]; nameField: string } | null = null;
         let level: object[] = [start];
@@ -4501,7 +4616,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             for (const holder of level) {
                 if (budget.left-- <= 0) return best;
                 if (Array.isArray(holder) && holder.length > (best?.list.length ?? 0)) {
-                    const nameField = rewardNameField(holder as unknown[], shown);
+                    const nameField = nameFieldOf(holder as unknown[]);
                     if (nameField !== null) best = { list: holder as unknown[], nameField };
                 }
                 for (const name of Object.getOwnPropertyNames(holder).slice(0, MAX_REWARD_FIELDS)) {
@@ -4550,7 +4665,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                 for (let up = 0; up < MAX_REWARD_FIBERS && isObject(fiber); up++) {
                     const component = fiber['stateNode'];
                     if (isObject(component) && !(component instanceof Node)) {
-                        const found = findRewardList(component, shown, budget);
+                        const found = findRewardList(component, (list) => rewardNameField(list, shown), budget);
                         const rewards = found === null ? null : readRewards(found.list, found.nameField);
                         if (rewards !== null) {
                             const value = JSON.stringify(rewards);
@@ -4565,6 +4680,193 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             }
         });
     }
+
+    // A possible reward is known by what its class writes of itself, the game's own words "DescriptionRewards [category = ..." (the pictures
+    // kept with each container's answer are read with it).
+    // Only reads; nothing is changed, kept or sent.
+    const REWARD_TEXT = /^DescriptionRewards \[category = (\w+) count = (-?\d+) description = [\s\S]*? name = ([\s\S]*) preview = (?:[\s\S]* probability = (\S+) rewardType = (\S+) )?/;
+
+    function isRewardClass(entry: unknown): entry is object {
+        if (!isObject(entry)) return false;
+        const proto: unknown = Object.getPrototypeOf(entry);
+        const writes = isObject(proto) && proto !== Object.prototype ? plainField(proto, 'toString') : null;
+        return typeof writes === 'function' && Function.prototype.toString.call(writes).includes('DescriptionRewards [');
+    }
+
+    function readReward(entry: unknown): KaspReward[] {
+        if (!isRewardClass(entry)) return [];
+        const [, rank, count, name, chance, type] = REWARD_TEXT.exec(String(entry)) ?? [];
+        const picture = Object.getOwnPropertyNames(entry)
+            .map((field) => readPictureUrl(plainField(entry, field)))
+            .find((address) => address !== null);
+        if (rank === undefined || name === undefined || picture === undefined || picture === null) return [];
+        return [{ name: name.slice(0, MAX_CARD_NAME_LENGTH), count: Number(count), rank, picture, chance: Number(chance) || 0, type: type ?? '' }];
+    }
+
+    // The rewards the server gave for the last opening (patchContainerOpen), read from the store's list of ContainerGivenItem objects by what
+    // their class writes of itself; null while there is no store, failed when the store says the opening failed. Only reads.
+    const GIVEN_TEXT = /^ContainerGivenItem \[category = (\w+) count = (-?\d+) [\s\S]*? name = ([\s\S]*) rewardType = (\S*) \]$/;
+    function isGiven(entry: unknown): entry is object {
+        return isObject(entry) && String(entry).startsWith('ContainerGivenItem [');
+    }
+    function readGiven(entry: unknown): KaspReward[] {
+        if (!isGiven(entry)) return [];
+        const [, rank, count, name, type] = GIVEN_TEXT.exec(String(entry)) ?? [];
+        const picture = Object.getOwnPropertyNames(entry)
+            .map((field) => readPictureUrl(plainField(entry, field)))
+            .find((address) => address !== null);
+        if (rank === undefined || name === undefined || picture === undefined || picture === null) return [];
+        return [{ name: name.slice(0, MAX_CARD_NAME_LENGTH), count: Number(count), rank, picture, chance: 0, type: type ?? '' }];
+    }
+    // Why a given reward could not be read, for the status line: whether its text has the expected shape, and what text its picture's
+    // methods (no arguments) give, with the address's host.
+    function whyUnread(entry: unknown): string {
+        const text = String(entry);
+        const shape = GIVEN_TEXT.test(text) ? 'text ok' : `text does not match: ${text.slice(0, 120)}`;
+        const found: string[] = [];
+        if (!isObject(entry)) return `${shape}; not an object`;
+        for (const field of Object.getOwnPropertyNames(entry)) {
+            const picture = plainField(entry, field);
+            if (!isObject(picture)) continue;
+            let proto: unknown = Object.getPrototypeOf(picture);
+            for (let depth = 0; depth < PICTURE_METHOD_DEPTH && isObject(proto) && proto !== Object.prototype; depth++) {
+                for (const name of Object.getOwnPropertyNames(proto)) {
+                    const method = Object.getOwnPropertyDescriptor(proto, name)?.value as unknown;
+                    if (name === 'constructor' || typeof method !== 'function' || method.length !== 0) continue;
+                    try {
+                        const value: unknown = Reflect.apply(method as PictureMethod, picture, []);
+                        if (typeof value === 'string' && value.includes('/')) found.push(`${field}.${name}() = ${value.slice(0, 100)}`);
+                    } catch {
+                        // not this one
+                    }
+                }
+                proto = Object.getPrototypeOf(proto);
+            }
+        }
+        return `${shape}; picture texts: ${found.length === 0 ? 'none' : found.slice(0, 4).join(' | ')}`;
+    }
+    window.__kaspContainerOpened = () => {
+        try {
+            const state = window.__kaspContainerState?.();
+            if (state === null || state === undefined) return null;
+            const failed = /openingFailed=true/.test(state.text);
+            if (!isObject(state.rewards)) return { failed, rewards: [] };
+            const found = findRewardList(state.rewards, (list) => (isGiven(list[0]) ? '' : null), { left: MAX_REWARD_OBJECTS });
+            const list = found?.list ?? [];
+            const rewards = list.flatMap(readGiven);
+            const lost = list.find((entry) => readGiven(entry).length === 0);
+            return lost === undefined ? { failed, rewards } : { failed, rewards, error: `${list.length - rewards.length} of ${list.length} rewards unread, the first: ${whyUnread(lost)}` };
+        } catch (e) {
+            return { failed: false, rewards: [], error: e instanceof Error ? e.message : String(e) };
+        }
+    };
+
+    // ---- the possible rewards, kept (patchContainerRewards) ----
+    // Each container's answer is kept by its type's name until the player leaves the containers (page_marks.ts calls
+    // __kaspRewardsForget; the possible rewards window and an opening are not leaving) or the game is reloaded; a later ask is answered from memory, right after
+    // the ask, and no request goes out. Answers come in the order of the asks and carry no type, so each one belongs to the oldest
+    // ask still waiting; one that nobody waits for goes to the game untouched and is not kept. All pictures of an answer load in the
+    // background, as the game shows 3 of them picked at random on each look. A new server half (a new connection) starts afresh.
+    // The game picks its 3 only when the list differs from the one it has, and a reward has no equals of its own, so two lists are the
+    // same only with the very same reward objects. The store keeps the last list when the screen is left, so the same objects again
+    // picked nothing on the next visit (no tiles, owner 2026-12-20): memory hands over copies, as the server's answer is always new.
+    const rewardLists = new Map<string, unknown>();
+    // null: asked before the player left; its answer is dropped
+    let rewardsAsked: (string | null)[] = [];
+    let rewardsWanted: string | null = null;
+    let rewardsServer: object | null = null;
+    let rewardsClient: { readonly half: object; readonly method: string } | null = null;
+    let rewardsEmpty: (() => unknown) | null = null;
+    const preloaded = new Set<string>();
+
+    // A copy of the list down to its rewards, each reward a new object with the same fields (as a server answer has); what lies deeper
+    // than a list's own parts is kept as it is.
+    function freshCopy(value: unknown, depth = 0): unknown {
+        if (!isObject(value)) return value;
+        const proto = Object.getPrototypeOf(value) as object | null;
+        const copyOf = (from: object, field: (name: string) => unknown): Record<string, unknown> => {
+            const copy = Object.create(proto) as Record<string, unknown>;
+            for (const name of Object.getOwnPropertyNames(from)) copy[name] = field(name);
+            return copy;
+        };
+        if (isRewardClass(value)) return copyOf(value, (name) => plainField(value, name));
+        if (depth >= 3) return value;
+        if (Array.isArray(value as unknown)) return (value as unknown as unknown[]).map((entry) => freshCopy(entry, depth + 1));
+        return copyOf(value, (name) => freshCopy(plainField(value, name), depth + 1));
+    }
+
+    function preloadRewards(list: unknown): void {
+        if (!isObject(list) || typeof Image !== 'function') return;
+        const found = findRewardList(list, (entries) => (isRewardClass(entries[0]) ? '' : null), { left: MAX_REWARD_OBJECTS });
+        for (const { picture } of found?.list.flatMap(readReward) ?? []) {
+            if (preloaded.has(picture)) continue;
+            preloaded.add(picture);
+            new Image().src = picture;
+        }
+    }
+
+    window.__kaspRewardsAsk = (type, server) => {
+        try {
+            if (server !== rewardsServer) {
+                rewardsServer = server;
+                rewardLists.clear();
+                rewardsAsked = [];
+                rewardsClient = null;
+            }
+            const name = String(type);
+            rewardsWanted = name;
+            const kept = rewardLists.get(name);
+            const client = rewardsClient;
+            if (kept === undefined || client === null) {
+                rewardsAsked.push(name);
+                return true;
+            }
+            // after the ask, as the server's answer would come
+            void Promise.resolve().then(() => {
+                if (rewardsWanted !== name) return;
+                const give: unknown = Reflect.get(client.half, client.method);
+                if (typeof give === 'function') Reflect.apply(give, client.half, [freshCopy(kept)]);
+            });
+            return false;
+        } catch {
+            return true;
+        }
+    };
+
+    // Leaving the containers: memory is emptied, and so is the list the game keeps, which it would show on the next visit until the
+    // new answer is there (owner 2026-12-20). An answer still on its way is dropped. Only the game's own client side is called: nothing
+    // goes to the server.
+    window.__kaspRewardsForget = () => {
+        try {
+            rewardLists.clear();
+            rewardsAsked = rewardsAsked.map(() => null);
+            rewardsWanted = null;
+            const client = rewardsClient;
+            const empty = rewardsEmpty;
+            if (client === null || empty === null) return;
+            const give: unknown = Reflect.get(client.half, client.method);
+            if (typeof give === 'function') Reflect.apply(give, client.half, [empty()]);
+        } catch {
+            // the game keeps its last list, as without this part
+        }
+    };
+
+    window.__kaspRewardsCame = (list, client, method, empty) => {
+        try {
+            rewardsClient = { half: client, method };
+            if (typeof empty === 'function') rewardsEmpty = empty as () => unknown;
+            const name = rewardsAsked.shift();
+            if (name === undefined) return true;
+            if (name === null) return false;
+            // a type without a name of its own would mix the containers up
+            if (/^\[object /.test(name)) return true;
+            rewardLists.set(name, list);
+            preloadRewards(list);
+            return name === rewardsWanted;
+        } catch {
+            return true;
+        }
+    };
 
     // ---- the game colour ----
 
@@ -5177,7 +5479,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // The game's own WebGL2 context, noted when the game makes it, while the lobby look is on (46, loading): lobby.ts builds its
     // graphics programs on it during the loading screen, so the lobby's first frames never wait for them. Only a context made with an
     // options object is noted (the game's real one asks for depth and stencil; its graphics card test asks with none, on a canvas it
-    // throws away). Every call still returns what the page's own getContext gives; nothing else changes.
+    // throws away), and never one of ours (data-kasp-our-canvas: the 3D containers, src/containers_3d.ts). Every call still returns
+    // what the page's own getContext gives; nothing else changes.
     function noteGraphics(): void {
         if (typeof HTMLCanvasElement === 'undefined' || typeof WebGL2RenderingContext === 'undefined') return;
         const original = HTMLCanvasElement.prototype.getContext;
@@ -5186,7 +5489,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]): unknown {
             const context: unknown = Reflect.apply(original, this, args);
             try {
-                if (args[0] === 'webgl2' && typeof args[1] === 'object' && args[1] !== null && context instanceof WebGL2RenderingContext && graphics.gl !== context) {
+                if (args[0] === 'webgl2' && typeof args[1] === 'object' && args[1] !== null && context instanceof WebGL2RenderingContext && graphics.gl !== context && !this.hasAttribute('data-kasp-our-canvas')) {
                     graphics.gl = context;
                     graphics.made?.(context);
                 }

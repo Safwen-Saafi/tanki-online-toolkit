@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Containers in glass - main screen</title>
+<style>
+/* Throwaway mockup for item 35a, the main Containers screen only (owner, 2026-12-10: simple, clean, our own style, the garage's tab
+   column as the kinds bar with the keys and their numbers, no long lines, no chat button, no key hints, no descriptions).
+   The container and key pictures are the game's own, loaded from its server (the addresses the probe read on 2026-12-10). */
+:root { --hue: 275; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #0b0614; color: #fff; font-family: "Rubik", system-ui, sans-serif; }
+.bar { position: sticky; top: 0; z-index: 10; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: #120b1e; border-bottom: 1px solid #ffffff22; font-size: 14px; }
+.bar b { color: #cbb8ff; margin-right: 4px; }
+.hue { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #ffffff55; cursor: pointer; padding: 0; }
+.hue.on { border-color: #fff; box-shadow: 0 0 0 2px #ffffff55; }
+.tip { color: #ffffff99; }
+#stage { padding: 12px 16px 24px; }
+.frame-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; border: 1px solid #ffffff22; }
+.frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden;
+  background: radial-gradient(70% 85% at 50% 42%, hsl(var(--hue) 45% 22%), hsl(var(--hue) 60% 9%) 68%, hsl(var(--hue) 75% 5%)); }
+
+/* our glass (lobby_ui.css and showroom_panels.css), in the Game colour */
+.frame {
+  --shade: hsl(var(--hue) 60% 5% / 0.72);
+  --fill: hsl(var(--hue) 70% 75% / 0.09);
+  --fill-top: hsl(var(--hue) 70% 80% / 0.15);
+  --fill-hover: hsl(var(--hue) 70% 80% / 0.22);
+  --cell: hsl(var(--hue) 70% 80% / 0.07);
+  --cell-hover: hsl(var(--hue) 70% 85% / 0.16);
+  --edge: rgb(255 255 255 / 0.16);
+  --edge-hover: rgb(255 255 255 / 0.5);
+  --inner: rgb(255 255 255 / 0.12);
+  --muted: rgb(205 222 245 / 0.7);
+  --icon: #d3dbf7;
+  --lit: rgb(48 118 42 / 0.92);
+  --lit-edge: rgb(118 255 51 / 0.35);
+  --lit-icon: #79ff3a;
+  --green: #76ff33;
+  --glass: linear-gradient(180deg, var(--fill-top), var(--fill) 45%), var(--shade);
+  --glass-hover: linear-gradient(180deg, var(--fill-hover), var(--fill) 60%), var(--shade);
+}
+.glass { background: var(--glass); border: 2px solid var(--edge); border-radius: 18px; box-shadow: inset 0 1px 0 var(--inner); }
+.abs { position: absolute; }
+
+/* the top bar: ours already (26d2), unchanged */
+.top .sq { position: absolute; top: 22px; width: 66px; height: 66px; display: grid; place-items: center; font-size: 26px; color: var(--icon); }
+.top .money { position: absolute; top: 26px; right: 520px; text-align: right; font-size: 19px; font-weight: 700; line-height: 34px; }
+.top .who { position: absolute; top: 36px; right: 290px; text-align: right; font-size: 16px; line-height: 22px; }
+.top .rank { position: absolute; top: 22px; right: 214px; width: 62px; height: 62px; border-radius: 50%; border: 3px solid #ffffff33; border-top-color: var(--green); background: #0006; }
+.top .plus { position: absolute; right: 470px; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-size: 18px; }
+
+/* ---------- the stage: the container alone, on a soft lit floor ---------- */
+.floor { position: absolute; left: 52%; top: 850px; width: 1100px; height: 170px; transform: translateX(-50%);
+  background: radial-gradient(closest-side, hsl(var(--hue) 70% 60% / 0.28), hsl(var(--hue) 70% 40% / 0.10) 55%, transparent); filter: blur(4px); }
+.shadow { position: absolute; left: 52%; top: 880px; width: 760px; height: 90px; transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgb(0 0 0 / 0.55), transparent); }
+.halo { position: absolute; left: 52%; top: 560px; width: 1200px; height: 1200px; transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, var(--kind-glow), transparent 70%); transition: background 0.4s; }
+.box { position: absolute; left: 52%; top: 560px; width: 960px; height: 960px; transform: translate(-50%, -50%); transition: opacity 0.25s, transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1); }
+.box img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 30px 40px rgb(0 0 0 / 0.45)); }
+.box.swap { opacity: 0; transform: translate(-50%, -50%) scale(0.94); }
+
+/* ---------- the left: one glass card, the kind, the name, the 3 possible rewards ---------- */
+.info { position: absolute; left: 80px; top: 50%; transform: translateY(-50%); width: 430px; }
+.kindname { display: flex; align-items: center; gap: 12px; font-size: 22px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--kind); }
+.diam { width: 16px; height: 16px; border-radius: 2px; transform: rotate(45deg); background: var(--kind); box-shadow: 0 0 10px var(--kind); }
+.name { margin-top: 10px; font-size: 40px; font-weight: 700; line-height: 1.05; text-transform: uppercase; letter-spacing: 0.01em; }
+.rewards { margin-top: 22px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; cursor: pointer; }
+.cell { position: relative; aspect-ratio: 1; border-radius: 14px; background: var(--cell); border: 2px solid var(--edge); overflow: hidden; transition: background 0.2s, border-color 0.2s; }
+.cell::before { content: ''; position: absolute; left: 0; top: 0; border-top: 20px solid var(--r); border-right: 20px solid transparent; }
+.cell img { position: absolute; inset: 14%; width: 72%; height: 72%; object-fit: contain; }
+.rewards:hover .cell { background: var(--cell-hover); border-color: var(--edge-hover); }
+
+/* ---------- the right: the kinds bar, the garage's tab column with each kind's key and its number ---------- */
+.kinds { position: absolute; right: 22px; top: 50%; transform: translateY(-50%); width: 168px; padding: 10px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.chev { width: 44px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: var(--icon); cursor: pointer; transition: background 0.2s, opacity 0.2s; }
+.chev:hover { background: var(--cell-hover); }
+.chev.off { opacity: 0.3; pointer-events: none; }
+.chev svg { width: 18px; height: 18px; }
+.kind { width: 100%; height: 96px; border-radius: 15px; display: flex; align-items: center; gap: 6px; padding: 0 16px 0 8px; cursor: pointer; border: 2px solid transparent; transition: background 0.2s, border-color 0.2s; }
+.kind:hover { background: var(--cell-hover); }
+.kind img { width: 76px; height: 76px; object-fit: contain; filter: drop-shadow(0 6px 8px rgb(0 0 0 / 0.4)); }
+.kind .n { flex: 1; text-align: right; font-size: 30px; font-weight: 400; color: var(--icon); }
+.kind.empty img { filter: grayscale(0.6) brightness(0.7); }
+.kind.empty .n { color: rgb(211 219 247 / 0.4); }
+.kind.on { background: var(--lit); border-color: var(--lit-edge); }
+.kind.on .n { color: var(--lit-icon); }
+
+/* ---------- the bottom middle: OPEN, or the game's "no keys" ---------- */
+.open { margin-top: 26px; width: 100%; height: 68px; padding: 0 40px; border-radius: 34px; display: flex; align-items: center; justify-content: center; gap: 14px;
+  background: linear-gradient(180deg, #8dff57, #5fe022); color: #0b1a05; font-size: 21px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer;
+  box-shadow: 0 0 0 2px rgb(255 255 255 / 0.25) inset, 0 10px 40px rgb(118 255 51 / 0.35); transition: transform 0.15s, box-shadow 0.2s; }
+.open:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px rgb(255 255 255 / 0.4) inset, 0 14px 50px rgb(118 255 51 / 0.5); }
+.open.none { background: var(--glass); border: 2px solid var(--edge); color: var(--muted); box-shadow: inset 0 1px 0 var(--inner); cursor: default; font-weight: 700; }
+.open.none:hover { transform: none; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span><b>Game colour</b>
+    <button class="hue" data-h="205" style="background:hsl(205 80% 50%)" title="Blue"></button>
+    <button class="hue" data-h="330" style="background:hsl(330 80% 55%)" title="Pink"></button>
+    <button class="hue on" data-h="275" style="background:hsl(275 70% 55%)" title="Purple"></button>
+    <button class="hue" data-h="345" style="background:hsl(345 80% 45%)" title="Crimson"></button>
+    <button class="hue" data-h="170" style="background:hsl(170 70% 40%)" title="Teal"></button>
+    <button class="hue" data-h="30" style="background:hsl(30 70% 45%)" title="Bronze"></button></span>
+  <span class="tip">Click a kind in the right bar (or its arrows) to switch: the container, the name, the count and OPEN follow.</span>
+</div>
+<div id="stage"><div class="frame-wrap"><div class="frame" id="frame">
+  <div class="top">
+    <div class="sq glass" style="left:40px">&#8592;</div>
+    <div class="money"><span style="color:#ff5b6b">&#9670; 9 157</span><br><span style="color:#38d6ff">&#9671; 544 653</span></div>
+    <div class="plus glass" style="top:24px;color:#ff5b6b">+</div>
+    <div class="plus glass" style="top:60px;color:#38d6ff">+</div>
+    <div class="who">[TWIZY] 2093<br><span style="color:var(--green)">4 437 640</span><span style="color:var(--muted)"> / 4 600 000</span></div>
+    <div class="rank"></div>
+    <div class="sq glass" style="right:120px">&#128101;</div>
+    <div class="sq glass" style="right:40px">&#8962;</div>
+  </div>
+
+  <div class="halo" id="halo"></div>
+  <div class="floor"></div>
+  <div class="shadow"></div>
+  <div class="box" id="box"><img id="boxImg" alt=""></div>
+
+  <div class="info">
+    <div class="kindname"><span class="diam"></span><span id="kindName"></span></div>
+    <div class="rewards">
+      <div class="cell" style="--r:#76ff33"><img src="https://s.eu.tankionline.com/537/156625/121/312/30040047556710/image.webp" alt=""></div>
+      <div class="cell" style="--r:#00d4ff"><img src="https://s.eu.tankionline.com/537/156625/300/103/30040047476547/image.webp" alt=""></div>
+      <div class="cell" style="--r:#76ff33"><img src="https://s.eu.tankionline.com/537/156626/135/241/30040047703355/image.webp" alt=""></div>
+    </div>
+    <div class="open" id="open"></div>
+  </div>
+
+  <div class="kinds glass" id="kinds"></div>
+</div></div></div>
+
+<script>
+const IMG = 'https://s.eu.tankionline.com/static/images/';
+const KINDS = [
+  { kind: 'Common', name: 'Common container', n: 6, c: '#76ff33', box: 'standard_container.44c6d5f0.png', key: 'standard_key_active.94214105.png' },
+  { kind: 'Rare', name: 'Rare container', n: 31, c: '#00d4ff', box: 'rare_container.64858635.png', key: 'rare_key_active.a94e1131.png' },
+  { kind: 'Epic', name: 'Epic container', n: 0, c: '#aa80ff', box: 'epic_container.b0b1a8a3.png', key: 'epic_key_active.b7887b8b.png' },
+  { kind: 'Legendary', name: 'Legendary container', n: 0, c: '#ffcc00', box: 'legendary_container.77b89e67.png', key: 'legendary_key_active.287d4376.png' },
+];
+const UP = '<svg viewBox="0 0 16 16"><path d="M3 10.5 8 5.5l5 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const DOWN = '<svg viewBox="0 0 16 16"><path d="M3 5.5 8 10.5l5-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+let at = 1;
+const frame = document.getElementById('frame');
+
+function pick(i, first) {
+  at = Math.max(0, Math.min(KINDS.length - 1, i));
+  const k = KINDS[at];
+  frame.style.setProperty('--kind', k.c);
+  frame.style.setProperty('--kind-glow', k.c + '2e');
+  document.getElementById('kindName').textContent = k.kind;
+  const box = document.getElementById('box');
+  const img = document.getElementById('boxImg');
+  if (first) img.src = IMG + k.box;
+  else { box.classList.add('swap'); setTimeout(() => { img.src = IMG + k.box; box.classList.remove('swap'); }, 180); }
+  const open = document.getElementById('open');
+  open.className = 'open' + (k.n > 0 ? '' : ' none');
+  open.textContent = k.n > 0 ? 'Open containers' : 'No keys';
+  document.getElementById('kinds').innerHTML =
+    `<div class="chev ${at === 0 ? 'off' : ''}" data-step="-1">${UP}</div>` +
+    KINDS.map((x, j) => `<div class="kind ${j === at ? 'on' : ''} ${x.n === 0 ? 'empty' : ''}" data-i="${j}"><img src="${IMG + x.key}" alt=""><span class="n">${x.n}</span></div>`).join('') +
+    `<div class="chev ${at === KINDS.length - 1 ? 'off' : ''}" data-step="1">${DOWN}</div>`;
+}
+document.getElementById('kinds').addEventListener('click', (e) => {
+  const kind = e.target.closest('[data-i]');
+  const chev = e.target.closest('[data-step]');
+  if (kind) pick(Number(kind.dataset.i));
+  else if (chev) pick(at + Number(chev.dataset.step));
+});
+document.querySelectorAll('[data-h]').forEach((b) => b.onclick = () => {
+  document.documentElement.style.setProperty('--hue', b.dataset.h);
+  document.querySelectorAll('[data-h]').forEach((x) => x.classList.toggle('on', x === b));
+});
+function fit() { frame.style.transform = `scale(${document.querySelector('.frame-wrap').clientWidth / 1920})`; }
+addEventListener('resize', fit);
+pick(1, true); fit();
+</script>
+</body>
+</html>

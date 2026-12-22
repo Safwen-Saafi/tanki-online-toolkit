@@ -104,8 +104,9 @@ test('the suffix past the network rule is the same text in the injector, the sma
     assert.deepEqual(wrong, [], `these do not write const ORIGINAL = '?kasp-original': ${wrong.join(', ')}`);
 });
 
-// scripts/build.mjs builds four scripts: the injector alone, then the page world's entry, the extension world's entry, and the network
-// rule's small file alone (src/game_file.ts, not a content script).
+// scripts/build.mjs builds five scripts: the injector alone, then the page world's entry, the extension world's entry, the network
+// rule's small file alone (src/game_file.ts, not a content script), and the 3D containers' module (src/containers_3d.ts, imported by
+// the page when the Containers screen first opens).
 const ENTRIES = { 'page.ts': 'js/page.js', 'content.ts': 'js/content.js' };
 
 test('the manifest lists exactly the three built scripts, in their worlds', () => {
@@ -128,9 +129,10 @@ const injectorImports = () =>
 
 test('every source file is imported by exactly one entry (core/box.ts by both)', () => {
     const imported = [...Object.keys(ENTRIES).flatMap(importsOf), ...injectorImports()];
-    // game_classes.ts (build-plan 34i) and aim_marks.ts (39) are plain data, imported by name wherever they are used, so no entry
+    // game_classes.ts (build-plan 34i), aim_marks.ts (39) and container_kinds.ts (47b) are plain data, imported by name wherever they
+    // are used, so no entry
     // starts them
-    const own = new Set(['injector.ts', 'game_file.ts', 'game_classes.ts', 'aim_marks.ts', ...Object.keys(ENTRIES)]);
+    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'containers_3d_show.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;
@@ -153,6 +155,71 @@ test('each built script starts its files in the order of its entry', () => {
         const text = fs.readFileSync(path.join(EXTENSION, built), 'utf8');
         const started = [...text.matchAll(/^ {2}\/\/ src\/(modules\/\S+\.ts)$/gm)].map((line) => line[1]);
         assert.deepEqual(started, importsOf(entry), `extension/${built} starts its files out of the order of src/${entry}`);
+    }
+});
+
+// The 3D containers' library (build-plan 47b) is big, so it must stay out of the scripts every page load runs, and the page must be
+// able to import it. Its picture decoder is a copy of the one three.js brings: the two must be of one version.
+test('three.js is only in js/containers_3d.js, a module the page may import', () => {
+    const read = (name) => fs.readFileSync(path.join(EXTENSION, 'js', name), 'utf8');
+    const withThree = fs.readdirSync(path.join(EXTENSION, 'js')).filter((name) => name.endsWith('.js') && read(name).includes('node_modules/three/'));
+    assert.deepEqual(withThree, ['containers_3d.js']);
+    assert.match(read('containers_3d.js'), /^export \{/m, 'it is not an ES module');
+    const shared = manifest.web_accessible_resources.flatMap((group) => group.resources);
+    for (const name of ['js/containers_3d.js', 'containers/*', 'containers/basis/*']) assert.ok(shared.includes(name), `${name} is not in web_accessible_resources`);
+});
+
+// The browser refuses a packed picture whose width or height does not divide by 4, and the part is then drawn as a grey mirror or
+// flat black (seen on the owner's test page, 2026-12-19).
+test('the 3D containers and keys have no bad picture size and no tangents', () => {
+    const folder = path.join(EXTENSION, 'containers');
+    const models = fs.readdirSync(folder).filter((name) => name.endsWith('.glb'));
+    const kinds = ['common', 'epic', 'legendary', 'rare'];
+    assert.deepEqual(models.sort(), kinds.flatMap((kind) => [`${kind}-key.glb`, `${kind}.glb`]).sort());
+    const wrong = [];
+    for (const name of models) {
+        const file = fs.readFileSync(path.join(folder, name));
+        // a .glb: a 12-byte head, then the JSON part (its length, its type, its text), then the binary part (8 bytes before its data)
+        const jsonEnd = 20 + file.readUInt32LE(12);
+        const model = JSON.parse(file.toString('utf8', 20, jsonEnd));
+        // the keys came with a list of only zeros here, which draws a model flat black (seen on the owner's test page, 2026-12-19)
+        if (model.meshes.some((mesh) => mesh.primitives.some((part) => 'TANGENT' in part.attributes))) wrong.push(`${name} has a TANGENT list`);
+        for (const picture of model.images) {
+            const at = jsonEnd + 8 + (model.bufferViews[picture.bufferView].byteOffset ?? 0);
+            const [width, height] = [file.readUInt32LE(at + 20), file.readUInt32LE(at + 24)];
+            if (picture.mimeType !== 'image/ktx2' || width % 4 !== 0 || height % 4 !== 0) wrong.push(`${name} ${picture.name} ${picture.mimeType} ${width}x${height}`);
+        }
+    }
+    assert.deepEqual(wrong, [], `not packed, not a multiple of 4, or with tangents: ${wrong.join(', ')}`);
+});
+
+// Drawn with the full shapes, four containers kept the owner's RTX 5060 at 95% (measured 2026-12-20), so each part brings a lighter one.
+test('every part of a 3D container has a lighter shape with the same materials', () => {
+    const wrong = [];
+    for (const kind of ['common', 'epic', 'legendary', 'rare']) {
+        const file = fs.readFileSync(path.join(EXTENSION, 'containers', `${kind}.glb`));
+        const model = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+        const pieces = (node) => model.meshes[node.mesh].primitives;
+        const triangles = (node) => pieces(node).map((piece) => model.accessors[piece.indices].count / 3);
+        for (const part of model.nodes.filter((node) => node.mesh !== undefined && node.extras?.lod === undefined)) {
+            const lighter = (part.children ?? []).map((i) => model.nodes[i]).filter((node) => node.extras?.lod !== undefined);
+            if (lighter.length !== 1) {
+                wrong.push(`${kind} ${part.name} has ${lighter.length}`);
+                continue;
+            }
+            const [own, light] = [triangles(part), triangles(lighter[0])];
+            if (pieces(part).map((piece) => piece.material).join() !== pieces(lighter[0]).map((piece) => piece.material).join()) wrong.push(`${kind} ${part.name}: other materials`);
+            if (light.some((count, i) => count === 0 || count > own[i])) wrong.push(`${kind} ${part.name}: ${own} triangles, the lighter one ${light}`);
+        }
+    }
+    assert.deepEqual(wrong, [], wrong.join('; '));
+});
+
+test("the bundled picture decoder is the installed three.js's own", () => {
+    const theirs = path.join(ROOT, 'node_modules', 'three', 'examples', 'jsm', 'libs', 'basis');
+    for (const name of ['basis_transcoder.js', 'basis_transcoder.wasm']) {
+        const same = fs.readFileSync(path.join(theirs, name)).equals(fs.readFileSync(path.join(EXTENSION, 'containers', 'basis', name)));
+        assert.ok(same, `extension/containers/basis/${name} differs; copy it again from node_modules/three`);
     }
 });
 

@@ -10,6 +10,8 @@ import { kaspSwitches } from '../core/switches';
     try {
         // the battle search sounds (26d step 9, lobby_search.ts) whatever the lobby look
         document.documentElement.setAttribute('data-kasp-sounds-base', chrome.runtime.getURL('sounds/'));
+        // the Containers screen's 3D (47b, containers_3d_loader.ts) whatever the lobby look
+        document.documentElement.setAttribute('data-kasp-containers-base', chrome.runtime.getURL('containers/'));
         if (!kaspSwitches.isOn('kasp_lobby')) return;
         document.documentElement.setAttribute('data-kasp-hangar-base', chrome.runtime.getURL('hangars/'));
         // the lobby's own pictures (the Tanki logo on the waiting room's walls, lobby.ts)

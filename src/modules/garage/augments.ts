@@ -1429,9 +1429,12 @@ startBox('augments', (feature) => {
         (event) => {
             const target = event.target;
             if (!(target instanceof Element) || target.closest(REWARD_ROOT_SELECTOR) === null) return;
-            clickedReward = target.closest(REWARD_TILE_SELECTOR)
+            const tile = target.closest(REWARD_TILE_SELECTOR)
                 ?? target.closest(`:has(> ${REWARD_TILE_SELECTOR})`)?.querySelector(`:scope > ${REWARD_TILE_SELECTOR}`)
                 ?? null;
+            // A click that lands on no tile (the left panel, the space between tiles) picks nothing: the game keeps showing its
+            // reward, so ours stays too, as in the garage's list (owner 2026-12-12: the spec went away on such a click).
+            if (tile !== null) clickedReward = tile;
         },
         true,
     );

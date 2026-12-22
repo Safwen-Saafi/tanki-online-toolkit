@@ -13,7 +13,9 @@
 // Before any style is worked out in a frame it also marks the boxes round PLAY (data-kasp-play-box, F-80), so lobby_ui.css keeps
 // them still with a plain attribute rule instead of asking every div of the page whether it holds PLAY.
 
-import { GAME_CLASS } from '../../game_classes';
+import { CONTAINER_KINDS, tabKeyCount } from '../../container_kinds';
+import type { ContainerKind } from '../../container_kinds';
+import { GAME_CLASS, having } from '../../game_classes';
 import type { KaspLobbyCombos } from '../lobby/lobby_combos';
 
 // The lobby's Combos window (lobby_combos.ts), handed over once it is made: this file starts first and that one last, so it cannot import it.
@@ -27,6 +29,20 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
 let garageButtons: ((mainBox: Element | null) => void) | undefined;
 export function linkGarageButtons(show: (mainBox: Element | null) => void): void {
     garageButtons = show;
+}
+
+// The Containers screen's 3D (containers_3d_loader.ts, build-plan 47b), handed over the same way. show: the screen's picture box while
+// that screen is on the page, null when it is not. pick: the picked kind, each time it changes. leave: the player left the containers.
+// The game draws the Containers screen, the possible rewards window and the opening of a container in turn in one box of its own (read
+// in its code, build main.3c2ed6ee), so only that box going off the page is leaving.
+interface ContainersLink {
+    readonly pick: (kind: ContainerKind) => void;
+    readonly show: (box: Element | null) => void;
+    readonly leave: () => void;
+}
+let containers3d: ContainersLink | undefined;
+export function linkContainers(link: ContainersLink): void {
+    containers3d = link;
 }
 
 (function () {
@@ -106,6 +122,65 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         return count >= BAR_TABS ? String(lit) : null;
     }
 
+    // The main Containers screen (build-plan 35a, glass_containers.css): its tab menu holds one tab per kind, always Common, Rare,
+    // Epic, Legendary, each with its key count in a pill; its 4 key pictures stand elsewhere, one per kind in the same order, all
+    // showing one picture set: the active one while the picked kind has keys, the grey one while it has none (read in the game's
+    // code, build main.01e07fd1). The owner's design shows each kind's key picture in its tab, so the picked kind is written on
+    // <html> as data-kasp-container-kind (the name's colour), a tab whose count is 0 gets data-kasp-empty (dimmed), and each tab gets
+    // its kind's key picture in --kasp-cn-key: the game's own address, the active one once seen. Only while that screen is on; a
+    // value is written only when it changes.
+    const cnNav = live(GAME_CLASS.containersNav);
+    const cnKeys = live(GAME_CLASS.containersKeyImage);
+    const KINDS = CONTAINER_KINDS;
+    const keyActive: (string | undefined)[] = [];
+    const keyShown = new WeakMap<Element, string>();
+    function containerKinds(): ContainerKind | null {
+        const nav = cnNav[0];
+        if (nav === undefined) return null;
+        const tabs = nav.getElementsByClassName(ITEM);
+        const counts: number[] = [];
+        let lit = -1;
+        for (let i = 0; i < tabs.length && i < KINDS.length; i++) {
+            const tab = tabs[i];
+            if (lit < 0 && tab.classList.contains(LIT)) lit = i;
+            const n = tabKeyCount(tab);
+            counts[i] = n ?? 0;
+            const empty = n === 0;
+            if (tab.hasAttribute('data-kasp-empty') !== empty) tab.toggleAttribute('data-kasp-empty', empty);
+        }
+        if (lit >= 0 && counts[lit] > 0) {
+            for (let i = 0; i < KINDS.length; i++) keyActive[i] = cnKeys[i]?.getAttribute('src') ?? keyActive[i];
+        }
+        for (let i = 0; i < tabs.length && i < KINDS.length; i++) {
+            const src = keyActive[i] ?? cnKeys[i]?.getAttribute('src');
+            if (src === undefined || src === null || keyShown.get(tabs[i]) === src) continue;
+            keyShown.set(tabs[i], src);
+            (tabs[i] as HTMLElement).style.setProperty('--kasp-cn-key', `url("${src}")`);
+        }
+        return lit >= 0 ? KINDS[lit] : null;
+    }
+
+    // The possible rewards window's rarity filters (build-plan 35a step 4, glass_containers.css): the game draws each with one
+    // generated class for "picked" and one for "not picked", the first one (All) with a class of its own (read in the game's code,
+    // build main.01e07fd1: a 15% white fill on the picked one, no fixed name), so the picked one is the filter after All whose class
+    // differs from the others', or All when none does. It gets data-kasp-lit (lit green like the kinds bar). Only while the window
+    // is open; an attribute is written only when it changes.
+    const rwMenu = live(GAME_CLASS.rewardsMenu);
+    function rewardFilters(): void {
+        const menu = rwMenu[0];
+        if (menu === undefined) return;
+        const tiles: Element[] = [];
+        for (const child of menu.children) if (!child.classList.contains(GAME_CLASS.rewardsMenuHotkey)) tiles.push(child);
+        if (tiles.length < 4) return;
+        const seen = new Map<string, number>();
+        for (let i = 1; i < tiles.length; i++) seen.set(tiles[i].className, (seen.get(tiles[i].className) ?? 0) + 1);
+        let lit = 0;
+        for (let i = 1; i < tiles.length; i++) if (seen.get(tiles[i].className) === 1) lit = i;
+        for (let i = 0; i < tiles.length; i++) {
+            if (tiles[i].hasAttribute('data-kasp-lit') !== (i === lit)) tiles[i].toggleAttribute('data-kasp-lit', i === lit);
+        }
+    }
+
     // The boxes round PLAY that do not hold the main menu (the ones that slide in with a transform, which would carry the fixed PLAY
     // with them): marked again only when PLAY or the menu is a new element, so a frame with neither changed costs two comparisons.
     const PLAY_BOX = 'data-kasp-play-box';
@@ -168,6 +243,11 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
     // the lobby's bottom bar: lobby_combos.ts puts its button in it each time the game draws it anew (build-plan 31c)
     const footers = document.getElementsByClassName(GAME_CLASS.footer);
     let footerSeen: Element | undefined;
+    // the Containers screen's picture box: a new one, or none, goes to the 3D containers
+    const cnPictures = live(GAME_CLASS.containersPictures);
+    let cnPicturesSeen: Element | undefined;
+    let cnHome: Element | null = null;
+    let kindSeen: ContainerKind | null = null;
 
     function frame(): void {
         if (footers[0] !== footerSeen) {
@@ -180,6 +260,24 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
         mark('data-kasp-at-search', atSearch);
         mark('data-kasp-at-battle', on(battle));
         mark('data-kasp-at-containers', on(containers));
+        const kind = containerKinds();
+        note('data-kasp-container-kind', kind);
+        if (kind !== null && kind !== kindSeen) {
+            kindSeen = kind;
+            containers3d?.pick(kind);
+        }
+        if (cnPictures[0] !== cnPicturesSeen) {
+            cnPicturesSeen = cnPictures[0];
+            if (cnPicturesSeen !== undefined) cnHome = cnPicturesSeen.closest(having(GAME_CLASS.containersContent))?.parentElement ?? cnPicturesSeen;
+            containers3d?.show(cnPicturesSeen ?? null);
+        }
+        if (cnHome !== null && !cnHome.isConnected) {
+            cnHome = null;
+            containers3d?.leave();
+            // the possible rewards kept in memory are forgotten: the next visit asks the server again (owner 2026-12-20)
+            window.__kaspRewardsForget?.();
+        }
+        rewardFilters();
         markPlayBoxes();
         mark('data-kasp-at-loader', atPlay && on(loader));
         mark('data-kasp-at-news', atPlay && on(news));

@@ -65,7 +65,8 @@
         "styles/lobby.css",
         "styles/lobby_ui.css",
         "styles/combos_screen.css",
-        "styles/lobby_combos.css"
+        "styles/lobby_combos.css",
+        "styles/glass_containers.css"
       ],
       "run_at": "document_start"
     }
@@ -91,7 +92,10 @@
         "battle_tab_copy/maps/*",
         "data/row_looks.json",
         "row_flags/*",
-        "js/game_file.js"
+        "js/game_file.js",
+        "js/containers_3d.js",
+        "containers/*",
+        "containers/basis/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"

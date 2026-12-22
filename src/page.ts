@@ -5,6 +5,7 @@ import './modules/core/status';
 import './modules/core/page_marks';
 import './modules/core/glide';
 import './modules/screens/shop_quick_buy';
+import './modules/screens/containers_3d_loader';
 import './modules/garage/combo_anim';
 import './modules/garage/showroom';
 import './modules/garage/showroom_glide';
