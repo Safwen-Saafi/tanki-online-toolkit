@@ -16,6 +16,7 @@ import './modules/core/old_pictures';
 import './modules/core/garage_tab';
 import './modules/battle/change_counter';
 import './modules/garage/garage_skins';
+import './modules/garage/reward_turrets';
 import './modules/garage/augments';
 import './modules/sounds/kill_sounds';
 import './modules/sounds/battle_music';

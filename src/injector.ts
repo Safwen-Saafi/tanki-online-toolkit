@@ -4633,7 +4633,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return best;
     }
 
-    // Only the augments, whose pictures are SVGs; paints, crystals and supplies are not.
+    // Only the SVG pictures: the augments and the shot colours (reward_turrets.ts tells them apart). Paints, crystals and supplies are not.
     function readRewards(list: readonly unknown[], nameField: string): { name: string; picture: string; rank: string | null }[] | null {
         const rewards: { name: string; picture: string; rank: string | null }[] = [];
         let pictureField: string | null = null;

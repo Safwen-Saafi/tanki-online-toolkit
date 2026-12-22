@@ -15,6 +15,7 @@ import { kaspGarageTab } from '../core/garage_tab';
 import { kaspLanguage } from '../core/language';
 import { kaspOldPictures } from '../core/old_pictures';
 import { kaspSwitches } from '../core/switches';
+import { NOT_AUGMENT, NOT_SURE, sameDrawing, workOutTurrets } from './reward_turrets';
 import type { KaspGarageTab } from '../core/garage_tab';
 
 // The augment file the Augments bot publishes (bot/src/contract.ts). The names are load-bearing.
@@ -1130,9 +1131,9 @@ startBox('augments', (feature) => {
     // ---- 6. the Containers screen ----
 
     // A tile on this screen has no name and no turret, and the game's list of rewards (read by injector.ts) has the name only. But each
-    // augment's picture is an SVG that draws its turret's badge in the corner, the same on all of that turret's augments. So the badge is
-    // learned from the tiles whose name belongs to one turret only, and then every tile has to show its turret's badge to get an answer.
-    // A tile the rule is not sure of says there is no information, because a wrong spec is worse than none. Reading every picture takes
+    // augment's picture is an SVG that draws its turret's badge in the corner, the same on all of that turret's augments, and the turret is
+    // worked out from it (reward_turrets.ts). A tile the rule is not sure of says there is no information, because a wrong spec is worse
+    // than none; a shot colour, an SVG too, says nothing. Reading every picture takes
     // about a second, so the answers of the last few lists are saved and taken again, after a reload too, only for the exact same list,
     // augment file, version and rule. See blueprint/context/containers-augments-research.md.
     const REWARD_ROOT_SELECTOR = dot(GAME_CLASS.containersScreen);
@@ -1145,17 +1146,13 @@ startBox('augments', (feature) => {
     const REWARD_REQUEST_GAP_MS = 1000;
     const MAX_REWARD_REQUEST_GAP_MS = 60000;
     const REWARD_DOWNLOADS_AT_ONCE = 6;
-    const NOT_SURE = '?';
-    // How many of a turret's reference tiles must have a drawing for it to count as the turret's badge.
-    const BADGE_SHARE = 0.6;
-    const BADGE_MIN_TILES = 2;
     const CSS_URL = /url\("?([^")]+)"?\)/;
     const SVG_PATH = /\sd="([^"]+)"/g;
     const ANSWERS_KEY = 'kasp_container_answers';
     const MAX_SAVED_LISTS = 5;
-    // Part of the saved answers' id: raise it whenever a change to the name matching, sameDrawing, judgeTiles or workOutTurrets can
-    // change an answer, so the answers saved by the old rule are worked out again.
-    const RULE_VERSION = 1;
+    // Part of the saved answers' id: raise it whenever a change to the name matching or to reward_turrets.ts can change an answer, so
+    // the answers saved by the old rule are worked out again.
+    const RULE_VERSION = 2;
 
     let rewardListText: string | null = null;
     // Pictures are known by their stable path (old_pictures.ts), because the tile may show the old picture while the game's list holds
@@ -1174,27 +1171,6 @@ startBox('augments', (feature) => {
 
     function pictureKey(address: string): string {
         return kaspOldPictures.keyOf(address);
-    }
-
-    // The devs redrew most augment pictures but not all, and an old file can write a badge's numbers rounded another way
-    // (17.255 in the old Vulcan Excelsior, 17.2549 in the new Vulcan tiles). So two drawings with the same letters whose numbers all
-    // differ by at most this much are one drawing: in the game's 527 pictures the same drawing differs by at most 0.0005, two
-    // different ones by at least 0.25.
-    const DRAWING_ALLOWANCE = 0.001;
-    const DRAWING_TOKEN = /[A-Za-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/g;
-    const drawingsByShape = new Map<string, { readonly drawing: string; readonly numbers: readonly number[] }[]>();
-
-    // The first drawing seen that is the same as this one within the allowance, or this one.
-    function sameDrawing(drawing: string): string {
-        const tokens = drawing.match(DRAWING_TOKEN) ?? [];
-        const shape = tokens.map((token) => (/[A-Za-z]/.test(token) ? token : 'n')).join('');
-        const numbers = tokens.filter((token) => !/[A-Za-z]/.test(token)).map(Number);
-        const known = drawingsByShape.get(shape) ?? [];
-        const same = known.find((other) => other.numbers.every((value, index) => Math.abs(value - (numbers[index] ?? NaN)) <= DRAWING_ALLOWANCE));
-        if (same !== undefined) return same.drawing;
-        known.push({ drawing, numbers });
-        drawingsByShape.set(shape, known);
-        return drawing;
     }
 
     // The picture is a CSS background set by a class the game makes per picture, so it is read again only when that class changes:
@@ -1277,71 +1253,6 @@ startBox('augments', (feature) => {
         );
     }
 
-    // One round: every tile is judged against the badges learned from the given reference tiles.
-    function judgeTiles(buckets: ReadonlyMap<string, ReadonlySet<string>>, references: ReadonlyMap<string, readonly string[]>): ReadonlyMap<string, string> {
-        const drawnBy = new Map<string, Set<string>>();
-        for (const [bucket, addresses] of references) {
-            for (const address of addresses) {
-                for (const drawing of rewardDrawings.get(address) ?? []) {
-                    const owners = drawnBy.get(drawing) ?? new Set<string>();
-                    owners.add(bucket);
-                    drawnBy.set(drawing, owners);
-                }
-            }
-        }
-        // What is drawn on this turret's reference tiles and on no other turret's, leaving out the tile being judged.
-        const badgeOf = (bucket: string, judged: string): ReadonlySet<string> => {
-            const tiles = (references.get(bucket) ?? []).filter((address) => address !== judged);
-            const counts = new Map<string, number>();
-            for (const address of tiles) {
-                for (const drawing of rewardDrawings.get(address) ?? []) {
-                    if (drawnBy.get(drawing)?.size === 1) counts.set(drawing, (counts.get(drawing) ?? 0) + 1);
-                }
-            }
-            const needed = tiles.length === 1 ? 1 : Math.max(BADGE_MIN_TILES, BADGE_SHARE * tiles.length);
-            return new Set([...counts].filter(([, count]) => count >= needed).map(([drawing]) => drawing));
-        };
-        const answers = new Map<string, string>();
-        for (const [address, candidates] of buckets) {
-            const drawings = rewardDrawings.get(address) ?? new Set<string>();
-            const scored: { bucket: string; matches: number }[] = [];
-            const withoutReferences: string[] = [];
-            for (const bucket of candidates) {
-                if (!(references.get(bucket) ?? []).some((reference) => reference !== address)) {
-                    withoutReferences.push(bucket);
-                    continue;
-                }
-                scored.push({ bucket, matches: [...badgeOf(bucket, address)].filter((drawing) => drawings.has(drawing)).length });
-            }
-            scored.sort((a, b) => b.matches - a.matches);
-            const best = scored[0];
-            const [lone] = withoutReferences;
-            let answer = NOT_SURE;
-            if (best !== undefined && best.matches >= 1 && (scored[1]?.matches ?? 0) === 0) answer = best.bucket;
-            // Only two turrets are possible, and one of them has no tile of its own to learn from (Firebird and Freeze share their mixes).
-            else if (lone !== undefined && withoutReferences.length === 1 && candidates.size === 2 && (best?.matches ?? 0) === 0) answer = lone;
-            answers.set(address, answer);
-        }
-        return answers;
-    }
-
-    // Two rounds. The first learns from the tiles whose name belongs to one turret only. The second learns from every tile the first placed,
-    // because a turret with few such tiles has little to learn from: Firebird has none, so its Camper needs its mixes placed first.
-    function workOutTurrets(file: AugmentsFile, names: ReadonlyMap<string, string>): ReadonlyMap<string, string> {
-        const buckets = new Map<string, ReadonlySet<string>>();
-        for (const [address, name] of names) buckets.set(address, rewardBuckets(file, name));
-        const namedOnce = new Map<string, string[]>();
-        for (const [address, candidates] of buckets) {
-            const [only] = candidates;
-            if (candidates.size === 1 && only !== undefined) namedOnce.set(only, [...(namedOnce.get(only) ?? []), address]);
-        }
-        const placed = new Map<string, string[]>();
-        for (const [address, answer] of judgeTiles(buckets, namedOnce)) {
-            if (answer !== NOT_SURE) placed.set(answer, [...(placed.get(answer) ?? []), address]);
-        }
-        return judgeTiles(buckets, placed);
-    }
-
     // The answers depend on the list, the augment file's names and the rule, so all of them are in the id of the saved answers.
     async function listId(text: string, file: AugmentsFile): Promise<string | null> {
         try {
@@ -1370,7 +1281,7 @@ startBox('augments', (feature) => {
         const answers = new Map<string, string>();
         for (const key of names.keys()) {
             const answer = stored[key];
-            if (typeof answer !== 'string' || (answer !== NOT_SURE && file.items[answer] === undefined)) return null;
+            if (typeof answer !== 'string' || (answer !== NOT_SURE && answer !== NOT_AUGMENT && file.items[answer] === undefined)) return null;
             answers.set(key, answer);
         }
         return answers;
@@ -1405,7 +1316,12 @@ startBox('augments', (feature) => {
                     rewardDownloadFailed = true;
                     return;
                 }
-                rewardAnswers = workOutTurrets(file, names);
+                const picture = (key: string, name: string) => ({
+                    name: normalizeName(name),
+                    drawings: rewardDrawings.get(key) ?? new Set<string>(),
+                    turrets: rewardBuckets(file, name),
+                });
+                rewardAnswers = workOutTurrets(new Map([...names].map(([key, name]) => [key, picture(key, name)])));
                 if (id !== null) saveAnswers(id, rewardAnswers);
             }
             answeredList = text;
@@ -1453,7 +1369,7 @@ startBox('augments', (feature) => {
         const name = key === null ? undefined : rewardNames.get(key);
         const answer = key === null ? undefined : rewardAnswers.get(key);
         const file = augmentsFile;
-        if (nameBox === null || key === null || name === undefined || answer === undefined || file === null || (nameBox.textContent ?? '').trim() !== name) {
+        if (nameBox === null || key === null || name === undefined || answer === undefined || answer === NOT_AUGMENT || file === null || (nameBox.textContent ?? '').trim() !== name) {
             removeSideSpec();
             return;
         }
