@@ -461,6 +461,9 @@ startBox('containers-3d', (feature) => {
     const SCREEN_KEYS = new Set(['KeyZ', 'KeyX', 'KeyQ', 'KeyE', 'KeyF', 'Enter', 'NumpadEnter', 'Space', 'ArrowLeft', 'ArrowRight']);
     const OPEN_KEYS = new Set(['KeyZ', 'KeyX']);
     const SWITCH_KEYS = new Set(['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight']);
+    // Z is also the game's second key to go back, beside Escape (its close keys, read in main.3c2ed6ee.js): resting, it stopped leaving the
+    // screen (owner 2026-12-22). So out of the show a resting Z hands the game an Escape, and it leaves as before; X only opens.
+    const BACK_KEYS = new Set(['KeyZ']);
     const resting = (code: string): boolean =>
         (rewardShow.on() && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing()) || (SWITCH_KEYS.has(code) && loadingAll());
     for (const type of ['keydown', 'keyup'] as const) {
@@ -470,6 +473,11 @@ startBox('containers-3d', (feature) => {
             (event) => {
                 if (!(event instanceof KeyboardEvent) || !resting(event.code)) return;
                 event.stopImmediatePropagation();
+                if (BACK_KEYS.has(event.code) && !rewardShow.on() && !event.repeat) {
+                    const escape = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true, composed: true };
+                    (event.target ?? window).dispatchEvent(new KeyboardEvent(type, escape));
+                    return;
+                }
                 // the show's own keys, as the game's show has them
                 if (type === 'keydown' && !event.repeat && rewardShow.key(event.code)) event.preventDefault();
             },
