@@ -196,21 +196,14 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock > .DeviceButtonCo
     height: auto !important;
 }
 
-/* OPEN (or the "no keys" text) as wide as the 3 tiles, its text in the middle: the game pads the button's left by 4 em for the key
-   letters (its button is 18 em wide plus that pad, seen in the owner's screenshot of 2026-12-11) */
+/* OPEN (or the "no keys" text) as wide as the 3 tiles, its text in the middle. Everything else is the game's own (owner 2026-12-22: the
+   vanilla look, its colours and its Z and X key letters, which it draws inside the button in the room its 4 em left pad leaves) */
 html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock > .DeviceButtonComponentStyle-blockAlterations > * {
     width: 100% !important;
     margin: 0 !important;
-    padding-left: 0 !important;
-    padding-right: 0 !important;
     box-sizing: border-box !important;
     justify-content: center !important;
     text-align: center !important;
-}
-
-/* no Z and X key letters on OPEN (owner 2026-12-11): the game draws each in a commonBlockForHotKey box inside the button */
-html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock [class*="-commonBlockForHotKey"] {
-    display: none !important;
 }
 
 /* no buy keys button (owner): the game draws it on the Epic kind only */
