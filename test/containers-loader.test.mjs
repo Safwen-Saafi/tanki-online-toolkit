@@ -177,12 +177,12 @@ test('the first view stands there in the very moment the screen opens, and goes 
     assert.deepEqual(views(), []);
 });
 
-test('the first view is that of the picked look, kind and game colour', async (t) => {
+test('the first view is that of the picked look and game colour, and the first container\'s on every visit', async (t) => {
     for (const [pick, file] of [
-        [{ look: 'eclipse', kind: 'legendary', hue: 330 }, 'view-eclipse-legendary.webp'],
-        [{ look: 'fluid', kind: 'epic', hue: 275 }, 'view-fluid-epic-275.webp'],
-        [{ look: 'fluid', kind: 'rare' }, 'view-fluid-rare-208.webp'],
-        [{ kind: 'rare' }, 'view-eclipse-rare.webp'],
+        [{ look: 'eclipse', kind: 'legendary', hue: 330 }, 'view-eclipse-common.webp'],
+        [{ look: 'fluid', kind: 'epic', hue: 275 }, 'view-fluid-common-275.webp'],
+        [{ look: 'fluid', kind: 'rare' }, 'view-fluid-common-208.webp'],
+        [{ kind: 'rare' }, 'view-eclipse-common.webp'],
     ]) assert.deepEqual((await open(t, pick)).atOnce, [file]);
 });
 

@@ -2,6 +2,9 @@
 // used by the page's scripts and by the 3D's own script (src/containers_3d.ts).
 export const CONTAINER_KINDS = ['common', 'rare', 'epic', 'legendary'] as const;
 export type ContainerKind = (typeof CONTAINER_KINDS)[number];
+// The one the screen opens on: the lobby's button always picks it, and no other can be picked until everything is loaded (owner 2026-12-23).
+// Only the way back from the shop and a link in the news can open it on another one.
+export const OPENS_ON: ContainerKind = 'common';
 
 // The 3D looks of the Containers screen (setting kasp_containerslook, read each time the screen opens): the eclipse, the room with a
 // doorway full of fluid behind each container (containers_3d_room.ts draws it), or the space look with an object of its own behind each container
@@ -14,7 +17,7 @@ export const CONTAINERS_LOOK_FALLBACK: ContainersLook = 'eclipse';
 export const BLUE_HUE = 208;
 export const ROOM_HUES = [BLUE_HUE, 330, 275, 345, 170, 30] as const;
 // The ready picture of the room's first view, in extension/containers/ (scripts/sky-pictures/): only the fluid look's walls take the game colour.
-export const viewFile = (look: ContainersLook, kind: ContainerKind, hue: number | null): string => `view-${look}-${kind}${look === 'fluid' ? `-${hue ?? BLUE_HUE}` : ''}.webp`;
+export const viewFile = (look: ContainersLook, hue: number | null): string => `view-${look}-${OPENS_ON}${look === 'fluid' ? `-${hue ?? BLUE_HUE}` : ''}.webp`;
 export const containersLookOf = (saved: string | null): ContainersLook => CONTAINERS_LOOKS.find((look) => look === saved) ?? CONTAINERS_LOOK_FALLBACK;
 
 // The switch that joins the same rewards on one card at the end of an opening (owner 2026-12-22, on by default; container_show.ts).

@@ -163,10 +163,10 @@ for (const [look, names] of [['eclipse', ['clouds']], ['space', ['milky', 'nebul
 test('the background is shown only once every ready picture of it is there', async () => {
     const { fetch } = globalThis;
     try {
-        for (const [look, late] of [['eclipse', 'sky-clouds-2'], ['space', 'sky-milky-0'], ['space', 'sky-nebulae-5'], ['space', 'planet-rare']]) {
+        for (const [look, late] of [['eclipse', 'sky-clouds-2'], ['space', 'sky-milky-0'], ['space', 'sky-nebulae-5'], ['space', 'planet-common']]) {
             let come = null;
             globalThis.fetch = (address) => (address.includes(late) ? new Promise((resolve) => (come = () => resolve(fetch(address)))) : fetch(address));
-            const { stage } = room(look, { first: 'rare' });
+            const { stage } = room(look, { first: 'common' });
             let there = false;
             const ready = stage.ready.then(() => (there = true));
             await new Promise((resolve) => setTimeout(resolve, 10));
@@ -236,7 +236,7 @@ test('the space look: the background is ready without any planet, and each plane
 });
 
 test('the space look: the planet the screen opens on is there from the first picture, and the real one takes over in the same pose', async () => {
-    for (const kind of CONTAINER_KINDS) {
+    for (const kind of ['common']) {
         read.length = 0;
         const { stage, given } = room('space', { first: kind });
         const [still, ...more] = stillsOf(stage);
@@ -267,11 +267,20 @@ test('the space look: the planet the screen opens on is there from the first pic
     }
 });
 
-test('the space look: the ready picture goes dark with the flight to another container, and the others have none', async () => {
-    const { stage } = room('space', { first: 'epic' });
+test('the space look: opened on another container, no planet has a picture and the background waits for none', async () => {
+    for (const kind of CONTAINER_KINDS.filter((one) => one !== 'common')) {
+        read.length = 0;
+        const { stage } = room('space', { first: kind });
+        await stage.ready;
+        assert.deepEqual([stillsOf(stage).length, read.filter((address) => address.includes('planet'))], [0, []], kind);
+    }
+});
+
+test('the space look: the ready picture goes dark with the flight to another container', async () => {
+    const { stage } = room('space', { first: 'common' });
     await stage.ready;
     const [still] = stillsOf(stage);
-    stage.arrive('epic');
+    stage.arrive('common');
     for (let t = 0; t < 2.5; t += FRAME) {
         stage.move(FRAME, 'rare');
         stage.render(FRAME, new Map(), () => false);
@@ -281,7 +290,7 @@ test('the space look: the ready picture goes dark with the flight to another con
 
 test('in every look what is behind the container in front is fully lit in the first picture', () => {
     for (const look of ['eclipse', 'fluid', 'space']) {
-        for (const kind of CONTAINER_KINDS) {
+        for (const kind of look === 'space' ? ['common'] : CONTAINER_KINDS) {
             const { stage } = room(look, { first: kind });
             const lit = (look === 'eclipse' ? stage.scenes[0].children[2] : look === 'fluid' ? stage.scenes[0].children[0] : stillsOf(stage)[0]).material.uniforms.state.value;
             stage.arrive(kind);

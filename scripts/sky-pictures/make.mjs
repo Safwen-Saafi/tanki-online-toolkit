@@ -1,4 +1,4 @@
-// Draws the ready pictures of the Containers screen (its painted skies, its planets, and its first view in each look) into
+// Draws the ready pictures of the Containers screen (its painted skies, its first planet, and its first view in each look) into
 // extension/containers/ (README.md). Run by hand, only when its background itself changes.
 //   node scripts/sky-pictures/make.mjs <python.exe with moderngl, numpy and pillow>
 import { spawnSync } from 'node:child_process';
@@ -50,5 +50,5 @@ function draw(script, what) {
     if (status !== 0) process.exit(status ?? 1);
 }
 draw('draw.py', order);
-// the first views show the skies and the planets just drawn
+// the first views show the skies and the planet just drawn
 draw('views.py', { ...(await firstViews(join(HERE, '../..'))), folder: order.folder });

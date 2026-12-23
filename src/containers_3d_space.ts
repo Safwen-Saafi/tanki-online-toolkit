@@ -35,7 +35,7 @@ import type { IUniform, PerspectiveCamera, WebGLRenderer } from 'three';
 import { buildDeepSky } from './containers_3d_deep_sky';
 import { noise } from './containers_3d_quads';
 import { planetPicture, skyPicture } from './containers_3d_sky_pictures';
-import { CONTAINER_KINDS } from './container_kinds';
+import { CONTAINER_KINDS, OPENS_ON } from './container_kinds';
 import type { ContainerKind, ContainersLook } from './container_kinds';
 
 const SKY = 60; // m: the box the sky is painted on, all round the camera
@@ -491,9 +491,9 @@ const planetFragment = (code: string, light: string): string => `
       gl_FragColor = vec4(o.rgb * a.w * lit * lit * there + (n2(gl_FragCoord.xy) - .5) / 255., o.a * smoothstep(0., .4, lit) * there);
     }`;
 
-// a planet's ready picture in its place: a short program, built in a moment
-const stillFragment = (kind: ContainerKind): string => {
-    const reach = PLANETS[kind].reach.toFixed(2);
+// the planet's ready picture in its place: a short program, built in a moment
+const stillFragment = (): string => {
+    const reach = PLANETS[OPENS_ON].reach.toFixed(2);
     return planetFragment('uniform sampler2D still;', `max(abs(p.x), abs(p.y)) > ${reach} ? vec4(0.) : texture2D(still, p / (2. * ${reach}) + .5)`);
 };
 
@@ -513,7 +513,8 @@ export interface Space {
     readonly eclipses: Readonly<Record<string, IUniform>>;
     // the space look's planets, for the stage to draw over its floor; none in the eclipse look
     readonly planets: readonly Mesh[];
-    // the ready picture of the planet the screen opens on, in its place until the planets are built
+    // the ready picture of the first planet (OPENS_ON), in its place until the planets are built; none when the screen opens on another
+    // container, whose planet comes once it is built
     readonly still: Mesh | null;
     // the planets are built: the real one takes over from its picture, in the same moment of its turning
     readonly built: () => void;
@@ -574,9 +575,9 @@ export function buildSpace(renderer: WebGLRenderer, base: string, camera: Perspe
         return over({ eye, time: turning, spot: { value: spot }, state: { value: state }, fire: { value: sun.fire }, tune: { value: four }, ...more }, fragment);
     };
     const planets = !space ? [] : CONTAINER_KINDS.map((kind, i) => planet(kind, i, {}, planetFragment(PLANETS[kind].code, PLANETS[kind].light)));
-    const picture = space ? planetPicture(renderer, base, first) : null;
-    const firstAt = CONTAINER_KINDS.indexOf(first);
-    const still = picture === null ? null : planet(first, firstAt, { still: { value: picture.texture } }, stillFragment(first));
+    const picture = space && first === OPENS_ON ? planetPicture(renderer, base) : null;
+    const firstAt = CONTAINER_KINDS.indexOf(OPENS_ON);
+    const still = picture === null ? null : planet(OPENS_ON, firstAt, { still: { value: picture.texture } }, stillFragment());
     const back = new Scene();
     // the space look's deep sky, or the eclipse look's sky, its clouds a ready picture of the whole sky
     const deep = space ? buildDeepSky(renderer, base, eye, res, { value: DEEP.look }, { value: DEEP.starPower }, { value: DEEP.life }) : null;

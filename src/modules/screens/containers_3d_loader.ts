@@ -32,7 +32,7 @@
 // src/container_show.ts shows the server's rewards.
 import { containerShow, openAmount } from '../../container_show';
 import { containerSounds } from '../../container_sounds';
-import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst, tabKeyCount, viewFile } from '../../container_kinds';
+import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst, OPENS_ON, tabKeyCount, viewFile } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
@@ -56,7 +56,7 @@ startBox('containers-3d', (feature) => {
     const SHOW_MARK = 'data-kasp-cn-show';
     const MOUSE_MARK = 'data-kasp-cn-mouse';
     const root = document.documentElement;
-    let picked: ContainerKind = 'common';
+    let picked: ContainerKind = OPENS_ON;
     let pictureBox: Element | null = null;
     let scene: Containers3d | null = null;
     let starting = false;
@@ -65,7 +65,7 @@ startBox('containers-3d', (feature) => {
     const keysReady = new Set<ContainerKind>();
     const pictures = new Set<ContainerKind>(); // the kinds that show the game's own picture
     // the kind the camera flies to: the next notch of the wheel counts from it
-    let heading: ContainerKind = 'common';
+    let heading: ContainerKind = OPENS_ON;
     let running = false;
     let nextFrame = 0;
     let lastFrame = 0;
@@ -91,29 +91,23 @@ startBox('containers-3d', (feature) => {
 
     const switchedOn = (): boolean => window.__kaspPage?.isOn(SWITCH_KEY) ?? true;
 
-    // The room's first view as a plain picture, one a kind, read before the screen opens, so it is there in the screen's first moment.
-    const views = new Map<ContainerKind, HTMLImageElement>();
-    function readViews(): void {
+    // The room's first view as a plain picture, read before the screen opens, so it is there in the screen's first moment. It shows the
+    // place of the first container (OPENS_ON), also on the rare visit that opens on another one.
+    const firstView = document.createElement('img');
+    firstView.className = 'kasp-cn-first';
+    firstView.alt = '';
+    firstView.decoding = 'sync'; // drawn with the screen's first picture, never a moment after it
+    function readView(): void {
         const base = root.getAttribute('data-kasp-containers-base');
         if (base === null || !root.hasAttribute('data-kasp-lobby-ui') || !switchedOn()) return;
         const { hue, look } = roomPick();
-        for (const kind of CONTAINER_KINDS) {
-            const view = views.get(kind) ?? document.createElement('img');
-            views.set(kind, view);
-            const address = base + viewFile(look, kind, hue);
-            if (view.src === address) continue;
-            view.className = 'kasp-cn-first';
-            view.alt = '';
-            view.decoding = 'sync'; // drawn with the screen's first picture, never a moment after it
-            view.src = address;
-        }
+        const address = base + viewFile(look, hue);
+        if (firstView.src !== address) firstView.src = address;
     }
-    // the one that stands there now; the room's second picture takes it away (frame)
-    let firstView: HTMLImageElement | null = null;
-    function standView(view: HTMLImageElement | null): void {
-        if (view !== firstView) firstView?.remove();
-        firstView = view;
-        if (view !== null && view.parentElement !== pictureBox) pictureBox?.append(view);
+    // stands: in the picture box; the room's second picture takes it away (frame)
+    function standView(stands: boolean): void {
+        if (!stands) firstView.remove();
+        else if (firstView.parentElement !== pictureBox) pictureBox?.append(firstView);
     }
 
     // The spinner in the picture box, while the picked container is neither drawn nor given up, once the room is drawn.
@@ -125,7 +119,7 @@ startBox('containers-3d', (feature) => {
         // without any 3D the game's pictures stand before the game's own backdrop
         const space = switchedOn() && pictures.size < CONTAINER_KINDS.length;
         root.toggleAttribute(SPACE_MARK, space);
-        if (scene === null) standView(space && pictureBox !== null ? (views.get(picked) ?? null) : null);
+        if (scene === null) standView(space && pictureBox !== null && firstView.src !== '');
         if (pictureBox === null || ready.has(picked) || pictures.has(picked) || (space && scene === null)) {
             wait.remove();
             return;
@@ -214,7 +208,7 @@ startBox('containers-3d', (feature) => {
         }
         // asked for before the drawing: a drawing that keeps failing then switches this box off, and the game's pictures come back
         nextFrame = feature.frame(frame);
-        standView(null); // the room was on the page with the last picture
+        standView(false); // the room was on the page with the last picture
         const dt = Math.min((time - lastFrame) / 1000, 0.05);
         lastFrame = time;
         scene.showReward(rewardShow.step(dt));
@@ -719,7 +713,7 @@ startBox('containers-3d', (feature) => {
             return;
         }
         takeMouse(box);
-        readViews();
+        readView();
         if (starting) {
             waiting();
             return;
@@ -783,8 +777,8 @@ startBox('containers-3d', (feature) => {
     linkContainers({ show: feature.guard(show), pick: feature.guard(pick), leave: feature.guard(leave) });
     feature.listen(window, 'resize', place);
     // at each press too: a look picked in the settings is read before the screen opens
-    feature.listen(window, 'load', readViews);
-    feature.listen(window, 'pointerdown', readViews, { capture: true, passive: true });
+    feature.listen(window, 'load', readView);
+    feature.listen(window, 'pointerdown', readView, { capture: true, passive: true });
     feature.onOff(() => drop(CONTAINER_KINDS));
     // with the 3D off the game's pictures are there from the first moment, with it on the black before the room
     if (!switchedOn()) for (const kind of CONTAINER_KINDS) pictures.add(kind);

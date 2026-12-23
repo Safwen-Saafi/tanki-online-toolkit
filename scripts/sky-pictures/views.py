@@ -1,5 +1,5 @@
 # Draws the first views of the Containers screen on the graphics card and packs them (started by make.mjs, which gives it what views.mjs
-# took from the extension's own room). It reads the skies' and planets' pictures, so it runs after draw.py.
+# took from the extension's own room). It reads the skies' and the planet's pictures, so it runs after draw.py.
 import io, json, re, sys
 from concurrent.futures import ThreadPoolExecutor
 import moderngl

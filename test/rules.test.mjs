@@ -233,9 +233,12 @@ test('the painted skies are there: six sides each, packed without loss, at most 
     assert.ok(size <= 10 * 1048576, `${(size / 1048576).toFixed(1)} MB`);
 });
 
-// Each planet of the space look as it stands in its first moment, shown until its program is built. Its edges are clear, so it needs its fourth channel.
-test('the ready picture of every planet is there: 1024 pixels a side, with its clear edges, at most 200 KB', () => {
-    for (const kind of ['common', 'rare', 'epic', 'legendary']) {
+// The planet the screen opens on as it stands in its first moment, shown until its program is built. Its edges are clear, so it needs its
+// fourth channel. The screen always opens on Common (owner 2026-12-23), so no other planet needs a picture.
+test('the ready picture of the first planet is there, alone: 1024 pixels a side, with its clear edges, at most 200 KB', () => {
+    const there = fs.readdirSync(path.join(EXTENSION, 'containers')).filter((name) => name.startsWith('planet-'));
+    assert.deepEqual(there, ['planet-common.webp']);
+    for (const kind of ['common']) {
         const file = fs.readFileSync(path.join(ROOT, `extension/containers/planet-${kind}.webp`));
         assert.ok(file.toString('latin1', 0, 4) === 'RIFF' && file.toString('latin1', 12, 16) === 'VP8X', `${kind} is not a WebP with a fourth channel`);
         assert.ok((file[20] & 0x10) !== 0, `${kind} has no fourth channel`);
@@ -245,13 +248,13 @@ test('the ready picture of every planet is there: 1024 pixels a side, with its c
 });
 
 // The room's first view in each look, shown until the 3D is there (scripts/sky-pictures/views.mjs): 2.4 times as wide as high, as the style says.
-test('the first view of every look, kind and game colour is there, and the style places it by its shape', () => {
+test('one first view for every look and game colour is there, and no more, and the style places it by its shape', () => {
     const kinds = readText('src/container_kinds.ts');
     const hues = [...(/ROOM_HUES = \[BLUE_HUE, ([\d, ]+)\]/.exec(kinds)?.[1] ?? '').split(', ')].map(Number);
     const themes = [...(/const THEMES[^=]+= \{([\s\S]+?)\n {4}\};/.exec(readText('src/injector.ts').replaceAll('\r\n', '\n'))?.[1] ?? '').matchAll(/hue: (\d+)/g)].map((one) => Number(one[1]));
     assert.ok(themes.length > 0);
     assert.deepEqual(hues.toSorted(), themes.toSorted(), 'a game colour without its pictures: run scripts/sky-pictures/make.mjs');
-    const names = ['common', 'rare', 'epic', 'legendary'].flatMap((kind) => [`space-${kind}`, `eclipse-${kind}`, ...[208, ...hues].map((hue) => `fluid-${kind}-${hue}`)]);
+    const names = ['space-common', 'eclipse-common', ...[208, ...hues].map((hue) => `fluid-common-${hue}`)];
     const there = fs.readdirSync(path.join(EXTENSION, 'containers')).filter((name) => name.startsWith('view-'));
     assert.deepEqual(there.toSorted(), names.map((name) => `view-${name}.webp`).toSorted());
     let size = 0;
@@ -261,7 +264,7 @@ test('the first view of every look, kind and game colour is there, and the style
         assert.deepEqual([file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff], [3456, 1440], name);
         size += file.length;
     }
-    assert.ok(size <= 5 * 1048576, `${(size / 1048576).toFixed(1)} MB`);
+    assert.ok(size <= 1048576, `${(size / 1048576).toFixed(1)} MB`);
     const style = /\.kasp-cn-first \{([^}]+)\}/.exec(readText('extension/styles/glass_containers.css'))?.[1] ?? '';
     assert.match(style, /width: 240vh;/);
     assert.match(style, /left: calc\(52vw - 124\.8vh\);/);

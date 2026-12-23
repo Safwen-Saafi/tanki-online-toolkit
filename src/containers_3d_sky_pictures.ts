@@ -1,10 +1,10 @@
 // The ready pictures of the Containers screen, part of js/containers_3d.js, all made by scripts/sky-pictures/ (extension/containers/): the
-// milky way and the nebulae of the space look, the clouds of the eclipse look (sky-*.webp), and each planet of the space look as it stands
-// at its first moment (planet-*.webp). The programs that draw them take Windows seconds to build on a first open, and the screen stayed
+// milky way and the nebulae of the space look, the clouds of the eclipse look (sky-*.webp), and the planet of the container the screen
+// opens on, as it stands at its first moment (planet-*.webp). The programs that draw them take Windows seconds to build on a first open, and the screen stayed
 // black for that long (owner, 2026-12-23).
 import { CubeTexture, LinearFilter, Texture } from 'three';
 import type { WebGLRenderer } from 'three';
-import type { ContainerKind } from './container_kinds';
+import { OPENS_ON } from './container_kinds';
 
 export interface ReadyPicture<T extends Texture> {
     readonly texture: T;
@@ -60,8 +60,8 @@ export function skyPicture(renderer: WebGLRenderer, base: string, name: 'milky' 
     return ready(renderer, texture, [0, 1, 2, 3, 4, 5].map((i) => `${base}sky-${name}-${i}`), (sides) => (texture.images = sides));
 }
 
-export function planetPicture(renderer: WebGLRenderer, base: string, kind: ContainerKind): ReadyPicture<Texture> {
+export function planetPicture(renderer: WebGLRenderer, base: string): ReadyPicture<Texture> {
     const texture = new Texture();
     texture.flipY = false; // the file's first row is the lowest one
-    return ready(renderer, texture, [`${base}planet-${kind}`], ([picture]) => (texture.image = picture));
+    return ready(renderer, texture, [`${base}planet-${OPENS_ON}`], ([picture]) => (texture.image = picture));
 }

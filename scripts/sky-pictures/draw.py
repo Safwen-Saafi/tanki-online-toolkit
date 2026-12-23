@@ -1,4 +1,4 @@
-# Draws the skies and the planets on the graphics card and packs them (started by make.mjs, which gives it the shader texts, the planets'
+# Draws the skies and the first planet on the graphics card and packs them (started by make.mjs, which gives it the shader texts, the planet's
 # numbers and the six cameras).
 import io, json, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -31,7 +31,7 @@ def draw():
             # the first row is the lowest one, as the browser hands a picture to the graphics card without turning it
             yield f'sky-{name}-{i}.webp', np.frombuffer(target.read(components=4), np.uint8).reshape(SIZE, SIZE, 4)
 
-    # the planets, seen straight on: a flat sheet over the whole picture
+    # the planet, seen straight on: a flat sheet over the whole picture
     sheet = gl.buffer(floats([-1, -1, 3, -1, -1, 3]))
     for kind, planet in order['planets'].items():
         program = gl.program(vertex_shader='#version 330 core\nin vec2 at; void main() { gl_Position = vec4(at, 0., 1.); }', fragment_shader=FRAGMENT + planet['fragment'].replace('varying vec3 vp;', ''))

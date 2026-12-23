@@ -3,7 +3,7 @@
 // on a first open Windows took seconds to build these programs while the screen stayed black. Where the things in the sky are is in the
 // extension's own files, as the stars and the sky's shader need it too: a change there, or here, needs new pictures (README.md).
 import { at, CORE, DARK, EMISSION, EXTRA, frame, NOISE as DEEP_NOISE, POLE, REFLECTION, SIDE, v3, VERTEX } from '../../src/containers_3d_deep_sky.ts';
-import { CONTAINER_KINDS } from '../../src/container_kinds.ts';
+import { CONTAINER_KINDS, OPENS_ON } from '../../src/container_kinds.ts';
 import { FIRES } from '../../src/containers_3d_room.ts';
 import { NOISE as CLOUD_NOISE, PLANET_PARTS, PLANETS, pole, SPACE_TUNE } from '../../src/containers_3d_space.ts';
 
@@ -110,9 +110,9 @@ const CLOUDS_FRAGMENT = `
 
 export const SKIES = { milky: MILKY, nebulae: NEBULAE, clouds: CLOUDS_FRAGMENT };
 
-// ---------- each planet of the space look at its first moment, fully lit, its middle in the picture's middle ----------
-export const PLANET_PICTURES = Object.fromEntries(CONTAINER_KINDS.map((kind, i) => [kind, {
-    tune: SPACE_TUNE[i],
+// ---------- the space look's planet the screen opens on, at its first moment, fully lit, its middle in the picture's middle ----------
+export const PLANET_PICTURES = Object.fromEntries([OPENS_ON].map((kind) => [kind, {
+    tune: SPACE_TUNE[CONTAINER_KINDS.indexOf(kind)],
     fire: FIRES[kind],
     fragment: `
     ${CLOUD_NOISE}
