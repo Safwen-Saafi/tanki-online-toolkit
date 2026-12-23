@@ -35,6 +35,8 @@ export interface Containers3d {
     readonly canvas: HTMLCanvasElement;
     // done once the empty room can be drawn; a failure throws
     readonly ready: Promise<unknown>;
+    // builds the planets behind the containers, once, after ready (Stage.planets); gives back the kinds that stay without one
+    readonly planets: () => Promise<readonly ContainerKind[]>;
     // loads one kind and puts it in its place, high over the screen; a file or a picture that fails throws, and nothing is added
     readonly load: (kind: ContainerKind) => Promise<void>;
     // lets a loaded one fall into its place (once; nothing after that), as soon as the camera comes to it
@@ -111,7 +113,7 @@ export function openContainers(
     const pictures = new KTX2Loader().setTranscoderPath(`${base}basis/`).detectSupport(renderer);
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(pictures);
 
-    const stage = buildRoom(renderer, pick);
+    const stage = buildRoom(renderer, base, pick);
     // what shines in the metal parts, made with the first container: the empty room stands there before
     let roomLight: WebGLRenderTarget | null = null;
     function lightRoom(): void {
@@ -297,7 +299,7 @@ export function openContainers(
     }
 
     // freeing waits for every load still on its way
-    function waited(loading: Promise<void>): Promise<void> {
+    function waited<T>(loading: Promise<T>): Promise<T> {
         busy = Promise.allSettled([busy, loading]).then(() => {});
         return loading;
     }
@@ -337,6 +339,7 @@ export function openContainers(
     return {
         canvas,
         ready: stage.ready,
+        planets: () => waited(stage.planets()),
         load: (kind) => waited(add(kind)),
         drop(kind) {
             if (falls.has(kind) && !since.has(kind)) waiting.add(kind);

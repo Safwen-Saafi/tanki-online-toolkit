@@ -9,7 +9,7 @@ import { standInBrowser } from './webgl.mjs';
 const bundle = await build({ stdin: { contents: "export { openContainers } from './src/containers_3d.ts'; export { Sprite } from 'three';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false, logLevel: 'silent' });
 
 test('a left scene leaves no listener on the shape every Sprite shares', async (t) => {
-    standInBrowser(t);
+    standInBrowser(t, {}, { fetch: async () => ({ ok: true, blob: async () => null }), createImageBitmap: async () => ({ width: 8, height: 8, close() {} }) });
     const { openContainers, Sprite } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
     const shared = new Sprite().geometry;
     // as a renderer that draws a Sprite does (three.js, WebGLGeometries)
@@ -19,7 +19,7 @@ test('a left scene leaves no listener on the shape every Sprite shares', async (
         shared.removeEventListener('dispose', listener);
     };
     shared.addEventListener('dispose', listener);
-    const scene = openContainers('https://none.invalid/', () => {}, () => {}, { hue: null, look: 'eclipse' }, () => {});
+    const scene = openContainers('https://none.invalid/', () => {}, () => {}, { hue: null, look: 'eclipse', first: 'common' }, () => {});
     await scene.ready; // as the loader does before it can leave
     scene.free();
     await new Promise((resolve) => setTimeout(resolve, 20));

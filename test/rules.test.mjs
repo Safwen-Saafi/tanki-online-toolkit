@@ -13,6 +13,7 @@ const EXTENSION = path.join(ROOT, 'extension');
 const SRC = path.join(ROOT, 'src');
 
 const readJson = (file) => JSON.parse(fs.readFileSync(path.join(ROOT, file), 'utf8'));
+const readText = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const manifest = readJson('extension/manifest.json');
 
 // Every file under a folder, as paths relative to it with forward slashes.
@@ -132,7 +133,7 @@ test('every source file is imported by exactly one entry (core/box.ts by both)',
     // game_classes.ts (build-plan 34i), aim_marks.ts (39) and container_kinds.ts (47b) are plain data, imported by name wherever they
     // are used, so no entry
     // starts them
-    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'containers_3d_show.ts', 'containers_3d_release.ts', ...Object.keys(ENTRIES)]);
+    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_sky_pictures.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'containers_3d_show.ts', 'containers_3d_release.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;
@@ -213,6 +214,58 @@ test('every part of a 3D container has a lighter shape with the same materials',
         }
     }
     assert.deepEqual(wrong, [], wrong.join('; '));
+});
+
+// The Containers screen's painted skies (scripts/sky-pictures/): the fourth channel is dust, so a packing that changes the numbers is no good.
+test('the painted skies are there: six sides each, packed without loss, at most 10 MB together', () => {
+    let size = 0;
+    for (const name of ['milky', 'nebulae', 'clouds']) {
+        for (let i = 0; i < 6; i++) {
+            const file = fs.readFileSync(path.join(ROOT, `extension/containers/sky-${name}-${i}.webp`));
+            size += file.length;
+            const at = file.indexOf('VP8L');
+            assert.ok(file.toString('latin1', 0, 4) === 'RIFF' && at > 0, `${name} ${i} is not a WebP without loss`);
+            assert.equal(file[at + 8], 0x2f);
+            const sides = file.readUInt32LE(at + 9);
+            assert.deepEqual([(sides & 0x3fff) + 1, ((sides >> 14) & 0x3fff) + 1], [1024, 1024], `${name} ${i}`);
+        }
+    }
+    assert.ok(size <= 10 * 1048576, `${(size / 1048576).toFixed(1)} MB`);
+});
+
+// Each planet of the space look as it stands in its first moment, shown until its program is built. Its edges are clear, so it needs its fourth channel.
+test('the ready picture of every planet is there: 1024 pixels a side, with its clear edges, at most 200 KB', () => {
+    for (const kind of ['common', 'rare', 'epic', 'legendary']) {
+        const file = fs.readFileSync(path.join(ROOT, `extension/containers/planet-${kind}.webp`));
+        assert.ok(file.toString('latin1', 0, 4) === 'RIFF' && file.toString('latin1', 12, 16) === 'VP8X', `${kind} is not a WebP with a fourth channel`);
+        assert.ok((file[20] & 0x10) !== 0, `${kind} has no fourth channel`);
+        assert.deepEqual([file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1], [1024, 1024], kind);
+        assert.ok(file.length <= 200 * 1024, `${kind}: ${file.length} bytes`);
+    }
+});
+
+// The room's first view in each look, shown until the 3D is there (scripts/sky-pictures/views.mjs): 2.4 times as wide as high, as the style says.
+test('the first view of every look, kind and game colour is there, and the style places it by its shape', () => {
+    const kinds = readText('src/container_kinds.ts');
+    const hues = [...(/ROOM_HUES = \[BLUE_HUE, ([\d, ]+)\]/.exec(kinds)?.[1] ?? '').split(', ')].map(Number);
+    const themes = [...(/const THEMES[^=]+= \{([\s\S]+?)\n {4}\};/.exec(readText('src/injector.ts').replaceAll('\r\n', '\n'))?.[1] ?? '').matchAll(/hue: (\d+)/g)].map((one) => Number(one[1]));
+    assert.ok(themes.length > 0);
+    assert.deepEqual(hues.toSorted(), themes.toSorted(), 'a game colour without its pictures: run scripts/sky-pictures/make.mjs');
+    const names = ['common', 'rare', 'epic', 'legendary'].flatMap((kind) => [`space-${kind}`, `eclipse-${kind}`, ...[208, ...hues].map((hue) => `fluid-${kind}-${hue}`)]);
+    const there = fs.readdirSync(path.join(EXTENSION, 'containers')).filter((name) => name.startsWith('view-'));
+    assert.deepEqual(there.toSorted(), names.map((name) => `view-${name}.webp`).toSorted());
+    let size = 0;
+    for (const name of there) {
+        const file = fs.readFileSync(path.join(EXTENSION, 'containers', name));
+        assert.equal(file.toString('latin1', 12, 16), 'VP8 ', name);
+        assert.deepEqual([file.readUInt16LE(26) & 0x3fff, file.readUInt16LE(28) & 0x3fff], [3456, 1440], name);
+        size += file.length;
+    }
+    assert.ok(size <= 5 * 1048576, `${(size / 1048576).toFixed(1)} MB`);
+    const style = /\.kasp-cn-first \{([^}]+)\}/.exec(readText('extension/styles/glass_containers.css'))?.[1] ?? '';
+    assert.match(style, /width: 240vh;/);
+    assert.match(style, /left: calc\(52vw - 124\.8vh\);/);
+    assert.match(readText('src/containers_3d_stage.ts'), /MIDDLE = 0\.52;/);
 });
 
 test("the bundled picture decoder is the installed three.js's own", () => {

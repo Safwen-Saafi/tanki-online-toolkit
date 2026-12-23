@@ -45,7 +45,7 @@ import {
     WebGLRenderTarget,
 } from 'three';
 import type { WebGLRenderer } from 'three';
-import { CONTAINER_KINDS } from './container_kinds';
+import { BLUE_HUE, CONTAINER_KINDS } from './container_kinds';
 import type { ContainerKind, ContainersLook } from './container_kinds';
 import { buildFlyer, LENS, NEAR, ROOM_SPOTS, shortWay, SPOTS, UP } from './containers_3d_camera';
 import type { Spots } from './containers_3d_camera';
@@ -60,7 +60,7 @@ const UP_AXIS = new Vector3(0, 1, 0);
 
 const FALL_FROM = 0.82; // a container falls, and a key comes, once this much of the flight to it is done
 const MIRROR = 0.24;
-const POUR_S = 1; // the fluid fills the doorways this long once everything is loaded (my number)
+const FLOW_S = 1; // the fluid comes to its full speed this long once everything is loaded (my number)
 // The fluid doorways, the owner's numbers from his tuning panel (fluid-doorway-numbers.json, 2026-12-21; the panel removed 2026-12-22),
 // in the shader's order (F(n)).
 const FLUID: readonly number[] = [
@@ -89,13 +89,14 @@ const FLOOR = 14; // m: the floor reaches this far across
 const POOL = { whole: 0.9, gone: 3.3 };
 
 // The room's colour: the game colour's hue (degrees), null for the game's own blue. look: the eclipse, the room with its fluid doorways or the space look.
+// first: the kind the screen opens on.
 export interface RoomPick {
     readonly hue: number | null;
     readonly look: ContainersLook;
+    readonly first: ContainerKind;
 }
-const BLUE_HUE = 208;
 // the fire of each container's sun, as the screen shows it
-const FIRES: Readonly<Record<ContainerKind, readonly [number, number, number]>> = { common: [0.46, 1, 0.2], rare: [0, 0.83, 1], epic: [1, 0.42, 0.06], legendary: [1, 0.8, 0] };
+export const FIRES: Readonly<Record<ContainerKind, readonly [number, number, number]>> = { common: [0.46, 1, 0.2], rare: [0, 0.83, 1], epic: [1, 0.42, 0.06], legendary: [1, 0.8, 0] };
 
 const RIM = 1.5;
 // the point of a container the camera looks at
@@ -112,12 +113,13 @@ const POOLS = `
       for (int i = 0; i < 4; i++) { float f = 1. - smoothstep(${POOL.whole.toFixed(2)}, ${POOL.gone.toFixed(2)}, length(p - pools[i].xy)); most = max(most, pools[i].z * f * f); }
       return most;
     }`;
-// tone: the room's colour.
-const FLOOR_FRAGMENT = `
+// tone: the room's colour. mirrored: the eclipses in it; the space look's planets are drawn over the floor instead, so their code, the slowest
+// for Windows to build, is not in here a second time.
+const floorFragment = (mirrored: boolean): string => `
     varying vec3 wp;
     uniform vec2 ways[4]; uniform vec3 tone; uniform vec3 eye;
     ${NOISE}
-    ${ECLIPSES}
+    ${mirrored ? ECLIPSES : 'uniform vec4 state[4]; uniform vec3 fires[4];'}
     ${POOLS}
     void main() {
       vec2 p = wp.xz; float much = pool(p);
@@ -131,8 +133,7 @@ const FLOOR_FRAGMENT = `
       }
       float rough = noise(p * 3.) * .6 + noise(p * 9.) * .4;
       vec3 c = (vec3(.004) + glow * (.94 + .12 * rough)) * dark;
-      vec4 sun = eclipses(normalize(wp - eye), eye);
-      c = c * (1. - sun.a) + sun.rgb;
+      ${mirrored ? 'vec4 sun = eclipses(normalize(wp - eye), eye); c = c * (1. - sun.a) + sun.rgb;' : ''}
       gl_FragColor = vec4(c + (n2(gl_FragCoord.xy) - .5) / 255., much);
     }`;
 // the floor's faint mirror of the containers (the game draws its garage tank mirrored at 0.2)
@@ -256,7 +257,7 @@ const ROOM_VERTEX = `
     }`;
 const ROOM_FRAGMENT = `
     varying float along; varying vec3 vp;
-    uniform vec4 spot[4]; uniform vec2 door[4]; uniform vec4 state[4]; uniform vec3 kinds[4]; uniform vec4 fluid[3]; uniform float pour; uniform vec3 tone; uniform vec3 eye; uniform vec2 res;
+    uniform vec4 spot[4]; uniform vec2 door[4]; uniform vec4 state[4]; uniform vec3 kinds[4]; uniform vec4 fluid[3]; uniform vec3 tone; uniform vec3 eye; uniform vec2 res;
     const vec2 HALFROOM = vec2(${HALF.x.toFixed(2)}, ${HALF.z.toFixed(2)}); const float CORNER = ${CORNER.toFixed(2)}, PANEL = ${PANEL.toFixed(5)};
     const float LOW = .13;
     float noise1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -309,7 +310,7 @@ const ROOM_FRAGMENT = `
         float within = smoothstep(soft + .004, -soft - .004, past);
         float w = exp(-pow(max(side - GATE, 0.), 2.) / .55); w *= w > .02 ? 1. : 0.;
         lit = max(lit, w * state[i].x); gate = max(gate, within);
-        float inside = smoothstep(0., F(11) + soft, -past) * smoothstep(0., F(11) + soft, y) * state[i].x * pour;
+        float inside = smoothstep(0., F(11) + soft, -past) * smoothstep(0., F(11) + soft, y) * state[i].x;
         if (inside > .002) poured += paint(i, vec2(across, y), soft) * inside * F(5) * (1. + F(9) * state[i].z);
       }
       float a = min(base, near), w = .011 + soft;
@@ -353,7 +354,8 @@ const ROOM_FRAGMENT = `
 // from the screen's -1 to 1 to a picture's 0 to 1
 const HALVES = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
 
-export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
+// base: the address of the extension's containers/ folder
+export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick): Stage {
     renderer.autoClear = false;
     const camera = new PerspectiveCamera(LENS, 1, 0.1, 80);
 
@@ -364,13 +366,15 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
     const spots = room ? ROOM_SPOTS : SPOTS;
     const suns: Readonly<Record<ContainerKind, Sun>> = { common: sunOf(spots, 'common'), rare: sunOf(spots, 'rare'), epic: sunOf(spots, 'epic'), legendary: sunOf(spots, 'legendary') };
     // the universe, in every look but the room
-    const space = room ? null : buildSpace(renderer, camera, tone, buffer, CONTAINER_KINDS.map((kind) => suns[kind]), pick.look);
+    const space = room ? null : buildSpace(renderer, base, camera, tone, buffer, CONTAINER_KINDS.map((kind) => suns[kind]), pick.look, pick.first);
     const states = CONTAINER_KINDS.map(() => new Vector4());
     // the room's fluid: the FLUID numbers, and how far each container's has swirled
     const fluid = [0, 1, 2].map((n) => new Vector4().fromArray(FLUID, n * 4));
-    // how full the doorways are: 0 until every model is loaded, then it pours in over about a second
-    const pouring = { value: 0 };
-    let poured = false;
+    // every container, key and planet is there
+    let complete = false;
+    // how fast the fluid flows. It fills the doorways from the first picture on (owner 2026-12-23: without it the room looked black for over
+    // a second), but stands still until then: the page stops for moments while the containers load, and flowing fluid showed each one
+    let flowing = 0;
     const swirled = CONTAINER_KINDS.map(() => 0);
     // the way each doorway stands from its container, in the room's own frame
     const doors = CONTAINER_KINDS.map((kind) => new Vector2(Math.sin(rad(spots[kind].way)), Math.cos(rad(spots[kind].way))));
@@ -403,7 +407,6 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
                       state: { value: states },
                       kinds: { value: CONTAINER_KINDS.map((kind) => new Vector3(...FIRES[kind])) },
                       fluid: { value: fluid },
-                      pour: pouring,
                       tone: { value: tone },
                       eye: { value: roomEye },
                       res: { value: buffer },
@@ -418,7 +421,6 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             transparent: true,
             depthWrite: false,
             toneMapped: false,
-            defines: space.defines,
             uniforms: {
                 ...space.eclipses,
                 ...onFloor,
@@ -427,7 +429,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
                 eye: { value: camera.position },
             },
             vertexShader: FLOOR_VERTEX,
-            fragmentShader: FLOOR_FRAGMENT,
+            fragmentShader: floorFragment(space.planets.length === 0),
         }),
     );
     const mirror = new Mesh(
@@ -447,6 +449,11 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         part.position.y = 0.001;
         floor.add(part);
     });
+    // the planet the screen opens on, as a ready picture, until the planets are built
+    if (space?.still) {
+        space.still.renderOrder = 0.5;
+        floor.add(space.still);
+    }
 
     // The four shadows are drawn one after another and each clears it first, so one depth buffer does for all (16 MB, not 64).
     const shadowDepth = new DepthTexture(SHADOW_DETAIL, SHADOW_DETAIL);
@@ -615,6 +622,40 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         renderer.shadowMap.autoUpdate = true;
     }
 
+    // The space look's planets, over the floor and under the containers' mirror. Their programs take the longest by far, so nothing but the
+    // first container's fall waits for them, and a ready picture stands for the one in front (owner 2026-12-23). Then each is drawn once: its
+    // first drawing would hold up that fall, and the next frame clears it before it is seen.
+    async function buildPlanets(): Promise<readonly ContainerKind[]> {
+        const planets = space?.planets ?? [];
+        if (planets.length === 0) return [];
+        for (const planet of planets) {
+            planet.visible = false;
+            planet.renderOrder = 0.5;
+            floor.add(planet);
+        }
+        await renderer.compileAsync(floor, camera);
+        const gl = renderer.getContext();
+        const failed = CONTAINER_KINDS.filter((_, i) => {
+            const planet = planets[i];
+            if (planet === undefined) return false;
+            const { currentProgram } = renderer.properties.get(planet.material) as { currentProgram?: { program: WebGLProgram } };
+            if (currentProgram !== undefined && gl.getProgramParameter(currentProgram.program, gl.LINK_STATUS) === true) return false;
+            floor.remove(planet);
+            (planet.material as ShaderMaterial).dispose();
+            return true;
+        });
+        for (const planet of planets) planet.visible = true;
+        renderer.render(floor, camera);
+        for (const planet of planets) planet.visible = false;
+        // the real one takes over from its picture
+        if (space?.still) {
+            floor.remove(space.still);
+            (space.still.material as ShaderMaterial).dispose();
+        }
+        space?.built();
+        return failed;
+    }
+
     const here = (kind: ContainerKind): boolean => kind === front && flyer.done() >= FALL_FROM;
 
     return {
@@ -648,6 +689,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
         fine: (kind) => Math.hypot(places[kind].at.x - camera.position.x, AIM - camera.position.y, places[kind].at.z - camera.position.z) < FINE,
         // the universe's and the floor's own programs, built beside the page's work
         ready: Promise.all([space?.ready, renderer.compileAsync(floor, camera)]),
+        planets: buildPlanets,
         surround(light) {
             for (const one of all) one.scene.environment = light;
         },
@@ -656,7 +698,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             flyer.arrive(kind);
             straight.reset();
             for (const one of all) {
-                one.sun.up = 0; // its eclipse lights up as the screen opens
+                one.sun.up = one.kind === kind ? 1 : 0; // lit from the first picture on (owner 2026-12-23: dark at first, it looked black)
                 one.shown = one.kind === kind;
                 one.pool.z = one.shown ? 1 : 0;
             }
@@ -730,7 +772,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             space?.move(dt);
             // the room's doorways: lit as the eclipses are, their fluid brighter and swirling faster with the lid open; the soft shadow under
             // each container. The room goes round the container being opened with the camera (not with the mouse's drift).
-            pouring.value = poured ? Math.min(1, pouring.value + dt / POUR_S) : 0;
+            if (complete) flowing = Math.min(1, flowing + dt / FLOW_S);
             const turned = straight.turn() + flyer.away().turn * MathUtils.clamp(straight.done(), 0, 1);
             pivot.set(spots[front].at[0], 0, spots[front].at[1]);
             swing.set(Math.cos(turned), Math.sin(turned));
@@ -739,7 +781,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
                 const { sun, pool } = places[kind];
                 const way = rad(spots[kind].way) - (kind === front ? turned : 0);
                 roomSpots[i]?.set(...spots[kind].at, Math.sin(way), Math.cos(way));
-                swirled[i] = ((swirled[i] ?? 0) + dt * (FLUID[4] ?? 0) * (1 + (FLUID[10] ?? 0) * sun.blaze)) % 1000;
+                swirled[i] = ((swirled[i] ?? 0) + dt * flowing * (FLUID[4] ?? 0) * (1 + (FLUID[10] ?? 0) * sun.blaze)) % 1000;
                 states[i]?.set(sun.up, pool.w, sun.blaze, swirled[i] ?? 0);
             });
             drawMirror(inSight(since, true));
@@ -750,7 +792,7 @@ export function buildRoom(renderer: WebGLRenderer, pick: RoomPick): Stage {
             for (const one of inSight(since, false).sort((a, b) => far(b) - far(a))) renderer.render(one.scene, one.camera);
         },
         loaded(done) {
-            poured ||= done;
+            complete ||= done;
         },
         free() {
             space?.free();

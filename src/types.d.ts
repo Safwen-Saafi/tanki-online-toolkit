@@ -323,6 +323,8 @@ interface KaspInjectorRecord {
     original: boolean;
     caughtBy: 'network rule' | null;
     gameFile: string | null;
+    // the files of the game's coloured key pictures (container_kinds.ts, colouredKeys)
+    keyPictures: readonly string[];
 }
 
 // Published by src/injector.ts, the page's world's first script (audit 2026-11-30, F-77): the extension's saved settings for the

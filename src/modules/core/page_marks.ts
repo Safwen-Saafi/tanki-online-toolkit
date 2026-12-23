@@ -13,7 +13,7 @@
 // Before any style is worked out in a frame it also marks the boxes round PLAY (data-kasp-play-box, F-80), so lobby_ui.css keeps
 // them still with a plain attribute rule instead of asking every div of the page whether it holds PLAY.
 
-import { CONTAINER_KINDS, tabKeyCount } from '../../container_kinds';
+import { CONTAINER_KINDS, colouredKey, tabKeyCount } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { GAME_CLASS, having } from '../../game_classes';
 import type { KaspLobbyCombos } from '../lobby/lobby_combos';
@@ -127,8 +127,8 @@ export function linkContainers(link: ContainersLink): void {
     // showing one picture set: the active one while the picked kind has keys, the grey one while it has none (read in the game's
     // code, build main.01e07fd1). The owner's design shows each kind's key picture in its tab, so the picked kind is written on
     // <html> as data-kasp-container-kind (the name's colour), a tab whose count is 0 gets data-kasp-empty (dimmed), and each tab gets
-    // its kind's key picture in --kasp-cn-key: the game's own address, the active one once seen. Only while that screen is on; a
-    // value is written only when it changes.
+    // its kind's key picture in --kasp-cn-key: always the active one, read off the page or found in the game's code (container_kinds.ts,
+    // colouredKey). Only while that screen is on; a value is written only when it changes.
     const cnNav = live(GAME_CLASS.containersNav);
     const cnKeys = live(GAME_CLASS.containersKeyImage);
     const KINDS = CONTAINER_KINDS;
@@ -152,7 +152,9 @@ export function linkContainers(link: ContainersLink): void {
             for (let i = 0; i < KINDS.length; i++) keyActive[i] = cnKeys[i]?.getAttribute('src') ?? keyActive[i];
         }
         for (let i = 0; i < tabs.length && i < KINDS.length; i++) {
-            const src = keyActive[i] ?? cnKeys[i]?.getAttribute('src');
+            const drawn = cnKeys[i]?.getAttribute('src');
+            if (typeof drawn === 'string') keyActive[i] ??= colouredKey(drawn, window.__kaspInjector?.keyPictures ?? []) ?? undefined;
+            const src = keyActive[i] ?? drawn;
             if (src === undefined || src === null || keyShown.get(tabs[i]) === src) continue;
             keyShown.set(tabs[i], src);
             (tabs[i] as HTMLElement).style.setProperty('--kasp-cn-key', `url("${src}")`);

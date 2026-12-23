@@ -10,6 +10,11 @@ export const CONTAINERS_LOOKS = ['eclipse', 'fluid', 'space'] as const;
 export type ContainersLook = (typeof CONTAINERS_LOOKS)[number];
 export const CONTAINERS_LOOK_KEY = 'kasp_containerslook';
 export const CONTAINERS_LOOK_FALLBACK: ContainersLook = 'eclipse';
+// The room's hue (degrees) for the game's own blue, and for the game colours (THEMES in injector.ts).
+export const BLUE_HUE = 208;
+export const ROOM_HUES = [BLUE_HUE, 330, 275, 345, 170, 30] as const;
+// The ready picture of the room's first view, in extension/containers/ (scripts/sky-pictures/): only the fluid look's walls take the game colour.
+export const viewFile = (look: ContainersLook, kind: ContainerKind, hue: number | null): string => `view-${look}-${kind}${look === 'fluid' ? `-${hue ?? BLUE_HUE}` : ''}.webp`;
 export const containersLookOf = (saved: string | null): ContainersLook => CONTAINERS_LOOKS.find((look) => look === saved) ?? CONTAINERS_LOOK_FALLBACK;
 
 // The switch that joins the same rewards on one card at the end of an opening (owner 2026-12-22, on by default; container_show.ts).
@@ -25,6 +30,17 @@ export type KeyMoment = 'back' | 'in' | 'seat' | 'lid' | 'shut';
 export function tabKeyCount(tab: Element | undefined): number | null {
     const count = parseInt(tab?.querySelector(':scope > span')?.textContent ?? '', 10);
     return Number.isNaN(count) ? null : count;
+}
+
+// The game draws all four keys coloured or all four grey, by the keys of the picked kind alone, so a kind with keys shows grey too when the
+// screen opens on one without any (owner 2026-12-23). colouredKeys: the coloured pictures' files, out of the game's own code.
+// colouredKey: a grey key picture's address with its coloured file in place, null when it is no grey key or its file is not known.
+export const colouredKeys = (code: string): string[] => [...new Set(code.match(/static\/images\/[a-z]+_key_active\.[0-9a-f]+\.png/g) ?? [])];
+export function colouredKey(address: string, files: readonly string[]): string | null {
+    const grey = /static\/images\/([a-z]+)_key_inactive\.[^/]*$/.exec(address);
+    if (grey === null) return null;
+    const file = files.find((one) => one.startsWith(`static/images/${grey[1]}_key_active.`));
+    return file === undefined ? null : address.slice(0, grey.index) + file;
 }
 
 // how long the magic entrance of a key plays (s), see containers_3d_magic.ts
