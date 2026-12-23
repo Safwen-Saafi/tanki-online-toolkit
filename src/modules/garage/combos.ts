@@ -14,8 +14,8 @@
 // It runs in a feature box (core/box.ts, build-plan 34f4), made at load and kept: its pauses and timers go through the box.
 // Switched off, the server messages in slices end, and an equip already running sends nothing more and reports back.
 import { startBox } from '../core/box';
-import { countProtections, rankProtections, readEnemies } from './battle_protections';
-import type { BattleEnemy } from './battle_protections';
+import { NO_TURRET, countProtections, percentAt, rankProtections, readEnemies } from './battle_protections';
+import type { BattleEnemy, TickProtection } from './battle_protections';
 import { CODE_SLOTS, CODE_VERSION, GAME_ID, LINE, decode, encode } from './combo_code';
 import { ask, collect, isObject, text } from './game_objects';
 import type { Raw } from './game_objects';
@@ -80,7 +80,8 @@ export interface KaspComboService {
 }
 
 // The battle that is loaded (build-plan 49b): its enemies, and for each turret family of the game the protection the game's own list
-// gives against it with its counts. best: the protections worth wearing, best first, by their property.
+// gives against it with its counts. protections (49c): the ones the enemies' turrets ask for, best first, owned or not, then the
+// player's others (Armadillo, mine and Spectrum first). slots: how many he may wear.
 export interface KaspBattleTurret {
     readonly base: string;
     readonly name: string;
@@ -93,11 +94,22 @@ export interface KaspBattleTurret {
     readonly shield: number;
 }
 
+// One protection for the Choose prots page: the part to equip, its strength now (%, null when the game's numbers are not there), the
+// turret it stops (null for Armadillo, mine and Spectrum), the enemies who use that turret with their kills, and its white icon.
+export interface KaspBattleProtection extends TickProtection {
+    readonly part: KaspComboPart;
+    readonly turret: string | null;
+    readonly percent: number | null;
+    readonly kills: number;
+    readonly icon: string | null;
+}
+
 export interface KaspBattle {
     readonly mode: string;
     readonly enemies: readonly BattleEnemy[];
     readonly turrets: readonly KaspBattleTurret[];
-    readonly best: readonly string[];
+    readonly protections: readonly KaspBattleProtection[];
+    readonly slots: number;
 }
 
 export type KaspComboCodeState = 'broken' | 'newer' | 'saved' | 'new';
@@ -117,6 +129,8 @@ export interface KaspComboSnapshot {
     readonly worn: string | null;
     readonly same: string | null;
     readonly views: ReadonlyMap<string, readonly KaspComboView[]>;
+    // the battle that is loaded (49c), from the same read of the garage; null outside one
+    readonly battle: KaspBattle | null;
 }
 
 // One part of a saved combo as it is now (31b): its name and picture read live from the game, whether the player still owns it
@@ -504,6 +518,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             worn: combos.find((c) => isWorn(c, now))?.id ?? null,
             same: known ? (combos.find((c) => sameLoadout(c, now))?.id ?? null) : null,
             views,
+            battle: battleOf(g),
         };
     }
 
@@ -779,6 +794,8 @@ export const kaspComboService: KaspComboService | undefined = (function () {
                     if (ok) free.add(slot);
                 }
             }
+            // only the slots the player has unlocked: the game throws above them
+            for (const slot of free) if (slot >= slotsOf(g)) free.delete(slot);
             const worn = new Set(now.filter((item): item is Raw => item !== null).map((item) => baseOf(g, item)));
             const missing = want.filter((w) => !worn.has(baseOf(g, w.item)));
             for (const w of want) if (worn.has(baseOf(g, w.item))) report('protection', nameOf(w.item, w.part), 'unchanged');
@@ -1108,11 +1125,30 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         return said.find((name) => name.endsWith('_RESISTANCE')) ?? null;
     }
 
+    // how many protections the player may wear: the slots he unlocked, 4 at most
+    function slotsOf(g: Garage): number {
+        const b = hook()?.battle ?? null;
+        const slots = b === null ? null : g.state[b.slots];
+        return typeof slots === 'number' ? Math.max(0, Math.min(4, slots)) : 4;
+    }
+
+    function percentOf(b: KaspBattleNames, item: Raw, property: string): number | null {
+        const params = item[b.params];
+        const value = collect(params, [b.paramProperty, b.paramValue]).find((p) => text(p[b.paramProperty]) === property);
+        const upgrade = isObject(params) ? params[b.upgrade] : null;
+        if (!isObject(params) || !isObject(upgrade) || value === undefined) return null;
+        return percentAt(value[b.paramStart], value[b.paramValue], params[b.level], upgrade[b.levels]);
+    }
+
     function battle(): KaspBattle | null {
+        const g = readGarage();
+        return g === null ? null : battleOf(g);
+    }
+
+    function battleOf(g: Garage): KaspBattle | null {
         const h = hook();
         const b = h?.battle ?? null;
-        const g = readGarage();
-        if (h === null || b === null || g === null) return null;
+        if (h === null || b === null) return null;
         // the game's list is by item id, one for each Mk: the first of the family it knows is the family's
         const turrets = new Map<string, { name: string; module: Raw | null }>();
         for (const item of g.items) {
@@ -1140,7 +1176,33 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             const count = property === null ? undefined : counts.get(property);
             return { base, name, property, protection: module === null ? null : text(module[g.names.name]), users: count?.users ?? 0, kills: count?.kills ?? 0, shield: count?.shield ?? 0 };
         });
-        return { mode: read.mode, enemies: read.enemies, turrets: views, best: rankProtections(counts) };
+        // each protection once, by what it is about: the player's strongest, or one he does not own
+        const mine = new Map<string, KaspBattleProtection>();
+        for (const item of g.items) {
+            if (categoryOf(g, item) !== PROTECTION) continue;
+            const property = propertyOf(b, item);
+            if (property === null) continue;
+            const count = counts.get(property);
+            const one: KaspBattleProtection = {
+                property,
+                part: partOf(g, item),
+                turret: views.find((t) => t.property === property)?.name ?? null,
+                percent: percentOf(b, item, property),
+                owned: item[g.names.owned] === true,
+                worn: item[g.names.mounted] === true,
+                users: count?.users ?? 0,
+                kills: count?.kills ?? 0,
+                icon: h.protectionIcons[property] ?? null,
+            };
+            const had = mine.get(property);
+            if (had === undefined || Number(one.owned) - Number(had.owned) > 0 || (one.owned === had.owned && (one.percent ?? 0) > (had.percent ?? 0))) mine.set(property, one);
+        }
+        const needed = rankProtections(counts).map((property) => mine.get(property)).filter((p): p is KaspBattleProtection => p !== undefined);
+        const place = (p: KaspBattleProtection): number => (NO_TURRET.includes(p.property) ? NO_TURRET.indexOf(p.property) : NO_TURRET.length);
+        const others = [...mine.values()]
+            .filter((p) => p.owned && p.users === 0)
+            .sort((x, y) => place(x) - place(y) || (x.turret ?? x.part.name).localeCompare(y.turret ?? y.part.name));
+        return { mode: read.mode, enemies: read.enemies, turrets: views, protections: [...needed, ...others], slots: slotsOf(g) };
     }
 
     // switched off: the game's server messages run whole again

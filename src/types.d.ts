@@ -386,7 +386,9 @@ interface KaspComboNames {
 // The game's names for the battle's players (build-plan 49b), read by the injector beside the garage's (battleNames). In the store's
 // state: user, statistics, users. In users, each by player id: teams, stats (kills), tanks (the turret worn), resistances; online is
 // the set of the players still there. In the garage: modules, the game's own map from a turret's item id to the
-// protection against it, whose params hold the property it is about ("RAILGUN_RESISTANCE"). get and has: a game map's and set's own.
+// protection against it, whose params hold the property it is about ("RAILGUN_RESISTANCE") with its value
+// at the first and the last level (paramStart, paramValue), the level it is at and, in their upgrade, how many levels there are; slots:
+// how many protections the player may wear. get and has: a game map's and set's own.
 interface KaspBattleNames {
     readonly user: string;
     readonly statistics: string;
@@ -409,6 +411,11 @@ interface KaspBattleNames {
     readonly params: string;
     readonly paramProperty: string;
     readonly paramValue: string;
+    readonly paramStart: string;
+    readonly level: string;
+    readonly upgrade: string;
+    readonly levels: string;
+    readonly slots: string;
     readonly get: string;
     readonly has: string;
 }
@@ -419,6 +426,8 @@ interface KaspCombosHook {
     readonly names: KaspComboNames;
     // the game's own pictures (addresses read from its bundle), null when not found
     readonly icons: Readonly<Record<'standardSkin' | 'standardShot' | 'noAugment' | 'noAugmentHull' | 'locked', string | null>>;
+    // the game's white protection icons, by the protection's own word
+    readonly protectionIcons: Readonly<Record<string, string | null>>;
     readonly garage: () => unknown;
     // the names to read the battle with (null when one was not found: the combos work without it), and the store's whole state
     readonly battle: KaspBattleNames | null;

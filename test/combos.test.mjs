@@ -18,6 +18,7 @@ const part = (id, name) => ({ id, base: id, name, picture: null });
 
 let sent;
 let garage;
+let state;
 let service;
 let codes;
 const saved = () => JSON.parse(globalThis.localStorage.getItem('kasp_combos')).combos;
@@ -47,7 +48,7 @@ before(async () => {
     globalThis.postMessage = () => {};
     globalThis.__kaspPage = { isOn: () => true, language: () => 'EN' };
     globalThis.__kaspCombos = {
-        names: NAMES, icons: {}, battle: null, state: () => null, garage: () => garage,
+        names: NAMES, icons: {}, protectionIcons: { RAILGUN_RESISTANCE: 'https://s.eu.tankionline.com/static/images/railgun_resistance.1.svg' }, battle: null, state: () => state, garage: () => garage,
         mount: act('mount'), protect: act('protect'), unprotect: act('unprotect'), select: quiet, loadDevices: quiet,
         removeDevice: act('remove'), insertDevice: act('insert'), skin: act('skin'), shot: act('shot'), load: quiet,
     };
@@ -57,6 +58,8 @@ before(async () => {
 
 beforeEach(() => {
     sent = [];
+    state = null;
+    globalThis.__kaspCombos.battle = null;
     garage = {
         isLoaded: true, delay: '0',
         items: [item('10', 'WEAPON', 'Railgun'), item('11', 'WEAPON', 'Smoky', true), item('20', 'ARMOR', 'Hornet', true), item('30', PROT, 'Falcon'), item('31', PROT, 'Dolphin'), item('32', PROT, 'Owl', true, 0)],
@@ -129,4 +132,61 @@ test('an old file with protections adds its combo', async () => {
     const file = new Blob([JSON.stringify({ app: 'tanki-online-toolkit-combos', v: 1, exported: '', combos, check })]);
     assert.deepEqual(await service.importFile(file), { ok: true, added: 2, known: 0, broken: 0 });
     assert.deepEqual(saved().map((c) => [c.name, 'protections' in c]), [['Old one', false], ['No prots', false]]);
+});
+
+// the battle's names, each its own word, and a battle against two Railguns and a Smoky
+const BATTLE = Object.fromEntries(
+    ['user', 'statistics', 'users', 'userId', 'loaded', 'mode', 'online', 'teams', 'stats', 'tanks', 'resistances', 'kills', 'statUser', 'weapon', 'weaponBase', 'percent', 'property',
+        'modules', 'params', 'paramProperty', 'paramValue', 'paramStart', 'level', 'upgrade', 'levels', 'slots', 'get', 'has'].map((n) => [n, n]),
+);
+function inBattle(slots = 4) {
+    const about = (it, property, level) => ({ ...it, params: { level, upgrade: { levels: 45, list: [{ paramProperty: property, paramStart: 5, paramValue: 50 }] } } });
+    const kinds = { 30: ['RAILGUN_RESISTANCE', 45], 31: ['SMOKY_RESISTANCE', 20], 32: ['GAUSS_RESISTANCE', 45] };
+    garage.items = garage.items.map((it) => (kinds[it.id] === undefined ? it : about(it, ...kinds[it.id])));
+    garage.items.push({ ...about(item('34', PROT, 'Armadillo'), 'CRITICAL_RESISTANCE', 0) }, { ...about(item('35', PROT, 'Fox'), 'FIREBIRD_RESISTANCE', 0), owned: false });
+    garage.modules = new Map([['10', '30'], ['11', '31']]);
+    garage.slots = slots;
+    const foes = [['a', '10', 4], ['b', '10', 2], ['c', '11', 1]];
+    globalThis.__kaspCombos.battle = BATTLE;
+    state = {
+        user: { userId: 'me' },
+        statistics: { loaded: true, mode: 'CTF' },
+        users: {
+            online: new Set(['me', ...foes.map(([id]) => id)]),
+            teams: new Map([['me', 'TEAM_A'], ...foes.map(([id]) => [id, 'TEAM_B'])]),
+            stats: new Map(foes.map(([id, , kills]) => [id, { statUser: id, kills }])),
+            tanks: new Map(foes.map(([id, weapon]) => [id, { weapon, weaponBase: weapon }])),
+            resistances: new Map([['a', [{ percent: 50, property: 'SMOKY_RESISTANCE' }]]]),
+        },
+    };
+}
+
+test('in a battle the snapshot carries the needed protections first, with their strength, then the other owned ones', () => {
+    inBattle();
+    const { battle } = service.snapshot();
+    assert.deepEqual(battle.protections.map((p) => [p.part.name, p.turret, p.percent, p.users, p.kills, p.owned, p.worn]), [
+        ['Falcon', 'Railgun', 50, 2, 6, true, false],
+        ['Dolphin', 'Smoky', 25, 1, 1, true, false],
+        ['Armadillo', null, 5, 0, 0, true, false],
+        ['Owl', null, 50, 0, 0, true, true],
+    ]);
+    assert.match(battle.protections[0].icon, /railgun_resistance/);
+    assert.equal(battle.protections[1].icon, null);
+    assert.equal(battle.turrets.find((t) => t.name === 'Smoky').shield, 1);
+    assert.equal(battle.turrets.find((t) => t.name === 'Railgun').shield, 0);
+});
+
+test('outside a battle the snapshot has none', () => {
+    assert.equal(service.snapshot().battle, null);
+    inBattle();
+    state.statistics.loaded = false;
+    assert.equal(service.snapshot().battle, null);
+});
+
+test('an equip never puts a protection in a slot the player has not unlocked', async () => {
+    inBattle(1);
+    save(combo());
+    const report = await service.equip('one', [part('30', 'Falcon'), part('31', 'Dolphin')]);
+    assert.deepEqual(sent, ['mount 10', 'unprotect 32', 'protect 30 in 0']);
+    assert.equal(report.parts.find((p) => p.name === 'Dolphin').status, 'failed');
 });

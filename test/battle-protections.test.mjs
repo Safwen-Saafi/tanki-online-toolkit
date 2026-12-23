@@ -90,6 +90,39 @@ test('no battle loaded, or a state of another shape, reads as no battle', () => 
     for (const state of [null, undefined, 5, {}, { user: {}, statistics: null, users: {} }]) assert.equal(battle.readEnemies(state, NAMES, family), null);
 });
 
+const prot = (property, over = {}) => ({ property: `${property}_RESISTANCE`, owned: true, worn: false, users: 0, ...over });
+const words = (ticks) => ticks.map((t) => t.replace('_RESISTANCE', ''));
+
+test('the page opens with a worn Armadillo, then the best owned, then what is worn, never over the slots', () => {
+    const list = [prot('RAILGUN', { users: 2 }), prot('SMOKY', { users: 1, owned: false }), prot('TWINS', { users: 1 }), prot('CRITICAL', { worn: true }), prot('SHAFT', { worn: true }), prot('FREEZE', { worn: true }), prot('MINE')];
+    assert.deepEqual(words(battle.startingTicks(list, 4)), ['CRITICAL', 'RAILGUN', 'TWINS', 'SHAFT']);
+    assert.deepEqual(words(battle.startingTicks(list, 2)), ['CRITICAL', 'RAILGUN']);
+    assert.deepEqual(battle.startingTicks(list, 0), []);
+    const many = ['A', 'B', 'C', 'D', 'E'].map((p) => prot(p, { users: 1 }));
+    assert.deepEqual(words(battle.startingTicks(many, 4)), ['A', 'B', 'C', 'D']);
+});
+
+test('a worn Spectrum stays ticked only when the battle asks for nothing else', () => {
+    const spectrum = prot('ALL', { worn: true });
+    assert.deepEqual(words(battle.startingTicks([prot('RAILGUN'), spectrum], 4)), ['ALL']);
+    assert.deepEqual(words(battle.startingTicks([prot('RAILGUN', { users: 1 }), spectrum], 4)), ['RAILGUN']);
+});
+
+test('a click ticks and unticks, stops at the slots, and Spectrum goes alone', () => {
+    assert.deepEqual(battle.clickTick(['A', 'B'], 'A', 4), ['B']);
+    assert.deepEqual(battle.clickTick(['A', 'B'], 'C', 4), ['A', 'B', 'C']);
+    assert.deepEqual(battle.clickTick(['A', 'B'], 'C', 2), ['A', 'B']);
+    assert.deepEqual(battle.clickTick(['A', 'B', 'C', 'D'], 'ALL_RESISTANCE', 4), ['ALL_RESISTANCE']);
+    assert.deepEqual(battle.clickTick(['ALL_RESISTANCE'], 'A', 4), ['A']);
+});
+
+test('the percent grows with the level, and is unknown when a number is missing', () => {
+    assert.equal(battle.percentAt(5, 50, 45, 45), 50);
+    assert.equal(battle.percentAt(5, 50, 0, 45), 5);
+    assert.equal(battle.percentAt(5, 50, 20, 45), 25);
+    for (const bad of [[undefined, 50, 1, 45], [5, 50, null, 45], [5, 50, 1, 0]]) assert.equal(battle.percentAt(...bad), null);
+});
+
 const namesIn = (run) => /window\.__kaspCombos=.*?,battle:(null|\{[^}]*\}),state:/.exec(run.patchedCode)?.[1];
 
 test('in the saved game file every battle name is found, and fits the way the game reads the same lists', { skip }, async () => {
@@ -101,6 +134,14 @@ test('in the saved game file every battle name is found, and fits the way the ga
     // the game's battle tab makes each row from these very lists
     for (const list of [n.tanks, n.resistances, n.teams]) assert.ok(code.includes(`.${n.users}.${list}.${n.get}(`), `${list} is not read by ${n.get}`);
     assert.ok(code.includes(`.${n.users}.${n.online}.${n.has}(`));
+    // every protection a turret has gets its icon, under the game's own word for it
+    const icons = JSON.parse(/,protectionIcons:(\{[^}]*\})/.exec(run.patchedCode)[1]);
+    const properties = [...new Set([...code.matchAll(/new [\w$]+\("([A-Z_]+_RESISTANCE)",\d+\)/g)].map((m) => m[1]))];
+    for (const [property, address] of Object.entries(icons)) {
+        assert.ok(properties.includes(property), `${property} is no word of the game`);
+        assert.match(address, /^https:\/\/[a-z0-9.-]*tankionline\.com\/static\/images\/[a-z_]+\.[0-9a-f]+\.svg$/);
+    }
+    assert.equal(Object.keys(icons).length, 20);
 });
 
 test('a battle the injector does not know leaves the combos in, with one warning', { skip }, async () => {

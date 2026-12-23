@@ -77,3 +77,49 @@ export function readEnemies(state: unknown, n: KaspBattleNames, familyOf: (id: s
     }
     return { mode, enemies };
 }
+
+// ---- the Choose prots page (build-plan 49c) ----
+
+// Armadillo, mine and Spectrum: about no turret, so they come first among the others and have no numbers
+export const ARMADILLO = 'CRITICAL_RESISTANCE';
+export const NO_TURRET: readonly string[] = [ARMADILLO, 'MINE_RESISTANCE', EVERY_TURRET];
+
+// What the page's ticks need to know of a protection of the player's
+export interface TickProtection {
+    readonly property: string;
+    readonly owned: boolean;
+    readonly worn: boolean;
+    // the enemies whose turret it stops
+    readonly users: number;
+}
+
+// How strong a protection is at its level (%), as the game works it out; null when a number is missing
+export function percentAt(first: unknown, last: unknown, level: unknown, levels: unknown): number | null {
+    if (typeof first !== 'number' || typeof last !== 'number' || typeof level !== 'number' || typeof levels !== 'number' || levels <= 0) return null;
+    const value = Math.round(first + ((last - first) * level) / levels);
+    return Number.isFinite(value) ? value : null;
+}
+
+// The ticks the page opens with, at most `slots`: a worn Armadillo, then the best the player owns (`list` is best first), then what is
+// worn now in the places left, so putting them on takes nothing off for nothing. Spectrum only goes on alone, so a worn one stays only
+// when nothing else is ticked.
+export function startingTicks(list: readonly TickProtection[], slots: number): string[] {
+    const wanted = [
+        ...list.filter((p) => p.worn && p.property === ARMADILLO),
+        ...list.filter((p) => p.owned && p.users > 0),
+        ...list.filter((p) => p.worn && p.property !== EVERY_TURRET),
+    ];
+    const ticks = [...new Set(wanted.map((p) => p.property))].slice(0, slots);
+    if (ticks.length > 0) return ticks;
+    return list.some((p) => p.worn && p.property === EVERY_TURRET) ? [EVERY_TURRET] : [];
+}
+
+// The ticks after a click on one: off when it was on; Spectrum alone, and gone when another is ticked; nothing when all places are taken
+export function clickTick(ticks: readonly string[], property: string, slots: number): string[] {
+    if (ticks.includes(property)) return ticks.filter((p) => p !== property);
+    if (property === EVERY_TURRET) return slots > 0 ? [property] : [];
+    const others = ticks.filter((p) => p !== EVERY_TURRET);
+    return others.length < slots ? [...others, property] : [...ticks];
+}
+
+export const goesAlone = (property: string): boolean => property === EVERY_TURRET;

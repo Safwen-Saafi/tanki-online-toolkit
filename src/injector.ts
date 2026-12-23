@@ -3226,7 +3226,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         };
         const N = '[\\w$]+';
         const states = [...code.matchAll(/return"Garage\(([^}]*?)"\}/g)].filter((m) => m[1].includes('mountedItems='));
-        const modules = states.length === 1 ? fieldsOf(states[0][1])['weaponToResistanceModule'] : undefined;
+        const state = states.length === 1 ? fieldsOf(states[0][1]) : {};
+        const modules = state['weaponToResistanceModule'];
         const all = classFields(code, 'TOState');
         const user = classFields(code, 'User');
         const stats = classFields(code, 'BattleStatistics');
@@ -3236,6 +3237,9 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const resistance = classFields(code, 'TankResistance', true);
         const property = classFields(code, 'PropertyData', true);
         const items = classFields(code, 'GarageItem');
+        const upgrade = classFields(code, 'UpgradableItemParams');
+        const levels = classFields(code, 'UpgradeParamsData', true);
+        if (upgrade === null || levels === null) return skip('levels');
         if (all === null || user === null || stats === null || users === null || score === null || tank === null || resistance === null || property === null || items === null) return skip('classes');
         if (all['garage'] !== slice || modules === undefined) return skip('place');
         const get = exactlyOne(code, new RegExp(`\\.${asPattern(modules)}\\.(${N})\\(${N}\\.${asPattern(garage.id)}\\)`, 'g'));
@@ -3263,6 +3267,11 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             params: items['upgradeableParams'],
             paramProperty: property['property'],
             paramValue: property['finalValue'],
+            paramStart: property['initialValue'],
+            level: upgrade['currentLevel'],
+            upgrade: upgrade['upgradeParams'],
+            levels: levels['upgradeLevelsCount'],
+            slots: state['unlockedProtectionSlots'],
             get: get[1],
             has: [...has][0],
         };
@@ -3413,8 +3422,17 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                 return [key, publicPath === null || path === undefined ? null : publicPath + path];
             }),
         );
+        // The game's white protection icons (build-plan 49c), by the protection's own word (RAILGUN_RESISTANCE). Their files carry the
+        // turret's name; three are named otherwise than the protection. One not found: that tile shows the protection's own picture.
+        const renamed: Readonly<Record<string, string>> = { CRIT: 'CRITICAL', HAMMER: 'SHOTGUN', VULCAN: 'MACHINE_GUN' };
+        const protectionIcons = Object.fromEntries(
+            [...code.matchAll(/"(static\/images\/([a-z_]+)_resistance\.[0-9a-f]{6,}\.svg)"/g)].map(([, file, name]) => {
+                const word = name.toUpperCase();
+                return [`${renamed[word] ?? word}_RESISTANCE`, publicPath === null ? null : publicPath + file];
+            }),
+        );
         const text =
-            `window.__kaspCombos={names:${JSON.stringify(names)},icons:${JSON.stringify(icons)},` +
+            `window.__kaspCombos={names:${JSON.stringify(names)},icons:${JSON.stringify(icons)},protectionIcons:${JSON.stringify(protectionIcons)},` +
             `garage:function(){try{return ${store}.${root}.${slice}}catch(e){return null}},` +
             `battle:${JSON.stringify(battle)},` +
             `state:function(){try{return ${store}.${root}}catch(e){return null}},` +

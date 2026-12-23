@@ -1225,6 +1225,265 @@ html[data-kasp-showroom-floor] #kasp-combos {
         opacity: 0.4;
         cursor: default;
     }
+
+    /* ---------- in a battle (build-plan 49c) ---------- */
+
+    /* the column's two pages, the combo and Choose prots (the owner's pick of blueprint/reference/combo-ideas/recommended-prots.html):
+       in the same place, one of them not shown, so the column has the size of the taller one and nothing jumps between them. The
+       height each may take is the column's most (100vh - 19em) without its padding and border. */
+    & .kasp-cb-col.kasp-cb-pages {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    & .kasp-cb-page {
+        grid-area: 1 / 1;
+        min-width: 0;
+        max-height: calc(100vh - 21.4em);
+        display: flex;
+        flex-direction: column;
+        gap: 0.6em;
+    }
+
+    & .kasp-cb-page.kasp-cb-away {
+        visibility: hidden;
+    }
+
+    /* the combo's page fills the height too: its turret and hull cards share what is left */
+    & .kasp-cb-page .kasp-cb-owner {
+        flex: 1 0 auto;
+    }
+
+    & .kasp-cb-page .kasp-cb-side {
+        justify-content: center;
+    }
+
+    /* the Choose prots button: a small arrow after its word (it opens a page) */
+    & .kasp-cb-choose::after {
+        content: "";
+        display: inline-block;
+        width: 0.5em;
+        height: 0.5em;
+        margin-left: 0.7em;
+        border-right: 3px solid;
+        border-top: 3px solid;
+        translate: 0 -0.1em;
+        rotate: 45deg;
+    }
+
+    & .kasp-cb-choose[disabled]::after {
+        display: none;
+    }
+
+    & .kasp-cb-choicetop {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 0.8em;
+    }
+
+    & .kasp-cb-choicehead {
+        min-width: 0;
+    }
+
+    & .kasp-cb-choicehead .kasp-cb-cap {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    & .kasp-cb-back {
+        flex: none;
+        width: 2.6em;
+        height: 2.6em;
+        padding: 0;
+        display: grid;
+        place-items: center;
+        border-radius: 0.7em;
+        border: 1px solid var(--kasp-gl-edge);
+        background: rgb(255 255 255 / 0.06);
+    }
+
+    & .kasp-cb-back:hover {
+        border-color: var(--kasp-gl-edge-hover);
+    }
+
+    & .kasp-cb-back::before {
+        content: "";
+        width: 0.6em;
+        height: 0.6em;
+        border-left: 3px solid #fff;
+        border-bottom: 3px solid #fff;
+        translate: 0.12em 0;
+        rotate: 45deg;
+    }
+
+    /* a box's caption with the ticked count at its right */
+    & .kasp-cb-choiceline {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.8em;
+        margin-bottom: 0.55em;
+    }
+
+    & .kasp-cb-count {
+        flex: none;
+        font-size: 0.85em;
+        color: var(--kasp-cb-green);
+    }
+
+    & .kasp-cb-needed {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.45em;
+    }
+
+    & .kasp-cb-others {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0.35em;
+    }
+
+    /* a protection: its white icon, the turret it stops, and on the needed ones its strength and the enemies' numbers */
+    & .kasp-cb-prot {
+        position: relative;
+        min-width: 0;
+        padding: 0 0.2em;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        border: 0;
+        border-radius: 0.6em;
+        background: rgb(0 0 0 / 0.22);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    }
+
+    & .kasp-cb-prot:hover {
+        box-shadow: inset 0 0 0 1px var(--kasp-gl-edge-hover);
+    }
+
+    & .kasp-cb-needed .kasp-cb-prot {
+        height: 6em;
+        gap: 0.25em;
+    }
+
+    & .kasp-cb-others .kasp-cb-prot {
+        height: 3.3em;
+        gap: 0.2em;
+    }
+
+    & .kasp-cb-prot img {
+        width: 2em;
+        height: 2em;
+        object-fit: contain;
+    }
+
+    & .kasp-cb-others .kasp-cb-prot img {
+        width: 1.25em;
+        height: 1.25em;
+    }
+
+    & .kasp-cb-prot :is(b, small) {
+        max-width: 100%;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    & .kasp-cb-prot b {
+        font-size: 0.82em;
+        font-weight: 700;
+    }
+
+    & .kasp-cb-prot em {
+        font-style: normal;
+        font-weight: 500;
+        color: var(--kasp-cb-muted);
+    }
+
+    & .kasp-cb-others .kasp-cb-prot b {
+        font-size: 0.6em;
+        font-weight: 500;
+        color: var(--kasp-cb-muted);
+    }
+
+    & .kasp-cb-prot small {
+        font-size: 0.75em;
+        color: var(--kasp-cb-muted);
+    }
+
+    & .kasp-cb-prot strong {
+        color: #fff;
+    }
+
+    & .kasp-cb-prot.kasp-cb-on {
+        background: rgb(118 255 51 / 0.12);
+        box-shadow: inset 0 0 0 2px var(--kasp-cb-green);
+    }
+
+    & .kasp-cb-prot.kasp-cb-on::after {
+        content: "";
+        position: absolute;
+        right: 0.4em;
+        top: 0.4em;
+        width: 0.95em;
+        height: 0.95em;
+        background: var(--kasp-cb-green);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='4'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M4 12l5 5L20 6' fill='none' stroke='black' stroke-width='4'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-others .kasp-cb-prot.kasp-cb-on::after {
+        right: 0.25em;
+        top: 0.25em;
+        width: 0.7em;
+        height: 0.7em;
+    }
+
+    /* every place taken, or not owned: a click does nothing */
+    & .kasp-cb-prot:is(.kasp-cb-shut, .kasp-cb-gone) {
+        opacity: 0.45;
+        cursor: default;
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    }
+
+    /* the shield on a combo's card, left of the worn tick: how many enemies are protected against its turret (0 green, 1 and 2
+       yellow, more red); the name ends before it */
+    & .kasp-cb-shield {
+        position: absolute;
+        right: 3.1em;
+        top: 0.8em;
+        height: 1.86em;
+        box-sizing: border-box;
+        padding: 0 0.64em 0 0.5em;
+        display: flex;
+        align-items: center;
+        gap: 0.36em;
+        border-radius: 0.93em;
+        font-size: 0.875em;
+        font-weight: 800;
+        background: rgb(6 14 26 / 0.85);
+        box-shadow: inset 0 0 0 1px currentColor;
+    }
+
+    & .kasp-cb-shield::before {
+        content: "";
+        width: 0.93em;
+        height: 1.07em;
+        background: currentColor;
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l9 3v8c0 6-4 9.5-9 11-5-1.5-9-5-9-11V4z'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1l9 3v8c0 6-4 9.5-9 11-5-1.5-9-5-9-11V4z'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
+    & .kasp-cb-shield-none { color: var(--kasp-cb-green); }
+    & .kasp-cb-shield-few { color: var(--kasp-cb-yellow); }
+    & .kasp-cb-shield-many { color: var(--kasp-cb-red); }
+
+    & .kasp-cb-card.kasp-cb-shielded b {
+        right: 5.9em;
+    }
 }
 
 @property --kasp-cb-left {
