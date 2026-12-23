@@ -349,32 +349,21 @@ html[data-kasp-showroom-floor] #kasp-combos {
         text-overflow: ellipsis;
     }
 
-    /* the equipment and the protections side by side, as tall as each other */
-    & .kasp-cb-pair {
-        flex: none;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 0.6em;
-    }
-
-    /* the equipment: grenade and drone side by side, the paint across under them, filling the card; each its picture over its name */
+    /* the equipment: grenade, drone and paint in one row across the card; each its picture over its name */
     & .kasp-cb-gear {
-        display: flex;
-        flex-direction: column;
+        flex: none;
     }
 
     & .kasp-cb-tiles {
-        flex: 1;
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        grid-template-rows: 1fr 1fr;
+        grid-template-columns: repeat(3, 1fr);
         gap: 0.4em;
     }
 
     & .kasp-cb-tile {
         position: relative;
         min-width: 0;
-        min-height: 3.3em;
+        min-height: 4.2em;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -383,10 +372,6 @@ html[data-kasp-showroom-floor] #kasp-combos {
         padding: 0.3em;
         border-radius: 0.55em;
         background: rgb(0 0 0 / 0.18);
-    }
-
-    & .kasp-cb-tile.kasp-cb-paint {
-        grid-column: 1 / -1;
     }
 
     & .kasp-cb-tile img {
@@ -404,61 +389,6 @@ html[data-kasp-showroom-floor] #kasp-combos {
         text-overflow: ellipsis;
     }
 
-    /* the protections: the game's 4 slots in two rows, filling the card; each only its picture, big */
-    & .kasp-cb-prots {
-        display: flex;
-        flex-direction: column;
-    }
-
-    & .kasp-cb-slots {
-        flex: 1;
-        display: grid;
-        grid-template-columns: 1fr 1fr;
-        grid-template-rows: 1fr 1fr;
-        gap: 0.4em;
-    }
-
-    & .kasp-cb-slot {
-        position: relative;
-        min-height: 3.3em;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border-radius: 0.55em;
-        background: rgb(0 0 0 / 0.18);
-    }
-
-    & .kasp-cb-slot img {
-        width: 78%;
-        height: 78%;
-        object-fit: contain;
-    }
-
-    /* the switch off: the slots dimmed (the switch and the title stay) */
-    & .kasp-cb-prots.kasp-cb-off .kasp-cb-slots {
-        opacity: 0.4;
-        filter: grayscale(1);
-        transition: opacity 0.2s ease;
-    }
-
-    /* the card's title with the Equip protections switch on its right */
-    & .kasp-cb-captop {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 0.5em;
-        margin-bottom: 0.55em;
-    }
-
-    & .kasp-cb-captop .kasp-cb-switch {
-        font-size: 0.78em;
-    }
-
-    & .kasp-cb-slot.kasp-cb-free {
-        background: none;
-        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
-    }
-
     /* standard and locked: the game's own picture, the word muted */
     & :is(.kasp-cb-chip, .kasp-cb-tile):is(.kasp-cb-standard, .kasp-cb-locked) b {
         color: var(--kasp-cb-muted);
@@ -469,7 +399,7 @@ html[data-kasp-showroom-floor] #kasp-combos {
         box-sizing: border-box;
     }
 
-    & :is(.kasp-cb-chip, .kasp-cb-main, .kasp-cb-mainname, .kasp-cb-slot, .kasp-cb-tile).kasp-cb-gone {
+    & :is(.kasp-cb-chip, .kasp-cb-main, .kasp-cb-mainname, .kasp-cb-tile).kasp-cb-gone {
         opacity: 0.45;
     }
 
@@ -482,7 +412,7 @@ html[data-kasp-showroom-floor] #kasp-combos {
         background: currentColor;
     }
 
-    & :is(.kasp-cb-chip, .kasp-cb-main, .kasp-cb-slot, .kasp-cb-tile) > .kasp-cb-dot {
+    & :is(.kasp-cb-chip, .kasp-cb-main, .kasp-cb-tile) > .kasp-cb-dot {
         position: absolute;
         right: 0.35em;
         top: 0.35em;
@@ -523,47 +453,6 @@ html[data-kasp-showroom-floor] #kasp-combos {
     & .kasp-cb-sum b {
         font-weight: 700;
         color: #fff;
-    }
-
-    & .kasp-cb-switch {
-        display: flex;
-        align-items: center;
-        gap: 0.7em;
-        padding: 0;
-        border: 0;
-        background: none;
-        font-size: 0.9em;
-        text-align: left;
-    }
-
-    & .kasp-cb-switch i {
-        flex: none;
-        position: relative;
-        width: 2.4em;
-        height: 1.3em;
-        border-radius: 0.65em;
-        background: rgb(255 255 255 / 0.18);
-        transition: background 0.2s ease;
-    }
-
-    & .kasp-cb-switch i::after {
-        content: "";
-        position: absolute;
-        left: 0.15em;
-        top: 0.15em;
-        width: 1em;
-        height: 1em;
-        border-radius: 50%;
-        background: #fff;
-        transition: transform 0.2s ease;
-    }
-
-    & .kasp-cb-switch[aria-checked="true"] i {
-        background: var(--kasp-cb-green);
-    }
-
-    & .kasp-cb-switch[aria-checked="true"] i::after {
-        transform: translateX(1.1em);
     }
 
     & .kasp-cb-actions {

@@ -51,7 +51,6 @@ startBox('combos-screen', (feature) => {
         deleteTitle: 'Delete combo',
         deleteText: 'Delete “{name}”? This cannot be undone.',
         cancel: 'Cancel',
-        protectionsToo: 'Equip protections too',
         empty: 'No combos yet',
         emptyHint: 'Put on what you like, then press Save on the first card.',
         notOwned: 'not owned',
@@ -75,9 +74,7 @@ startBox('combos-screen', (feature) => {
         augment: 'Augment',
         skin: 'Skin',
         turretShot: 'Shot colour',
-        protection: 'Protection',
         gear: 'Equipment',
-        protections: 'Protections',
         export: 'Export',
         import: 'Import',
         exportTip: 'Save this combo in a file',
@@ -134,7 +131,6 @@ startBox('combos-screen', (feature) => {
         deleteTitle: 'Удалить комбо',
         deleteText: 'Удалить «{name}»? Вернуть его будет нельзя.',
         cancel: 'Отмена',
-        protectionsToo: 'Ставить и модули защиты',
         empty: 'Комбо пока нет',
         emptyHint: 'Собери танк как нравится и нажми «Сохранить» на первой карточке.',
         notOwned: 'нет в гараже',
@@ -158,9 +154,7 @@ startBox('combos-screen', (feature) => {
         augment: 'Устройство',
         skin: 'Скин',
         turretShot: 'Цвет выстрела',
-        protection: 'Модуль защиты',
         gear: 'Снаряжение',
-        protections: 'Модули защиты',
         export: 'Экспорт',
         import: 'Импорт',
         exportTip: 'Сохранить это комбо в файл',
@@ -201,15 +195,14 @@ startBox('combos-screen', (feature) => {
     const say = (key: string): string => ((page?.language() ?? 'EN') === 'RU' ? RU : EN)[key] ?? key;
 
     // the column's parts (the owner's design C, 2026-12-01): one card per group, names only (no kind words). The turret and the hull
-    // big, with their augment, skin and shot colour as chips under them; then, side by side, the equipment as a list of three and the
-    // protections as the game's 4 slots, each only its picture, big, filling its card.
+    // big, with their augment, skin and shot colour as chips under them; then the equipment, three tiles in a row. No
+    // protections: a combo has none (build-plan 49b).
     const OWNERS = [
         { slot: 'turret', extras: ['turretAugment', 'turretSkin', 'turretShot'] },
         { slot: 'hull', extras: ['hullAugment', 'hullSkin'] },
     ] as const;
     const GEAR: readonly string[] = ['grenade', 'drone', 'paint'];
-    const PROTECTION_SLOTS = 4;
-    const SHOWN: readonly string[] = [...OWNERS.flatMap((o) => [o.slot, ...o.extras]), ...GEAR, 'protection'];
+    const SHOWN: readonly string[] = [...OWNERS.flatMap((o) => [o.slot, ...o.extras]), ...GEAR];
     const KIND: Readonly<Record<string, string>> = { turretAugment: 'augment', hullAugment: 'augment', turretSkin: 'skin', hullSkin: 'skin' };
 
     let screen: HTMLDivElement | null = null;
@@ -441,7 +434,7 @@ startBox('combos-screen', (feature) => {
         // a locked slot (no skins or shot colours at all) has nothing of its own to change: it shows its turret's or hull's dot
         const did = (v: KaspComboView): KaspComboReportPart | undefined => {
             const slot = v.state === 'locked' ? (v.slot.startsWith('turret') ? 'turret' : 'hull') : v.slot;
-            return done.find((p) => p.slot === slot && (slot !== 'protection' || p.name === v.name));
+            return done.find((p) => p.slot === slot);
         };
         const dot = (v: KaspComboView, into: HTMLElement): void => {
             const d = did(v);
@@ -478,8 +471,7 @@ startBox('combos-screen', (feature) => {
             card.append(head, side);
             cards.append(card);
         }
-        // the equipment and the protections, side by side
-        const pair = el('div', 'kasp-cb-pair');
+        // the equipment
         const gear = shown.filter((v) => GEAR.includes(v.slot));
         if (gear.length > 0) {
             const card = box('kasp-cb-gear');
@@ -494,29 +486,8 @@ startBox('combos-screen', (feature) => {
                 }
             }
             card.append(el('div', 'kasp-cb-cap', say('gear')), tiles);
-            pair.append(card);
+            cards.append(card);
         }
-        const protections = shown.filter((v) => v.slot === 'protection');
-        if (protections.length > 0) {
-            // dimmed while the Equip protections switch is off (an equip then leaves the protections as they are)
-            const card = box(`kasp-cb-prots${(page?.isOn('kasp_comboprotections') ?? true) ? '' : ' kasp-cb-off'}`);
-            const slots = el('div', 'kasp-cb-slots');
-            for (const v of protections.slice(0, PROTECTION_SLOTS)) {
-                const slot = el('div', lineClass('kasp-cb-slot', v));
-                slot.title = tipOf(v);
-                slot.append(picture(v.picture));
-                dot(v, slot);
-                slots.append(slot);
-            }
-            // the game's 4 slots: the ones the combo leaves empty shown empty
-            for (let i = protections.length; i < PROTECTION_SLOTS; i++) slots.append(el('div', 'kasp-cb-slot kasp-cb-free'));
-            // the Equip protections switch, in the card's title (owner, 2026-12-01)
-            const title = el('div', 'kasp-cb-captop');
-            title.append(el('div', 'kasp-cb-cap', say('protections')), protectionsSwitch());
-            card.append(title, slots);
-            pair.append(card);
-        }
-        if (pair.childElementCount > 0) cards.append(pair);
         col.append(cards);
         const message = messageLine(combo);
         if (message !== null) col.append(message);
@@ -757,10 +728,6 @@ startBox('combos-screen', (feature) => {
     function savedViews(combo: KaspCombo): KaspComboView[] {
         const out: KaspComboView[] = [];
         for (const slot of SHOWN) {
-            if (slot === 'protection') {
-                for (const p of combo.protections ?? []) if (p !== null) out.push({ slot, name: p.name, picture: p.picture, owned: true, worn: false });
-                continue;
-            }
             const part = combo[slot as KaspComboSlot];
             if (part !== null) out.push({ slot, name: part.name, picture: part.picture, owned: true, worn: false });
         }
@@ -810,24 +777,6 @@ startBox('combos-screen', (feature) => {
     function startRename(): void {
         renaming = true;
         render();
-    }
-
-    function protectionsSwitch(): HTMLButtonElement {
-        const on = page?.isOn('kasp_comboprotections') ?? true;
-        const sw = el('button', 'kasp-cb-switch');
-        sw.type = 'button';
-        sw.setAttribute('role', 'switch');
-        sw.setAttribute('aria-checked', String(on));
-        sw.title = say('protectionsToo');
-        sw.setAttribute('aria-label', sw.title);
-        sw.append(el('i'));
-        // saved by the switch service in the extension's world (the one place a switch is written), which answers at once
-        feature.onElement(sw, 'click', () => {
-            window.postMessage({ type: 'kasp:combo-protections', on: !on }, window.location.origin);
-            sw.setAttribute('aria-checked', String(!on));
-            feature.timeout(render, 50);
-        });
-        return sw;
     }
 
     function equipButton(combo: KaspCombo): HTMLButtonElement {

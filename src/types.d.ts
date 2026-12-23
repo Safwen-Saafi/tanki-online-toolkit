@@ -383,6 +383,36 @@ interface KaspComboNames {
     readonly url: string;
 }
 
+// The game's names for the battle's players (build-plan 49b), read by the injector beside the garage's (battleNames). In the store's
+// state: user, statistics, users. In users, each by player id: teams, stats (kills), tanks (the turret worn), resistances; online is
+// the set of the players still there. In the garage: modules, the game's own map from a turret's item id to the
+// protection against it, whose params hold the property it is about ("RAILGUN_RESISTANCE"). get and has: a game map's and set's own.
+interface KaspBattleNames {
+    readonly user: string;
+    readonly statistics: string;
+    readonly users: string;
+    readonly userId: string;
+    readonly loaded: string;
+    readonly mode: string;
+    readonly online: string;
+    readonly teams: string;
+    readonly stats: string;
+    readonly tanks: string;
+    readonly resistances: string;
+    readonly kills: string;
+    readonly statUser: string;
+    readonly weapon: string;
+    readonly weaponBase: string;
+    readonly percent: string;
+    readonly property: string;
+    readonly modules: string;
+    readonly params: string;
+    readonly paramProperty: string;
+    readonly paramValue: string;
+    readonly get: string;
+    readonly has: string;
+}
+
 // Added to the game's garage module by the injector (patchCombos): the garage state and the game's own actions, each true when the
 // action was given to the game's store (MAIN world only).
 interface KaspCombosHook {
@@ -390,6 +420,9 @@ interface KaspCombosHook {
     // the game's own pictures (addresses read from its bundle), null when not found
     readonly icons: Readonly<Record<'standardSkin' | 'standardShot' | 'noAugment' | 'noAugmentHull' | 'locked', string | null>>;
     readonly garage: () => unknown;
+    // the names to read the battle with (null when one was not found: the combos work without it), and the store's whole state
+    readonly battle: KaspBattleNames | null;
+    readonly state: () => unknown;
     readonly mount: (item: unknown) => boolean;
     readonly protect: (item: unknown, slot: number) => boolean;
     readonly unprotect: (item: unknown) => boolean;

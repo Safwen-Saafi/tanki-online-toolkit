@@ -17,7 +17,6 @@ import { kaspRowLooks } from '../battle/battle_tab';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspLanguage } from '../core/language';
-import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
 import { kaspTabEditor } from './battle_tab_editor';
 import { kaspLoadingScreens } from './loading_screens';
@@ -320,8 +319,8 @@ startBox('settings-tab', (feature) => {
             live: false,
             label: { EN: 'Combo manager', RU: 'Менеджер комбо' },
             hint: {
-                EN: 'Save everything your tank wears (turret, hull, their augments and skins, shot colour, grenade, drone, paint, protections) as a combo, and put a whole combo back on in one click: from the Combos tab in the garage (with Showroom garage on) or from the Combos button at the bottom left of the lobby (with Lobby buttons on). Share a combo with friends as a file, or as a short code in the chat that they add with one click.',
-                RU: 'Сохраняй всё, что стоит на танке (пушку, корпус, их устройства и скины, цвет выстрела, гранату, дрона, краску, модули защиты), как комбо, и ставь всё комбо одним нажатием: со вкладки «Комбо» в гараже (если включён «Гараж-витрина») или с кнопки комбо внизу слева в лобби (если включены «Кнопки лобби»). Делись комбо с друзьями файлом или коротким кодом в чате, который они добавят одним нажатием.',
+                EN: 'Save everything your tank wears (turret, hull, their augments and skins, shot colour, grenade, drone, paint) as a combo, and put a whole combo back on in one click: from the Combos tab in the garage (with Showroom garage on) or from the Combos button at the bottom left of the lobby (with Lobby buttons on). Share a combo with friends as a file, or as a short code in the chat that they add with one click.',
+                RU: 'Сохраняй всё, что стоит на танке (пушку, корпус, их устройства и скины, цвет выстрела, гранату, дрона, краску), как комбо, и ставь всё комбо одним нажатием: со вкладки «Комбо» в гараже (если включён «Гараж-витрина») или с кнопки комбо внизу слева в лобби (если включены «Кнопки лобби»). Делись комбо с друзьями файлом или коротким кодом в чате, который они добавят одним нажатием.',
             },
         },
         // Read by combos_screen.ts and lobby_combos.ts at each Equip (build-plan 31b and 31c2), so a change applies at once.
@@ -2512,13 +2511,6 @@ startBox('settings-tab', (feature) => {
         sync();
         console.log(`${LOG} ready`);
     }
-
-    // The garage Combos screen's own "Equip protections" switch (build-plan 31b, combos_screen.ts, the page's world): it asks here,
-    // since this file is the one place a switch is saved. Only that one key, only a true or false.
-    kaspMessages.on('kasp:combo-protections', feature.guard((data) => {
-        if (typeof data['on'] === 'boolean') kaspSwitches.set('kasp_comboprotections', data['on']);
-    }));
-
 
     // Switched off by its box: our panel, the preview, the big clip and the editor go, so nothing of ours stays over the game's settings.
     feature.onOff(() => {
