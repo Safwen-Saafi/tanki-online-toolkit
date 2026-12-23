@@ -389,8 +389,11 @@ startBox('combos-screen', (feature) => {
             card.classList.toggle('kasp-cb-worn', combo.id === worn);
             card.classList.toggle('kasp-cb-flash', combo.id === flashing);
             const views = snap?.views.get(combo.id) ?? null;
-            const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
+            const look = (slot: 'turret' | 'hull' | 'turretAugment' | 'hullAugment'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
             card.append(el('b', undefined, combo.name), picture(look('turret')), picture(look('hull')));
+            // tested on the combo itself: with no augment the view still has a picture, the game's "no augment" one
+            if (combo.turretAugment !== null) card.append(picture(look('turretAugment'), 'kasp-cb-aug-turret'));
+            if (combo.hullAugment !== null) card.append(picture(look('hullAugment'), 'kasp-cb-aug-hull'));
             if (selecting !== null) {
                 card.classList.toggle('kasp-cb-ticked', selecting.has(combo.id));
                 card.append(el('i', 'kasp-cb-tick'));

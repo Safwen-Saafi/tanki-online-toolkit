@@ -976,11 +976,27 @@ html[data-kasp-showroom-floor] #kasp-combos {
         object-fit: contain;
     }
 
-    & .kasp-cb-card img:first-of-type {
+    & .kasp-cb-card img:nth-of-type(1) {
         left: 0.4em;
     }
 
-    & .kasp-cb-card img:last-of-type {
+    & .kasp-cb-card img:nth-of-type(2) {
+        right: 0.4em;
+    }
+
+    /* the augment icons (49a): each at the bottom right corner of its turret's or hull's picture */
+    & .kasp-cb-card :is(.kasp-cb-aug-turret, .kasp-cb-aug-hull) {
+        top: auto;
+        bottom: 0.5em;
+        width: 2.5em;
+        height: 2.5em;
+    }
+
+    & .kasp-cb-card .kasp-cb-aug-turret {
+        left: 6.7em;
+    }
+
+    & .kasp-cb-card .kasp-cb-aug-hull {
         right: 0.4em;
     }
 
