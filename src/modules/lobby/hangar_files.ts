@@ -8,7 +8,7 @@
 // - The model (object.3ds): the robot arm hanging from the round rail over the tank is removed, and the rail ring is made visible
 //   from outside (see modelWithoutArm).
 // - The floor (flr1.webp): cleaned of its painted window sunlight and shadow bands (see plainFloorPicture) for every look but the two
-//   sunlit ones (kasp_lobby_look; no key is day normal, which keeps the game's own floor). About 2 s of work while the lobby loads.
+//   sunlit ones (kasp_lobby_look; no key is day normal, which keeps the game's own floor). Made once, in a worker (picture_steps.ts).
 // - The wall (gar1.webp), only when kasp_lobbybanners is 1: the Birthday hangar's four wall banners painted on; the two pictures
 //   share one layout, so each banner lands on the same wall spot.
 // - Christmas only (kasp_lobby_look christmas), to make room for the Christmas hangar's fireplace on the right wall: the three screens
@@ -28,12 +28,11 @@
 //   (localStorage kasp_hangar_folder, checked on the server first); else the game's own list is waited for, up to 10 s.
 // Whatever fails, the game gets its own file. Nothing is printed.
 import { kaspLobbyLooks } from './lobby_looks';
+import { makePicture } from './picture_steps';
 import { kaspSquareModel } from './square_model';
 
-// MAIN world, defined by src/modules/lobby/hangar_files.ts (26e): its two floor steps, used by lobby_pass.ts for the night floor (26f2).
+// MAIN world, defined by src/modules/lobby/hangar_files.ts (26e): its saved store and what it changed, used by lobby_pass.ts and lobby.ts.
 interface KaspHangarPictures {
-    readonly removeSun: (px: Uint8ClampedArray, W: number, H: number) => void;
-    readonly flattenPicture: (px: Uint8ClampedArray, W: number, H: number) => void;
     // The saved store of made files: the saved one for name, or make it and save it (null = could not be made).
     readonly saved: (name: string, make: () => Promise<Blob | null>) => Promise<Blob | null>;
     // Whether the floor picture the game gets is the cleaned one (the look's choice).
@@ -43,6 +42,9 @@ interface KaspHangarPictures {
     readonly wallTag: string;
     // The hangar model's object names, filled once the game has its model (empty until then).
     readonly modelParts: ReadonlySet<string>;
+    // The boxes of the model's sky and town (Sky0, bg0) as the game measured them while they were cut out of the model for the seasonal
+    // looks (see noteModelParts), lowest and highest corner; empty until the game has its model.
+    readonly cutBoxes: ReadonlyMap<string, { readonly lo: readonly number[]; readonly hi: readonly number[] }>;
 }
 
 export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
@@ -281,7 +283,7 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
             g.drawImage(wall, 0, 0);
             if (christmas && folder !== null) {
                 const model = await call(folder + '/object.3ds');
-                if (!model.ok || !wallWithoutShadows(g, wall.width, wall.height, await model.arrayBuffer())) return real;
+                if (!model.ok || !(await wallWithoutShadows(g, wall.width, wall.height, await model.arrayBuffer()))) return real;
             }
             if (banners) {
                 const ours = base();
@@ -316,8 +318,8 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
         }
     }
 
-    // room0 of a model file: its points, faces (three corners each) and picture places; null if it cannot be read
-    function readRoom(buffer: ArrayBuffer): { points: Float32Array; faces: Uint16Array; uvs: Float32Array } | null {
+    // One piece of a model file: its points, faces (three corners each) and picture places; null if it cannot be read
+    function readPiece(buffer: ArrayBuffer, name: string): { points: Float32Array; faces: Uint16Array; uvs: Float32Array } | null {
         const view = new DataView(buffer), bytes = new Uint8Array(buffer);
         let found: { points: Float32Array; faces: Uint16Array; uvs: Float32Array } | null = null;
         const mesh = (start: number, end: number): void => {
@@ -350,7 +352,7 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
                 else if (id === 0x4000) {
                     let nameEnd = body;
                     while (nameEnd < bytes.length && bytes[nameEnd] !== 0) nameEnd++;
-                    if (String.fromCharCode(...bytes.subarray(body, nameEnd)) === 'room0') {
+                    if (String.fromCharCode(...bytes.subarray(body, nameEnd)) === name) {
                         for (let inner = nameEnd + 1; inner + 6 <= at + length;) {
                             const innerId = view.getUint16(inner, true), innerLength = view.getUint32(inner + 2, true);
                             if (innerLength < 6 || inner + innerLength > at + length) break;
@@ -423,9 +425,9 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
 
     // Christmas: cleans the removed screens' painted shadows off the wall picture (drawn on g, W x H). Each face of those pieces is
     // moved onto the wall behind them along the light (SHADOW_SHIFT), and through the wall's own picture places onto the picture: that
-    // outline is where their shadows are; cleanShadows does the rest. False if the wall or the pieces cannot be found.
-    function wallWithoutShadows(g: OffscreenCanvasRenderingContext2D, W: number, H: number, model: ArrayBuffer): boolean {
-        const room = readRoom(model);
+    // outline is where their shadows are; the shadows step (picture_steps.ts) does the rest. False if the wall or the pieces cannot be found.
+    async function wallWithoutShadows(g: OffscreenCanvasRenderingContext2D, W: number, H: number, model: ArrayBuffer): Promise<boolean> {
+        const room = readPiece(model, 'room0');
         if (room === null) return false;
         const { points, faces, uvs } = room, faceCount = faces.length / 3;
         const corner = (f: number, k: number): number => faces[f * 3 + k];
@@ -504,347 +506,18 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
         const maskPx = mg.getImageData(0, 0, cw, ch).data, mask = new Float32Array(cw * ch);
         for (let i = 0; i < mask.length; i++) mask[i] = maskPx[i * 4] / 255;
         const image = g.getImageData(x0, y0, cw, ch);
-        cleanShadows(image.data, cw, ch, mask);
+        image.data.set(await makePicture('shadows', image.data, cw, ch, mask));
         g.putImageData(image, x0, y0);
         return true;
     }
 
-    // Takes painted shadows out of a picture (px, W x H, changed in place; mask = 0..1, the shadows' outline). Near the outline (grown a
-    // little), a pixel counts as shadowed by how much darker it is than the lit wall round it; there it takes the lit wall's colour
-    // (from just outside the shadow, spread smoothly into wide shadows) times its own fine detail (the bricks and cracks seen through
-    // the shadow), kept only well inside a shadow so its rim leaves no outline.
-    function cleanShadows(px: Uint8ClampedArray, W: number, H: number, mask: Float32Array): void {
-        const N = W * H;
-        const ext = (src: Float32Array, r: number, isMax: boolean): Float32Array => {
-            const f = isMax ? Math.max : Math.min, tmp = new Float32Array(N), out = new Float32Array(N);
-            for (let y = 0; y < H; y++)
-                for (let x = 0; x < W; x++) {
-                    let v = src[y * W + x];
-                    for (let d = -r; d <= r; d++) v = f(v, src[y * W + Math.min(W - 1, Math.max(0, x + d))]);
-                    tmp[y * W + x] = v;
-                }
-            for (let y = 0; y < H; y++)
-                for (let x = 0; x < W; x++) {
-                    let v = tmp[y * W + x];
-                    for (let d = -r; d <= r; d++) v = f(v, tmp[Math.min(H - 1, Math.max(0, y + d)) * W + x]);
-                    out[y * W + x] = v;
-                }
-            return out;
-        };
-        const blur = (src: Float32Array, r: number): Float32Array => blurred(src, W, H, r);
-        const lum = new Float32Array(N), bin = new Float32Array(N);
-        for (let i = 0; i < N; i++) {
-            lum[i] = 0.3 * px[i * 4] + 0.59 * px[i * 4 + 1] + 0.11 * px[i * 4 + 2];
-            bin[i] = mask[i] > 0.3 ? 1 : 0;
-        }
-        // where a shadow may be (its soft edge included); outside it is plain lit wall
-        const zone = ext(bin, 6, true), lit = new Float32Array(N);
-        for (let i = 0; i < N; i++) lit[i] = zone[i] > 0.5 ? 0 : 1;
-        // the lit wall's colour round each place: the narrowest look-around that finds enough lit wall
-        const E = [new Float32Array(N), new Float32Array(N), new Float32Array(N)], got = new Uint8Array(N);
-        for (const r of [4, 8, 16, 32, 64]) {
-            const lw = blur(lit, r);
-            const cs = [0, 1, 2].map((c) => {
-                const a = new Float32Array(N);
-                for (let i = 0; i < N; i++) a[i] = px[i * 4 + c] * lit[i];
-                return blur(a, r);
-            });
-            for (let i = 0; i < N; i++)
-                if (!got[i] && zone[i] > 0.5 && lw[i] > 0.2) {
-                    for (let c = 0; c < 3; c++) E[c][i] = cs[c][i] / lw[i];
-                    got[i] = 1;
-                }
-        }
-        const neighbours = (i: number): number[] => {
-            const x = i % W, y = (i / W) | 0;
-            return [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, y > 0 ? i - W : -1, y < H - 1 ? i + W : -1];
-        };
-        // the middles of wide shadows, out of reach: filled in from round them, ring by ring
-        const inZone: number[] = [];
-        for (let i = 0; i < N; i++) if (zone[i] > 0.5) inZone.push(i);
-        let open = inZone.filter((i) => !got[i]);
-        while (open.length) {
-            const next: number[] = [], fill: Array<[number, number[]]> = [];
-            for (const i of open) {
-                let n = 0;
-                const sum = [0, 0, 0];
-                for (const j of neighbours(i))
-                    if (j >= 0 && (got[j] || zone[j] <= 0.5)) {
-                        for (let c = 0; c < 3; c++) sum[c] += got[j] ? E[c][j] : px[j * 4 + c];
-                        n++;
-                    }
-                if (n) fill.push([i, sum.map((v) => v / n)]);
-                else next.push(i);
-            }
-            if (!fill.length) break;
-            for (const [i, col] of fill) {
-                for (let c = 0; c < 3; c++) E[c][i] = col[c];
-                got[i] = 1;
-            }
-            open = next;
-        }
-        // smoothed inside the zone, so the fill has no seams (each place's neighbours in the zone listed once)
-        const near = new Int32Array(inZone.length * 4).fill(-1);
-        inZone.forEach((i, q) => neighbours(i).forEach((j, k) => {
-            if (j >= 0 && zone[j] > 0.5) near[q * 4 + k] = j;
-        }));
-        for (let it = 0; it < 60; it++)
-            for (let q = 0; q < inZone.length; q++) {
-                const i = inZone[q];
-                for (let c = 0; c < 3; c++) {
-                    const Ec = E[c];
-                    let s = Ec[i] * 2, n = 2;
-                    for (let k = 0; k < 4; k++) {
-                        const j = near[q * 4 + k];
-                        if (j >= 0) {
-                            s += Ec[j];
-                            n++;
-                        }
-                    }
-                    Ec[i] = s / n;
-                }
-            }
-        // how shadowed each pixel is: by how much darker its neighbourhood is than the lit wall round it
-        const lumS = blur(lum, 2), w = new Float32Array(N);
-        for (const i of inZone) {
-            const e = 0.3 * E[0][i] + 0.59 * E[1][i] + 0.11 * E[2][i];
-            w[i] = Math.max(0, Math.min(1, (1 - lumS[i] / Math.max(e, 1) - 0.08) / 0.22));
-        }
-        // widened by two pixels, so the shadows' thin dark rims go too; well inside a shadow (shadow all round within 3 pixels) the
-        // fine detail is kept: the pixel's brightness against the shadowed brightness round it
-        const ws = blur(ext(w, 2, true), 1), core = ext(w, 3, false);
-        const sh = new Float32Array(N);
-        for (let i = 0; i < N; i++) sh[i] = lum[i] * core[i];
-        const shB = blur(sh, 3), shwB = blur(core, 3);
-        for (const i of inZone) {
-            const k = ws[i];
-            if (k < 0.01) continue;
-            const local = shwB[i] > 0.05 ? shB[i] / shwB[i] : lumS[i];
-            const deep = Math.max(0, Math.min(1, (core[i] - 0.6) / 0.4));
-            const d = 1 + (Math.max(0.6, Math.min(1.4, lum[i] / Math.max(local, 2))) - 1) * deep;
-            for (let c = 0; c < 3; c++) px[i * 4 + c] = Math.round(Math.min(255, px[i * 4 + c] * (1 - k) + E[c][i] * d * k));
-        }
-    }
-
-    // The standard floor picture cleaned (the "sun11" floor, owner 2026-11-18): the sunlight painted in it (the window patches, their
-    // glow, the right aisle) is replaced by the shade round it, then its light is flattened (the window shadow bands go; fine detail
-    // such as cracks and the painted orange lines, and the very wide shading toward the walls, stay). Made once, as the picture loads,
-    // so it is the floor for every time of day. The same two steps as the lobby probe's night floor (removeSun, flattenPicture).
-    // The game's own picture if anything fails.
-    const SUN = { thin: 2, gap: 4, soft: 2, warm: [0.018, 0.04], margin: 4, feather: 3, fill: [8, 20, 48, 110], dark: [0.6, 0.9], relax: 400, ridge: [0.03, 0.07] };
-    const smooth = (a: number, b: number, x: number): number => {
-        const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-        return t * t * (3 - 2 * t);
-    };
-    // average over a square of radius r (rows then columns), edges repeated
-    const blurred = (src: Float32Array, w: number, h: number, r: number): Float32Array => {
-        const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
-        for (let y = 0; y < h; y++) {
-            let s = 0;
-            for (let x = -r; x <= r; x++) s += src[y * w + Math.min(w - 1, Math.max(0, x))];
-            for (let x = 0; x < w; x++) {
-                tmp[y * w + x] = s / (2 * r + 1);
-                s += src[y * w + Math.min(w - 1, x + r + 1)] - src[y * w + Math.max(0, x - r)];
-            }
-        }
-        for (let x = 0; x < w; x++) {
-            let s = 0;
-            for (let y = -r; y <= r; y++) s += tmp[Math.min(h - 1, Math.max(0, y)) * w + x];
-            for (let y = 0; y < h; y++) {
-                out[y * w + x] = s / (2 * r + 1);
-                s += tmp[Math.min(h - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
-            }
-        }
-        return out;
-    };
-    // bilinear read of a grid at a fractional place
-    const sampled = (a: Float32Array, w: number, h: number, fx: number, fy: number): number => {
-        const x0 = Math.max(0, Math.min(w - 1, Math.floor(fx))), y0 = Math.max(0, Math.min(h - 1, Math.floor(fy)));
-        const x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
-        const tx = Math.max(0, Math.min(1, fx - x0)), ty = Math.max(0, Math.min(1, fy - y0));
-        return (a[y0 * w + x0] * (1 - tx) + a[y0 * w + x1] * tx) * (1 - ty) + (a[y1 * w + x0] * (1 - tx) + a[y1 * w + x1] * tx) * ty;
-    };
-
-    function removeSun(px: Uint8ClampedArray, W: number, H: number): void {
-        const o = SUN, Q = 4, w = Math.ceil(W / Q), h = Math.ceil(H / Q);
-        const bg = [px[(W - 1) * 4], px[(W - 1) * 4 + 1], px[(W - 1) * 4 + 2]];
-        const C = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)], N = new Float32Array(w * h);
-        for (let y = 0; y < H; y++) {
-            for (let x = 0; x < W; x++) {
-                const i = (y * W + x) * 4;
-                if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) <= 10) continue;
-                const k = ((y / Q) | 0) * w + ((x / Q) | 0);
-                C[0][k] += px[i];
-                C[1][k] += px[i + 1];
-                C[2][k] += px[i + 2];
-                N[k]++;
-            }
-        }
-        for (let k = 0; k < w * h; k++) {
-            if (N[k] > 0) {
-                for (let c = 0; c < 3; c++) C[c][k] /= N[k];
-                N[k] /= Q * Q;
-            }
-        }
-        const box = (src: Float32Array, r: number): Float32Array => blurred(src, w, h, r);
-        // running min / max over a square (rows then columns)
-        const ext = (src: Float32Array, r: number, isMax: boolean): Float32Array => {
-            const f = isMax ? Math.max : Math.min, tmp = new Float32Array(w * h), out = new Float32Array(w * h);
-            for (let y = 0; y < h; y++) {
-                for (let x = 0; x < w; x++) {
-                    let v = src[y * w + x];
-                    for (let d = -r; d <= r; d++) v = f(v, src[y * w + Math.min(w - 1, Math.max(0, x + d))]);
-                    tmp[y * w + x] = v;
-                }
-            }
-            for (let y = 0; y < h; y++) {
-                for (let x = 0; x < w; x++) {
-                    let v = tmp[y * w + x];
-                    for (let d = -r; d <= r; d++) v = f(v, tmp[Math.min(h - 1, Math.max(0, y + d)) * w + x]);
-                    out[y * w + x] = v;
-                }
-            }
-            return out;
-        };
-        // warmth of the quarter-size picture; the gutters (no content) count as cool
-        const warm = new Float32Array(w * h);
-        for (let k = 0; k < w * h; k++) warm[k] = N[k] > 0.2 ? (C[0][k] - C[2][k]) / 255 : -1;
-        const opened = ext(ext(warm, o.thin, false), o.thin, true), closed = ext(ext(opened, o.gap, true), o.gap, false);
-        const grown = box(closed, o.soft), m = new Float32Array(w * h);
-        for (let k = 0; k < w * h; k++) m[k] = N[k] > 0.2 ? smooth(o.warm[0], o.warm[1], grown[k]) : 0;
-        const lumOf = (k: number): number => 0.3 * C[0][k] + 0.59 * C[1][k] + 0.11 * C[2][k];
-        // the colour of the shade round each cell: pulled in from the cells that are not sunlit, narrowest look-around that finds enough
-        const pull = (keep: Float32Array): Float32Array[] => {
-            const fill = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)], got = new Float32Array(w * h);
-            for (const r of o.fill) {
-                const kb = box(keep, r);
-                const cb = C.map((a) => {
-                    const t = new Float32Array(w * h);
-                    for (let k = 0; k < w * h; k++) t[k] = a[k] * keep[k];
-                    return box(t, r);
-                });
-                for (let k = 0; k < w * h; k++) {
-                    if (got[k] < 1 && kb[k] > 0.12) {
-                        const take = 1 - got[k];
-                        for (let c = 0; c < 3; c++) fill[c][k] += take * (cb[c][k] / kb[k]);
-                        got[k] = 1;
-                    }
-                }
-            }
-            return fill;
-        };
-        const keep1 = new Float32Array(w * h), wide = ext(m, o.margin, true);
-        for (let k = 0; k < w * h; k++) keep1[k] = wide[k] < 0.02 && N[k] > 0.2 ? 1 : 0;
-        const first = pull(keep1), keep2 = new Float32Array(w * h);
-        for (let k = 0; k < w * h; k++) {
-            const ref = 0.3 * first[0][k] + 0.59 * first[1][k] + 0.11 * first[2][k];
-            keep2[k] = keep1[k] * (ref > 1 ? smooth(o.dark[0], o.dark[1], lumOf(k) / ref) : 1);
-        }
-        const fill = pull(keep2);
-        // relaxed: the unknown cells take the average of their neighbours again and again, so the fill grows smoothly out of the edge
-        const unknown: number[] = [];
-        for (let k = 0; k < w * h; k++) if (N[k] > 0.2 && keep2[k] < 0.5) unknown.push(k);
-        for (let it = 0; it < o.relax; it++) {
-            for (const k of unknown) {
-                const x = k % w, y = (k / w) | 0;
-                let n = 0, a0 = 0, a1 = 0, a2 = 0;
-                const add = (j: number): void => {
-                    if (N[j] > 0.2) {
-                        a0 += fill[0][j];
-                        a1 += fill[1][j];
-                        a2 += fill[2][j];
-                        n++;
-                    }
-                };
-                if (x > 0) add(k - 1);
-                if (x < w - 1) add(k + 1);
-                if (y > 0) add(k - w);
-                if (y < h - 1) add(k + w);
-                if (n) {
-                    fill[0][k] = a0 / n;
-                    fill[1][k] = a1 / n;
-                    fill[2][k] = a2 / n;
-                }
-            }
-        }
-        const mf = box(box(wide, o.feather), o.feather);
-        // the fill never goes above what is there (the painted footprints of the crates stay plain shadows, not warm ones)
-        const scaleCell = new Float32Array(w * h);
-        for (let k = 0; k < w * h; k++) scaleCell[k] = N[k] > 0.2 ? Math.min(1, C[0][k] / Math.max(fill[0][k], 1), C[1][k] / Math.max(fill[1][k], 1), C[2][k] / Math.max(fill[2][k], 1)) : 1;
-        const scale = box(scaleCell, 2);
-        const orig = new Uint8ClampedArray(px);
-        for (let y = 0; y < H; y++) {
-            for (let x = 0; x < W; x++) {
-                const i = (y * W + x) * 4;
-                if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) <= 10) continue;
-                const fx = (x + 0.5) / Q - 0.5, fy = (y + 0.5) / Q - 0.5, k = sampled(mf, w, h, fx, fy);
-                // the painted orange lines are thin warm ridges (warmer than both sides, 10 pixels either way): they stay
-                const warmAt = (xx: number): number => {
-                    const j = (y * W + Math.max(0, Math.min(W - 1, xx))) * 4;
-                    return (orig[j] - orig[j + 2]) / 255;
-                };
-                const ridge = warmAt(x) - Math.max(warmAt(x - 10), warmAt(x + 10));
-                const kk = k * (1 - smooth(o.ridge[0], o.ridge[1], ridge));
-                if (kk < 0.01) continue;
-                for (let c = 0; c < 3; c++) px[i + c] = Math.round(px[i + c] * (1 - kk) + sampled(fill[c], w, h, fx, fy) * sampled(scale, w, h, fx, fy) * kk);
-            }
-        }
-    }
-
-    // flattens the floor's light: keeps the fine detail per colour (smaller than about FINE pixels) and the very wide shading, removes
-    // everything in between (the window shadow bands)
-    function flattenPicture(px: Uint8ClampedArray, W: number, H: number): void {
-        const FINE = 24, WIDE = 48, bg = [px[(W - 1) * 4], px[(W - 1) * 4 + 1], px[(W - 1) * 4 + 2]];
-        const chan = [new Float32Array(W * H), new Float32Array(W * H), new Float32Array(W * H)], cw = new Float32Array(W * H);
-        for (let j = 0; j < W * H; j++) {
-            const i = j * 4;
-            if (Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) <= 10) continue;
-            cw[j] = 1;
-            for (let c = 0; c < 3; c++) chan[c][j] = px[i + c] / 255;
-        }
-        const lbs = chan.map((a) => blurred(blurred(a, W, H, FINE), W, H, FINE)), cb = blurred(blurred(cw, W, H, FINE), W, H, FINE);
-        const Q = 4, w = Math.ceil(W / Q), h = Math.ceil(H / Q);
-        const sums = [new Float32Array(w * h), new Float32Array(w * h), new Float32Array(w * h)], N = new Float32Array(w * h);
-        for (let y = 0; y < H; y++) {
-            for (let x = 0; x < W; x++) {
-                const j = y * W + x;
-                if (!cw[j]) continue;
-                const i = j * 4, k = ((y / Q) | 0) * w + ((x / Q) | 0);
-                for (let c = 0; c < 3; c++) sums[c][k] += px[i + c];
-                N[k]++;
-            }
-        }
-        const soft = (a: Float32Array): Float32Array => blurred(blurred(a, w, h, WIDE), w, h, WIDE);
-        const S3 = sums.map(soft), Ns = soft(N);
-        for (let y = 0; y < H; y++) {
-            for (let x = 0; x < W; x++) {
-                const j = y * W + x;
-                if (!cw[j]) continue;
-                const fx = (x + 0.5) / Q - 0.5, fy = (y + 0.5) / Q - 0.5, n = Math.max(sampled(Ns, w, h, fx, fy), 1e-3), i = j * 4;
-                for (let c = 0; c < 3; c++) {
-                    const local = lbs[c][j] / Math.max(cb[j], 1e-3), detail = Math.max(0.3, Math.min(2.5, chan[c][j] / Math.max(local, 0.02)));
-                    px[i + c] = Math.max(0, Math.min(255, Math.round((sampled(S3[c], w, h, fx, fy) / n) * detail)));
-                }
-            }
-        }
-    }
-
+    // The floor picture cleaned (the floor step of picture_steps.ts), made once, as the picture loads; the game's own if anything fails.
     async function plainFloorPicture(address: string, init?: RequestInit): Promise<Response> {
         const real = await call(address, init);
         if (!real.ok || typeof OffscreenCanvas === 'undefined') return real;
         try {
-            const bitmap = await createImageBitmap(await real.clone().blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-            const g = canvas.getContext('2d', { willReadFrequently: true });
-            if (g === null) return real;
-            g.drawImage(bitmap, 0, 0);
-            const image = g.getImageData(0, 0, bitmap.width, bitmap.height);
-            removeSun(image.data, bitmap.width, bitmap.height);
-            flattenPicture(image.data, bitmap.width, bitmap.height);
-            for (let i = 3; i < image.data.length; i += 4) image.data[i] = 255;
-            g.putImageData(image, 0, 0);
-            const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.95 });
-            bitmap.close();
+            const blob = await makePicture('floor', await real.clone().blob());
+            if (blob === null) return real;
             return new Response(blob, { status: 200, headers: { 'Content-Type': 'image/webp', [MADE_HEADER]: '1' } });
         } catch {
             // the game keeps its own file
@@ -1203,6 +876,7 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
     // gets, made or saved: lobby.ts switches exactly these off while the battle search's lift is in, so only the tank and the drone
     // are left in the game's picture.
     const modelParts = new Set<string>();
+    const cutBoxes = new Map<string, { readonly lo: readonly number[]; readonly hi: readonly number[] }>();
     function noteModelParts(buffer: ArrayBuffer): void {
         const view = new DataView(buffer), bytes = new Uint8Array(buffer);
         const walk = (start: number, end: number): void => {
@@ -1219,12 +893,27 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
             }
         };
         walk(0, bytes.length);
+        // Halloween and Christmas were tuned and approved with the game's sky and town cut out of the model, every face pulled into its
+        // first corner, and the game measures a piece by its faces' corners. lobby.ts keeps both pieces whole since 2026-12-23
+        // (hideOutside), so it places its street by these boxes, the same as then.
+        for (const name of ['Sky0', 'bg0']) {
+            const piece = readPiece(buffer, name);
+            if (piece === null) continue;
+            const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+            for (let f = 0; f < piece.faces.length; f += 3)
+                for (let a = 0; a < 3; a++) {
+                    const v = piece.points[piece.faces[f] * 3 + a];
+                    lo[a] = Math.min(lo[a], v);
+                    hi[a] = Math.max(hi[a], v);
+                }
+            if (piece.faces.length > 0) cutBoxes.set(name, { lo, hi });
+        }
     }
 
-    // The two floor steps and the saved store, shared with lobby_pass.ts, which makes the night pictures with them (26f2).
+    // The saved store, shared with lobby_pass.ts, which keeps its made pictures there too (26f2).
     // the wall picture's own changes, in the saved names of anything made from it
     const wallTag = `${christmas ? '-xmas' : ''}${banners ? '-banners' : ''}`;
-    const pictures: KaspHangarPictures = { removeSun, flattenPicture, saved, floorCleaned: cleanFloor, wallTag, modelParts };
+    const pictures: KaspHangarPictures = { saved, floorCleaned: cleanFloor, wallTag, modelParts, cutBoxes };
 
     // The injector's fetch wrapper asks this for each request (after the old pictures' part): the answer made here, or null to let
     // the request go out.
@@ -1254,12 +943,13 @@ export const kaspHangarPictures: KaspHangarPictures | undefined = (function () {
                 // saved under a name that says which pieces the look took out, so another look never gets this one's model
                 const removed = window.__kaspLobby?.removedTag() ?? '';
                 const name = `object-armless${christmas ? '-xmas' : ''}${removed !== '' ? '-' + removed : ''}.3ds`;
-                return answerMade('model', name, 'application/octet-stream', () => modelWithoutArm(address, init)).then((answer) => {
-                    answer
-                        .clone()
-                        .arrayBuffer()
-                        .then(noteModelParts)
-                        .catch(() => {});
+                return answerMade('model', name, 'application/octet-stream', () => modelWithoutArm(address, init)).then(async (answer) => {
+                    // read before the game gets it, so the names and boxes are there when its hangar is
+                    try {
+                        noteModelParts(await answer.clone().arrayBuffer());
+                    } catch {
+                        // the names stay unknown
+                    }
                     return answer;
                 });
             }

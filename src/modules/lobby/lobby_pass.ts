@@ -8,6 +8,8 @@
 // lightning come with their looks). It also reads the game's own hangar model (the 3ds file of the game's hangar folder, through
 // window.fetch, so hangar_files.ts answers it) into triangle lists and pictures. Nothing here spells a game name; nothing is printed.
 import { kaspHangarPictures } from './hangar_files';
+import { makePicture } from './picture_steps';
+import type { NightOptions, SkyGrey } from './picture_steps';
 import type { SquareDay, SquareFog, SquareGround, SquareLamps, SquareMoon, SquareSnow, SquareStars, SquareTwinkle, SquareWindows } from './lobby_presets';
 
 // The lobby's picture pass (build-plan 26f, src/modules/lobby/lobby_pass.ts), driven by src/modules/lobby/lobby.ts.
@@ -668,19 +670,15 @@ export interface KaspLobbyGpu {
 }
 
 interface KaspLobbyPassApi {
-    readonly make: (gl: WebGL2RenderingContext) => KaspLobbyGpu;
+    // square: for a New Year 2027 look; only its own kind of programs is built at once (the square's or the hangar's)
+    readonly make: (gl: WebGL2RenderingContext, square: boolean) => KaspLobbyGpu;
     readonly loadStandard: (folder: string) => Promise<KaspLobbyStandard>;
-    // pause: the caller's box pause (lobby.ts's feature.sleep), a breath for the page while a picture is made
-    readonly nightPictures: (asset: KaspLobbyAsset, pause: (ms: number) => Promise<void>) => Promise<ReadonlyMap<string, ImageBitmap>>;
+    readonly nightPictures: (asset: KaspLobbyAsset) => Promise<ReadonlyMap<string, ImageBitmap>>;
     // The Halloween hangar's lamp heads round the ring lamps' spots and their light cones (26f4c), from the extension's hangars/ folder.
     readonly loadFixtures: (base: string, lamps: ReadonlyArray<readonly number[]>) => Promise<KaspLobbyAsset>;
     // The overcast (26g1): the ring lamp lenses' factor picture, and the game's sky mesh with its picture greyed (saved once made).
     readonly lensPictures: (asset: KaspLobbyAsset) => Promise<ReadonlyMap<string, ImageBitmap>>;
-    readonly loadSky: (
-        folder: string,
-        grey: { readonly amount: number; readonly contrast: number; readonly tint: readonly number[] },
-        pause: (ms: number) => Promise<void>,
-    ) => Promise<KaspLobbyAsset>;
+    readonly loadSky: (folder: string, grey: SkyGrey) => Promise<KaspLobbyAsset>;
     // A seasonal outside and the Halloween pumpkins (26k), from the extension's hangars/ folder.
     readonly loadSeason: (base: string, season: string) => Promise<KaspLobbySeason>;
     readonly loadPumpkins: (base: string) => Promise<KaspLobbyPumpkins>;
@@ -2708,423 +2706,28 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
     // game got them, so the floor is the cleaned one where the look has it). The wall: the sunlit places (bright and warm over cooler
     // shade) brought to the colour of the plain wall's shade round them, bricks kept orange, detail kept (nightPicture, since
     // 2026-11-22 no longer the probe's: that one left dark spots under the screen stand); the floor: its sunlight removed and its light
-    // flattened by hangar_files.ts's own two steps (removeSun, flattenPicture: the same code and numbers as the probe's).
-    interface NightOptions {
-        readonly lum: readonly [number, number];
-        readonly warm: readonly [number, number];
-        readonly radius: number;
-        readonly sun?: true;
-        readonly flatten?: true;
-    }
+    // flattened by the floor's own two steps (removeSun, flattenPicture: the same code and numbers as the probe's). The sums are in
+    // picture_steps.ts, run in a worker; each picture in its own, side by side.
     const NIGHT_OPTIONS: Readonly<Record<string, NightOptions>> = {
         'gar1.webp': { lum: [0.45, 0.75], warm: [0.05, 0.18], radius: 14 },
         'flr1.webp': { lum: [0.26, 0.48], warm: [-0.04, 0.07], radius: 14, sun: true, flatten: true },
     };
 
-    function nightPicture(px: Uint8ClampedArray, W: number, H: number, o: NightOptions): void {
-        const sm = (a: number, b: number, x: number): number => {
-            const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-            return t * t * (3 - 2 * t);
-        };
-        // Two grids: Q (4 x 4 pixels) for the sun's outline and the light, Q2 (2 x 2) for the fine match at the sun's soft edges.
-        const Q = 4;
-        const w = Math.ceil(W / Q);
-        const h = Math.ceil(H / Q);
-        const Q2 = 2;
-        const w2 = Math.ceil(W / Q2);
-        const h2 = Math.ceil(H / Q2);
-        const bg = [px[(W - 1) * 4], px[(W - 1) * 4 + 1], px[(W - 1) * 4 + 2]];
-        const mFull = new Float32Array(W * H);
-        const cells = (): Float32Array => new Float32Array(w * h);
-        const three = (): [Float32Array, Float32Array, Float32Array] => [cells(), cells(), cells()];
-        const Lm = cells();
-        const Ln = cells();
-        // The light is read on the plain wall only (owner 2026-11-22): pixels that are not dark (the stand's bars, the cables, the
-        // painted shadows, the dark strip along the wall's foot) and not strongly coloured (the bricks, rust). Shade samples: plain
-        // pixels with no sun of their own; sun samples: plain pixels in full sun. Reading the light on everything round a sun spot
-        // took in those dark things and painted the spot nearly black; reading it like with like also keeps the bricks orange.
-        const shN = cells();
-        const suN = cells();
-        const PS = three();
-        const PU = three();
-        const P2 = new Float32Array(w2 * h2);
-        const N2 = [new Float32Array(w2 * h2), new Float32Array(w2 * h2), new Float32Array(w2 * h2)];
-        // Bricks (owner 2026-11-22: a brighter orange ring was left round the dark block beside the stand): a brick in full sun is
-        // bright orange, which the brightness test above reads as only half sun. Next to a sun spot a brick's sun is read on its
-        // red instead, between the bricks in shade and the bricks in sun round it (both must be there, so an orange machine part
-        // elsewhere on the picture is never taken for a sunlit brick). Here: the red of each, summed per cell.
-        const brick = (r: number, g: number, b: number): number => (1 - sm(0.7, 0.85, g / Math.max(r, 1e-3))) * sm(0.15, 0.3, r - b);
-        const bS = cells();
-        const bSr = cells();
-        const bU = cells();
-        const bUr = cells();
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++) {
-                const i = (y * W + x) * 4;
-                const r = px[i] / 255;
-                const g = px[i + 1] / 255;
-                const b = px[i + 2] / 255;
-                const content = Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]) > 10 ? 1 : 0;
-                const lum = 0.3 * r + 0.59 * g + 0.11 * b;
-                const m = content * sm(o.lum[0], o.lum[1], lum) * sm(o.warm[0], o.warm[1], r - b);
-                mFull[y * W + x] = m;
-                const j = ((y / Q) | 0) * w + ((x / Q) | 0);
-                Lm[j] += m;
-                Ln[j] += content;
-                const cb = content * brick(r, g, b);
-                if (cb > 0) {
-                    const shade = cb * (1 - sm(0.45, 0.6, r));
-                    const sun = cb * sm(0.8, 0.9, r);
-                    bS[j] += shade;
-                    bSr[j] += r * shade;
-                    bU[j] += sun;
-                    bUr[j] += r * sun;
-                }
-                const p = content * sm(0.28, 0.36, lum) * sm(0.7, 0.85, g / Math.max(r, 1e-3));
-                if (p === 0) continue;
-                const sh = p * (1 - m) * (1 - m);
-                const su = p * m * m;
-                shN[j] += sh;
-                suN[j] += su;
-                PS[0][j] += r * sh;
-                PS[1][j] += g * sh;
-                PS[2][j] += b * sh;
-                PU[0][j] += r * su;
-                PU[1][j] += g * su;
-                PU[2][j] += b * su;
-                const j2 = ((y / Q2) | 0) * w2 + ((x / Q2) | 0);
-                P2[j2] += p;
-                N2[0][j2] += p / Math.max(r, 1 / 255);
-                N2[1][j2] += p / Math.max(g, 1 / 255);
-                N2[2][j2] += p / Math.max(b, 1 / 255);
-            }
-        for (let j = 0; j < w * h; j++) {
-            for (let c = 0; c < 3; c++) {
-                PS[c][j] /= shN[j] || 1;
-                PU[c][j] /= suN[j] || 1;
-            }
-            shN[j] /= Q * Q;
-            suN[j] /= Q * Q;
-            Lm[j] /= Q * Q;
-            Ln[j] /= Q * Q;
-        }
-        const blur = (src: Float32Array, gw: number, gh: number, r: number): Float32Array => {
-            const tmp = new Float32Array(gw * gh);
-            const out = new Float32Array(gw * gh);
-            for (let y = 0; y < gh; y++) {
-                let s = 0;
-                for (let x = -r; x <= r; x++) s += src[y * gw + Math.min(gw - 1, Math.max(0, x))];
-                for (let x = 0; x < gw; x++) {
-                    tmp[y * gw + x] = s / (2 * r + 1);
-                    s += src[y * gw + Math.min(gw - 1, x + r + 1)] - src[y * gw + Math.max(0, x - r)];
-                }
-            }
-            for (let x = 0; x < gw; x++) {
-                let s = 0;
-                for (let y = -r; y <= r; y++) s += tmp[Math.min(gh - 1, Math.max(0, y)) * gw + x];
-                for (let y = 0; y < gh; y++) {
-                    out[y * gw + x] = s / (2 * r + 1);
-                    s += tmp[Math.min(gh - 1, y + r + 1) * gw + x] - tmp[Math.max(0, y - r) * gw + x];
-                }
-            }
-            return out;
-        };
-        const soft = (a: Float32Array, r: number): Float32Array => blur(blur(a, w, h, r), w, h, r);
-        const mb = soft(Lm, 2);
-        const m = cells();
-        for (let j = 0; j < w * h; j++) m[j] = Math.min(1, Math.max(Lm[j], mb[j] * 2.2)) * (Ln[j] > 0.2 ? 1 : 0);
-        const wShade = cells();
-        for (let j = 0; j < w * h; j++) wShade[j] = (1 - m[j]) * shN[j];
-        const scale = (r: number): { ch: Array<[Float32Array, Float32Array]>; ns: Float32Array; nu: Float32Array } => {
-            const ch = [0, 1, 2].map((c): [Float32Array, Float32Array] => {
-                const a = cells();
-                const u = cells();
-                for (let j = 0; j < w * h; j++) {
-                    a[j] = PS[c][j] * wShade[j];
-                    u[j] = PU[c][j] * suN[j];
-                }
-                return [soft(a, r), soft(u, r)];
-            });
-            return { ch, ns: soft(wShade, r), nu: soft(suN, r) };
-        };
-        const near = scale(o.radius);
-        const far = scale(o.radius * 4);
-        // the light over the whole picture, for a spot with no plain wall near it (a wooden plank, a lamp)
-        const whole = [0, 1, 2].map((c) => {
-            let s = 0;
-            let ws = 0;
-            let u = 0;
-            let wu = 0;
-            for (let j = 0; j < w * h; j++) {
-                s += PS[c][j] * wShade[j];
-                ws += wShade[j];
-                u += PU[c][j] * suN[j];
-                wu += suN[j];
-            }
-            return ws > 0 && wu > 0 && u > 0 ? Math.min(1, s / ws / (u / wu)) : 1;
-        });
-        // per cell: the light's ratio (shade / sun), the plain wall's shade colour, and whether that colour is known
-        const LUM = [0.3, 0.59, 0.11];
-        const ratio = three();
-        const shadeCol = three();
-        const known = cells();
-        for (let j = 0; j < w * h; j++) {
-            const pick = near.ns[j] > 0.06 ? near : far;
-            const ns = pick.ns[j];
-            const nu = pick.nu[j];
-            const shade = [0, 0, 0];
-            const sun = [0, 0, 0];
-            let lumS = 0;
-            let lumU = 0;
-            for (let c = 0; c < 3; c++) {
-                shade[c] = ns > 1e-4 ? pick.ch[c][0][j] / ns : 0;
-                sun[c] = nu > 1e-4 ? pick.ch[c][1][j] / nu : 0;
-                lumS += LUM[c] * shade[c];
-                lumU += LUM[c] * sun[c];
-            }
-            const both = ns > 0.01 && nu > 0.01;
-            known[j] = both && lumU > lumS + 0.05 ? 1 : 0;
-            for (let c = 0; c < 3; c++) {
-                ratio[c][j] = both && sun[c] > 1e-3 ? Math.max(0.15, Math.min(1, shade[c] / sun[c])) : whole[c];
-                shadeCol[c][j] = known[j] * shade[c];
-            }
-        }
-        const at = (a: Float32Array, gw: number, gh: number, fx: number, fy: number): number => {
-            const x0 = Math.max(0, Math.min(gw - 1, Math.floor(fx)));
-            const y0 = Math.max(0, Math.min(gh - 1, Math.floor(fy)));
-            const x1 = Math.min(gw - 1, x0 + 1);
-            const y1 = Math.min(gh - 1, y0 + 1);
-            const tx = Math.max(0, Math.min(1, fx - x0));
-            const ty = Math.max(0, Math.min(1, fy - y0));
-            return (a[y0 * gw + x0] * (1 - tx) + a[y0 * gw + x1] * tx) * (1 - ty) + (a[y1 * gw + x0] * (1 - tx) + a[y1 * gw + x1] * tx) * ty;
-        };
-        // The fine match (2 x 2 cells): the gain that brings the plain wall exactly to the plain shade colour beside it, smoothed so
-        // the wall's own detail stays. It follows the sun's soft edges, where one light ratio for the whole spot left light outlines.
-        // Trusted where plain wall is near and its shade colour is known; elsewhere (inside a wide brick patch) the light ratio alone.
-        const plain2 = new Float32Array(w2 * h2);
-        const known2 = new Float32Array(w2 * h2);
-        for (let y2 = 0; y2 < h2; y2++)
-            for (let x2 = 0; x2 < w2; x2++) {
-                const j2 = y2 * w2 + x2;
-                const fx = (x2 * Q2 + Q2 / 2) / Q - 0.5;
-                const fy = (y2 * Q2 + Q2 / 2) / Q - 0.5;
-                for (let c = 0; c < 3; c++) N2[c][j2] = (N2[c][j2] * at(shadeCol[c], w, h, fx, fy)) / (Q2 * Q2);
-                plain2[j2] = P2[j2] / (Q2 * Q2);
-                known2[j2] = at(known, w, h, fx, fy);
-            }
-        const soft2 = (a: Float32Array): Float32Array => blur(blur(a, w2, h2, 2), w2, h2, 2);
-        const plainNear = soft2(plain2);
-        const gain = N2.map((n) => {
-            const s = soft2(n);
-            for (let j2 = 0; j2 < w2 * h2; j2++) s[j2] = Math.min(1, s[j2] / Math.max(plainNear[j2], 1e-6));
-            return s;
-        });
-        const trust = new Float32Array(w2 * h2);
-        for (let j2 = 0; j2 < w2 * h2; j2++) trust[j2] = Math.min(1, plainNear[j2] / 0.3) * known2[j2];
-        // the bricks' red in shade and in sun round each cell, known where both are near and clearly apart
-        const sS = soft(bS, o.radius);
-        const sU = soft(bU, o.radius);
-        const redS = soft(bSr, o.radius);
-        const redU = soft(bUr, o.radius);
-        const knownB = cells();
-        for (let j = 0; j < w * h; j++) {
-            redS[j] /= Math.max(sS[j], 1e-6);
-            redU[j] /= Math.max(sU[j], 1e-6);
-            knownB[j] = sS[j] / (Q * Q) > 0.02 && sU[j] / (Q * Q) > 0.02 && redU[j] > redS[j] + 0.3 ? 1 : 0;
-        }
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++) {
-                const fx = (x + 0.5) / Q - 0.5;
-                const fy = (y + 0.5) / Q - 0.5;
-                const i = (y * W + x) * 4;
-                const kb = at(knownB, w, h, fx, fy);
-                // a brick's sun read on its red (kept in mFull, so the last touch below sees it too)
-                let bSun = 0;
-                if (kb > 0) {
-                    const r = px[i] / 255;
-                    const rs = at(redS, w, h, fx, fy);
-                    const sun = Math.max(0, Math.min(1, (r - rs) / Math.max(at(redU, w, h, fx, fy) - rs, 0.05)));
-                    bSun = kb * brick(r, px[i + 1] / 255, px[i + 2] / 255) * sun;
-                    if (bSun > mFull[y * W + x]) mFull[y * W + x] = bSun;
-                }
-                const k = Math.max(mFull[y * W + x], at(m, w, h, fx, fy));
-                if (k < 0.01) continue;
-                const gx = (x + 0.5) / Q2 - 0.5;
-                const gy = (y + 0.5) / Q2 - 0.5;
-                const mix = at(trust, w2, h2, gx, gy) * Math.min(1, (k - 0.01) * 4);
-                for (let c = 0; c < 3; c++) {
-                    const R = at(ratio[c], w, h, fx, fy);
-                    let light = 1 - k + k * R;
-                    // a half-lit brick: its red grows with the light, so taking the sun out is a division (the straight line above
-                    // under-darkens it and leaves a lighter ring where the sun faded)
-                    if (bSun > 0) light = Math.min(light, R / (R + bSun * (1 - R)));
-                    px[i + c] = Math.round(px[i + c] * ((1 - mix) * light + mix * at(gain[c], w2, h2, gx, gy)));
-                }
-            }
-        // The last touch inside the old sun spots (owner 2026-11-22: no light or yellowish places at all). Everything is matched to
-        // the wall that never had sun round it (the game's own pixels there, untouched): the plaster takes the never-lit plaster's
-        // colour (its own light and dark detail kept, never more than a little lighter), and a brick gets the colour balance and
-        // brightness of the never-lit bricks (each colour scaled, so its pattern and the mortar stay). The sun's warm light left
-        // the cleaned places short of blue, which the cool night light shows as a yellow tint; the never-lit wall has no such cast.
-        const grey = (r: number, g: number): number => sm(0.7, 0.85, g / Math.max(r, 1e-3));
-        // per Q cell: never-lit plaster (nP), never-lit bricks (nB, painted shadows left out: they are darker than the wall's
-        // shade) and cleaned bricks (cB), each colour summed with its weight
-        const nPw = cells();
-        const nP = three();
-        const nBw = cells();
-        const nB = three();
-        const cBw = cells();
-        const cB = three();
-        const kAt = (x: number, y: number): number => Math.max(mFull[y * W + x], at(m, w, h, (x + 0.5) / Q - 0.5, (y + 0.5) / Q - 0.5));
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++) {
-                const i = (y * W + x) * 4;
-                const r = px[i] / 255;
-                const g = px[i + 1] / 255;
-                const b = px[i + 2] / 255;
-                const lum = 0.3 * r + 0.59 * g + 0.11 * b;
-                const gr = grey(r, g);
-                const p = sm(0.28, 0.36, lum) * gr;
-                const q = (1 - gr) * sm(0.1, 0.15, lum);
-                if (p === 0 && q === 0) continue;
-                const j = ((y / Q) | 0) * w + ((x / Q) | 0);
-                const k = kAt(x, y);
-                const col = [r, g, b];
-                if (k < 0.01) {
-                    const n = q * sm(0.17, 0.2, lum);
-                    nPw[j] += p;
-                    nBw[j] += n;
-                    for (let c = 0; c < 3; c++) {
-                        nP[c][j] += col[c] * p;
-                        nB[c][j] += col[c] * n;
-                    }
-                } else {
-                    const cw = q * Math.min(1, (k - 0.01) * 4);
-                    cBw[j] += cw;
-                    for (let c = 0; c < 3; c++) cB[c][j] += col[c] * cw;
-                }
-            }
-        // a mean colour per cell: read near (o.radius) where enough of it is near, else far out (a sun spot can be wide); smooth,
-        // so the change has no edge of its own
-        const meanOf = (sums: Float32Array[], weight: Float32Array, min: number, farOnly = false): { col: Float32Array[]; ok: Float32Array } => {
-            const nearW = soft(weight, o.radius);
-            const farW = soft(weight, o.radius * 4);
-            const nearC = sums.map((s) => soft(s, o.radius));
-            const farC = sums.map((s) => soft(s, o.radius * 4));
-            const col = [cells(), cells(), cells()];
-            const ok = cells();
-            for (let j = 0; j < w * h; j++) {
-                const useNear = !farOnly && nearW[j] / (Q * Q) > min;
-                const wj = useNear ? nearW[j] : farW[j];
-                ok[j] = wj / (Q * Q) > min * 0.1 ? 1 : 0;
-                for (let c = 0; c < 3; c++) col[c][j] = ok[j] ? (useNear ? nearC[c][j] : farC[c][j]) / wj : 0;
-            }
-            return { col, ok };
-        };
-        const plainRef = meanOf(nP, nPw, 0.02);
-        // the bricks over one wide round each, the same for both, so the correction is even across a sun spot
-        const brickRef = meanOf(nB, nBw, 0.02, true);
-        const brickNow = meanOf(cB, cBw, 0.02, true);
-        // the never-lit bricks close by, for the yellow test below (their colour changes across the wall)
-        const brickNear = meanOf(nB, nBw, 0.02);
-        // a brick's gain per colour (never-lit / cleaned): the colour balance always, the brightness only down
-        const brickGain = three();
-        for (let j = 0; j < w * h; j++) {
-            if (!brickRef.ok[j] || !brickNow.ok[j]) {
-                for (let c = 0; c < 3; c++) brickGain[c][j] = 1;
-                continue;
-            }
-            const L = (a: Float32Array[]): number => 0.3 * a[0][j] + 0.59 * a[1][j] + 0.11 * a[2][j];
-            const down = Math.max(1, L(brickRef.col) / Math.max(L(brickNow.col), 1e-3));
-            for (let c = 0; c < 3; c++) brickGain[c][j] = brickRef.col[c][j] / Math.max(brickNow.col[c][j], 1e-3) / down;
-        }
-        const knee = (v: number, cap: number): number => (v > cap ? cap + (v - cap) * 0.25 : v);
-        for (let y = 0; y < H; y++)
-            for (let x = 0; x < W; x++) {
-                const k = kAt(x, y);
-                if (k < 0.01) continue;
-                const region = Math.min(1, (k - 0.01) * 4);
-                const fx = (x + 0.5) / Q - 0.5;
-                const fy = (y + 0.5) / Q - 0.5;
-                const i = (y * W + x) * 4;
-                const r = px[i] / 255;
-                const g = px[i + 1] / 255;
-                const b = px[i + 2] / 255;
-                const lum = 0.3 * r + 0.59 * g + 0.11 * b;
-                const gr = grey(r, g);
-                const ref = [at(plainRef.col[0], w, h, fx, fy), at(plainRef.col[1], w, h, fx, fy), at(plainRef.col[2], w, h, fx, fy)];
-                const LL = 0.3 * ref[0] + 0.59 * ref[1] + 0.11 * ref[2];
-                const wp = LL > 0.05 ? region * gr * at(plainRef.ok, w, h, fx, fy) : 0;
-                const wb = region * (1 - gr);
-                const lumP = knee(lum, LL * 1.03);
-                const own = [r, g, b];
-                const v = [0, 0, 0];
-                for (let c = 0; c < 3; c++) {
-                    const plaster = (ref[c] * lumP) / Math.max(LL, 1e-3);
-                    const bricked = own[c] * at(brickGain[c], w, h, fx, fy);
-                    v[c] = own[c] * (1 - wp - wb) + plaster * wp + bricked * wb;
-                }
-                // No pixel yellower than the never-lit wall of its kind next to it: the excess yellow ((red + green) / 2 over blue,
-                // for its brightness) is taken out by raising the blue and lowering red and green a little, its brightness kept.
-                const yel = (c3: readonly number[]): number => ((c3[0] + c3[1]) / 2 - c3[2]) / Math.max(0.3 * c3[0] + 0.59 * c3[1] + 0.11 * c3[2], 1e-3);
-                const refB = [at(brickNear.col[0], w, h, fx, fy), at(brickNear.col[1], w, h, fx, fy), at(brickNear.col[2], w, h, fx, fy)];
-                const okP = LL > 0.05 && at(plainRef.ok, w, h, fx, fy) > 0.5;
-                const okB = at(brickNear.ok, w, h, fx, fy) > 0.5;
-                if (okP || okB) {
-                    const yRef = okP && okB ? gr * yel(ref) + (1 - gr) * yel(refB) : okP ? yel(ref) : yel(refB);
-                    const vL = 0.3 * v[0] + 0.59 * v[1] + 0.11 * v[2];
-                    const extra = yel(v) - yRef;
-                    if (extra > 0) {
-                        const s = 0.11 / 0.89;
-                        const t = (region * extra * vL) / (1 + s);
-                        v[0] -= t * s;
-                        v[1] -= t * s;
-                        v[2] += t;
-                    }
-                }
-                for (let c = 0; c < 3; c++) px[i + c] = Math.round(255 * Math.max(0, v[c]));
-            }
-    }
-
-    // The factor pictures, one per picture with options; a picture the floor steps are missing for is left out.
-    async function nightPictures(asset: KaspLobbyAsset, pause: (ms: number) => Promise<void>): Promise<ReadonlyMap<string, ImageBitmap>> {
-        const out = new Map<string, ImageBitmap>();
-        const floorSteps = kaspHangarPictures;
-        for (const [pic, bmp] of asset.pics) {
+    // The factor pictures, one per picture with options.
+    async function nightPictures(asset: KaspLobbyAsset): Promise<ReadonlyMap<string, ImageBitmap>> {
+        const store = kaspHangarPictures;
+        const one = async (pic: string, bmp: ImageBitmap): Promise<readonly [string, ImageBitmap] | null> => {
             const o = NIGHT_OPTIONS[pic];
-            if (o === undefined) continue;
-            if ((o.sun || o.flatten) && floorSteps === undefined) continue;
-            const make = async (): Promise<Blob | null> => {
-                const c = new OffscreenCanvas(bmp.width, bmp.height);
-                const g = c.getContext('2d', { willReadFrequently: true });
-                if (g === null) return null;
-                g.drawImage(bmp, 0, 0);
-                const img = g.getImageData(0, 0, bmp.width, bmp.height);
-                const day = new Uint8ClampedArray(img.data);
-                if (o.sun) floorSteps?.removeSun(img.data, bmp.width, bmp.height);
-                else nightPicture(img.data, bmp.width, bmp.height, o);
-                if (o.flatten) floorSteps?.flattenPicture(img.data, bmp.width, bmp.height);
-                // kept as the factor night / day (255 = unchanged); a factor can only dim: where the night picture is brighter than
-                // the game's in one colour, all three are scaled down together, so the colour stays the night picture's
-                const px = img.data;
-                for (let i = 0; i < px.length; i += 4) {
-                    const s = Math.min(1, day[i] / Math.max(px[i], 1), day[i + 1] / Math.max(px[i + 1], 1), day[i + 2] / Math.max(px[i + 2], 1));
-                    for (let k = 0; k < 3; k++) px[i + k] = day[i + k] ? Math.min(255, Math.round((255 * s * px[i + k]) / day[i + k])) : 255;
-                    px[i + 3] = 255;
-                }
-                // saved without loss (PNG), so a saved factor is the made one, byte for byte
-                g.putImageData(img, 0, 0);
-                await pause(0);
-                return c.convertToBlob({ type: 'image/png' });
-            };
+            if (o === undefined) return null;
+            const make = (): Promise<Blob | null> => makePicture('night', bmp, o);
             // made once and saved (hangar_files.ts's store); the floor's input depends on whether the floor is the cleaned one, the
             // wall's on what was changed on it (the Christmas cleaning, the banners)
-            const name = `night-${pic}-${floorSteps?.floorCleaned === true ? 'clean' : 'game'}${pic === 'gar1.webp' ? (floorSteps?.wallTag ?? '') : ''}.png`;
-            const blob = floorSteps === undefined ? await make() : await floorSteps.saved(name, make);
-            if (blob === null) continue;
-            out.set(pic, await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
-        }
-        return out;
+            const name = `night-${pic}-${store?.floorCleaned === true ? 'clean' : 'game'}${pic === 'gar1.webp' ? (store?.wallTag ?? '') : ''}.png`;
+            const blob = store === undefined ? await make() : await store.saved(name, make);
+            return blob === null ? null : [pic, await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })];
+        };
+        const made = await Promise.all([...asset.pics].map(([pic, bmp]) => one(pic, bmp)));
+        return new Map(made.filter((entry) => entry !== null));
     }
 
     // ---- the overcast's pictures (26g1), the probe's makeLensPictures and skyGrey ----
@@ -3153,74 +2756,9 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         return new Map([[room.pic, await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })]]);
     }
 
-    // Turns the blue sky of the hangar's sky picture into a cloudy grey one (the skyline, hills and trees stay).
-    interface SkyGrey {
-        readonly amount: number;
-        readonly contrast: number;
-        readonly tint: readonly number[];
-    }
-    function skyGrey(d: Uint8ClampedArray, W: number, H: number, o: SkyGrey): void {
-        const N = W * H;
-        const ss = (a: number, b: number, x: number): number => {
-            const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-            return t * t * (3 - 2 * t);
-        };
-        const m0 = new Float32Array(N);
-        const lum = new Float32Array(N);
-        for (let i = 0; i < N; i++) {
-            const r = d[i * 4];
-            const g = d[i * 4 + 1];
-            const b = d[i * 4 + 2];
-            lum[i] = (0.3 * r + 0.59 * g + 0.11 * b) / 255;
-            m0[i] = ss(0.04, 0.28, (b - r) / 255) * (1 - ss(0, 0.06, (g - b) / 255));
-        }
-        const blur = (src: Float32Array, rad: number): Float32Array => {
-            const tmp = new Float32Array(N);
-            const out = new Float32Array(N);
-            const w = 2 * rad + 1;
-            for (let y = 0; y < H; y++) {
-                let s = 0;
-                const row = y * W;
-                for (let x = -rad; x <= rad; x++) s += src[row + Math.min(W - 1, Math.max(0, x))];
-                for (let x = 0; x < W; x++) {
-                    tmp[row + x] = s / w;
-                    s += src[row + Math.min(W - 1, x + rad + 1)] - src[row + Math.max(0, x - rad)];
-                }
-            }
-            for (let x = 0; x < W; x++) {
-                let s = 0;
-                for (let y = -rad; y <= rad; y++) s += tmp[Math.min(H - 1, Math.max(0, y)) * W + x];
-                for (let y = 0; y < H; y++) {
-                    out[y * W + x] = s / w;
-                    s += tmp[Math.min(H - 1, y + rad + 1) * W + x] - tmp[Math.max(0, y - rad) * W + x];
-                }
-            }
-            return out;
-        };
-        const bl = blur(blur(m0, 12), 12);
-        const k = 0.3 + o.contrast * 1.1;
-        for (let i = 0; i < N; i++) {
-            const r = d[i * 4];
-            const g = d[i * 4 + 1];
-            const b = d[i * 4 + 2];
-            const y = Math.floor(i / W) / H;
-            const warm = ss(0, 0.05, (r - b) / 255);
-            const cloud = ss(0.45, 0.7, lum[i]) * (1 - warm) * ss(0.25, 0.5, bl[i]);
-            const M = Math.max(m0[i], cloud) * o.amount;
-            if (M < 0.002) continue;
-            let f = ss(0.15, 0.95, Math.min(1, Math.max(0, (lum[i] - 0.22) / 0.7)));
-            f = 0.5 + (f - 0.5) * k;
-            const hz = ss(0.15, 0.72, y);
-            const sc = 0.62 + 0.62 * f + 0.18 * hz;
-            d[i * 4] = r + (Math.min(255, o.tint[0] * 255 * sc) - r) * M;
-            d[i * 4 + 1] = g + (Math.min(255, o.tint[1] * 255 * sc) - g) * M;
-            d[i * 4 + 2] = b + (Math.min(255, o.tint[2] * 255 * sc) - b) * M;
-        }
-    }
-
     // The game's sky mesh (Sky0) read from its hangar model with its picture greyed, made once and saved (hangar_files.ts's store;
     // the name holds the numbers, so other numbers make a new one).
-    async function loadSky(folder: string, o: SkyGrey, pause: (ms: number) => Promise<void>): Promise<KaspLobbyAsset> {
+    async function loadSky(folder: string, o: SkyGrey): Promise<KaspLobbyAsset> {
         const model = await sharedModel(folder + '/object.3ds');
         const batches = batchesOf(model, ['Sky0'], (pic) => folder + '/' + pic);
         if (batches.length === 0) throw new Error('no sky');
@@ -3228,17 +2766,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const pic = batches[0].pic;
         const orig = pics.get(pic);
         if (orig === undefined) throw new Error('no sky picture');
-        const make = async (): Promise<Blob | null> => {
-            const c = new OffscreenCanvas(orig.width, orig.height);
-            const g = c.getContext('2d', { willReadFrequently: true });
-            if (g === null) return null;
-            g.drawImage(orig, 0, 0);
-            const img = g.getImageData(0, 0, orig.width, orig.height);
-            skyGrey(img.data, orig.width, orig.height, o);
-            g.putImageData(img, 0, 0);
-            await pause(0);
-            return c.convertToBlob({ type: 'image/png' });
-        };
+        const make = (): Promise<Blob | null> => makePicture('sky', orig, o);
         const store = kaspHangarPictures;
         const name = `sky-grey-${pic}-${o.amount}-${o.contrast}-${o.tint.map((x) => x.toFixed(4)).join('-')}.png`;
         const blob = store === undefined ? await make() : await store.saved(name, make);
@@ -3432,7 +2960,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         po: [number, number];
     }
 
-    function make(gl: WebGL2RenderingContext): KaspLobbyGpu {
+    function make(gl: WebGL2RenderingContext, square: boolean): KaspLobbyGpu {
         const UNIT = Math.max(0, Math.min(15, (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number) - 1));
         const PANO = Math.max(0, UNIT - 1);
         // The programs are compiled and linked without waiting for any of them (46, loading: waiting for each of the 41 in turn froze
@@ -3514,22 +3042,42 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             finished = true;
             return true;
         }
+        // The hangar's 30 programs (draw) and the 2027 square's 10 (drawSquare) are never drawn in one lobby, and the game's own programs
+        // wait behind ours on the graphics card, so only the look's kind is built early. The other kind is built when it is first drawn:
+        // only the console's tuning (lobby.ts tune) can change the kind.
+        const later: typeof program = (...given) => {
+            const u: Record<string, WebGLUniformLocation | null> = {};
+            let made: Program | null = null;
+            return {
+                get p() {
+                    if (made === null) {
+                        made = program(...given);
+                        finish();
+                        Object.assign(u, made.u);
+                    }
+                    return made.p;
+                },
+                u,
+            };
+        };
+        const roomProgram = square ? later : program;
+        const squareProgram = square ? program : later;
         const uni = (pr: Program, name: string): WebGLUniformLocation | null => pr.u[name] ?? null;
         const DEPTH_U = ['uDepth', 'uInv', 'uCam', 'uViewport', 'uWall', 'uOut', 'uDoorIn', 'uDoorOut'];
-        const grade = program(FULL_VS, GRADE_FS, [...DEPTH_U, 'uIn', 'uHor', 'uZen']);
-        const atmos = program(FULL_VS, ATMOS_FS, [
+        const grade = roomProgram(FULL_VS, GRADE_FS, [...DEPTH_U, 'uIn', 'uHor', 'uZen']);
+        const atmos = roomProgram(FULL_VS, ATMOS_FS, [
             ...DEPTH_U, 'uTime', 'uStars', 'uFog', 'uFogStart', 'uFogHeight', 'uFogMove', 'uCover', 'uGlow', 'uGroundZ', 'uSkyZ', 'uSkyNear',
             'uSkyLow', 'uZones', 'uCloud', 'uCloudK', 'uCloudSpeed', 'uCloudCol', 'uFlash', 'uBolt', 'uFlashCol', 'uLatD', 'uBoltTex', 'uFogCol',
             'uSunDir', 'uSunCol', 'uCoverCol', 'uCoverThick', 'uSpark',
         ]);
-        const lampProg = program(FULL_VS, LAMP_FS, [...DEPTH_U, 'uLamp', 'uN', 'uMode', 'uPower', 'uReach', 'uGlow', 'uCol', 'uVP']);
+        const lampProg = roomProgram(FULL_VS, LAMP_FS, [...DEPTH_U, 'uLamp', 'uN', 'uMode', 'uPower', 'uReach', 'uGlow', 'uCol', 'uVP']);
         const lampArray = new Float32Array(24);
         // The emergency lights (26d step 9): made on their own, so a graphics card that refuses them leaves only them out.
         let sirenProg: Program | null = null;
         let sirenState = 'made';
         let sirenDrawn = 0;
         try {
-            sirenProg = program(FULL_VS, SIREN_FS, [...DEPTH_U, 'uLamp', 'uRot', 'uStb', 'uDir', 'uN', 'uReach', 'uBeamReach', 'uBeam'], undefined, (why) => {
+            sirenProg = roomProgram(FULL_VS, SIREN_FS, [...DEPTH_U, 'uLamp', 'uRot', 'uStb', 'uDir', 'uN', 'uReach', 'uBeamReach', 'uBeam'], undefined, (why) => {
                 sirenProg = null;
                 sirenState = 'refused: ' + why.slice(0, 300);
             });
@@ -3541,7 +3089,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // The lobby equip show (31c2), made on its own the same way.
         let equipProg: Program | null = null;
         try {
-            equipProg = program(FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uO', 'uDrone', 'uMode', 'uCol', 'uHasCol'], undefined, () => (equipProg = null));
+            equipProg = roomProgram(FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uO', 'uDrone', 'uMode', 'uCol', 'uHasCol'], undefined, () => (equipProg = null));
         } catch {
             equipProg = null;
         }
@@ -3555,70 +3103,70 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // the Tanki logo's texture for the room, made once from its picture
         let logoTex: WebGLTexture | null = null;
         let logoPic: ImageBitmap | null = null;
-        const nightxProg = program(NIGHTX_VS, NIGHTX_FS, [
+        const nightxProg = roomProgram(NIGHTX_VS, NIGHTX_FS, [
             'uVP', 'uCam', 'uOut', 'uLat', 'uMode', 'uStart', 'uGap', 'uH', 'uGround', 'uSize', 'uRedSize', 'uSides', 'uRed', 'uCol', 'uPostCol',
             'uFogCol', 'uBright', 'uFog', 'uFogStart', 'uHalo',
         ]);
-        const ncbProg = program(NCB_VS, NCB_FS, [
+        const ncbProg = roomProgram(NCB_VS, NCB_FS, [
             'uSlow', 'uVP', 'uCam', 'uOut', 'uLat', 'uSpan', 'uDist', 'uTime', 'uGround', 'uSize', 'uH', 'uSpeed', 'uMode', 'uLampN', 'uLamp', 'uCol',
             'uBright',
         ]);
-        const ncxProg = program(FULL_VS, NCX_FS, [
+        const ncxProg = roomProgram(FULL_VS, NCX_FS, [
             ...DEPTH_U, 'uPic', 'uHasPic', 'uTime', 'uGroundZ', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uLat', 'uMode', 'uHor', 'uZen', 'uWnAmt', 'uWnDense',
             'uWnSize', 'uWnNear', 'uWnFar', 'uWnChange', 'uMet', 'uMetT', 'uMetB', 'uMetLen', 'uMetW', 'uPlAmt', 'uPlR', 'uPlStart', 'uPlGap', 'uPlH',
             'uPlSides', 'uPlN', 'uPlCol', 'uStars',
         ]);
-        const cloudxProg = program(FULL_VS, CLOUDX_FS, [...DEPTH_U, 'uTime', 'uAmt', 'uCover', 'uSize', 'uSpeed', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uCol', 'uShade', 'uPic', 'uHasPic']);
-        const leafProg = program(LEAF_VS, LEAF_FS, ['uVP', 'uCam', 'uP', 'uA', 'uB', 'uSize', 'uGround', 'uFloor', 'uWall', 'uOut', 'uMode', 'uLight', 'uSun']);
-        const streakProg = program(STREAK_VS, STREAK_FS, [
+        const cloudxProg = roomProgram(FULL_VS, CLOUDX_FS, [...DEPTH_U, 'uTime', 'uAmt', 'uCover', 'uSize', 'uSpeed', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uCol', 'uShade', 'uPic', 'uHasPic']);
+        const leafProg = roomProgram(LEAF_VS, LEAF_FS, ['uVP', 'uCam', 'uP', 'uA', 'uB', 'uSize', 'uGround', 'uFloor', 'uWall', 'uOut', 'uMode', 'uLight', 'uSun']);
+        const streakProg = roomProgram(STREAK_VS, STREAK_FS, [
             'uVP', 'uCam', 'uViewport', 'uTime', 'uSpeed', 'uLen', 'uWind', 'uWidth', 'uBright', 'uOut', 'uLat', 'uRange', 'uZ', 'uColor', 'uDrift',
             'uDens', 'uCount',
         ]);
-        const wetProg = program(FULL_VS, WET_FS, [
+        const wetProg = roomProgram(FULL_VS, WET_FS, [
             ...DEPTH_U, 'uCol', 'uVP', 'uLat', 'uLim', 'uSky', 'uFlashCol', 'uAmt', 'uDepthW', 'uPud', 'uShine', 'uFloorZ', 'uFlash', 'uTime', 'uHasCol',
             'uRings', 'uMir', 'uHasMir',
         ]);
-        const dripProg = program(DRIP_VS, DRIP_FS, [
+        const dripProg = roomProgram(DRIP_VS, DRIP_FS, [
             'uVP', 'uCam', 'uViewport', 'uTime', 'uG', 'uTop', 'uGround', 'uAt', 'uWidth', 'uBright', 'uWind', 'uSplash', 'uOut', 'uLat', 'uSpan', 'uColor',
         ]);
-        const fogxProg = program(FULL_VS, FOGX_FS, [
+        const fogxProg = roomProgram(FULL_VS, FOGX_FS, [
             ...DEPTH_U, 'uVP', 'uLat', 'uRoomMax', 'uTime', 'uFloorZ', 'uGroundZ', 'uFar', 'uMode', 'uFlAmt', 'uFlH', 'uFlDepth', 'uFlSpeed', 'uFlLump',
             'uFlOutR', 'uFlIn', 'uFlOutC', 'uBkAmt', 'uBkSize', 'uBkSpeed', 'uBkGap', 'uBkHigh', 'uBkStart', 'uBkCol', 'uBmAmt', 'uBmPool', 'uBmDust',
             'uBmSoft', 'uBmCol', 'uBmDir', 'uDoor', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uSlAmt', 'uSlW', 'uSlO', 'uSlD', 'uSlCol', 'uCnAmt', 'uCnTan',
             'uCnReach', 'uCnDust', 'uCnCol', 'uCnLamp', 'uCnN',
         ]);
-        const sunxProg = program(FULL_VS, SUNX_FS, [...DEPTH_U, 'uCol', 'uTime', 'uGroundZ', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uShAmt', 'uShH', 'uShSpeed']);
-        const birdProg = program(BIRD_VS, BIRD_FS, ['uBat', 'uOne', 'uVP', 'uCam', 'uOut', 'uLat', 'uDist', 'uZ', 'uSpan', 'uTime', 'uSize', 'uSpeed', 'uHaze']);
-        const clearProg = program(FULL_VS, CLEAR_FS, DEPTH_U);
-        const hwxProg = program(FULL_VS, HWX_FS, [...DEPTH_U, 'uC', 'uN', 'uR', 'uAmt', 'uDim', 'uCol']);
-        const glowProg = program(GLOW_VS, GLOW_FS, ['uVP', 'uCam', 'uP', 'uSize', 'uPull', 'uC0', 'uC1', 'uBright', 'uTime', 'uBlink', 'uMode']);
-        const webProg = program(WEB_VS, WEB_FS, ['uVP', 'uW', 'uLat', 'uSize', 'uCol', 'uAmt', 'uTime']);
-        const giftProg = program(GIFT_VS, GIFT_FS, ['uVP', 'uG', 'uGs', 'uLight']);
-        const fireProg = program(FIRE_VS, FIRE_FS, ['uVP', 'uCam', 'uP', 'uQ', 'uTime', 'uPull', 'uBright']);
-        const iceProg = program(ICE_VS, ICE_FS, ['uVP', 'uCam', 'uOut', 'uLat', 'uSpan', 'uTop', 'uAt', 'uLen', 'uWidth', 'uN', 'uColor', 'uTime', 'uGlint']);
-        const driftProg = program(FULL_VS, DRIFT_FS, [...DEPTH_U, 'uLat', 'uLim', 'uCol', 'uAmt', 'uDepthW', 'uGust', 'uFloorZ', 'uTime', 'uSpark']);
-        const flakeProg = program(FLAKE_VS, FLAKE_FS, [
+        const sunxProg = roomProgram(FULL_VS, SUNX_FS, [...DEPTH_U, 'uCol', 'uTime', 'uGroundZ', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uShAmt', 'uShH', 'uShSpeed']);
+        const birdProg = roomProgram(BIRD_VS, BIRD_FS, ['uBat', 'uOne', 'uVP', 'uCam', 'uOut', 'uLat', 'uDist', 'uZ', 'uSpan', 'uTime', 'uSize', 'uSpeed', 'uHaze']);
+        const clearProg = roomProgram(FULL_VS, CLEAR_FS, DEPTH_U);
+        const hwxProg = roomProgram(FULL_VS, HWX_FS, [...DEPTH_U, 'uC', 'uN', 'uR', 'uAmt', 'uDim', 'uCol']);
+        const glowProg = roomProgram(GLOW_VS, GLOW_FS, ['uVP', 'uCam', 'uP', 'uSize', 'uPull', 'uC0', 'uC1', 'uBright', 'uTime', 'uBlink', 'uMode']);
+        const webProg = roomProgram(WEB_VS, WEB_FS, ['uVP', 'uW', 'uLat', 'uSize', 'uCol', 'uAmt', 'uTime']);
+        const giftProg = roomProgram(GIFT_VS, GIFT_FS, ['uVP', 'uG', 'uGs', 'uLight']);
+        const fireProg = roomProgram(FIRE_VS, FIRE_FS, ['uVP', 'uCam', 'uP', 'uQ', 'uTime', 'uPull', 'uBright']);
+        const iceProg = roomProgram(ICE_VS, ICE_FS, ['uVP', 'uCam', 'uOut', 'uLat', 'uSpan', 'uTop', 'uAt', 'uLen', 'uWidth', 'uN', 'uColor', 'uTime', 'uGlint']);
+        const driftProg = roomProgram(FULL_VS, DRIFT_FS, [...DEPTH_U, 'uLat', 'uLim', 'uCol', 'uAmt', 'uDepthW', 'uGust', 'uFloorZ', 'uTime', 'uSpark']);
+        const flakeProg = roomProgram(FLAKE_VS, FLAKE_FS, [
             'uDrift', 'uGust', 'uLampN', 'uLampStart', 'uLampGap', 'uLampZ', 'uLampR', 'uLampGlow', 'uLampSides', 'uLampCol', 'uVP', 'uCam', 'uViewport',
             'uTime', 'uSpeed', 'uSize', 'uWind', 'uSway', 'uBright', 'uMode', 'uOut', 'uLat', 'uRange', 'uZ', 'uRoomMin', 'uRoomMax', 'uColor', 'uAlphaMul',
         ]);
-        const sqFlakeProg = program(SQ_FLAKE_VS, FLAKE_FS, [
+        const sqFlakeProg = squareProgram(SQ_FLAKE_VS, FLAKE_FS, [
             'uVP', 'uCam', 'uEye', 'uViewport', 'uOut', 'uLat', 'uTan', 'uZ', 'uTime', 'uSpeed', 'uSize', 'uSway', 'uBright', 'uDrift', 'uGust', 'uReach',
             'uStart', 'uSpread', 'uSpill', 'uNear', 'uClose', 'uFar', 'uSizes', 'uSwirl', 'uFlicker', 'uColor', 'uLampCol', 'uAlphaMul', 'uLamp', 'uLampN',
             'uLampR', 'uLampGlow',
         ]);
-        const sqGroundProg = program(FULL_VS, SQ_GROUND_FS, [
+        const sqGroundProg = squareProgram(FULL_VS, SQ_GROUND_FS, [
             ...DEPTH_U, 'uCol', 'uHasCol', 'uTime', 'uSpark', 'uSize', 'uLevel', 'uUp', 'uSnowSat', 'uWarm', 'uCell', 'uChance', 'uSharp', 'uHalo', 'uRate',
             'uTurn', 'uSparkCol', 'uIce', 'uIceSize', 'uIceRate', 'uIceSat', 'uBlue', 'uIceCol', 'uFade', 'uLoose', 'uHeight', 'uFall', 'uStreak', 'uWisp',
             'uGap', 'uChurn', 'uSnowCol', 'uDrift', 'uFloor', 'uPix', 'uLat',
         ]);
-        const sqLampProg = program(FULL_VS, SQ_LAMP_FS, [
+        const sqLampProg = squareProgram(FULL_VS, SQ_LAMP_FS, [
             ...DEPTH_U, 'uLamp', 'uLampN', 'uMode', 'uCol', 'uPool', 'uPoolR', 'uFace', 'uHalo', 'uHaloR', 'uTail', 'uTailR', 'uFogGlow', 'uMargin',
             'uTank', 'uTankK', 'uTankRise',
         ]);
         // the festive lights' program (2f, new): if the card refuses it, only the festive lights are left out, never the whole pass
         let sqTwinkleProg: Program | null = null;
         try {
-            sqTwinkleProg = program(SQ_TWINKLE_VS, SQ_TWINKLE_FS, [
+            sqTwinkleProg = squareProgram(SQ_TWINKLE_VS, SQ_TWINKLE_FS, [
                 'uPts', 'uBase', 'uDepth', 'uColTex', 'uVP', 'uInv', 'uCam', 'uColor', 'uViewport', 'uTime', 'uGlow', 'uSize', 'uMinPx', 'uSpeed',
                 'uSpread', 'uSharp', 'uSteady', 'uOwn', 'uSat', 'uMargin', 'uHasCol', 'uCore', 'uHalo', 'uHaloSoft',
             ], undefined, () => (sqTwinkleProg = null));
@@ -3628,7 +3176,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // the day's program (2i, new): if the card refuses it, only the day's sky and light are left out
         let sqDayProg: Program | null = null;
         try {
-            sqDayProg = program(FULL_VS, SQ_DAY_FS, [
+            sqDayProg = squareProgram(FULL_VS, SQ_DAY_FS, [
                 ...DEPTH_U, 'uTex', 'uMode', 'uTriN', 'uTri', 'uSkyAt', 'uSky', 'uSkyBright', 'uTime', 'uClouds', 'uCover', 'uCloudSize', 'uCloudSpeed',
                 'uCloudLow', 'uCloudHigh', 'uHasTex', 'uCloudCol', 'uCloudShade', 'uBright', 'uContrast', 'uSat', 'uLift', 'uTint',
             ], undefined, () => (sqDayProg = null));
@@ -3638,7 +3186,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // the night sky's program (2h, new): if the card refuses it, only the sky is left out
         let sqSkyProg: Program | null = null;
         try {
-            sqSkyProg = program(FULL_VS, SQ_SKY_FS, [
+            sqSkyProg = squareProgram(FULL_VS, SQ_SKY_FS, [
                 ...DEPTH_U, 'uColTex', 'uHasCol', 'uTime', 'uSkyAt', 'uMode', 'uStars', 'uCells', 'uShare', 'uSharp', 'uHaloS', 'uTw', 'uTwSpeed',
                 'uDarkBelow', 'uDarkSoft', 'uLow', 'uStarCol', 'uPainted', 'uPaintFrom', 'uPaintRing', 'uPaintSpeed', 'uMoon', 'uMoonN', 'uMoonGlow',
                 'uMoonSize', 'uMoonHalo', 'uMoonHaloSize', 'uMoonOver', 'uMoonCol', 'uMet', 'uMetT', 'uMetB', 'uMetLen', 'uMetW', 'uMetCol',
@@ -3650,7 +3198,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         let sqWindowProg: Program | null = null;
         let sqSpillProg: Program | null = null;
         try {
-            sqWindowProg = program(SQ_WINDOW_VS, SQ_WINDOW_FS, [
+            sqWindowProg = squareProgram(SQ_WINDOW_VS, SQ_WINDOW_FS, [
                 'uWin', 'uVP', 'uGrow', 'uDepth', 'uColTex', 'uInv', 'uCam', 'uOff', 'uCol', 'uViewport', 'uMode', 'uEdge', 'uHasCol', 'uMaskFrom',
                 'uMaskSoft', 'uWarmth', 'uGlow', 'uGlowR', 'uGlass', 'uSheen', 'uSheenW', 'uSheenAt', 'uInside', 'uGTop', 'uGLow',
             ], undefined, () => (sqWindowProg = null));
@@ -3660,7 +3208,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // the lamp globes' program (unlit glass by day, new): if the card refuses it, the globes stay as the game draws them
         let sqGlobeProg: Program | null = null;
         try {
-            sqGlobeProg = program(SQ_GLOBE_VS, SQ_GLOBE_FS, [
+            sqGlobeProg = squareProgram(SQ_GLOBE_VS, SQ_GLOBE_FS, [
                 'uGlobe', 'uVP', 'uCam', 'uDepth', 'uColTex', 'uInv', 'uViewport', 'uLit', 'uShade', 'uRimCol', 'uHasCol', 'uAmt', 'uEdge',
                 'uMask', 'uSoft', 'uRim', 'uShine', 'uSharp',
             ], undefined, () => (sqGlobeProg = null));
@@ -3668,19 +3216,19 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             sqGlobeProg = null;
         }
         try {
-            sqSpillProg = program(FULL_VS, SQ_SPILL_FS, [...DEPTH_U, 'uWin', 'uWinN', 'uCol', 'uSpill', 'uAhead', 'uDown', 'uReach', 'uSpread', 'uSoft', 'uFace'], undefined, () => (sqSpillProg = null));
+            sqSpillProg = squareProgram(FULL_VS, SQ_SPILL_FS, [...DEPTH_U, 'uWin', 'uWinN', 'uCol', 'uSpill', 'uAhead', 'uDown', 'uReach', 'uSpread', 'uSoft', 'uFace'], undefined, () => (sqSpillProg = null));
         } catch {
             sqSpillProg = null;
         }
-        const sqFogProg = program(FULL_VS, SQ_FOG_FS, [
+        const sqFogProg = squareProgram(FULL_VS, SQ_FOG_FS, [
             ...DEPTH_U, 'uTime', 'uFloor', 'uEnd', 'uSkyAt', 'uSky', 'uLumps', 'uLumpSize', 'uDrift', 'uChurn', 'uLow', 'uHaze', 'uLowCol', 'uHazeCol', 'uLat',
         ]);
-        const splashProg = program(FULL_VS, SPLASH_FS, ['uDepth', 'uInv', 'uCam', 'uViewport', 'uTime', 'uRate', 'uBright', 'uWall', 'uOut', 'uColor']);
+        const splashProg = roomProgram(FULL_VS, SPLASH_FS, ['uDepth', 'uInv', 'uCam', 'uViewport', 'uTime', 'uRate', 'uBright', 'uWall', 'uOut', 'uColor']);
         const PIECE_ATTRIBS: ReadonlyArray<readonly [number, string]> = [[0, 'aP'], [1, 'aT']];
-        const meshProg = program(MESH_VS, MESH_FS, ['uVP', 'uOff', 'uTex', 'uMode', 'uBright', 'uAmt', 'uAlpha', 'uXr', 'uXs', 'uXt'], PIECE_ATTRIBS);
-        const mirrorProg = program(MIRROR_VS, MIRROR_FS, ['uVP', 'uOff', 'uPlane', 'uTex', 'uMode', 'uWall', 'uDoorIn', 'uDoorOut', 'uOut', 'uCam', 'uIn', 'uHor', 'uZen'], PIECE_ATTRIBS);
-        const boltProg = program(BOLT_VS, BOLT_FS, ['uVP', 'uOff', 'uBoltTex', 'uCam', 'uOut', 'uLat', 'uBolt', 'uFlash', 'uTop'], PIECE_ATTRIBS);
-        const mixProg = program(MIX_VS, MIX_FS, ['uVP', 'uOff', 'uMap', 'uOut', 'uLat', 'uWall', 'uDepth', 'uAmt', 'uBox', 'uTint', 'uTintIn', 'uTone', 'uLim', 'uOutR', 'uFade', 'uInside'], PIECE_ATTRIBS);
+        const meshProg = roomProgram(MESH_VS, MESH_FS, ['uVP', 'uOff', 'uTex', 'uMode', 'uBright', 'uAmt', 'uAlpha', 'uXr', 'uXs', 'uXt'], PIECE_ATTRIBS);
+        const mirrorProg = roomProgram(MIRROR_VS, MIRROR_FS, ['uVP', 'uOff', 'uPlane', 'uTex', 'uMode', 'uWall', 'uDoorIn', 'uDoorOut', 'uOut', 'uCam', 'uIn', 'uHor', 'uZen'], PIECE_ATTRIBS);
+        const boltProg = roomProgram(BOLT_VS, BOLT_FS, ['uVP', 'uOff', 'uBoltTex', 'uCam', 'uOut', 'uLat', 'uBolt', 'uFlash', 'uTop'], PIECE_ATTRIBS);
+        const mixProg = roomProgram(MIX_VS, MIX_FS, ['uVP', 'uOff', 'uMap', 'uOut', 'uLat', 'uWall', 'uDepth', 'uAmt', 'uBox', 'uTint', 'uTintIn', 'uTone', 'uLim', 'uOutR', 'uFade', 'uInside'], PIECE_ATTRIBS);
         const aP = 0;
         const aT = 1;
         const makeVao = (): WebGLVertexArrayObject => {

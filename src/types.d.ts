@@ -505,6 +505,9 @@ interface Window {
     __kaspSendGrenadeThrow?: (reload?: unknown) => void;
     // MAIN world only (src/injector.ts): the battle loading screen and the start screen call it when they open and close (patchLoadingScreens).
     __kaspLoadingScreen?: (screen: unknown, open: unknown) => void;
+    // MAIN world only (src/modules/lobby/lobby_hold.ts): the game's root component asks it in every draw of its own (patchLobbyHold)
+    // whether the loading screen stays over the lobby. main: it draws the main lobby; scene: it draws the lobby's 3D.
+    __kaspLobbyHold?: (root: { readonly forceUpdate: (done?: () => void) => void }, main: boolean, scene: boolean) => boolean;
     // MAIN world only (src/injector.ts): the game's getter of each far shot sound hands its sound resource here (patchFarSounds).
     __kaspFarSound?: (weapon: string, resource: unknown) => void;
     __kaspSendTankInfo?: (className: string, obj: unknown) => void;

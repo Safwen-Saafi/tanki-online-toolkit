@@ -38,6 +38,8 @@ async function openPage(look, kept = null) {
         if (plain === EVENT + '/meta.info') return new Response(JSON.stringify(EVENT_LIST));
         // the event's model: the game's own, byte for byte our bundled copy (as in December 2026)
         if (plain === EVENT + '/object.a3d') return new Response(fs.readFileSync(path.join(HANGARS, 'newyear2027-object.a3d')));
+        // a real hangar model (the bundled Halloween one, the same kind of file with the same piece names)
+        if (plain === NORMAL + '/object.3ds') return new Response(fs.readFileSync(path.join(HANGARS, 'halloween2024-object.3ds')));
         return new Response('game file ' + plain);
     };
     const requests = { fetch: async (input) => answer(String(input)), hangar: null };
@@ -54,9 +56,9 @@ async function openPage(look, kept = null) {
     const store = new Map(kept === null ? [] : [['kasp_hangar_folder', kept]]);
     globalThis.localStorage = { getItem: (key) => store.get(key) ?? null, setItem: (key, value) => store.set(key, String(value)) };
     // a new copy each time (the file reads the page once, when it starts)
-    await import(`data:text/javascript;base64,${Buffer.from(code + `\n// page ${++loaded}`).toString('base64')}`);
+    const { kaspHangarPictures } = await import(`data:text/javascript;base64,${Buffer.from(code + `\n// page ${++loaded}`).toString('base64')}`);
     assert.equal(typeof requests.hangar, 'function', 'the hangar part took its slot');
-    return { ask: (address) => requests.hangar(address), asked, attributes, store };
+    return { ask: (address) => requests.hangar(address), asked, attributes, store, pictures: kaspHangarPictures };
 }
 
 const ourList = () => JSON.parse(fs.readFileSync(path.join(HANGARS, 'newyear2027-meta.info'), 'utf8'));
@@ -172,4 +174,56 @@ test('new-year-2027 during the event: the same square model in both slots is mad
     const source = fs.readFileSync(path.join(HANGARS, 'newyear2027-object.a3d'));
     assert.ok(!Buffer.from(ours).equals(source), 'our copy is the made one (its lamps in parts of their own)');
     assert.ok(Buffer.from(game).equals(Buffer.from(ours)), "the game's own model gets the same made copy");
+});
+
+// The boxes of a model's pieces as the game measures them: from the corners of their faces.
+function boxesByFaces(buffer) {
+    const view = new DataView(buffer);
+    const boxes = new Map();
+    const walk = (start, end, name, points) => {
+        for (let at = start; at + 6 <= end; ) {
+            const id = view.getUint16(at, true), length = view.getUint32(at + 2, true), body = at + 6;
+            if (length < 6 || at + length > end) break;
+            if (id === 0x4d4d || id === 0x3d3d) walk(body, at + length);
+            else if (id === 0x4000) {
+                let stop = body;
+                while (view.getUint8(stop) !== 0) stop++;
+                walk(stop + 1, at + length, Buffer.from(buffer, body, stop - body).toString());
+            } else if (id === 0x4100) walk(body, at + length, name);
+            else if (id === 0x4110) points = body + 2;
+            else if (id === 0x4120) {
+                const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+                for (let f = 0; f < view.getUint16(body, true); f++)
+                    for (let k = 0; k < 3; k++)
+                        for (let a = 0; a < 3; a++) {
+                            const v = view.getFloat32(points + view.getUint16(body + 2 + f * 8 + k * 2, true) * 12 + a * 4, true);
+                            lo[a] = Math.min(lo[a], v);
+                            hi[a] = Math.max(hi[a], v);
+                        }
+                boxes.set(name, { lo, hi });
+            }
+            at += length;
+        }
+    };
+    walk(0, buffer.byteLength);
+    return boxes;
+}
+
+// Halloween and Christmas were approved with the sky and the town cut out of the model; they stay in it since 2026-12-23, and the
+// lobby places its street by the boxes they had then.
+test("a seasonal look: the sky's and the town's boxes are those of the model they were cut out of", async (t) => {
+    t.after(() => delete globalThis.__kaspLobby);
+    const modelWith = async (removed) => {
+        globalThis.__kaspLobby = { prepare() {}, removesPart: (name) => removed.includes(name), removedTag: () => removed.join('+') };
+        const page = await openPage('halloween');
+        await page.ask(NORMAL + '/meta.info');
+        const model = await (await page.ask(NORMAL + '/object.3ds')).arrayBuffer();
+        return { boxes: boxesByFaces(model), cut: page.pictures.cutBoxes };
+    };
+    const before = await modelWith(['Sky0', 'bg0']);
+    const now = await modelWith([]);
+    for (const name of ['Sky0', 'bg0']) {
+        assert.deepEqual(now.cut.get(name), before.boxes.get(name), `${name}: the box it had when it was cut out`);
+        assert.notDeepEqual(now.boxes.get(name), before.boxes.get(name), `${name}: whole again, the game measures another one`);
+    }
 });

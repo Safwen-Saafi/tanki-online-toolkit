@@ -19,8 +19,10 @@
 import { startBox } from '../core/box';
 import { kaspHangarPictures } from './hangar_files';
 import { kaspLobbyDroneMaker } from './lobby_drone';
+import { kaspLobbyHold } from './lobby_hold';
 import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
 import { kaspLobbyPass } from './lobby_pass';
+import { picturesMade } from './picture_steps';
 import { SQUARE_BAUBLES, SQUARE_DAY, SQUARE_FOG, SQUARE_GARLAND, SQUARE_GROUND, SQUARE_LAMPS, SQUARE_SNOW, SQUARE_MOON, SQUARE_SHOOT, SQUARE_SKY, SQUARE_STAR, SQUARE_STARS, SQUARE_WINDOWS, kaspLobbyPresets, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
 import { kaspSearch } from './lobby_search';
 import { kaspSquareModel } from './square_model';
@@ -747,6 +749,7 @@ startBox('lobby', (feature) => {
                 faceSaved = null;
                 faceWrote = null;
                 droneApi?.reset();
+                tankAskedAt = null;
                 lastFrame = now;
                 fresh = true;
                 firstWrites(next, n);
@@ -758,18 +761,16 @@ startBox('lobby', (feature) => {
             sweepTime += dt;
             searchStep(dt, fresh || gap > SEARCH_SNAP_MS);
             faceTank(scene, n, dt);
-            // the square's looks: every frame until the square is in the scene, so its effects start on the frame it shows (46,
-            // owner 2026-12-18: the lobby showed a dark blue background for up to a second, found by the probe)
-            if (now - partsCheckAt > (look.square != null ? 0 : 1000)) {
-                partsCheckAt = now;
-                checkParts(scene, n);
-            }
+            // every frame until the hangar is in the scene, so the look starts on the frame it shows (46, owner 2026-12-18: a dark blue
+            // background for up to a second, fixed then for the 2027 square's looks only; every look since 2026-12-23)
+            checkParts(scene, n);
             writeLook(scene, n);
             equipStep(scene, n);
             sizeStep(scene, n);
             droneApi?.fly(scene, n, now, dt);
         } catch {
             broken = true;
+            kaspLobbyHold.letGo('the lobby broke');
             if (scene !== null) restore(scene, n);
         }
     }
@@ -927,11 +928,22 @@ startBox('lobby', (feature) => {
             return null;
         }
     }
+    // With a seasonal outside: the sky's and the town's box as measured when the look was approved (hangar_files.ts, noteModelParts).
+    function cutBox(parts: readonly Part[], name: string, n: KaspLobbyNames, p: KaspLobbyPassNames): Bounds | null {
+        const part = parts.find((q) => q.name === name);
+        const box = look.outside === null ? undefined : kaspHangarPictures?.cutBoxes.get(name);
+        if (part === undefined || box === undefined) return null;
+        const at = readVector(bag(part.node, p.position), n);
+        return {
+            minX: box.lo[0] + at.x, minY: box.lo[1] + at.y, minZ: box.lo[2] + at.z,
+            maxX: box.hi[0] + at.x, maxY: box.hi[1] + at.y, maxZ: box.hi[2] + at.z,
+        };
+    }
     // The street side: the side of the room the town reaches out of the most (the probe's rainBox).
     function streetBox(parts: readonly Part[], n: KaspLobbyNames, p: KaspLobbyPassNames): KaspLobbyBox {
         const room = boundsOf(parts, 'room0', n, p) ?? ROOM_FALLBACK;
-        const town = boundsOf(parts, 'bg0', n, p) ?? TOWN_FALLBACK;
-        const sky = boundsOf(parts, 'Sky0', n, p) ?? SKY_FALLBACK;
+        const town = cutBox(parts, 'bg0', n, p) ?? boundsOf(parts, 'bg0', n, p) ?? TOWN_FALLBACK;
+        const sky = cutBox(parts, 'Sky0', n, p) ?? boundsOf(parts, 'Sky0', n, p) ?? SKY_FALLBACK;
         const floor = boundsOf(parts, 'floor0', n, p);
         const sides = [
             { side: '+x', o: [1, 0] as const, l: [0, 1] as const, wall: room.maxX, far: town.maxX, near: sky.minX, u: [town.minY, town.maxY] as const },
@@ -986,6 +998,10 @@ startBox('lobby', (feature) => {
 
     interface PassScene {
         readonly parts: readonly Part[];
+        // whether the hangar is in the game's scene yet (its room0, or the square's parts); until it is, nothing of ours is drawn
+        readonly found: boolean;
+        // whether the game's own outside was switched off for the season's (hideOutside)
+        readonly outsideOff: boolean;
         // the New Year 2027 square, or null in a room (the normal hangar and the looks built on it)
         readonly square: Square | null;
         readonly box: KaspLobbyBox;
@@ -996,20 +1012,24 @@ startBox('lobby', (feature) => {
     }
     let passScene: PassScene | null = null;
     let passBroken = false;
+    // When each step of the lobby's loading was first done (ms since the page opened), for the owner's console checks (state.loading).
+    const loading: Record<string, number> = {};
+    function mark(step: string): void {
+        loading[step] ??= Math.round(performance.now());
+    }
     let passFrames = 0;
     let lobbyTickAt = 0;
-    let partsCheckAt = 0;
     // The look is read once at start and stays for the whole session (a new one applies after a restart), so the pieces it turns off
     // are taken out of the hangar's model when the game loads it (hangar_files.ts asks removesPart, piece by piece): the game never
     // has them, from the first frame and after every battle (owner 2026-11-25: they were hidden once a second here, after the game had
     // drawn them again on coming back from a battle, so they flashed). What is left here: the pass may start on the lobby's first
-    // frame before the game has put the hangar in its scene (no room0 yet); until it has, the parts are read again once a second, and
-    // never again after (the street box and the sunny looks' faded sunbeams need the whole hangar). The New Year 2027 square has no
-    // room0: once its parts are there it is known as the square, and the parts are not read again either.
+    // frame before the game has put the hangar in its scene (the game opens the lobby whether or not the hangar is loaded, and its
+    // picture is plain black until then); the parts are read again every frame and right before the game draws until it is there, and
+    // never again after. The New Year 2027 square has no room0: it is known by its own parts.
     function checkParts(s: Scene, n: KaspLobbyNames): void {
         const p = n.pass;
         const ps = passScene;
-        if (p === undefined || ps === null || passBroken || ps.square !== null || ps.parts.some((q) => q.name === 'room0')) return;
+        if (p === undefined || ps === null || passBroken || ps.found) return;
         try {
             const parts = readParts(s, n, p);
             if (parts.some((q) => q.name === 'room0') || squareOf(parts, n, p) !== null) startPass(s, n);
@@ -1054,7 +1074,8 @@ startBox('lobby', (feature) => {
             if (square !== null) gameShadows(s, n);
             const beams: ReturnType<typeof sunbeams> = square !== null ? squareCards(parts, p) : sunbeams(parts, p);
             const hidden = square !== null ? [...beams.hide, ...lampsOff(parts)] : [...parts.filter((q) => hiddenNames().includes(q.name)), ...beams.hide];
-            passScene = { parts, square, box: streetBox(parts, n, p), offset, hidden, faded: beams.faded };
+            passScene = { parts, found: room !== undefined || square !== null, outsideOff: false, square, box: streetBox(parts, n, p), offset, hidden, faded: beams.faded };
+            if (passScene.found) mark('hangar in the scene');
             for (const part of hidden) invoke(part.node, p.setShown, [false]);
             if (square !== null) moveLamps(parts, n, p);
             for (const { part, want } of beams.faded) invoke(part.node, p.alpha?.set ?? '', [want ?? beams.want]);
@@ -1109,9 +1130,23 @@ startBox('lobby', (feature) => {
         lampMoved.clear();
     }
 
-    // The parts the look hides, and with a seasonal outside the game's sky, town and transp2 too (its own sky and ground replace them;
-    // the probe's automatic hiding, whether or not the season's files have arrived yet).
-    const hiddenNames = (): readonly string[] => (look.outside !== null ? [...look.hidden, 'Sky0', 'bg0', 'transp2'] : look.hidden);
+    // The parts the look hides.
+    const hiddenNames = (): readonly string[] => look.hidden;
+    // With a seasonal outside (Halloween, Christmas) the game's sky, town and transp2 go too, as the season's own sky and ground replace
+    // them; but only when those can be drawn: its files read and our programs done. Until then the game's own town stands outside the
+    // door (they were cut out of the model until 2026-12-23, so the outside was plain black for as long as the season took to load).
+    // Run right before the game draws, so on coming back from a battle, with the season in memory, the town is never drawn.
+    const OUTSIDE_PARTS: readonly string[] = ['Sky0', 'bg0', 'transp2'];
+    function hideOutside(s: Scene, n: KaspLobbyNames): void {
+        const p = n.pass;
+        const ps = passScene;
+        if (p === undefined || ps === null || passBroken || !ps.found || ps.outsideOff || ps.square !== null) return;
+        // (while the search's lift has the hangar's parts off, it puts them back itself: not in between)
+        if (look.outside === null || season === null || liftOff.length > 0 || passGpu(s, p) === null) return;
+        const own = ps.parts.filter((q) => OUTSIDE_PARTS.includes(q.name) && !ps.hidden.includes(q));
+        passScene = { ...ps, outsideOff: true, hidden: [...ps.hidden, ...own] };
+        for (const part of own) setShown(part, p, false);
+    }
     // The sunbeams (the probe's applyBeams): the light rays and the see-through parts but the lamp halo (transp1, hidden by every
     // look) at the look's hour times the overcast's share. Below 0.03 they are hidden; otherwise faded by their see-through amount
     // (or, without its setter, hidden below 0.3); a part already as wanted, or hidden by the look, is left alone.
@@ -1144,7 +1179,7 @@ startBox('lobby', (feature) => {
         const hide: Part[] = [];
         const faded: Array<{ part: Part; was: number }> = [];
         for (const part of parts) {
-            if (!isSunbeam(part.name) || hiddenNames().includes(part.name)) continue;
+            if (!isSunbeam(part.name) || hiddenNames().includes(part.name) || (look.outside !== null && OUTSIDE_PARTS.includes(part.name))) continue;
             if (want < 0.03 || (p.alpha === undefined && want < 0.3)) {
                 hide.push(part);
                 continue;
@@ -1163,10 +1198,10 @@ startBox('lobby', (feature) => {
         if (typeof base !== 'function') throw new Error(p.frame);
         const own = Object.prototype.hasOwnProperty.call(renderer, p.frame);
         renderer[p.frame] = function (this: unknown, ...args: unknown[]): unknown {
-            // a square look still waiting for its square: looked for again right before the game draws (46, loading: the game adds the
-            // square after the lobby's tick and draws it in the same frame, which then stayed on screen through the game's first
-            // build of it, about 0.14 s, without our effects and with its own tall lamps)
-            if (look.square != null && passScene !== null && passScene.square === null) squareBeforePicture();
+            // still waiting for the hangar: looked for again right before the game draws (46, loading: the game adds the hangar after
+            // the lobby's tick and draws it in the same frame, which then stayed on screen through the game's first build of it, about
+            // 0.14 s, without our look)
+            beforePicture();
             const out: unknown = Reflect.apply(base, this, args);
             afterPicture(args[1]);
             return out;
@@ -1174,11 +1209,16 @@ startBox('lobby', (feature) => {
         wrapped = { renderer, name: p.frame, base, own };
     }
     // run inside the game's own draw call, so through the box: nothing once the lobby is off
-    const squareBeforePicture = feature.guard((): void => {
+    const beforePicture = feature.guard((): void => {
         const s = scene;
         const n = names;
-        if (s === null || n === null) return;
+        if (s === null || n === null || broken) return;
         checkParts(s, n);
+        try {
+            hideOutside(s, n);
+        } catch {
+            // the game's own outside stays; afterPicture meets the same fault and ends the pass
+        }
     });
     function unwrapFrame(): void {
         const w = wrapped;
@@ -1248,6 +1288,7 @@ startBox('lobby', (feature) => {
     // The pass off for the rest of the page's life: the game's frame call and the hidden parts put back.
     function stopPass(): void {
         passBroken = true;
+        kaspLobbyHold.letGo('the look broke');
         unwrapFrame();
         showHidden();
         passScene = null;
@@ -1272,9 +1313,10 @@ startBox('lobby', (feature) => {
         if (!wanted || nightState !== 'none') return null;
         nightState = 'making';
         const started = performance.now();
-        api.nightPictures(std.std, feature.sleep).then(
+        api.nightPictures(std.std).then(
             (made) => {
                 nightPics = made;
+                mark('night pictures');
                 nightMs = Math.round(performance.now() - started);
                 nightAsset = { ...std.std, nightPics: made };
             },
@@ -1316,7 +1358,7 @@ startBox('lobby', (feature) => {
         if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder)) return;
         skyState = 'making';
         const started = performance.now();
-        api.loadSky(folder, { amount: O.sky, contrast: O.contrast, tint: fromHex(O.tint) }, feature.sleep).then(
+        api.loadSky(folder, { amount: O.sky, contrast: O.contrast, tint: fromHex(O.tint) }).then(
             (got) => {
                 skyAsset = got;
                 skyMs = Math.round(performance.now() - started);
@@ -1361,6 +1403,7 @@ startBox('lobby', (feature) => {
             (got) => {
                 standard = got;
                 standardState = 'none';
+                mark('hangar read');
                 // the night pictures at once (from the saved store after the first start), not at the next lobby frame
                 nightAssetOf(got);
                 lensAssetOf(got);
@@ -1398,6 +1441,7 @@ startBox('lobby', (feature) => {
             api.loadSeason(base, O.season).then(
                 (got) => {
                     season = got;
+                    mark('season read');
                     seasonState = 'none';
                 },
                 () => {
@@ -1455,10 +1499,27 @@ startBox('lobby', (feature) => {
     function warmGpu(gl: WebGL2RenderingContext | null): void {
         if (gl === null || gpu !== null || warmed.has(gl) || passBroken || gl.isContextLost()) return;
         try {
-            warmed.set(gl, kaspLobbyPass.make(gl));
+            warmed.set(gl, kaspLobbyPass.make(gl, look.square != null));
+            mark('programs started');
         } catch {
             // built at the first drawn frame instead
         }
+    }
+    // Our programs on the context the lobby draws on, or null while the graphics card is still working on them. Made during the loading
+    // screen they are never waited for (the game's own picture until they are done; the context is made only a moment before the first
+    // lobby picture, so that can be the first few frames, more on a slow card); made only now (no early context) they are checked now.
+    function passGpu(s: Scene, p: KaspLobbyPassNames): KaspLobbyGpu | null {
+        const gl = bag(s.renderer, p.glHolder)[p.glContext];
+        if (!(gl instanceof WebGL2RenderingContext)) throw new Error(p.glContext);
+        if (gpu === null || gpuGl !== gl) {
+            gpu?.dispose();
+            const early = warmed.get(gl);
+            dropWarmed(gl);
+            gpu = early ?? kaspLobbyPass.make(gl, look.square != null);
+            gpuGl = gl;
+            gpuEarly = early !== undefined;
+        }
+        return gpu.ready(!gpuEarly) ? gpu : null;
     }
     function dropWarmed(keep: WebGL2RenderingContext | null): void {
         for (const [gl, w] of warmed) {
@@ -1472,6 +1533,7 @@ startBox('lobby', (feature) => {
         warmed.clear();
     }
     function loadEarly(): void {
+        mark('hangar asked');
         const graphics = window.__kaspGraphics;
         if (graphics !== undefined) {
             graphics.made = feature.guard(warmGpu);
@@ -2539,7 +2601,7 @@ startBox('lobby', (feature) => {
         src.start(t0, a, dur);
         sound.barks++;
     }
-    // Whether the lobby's sounds should play: the lobby is drawn and nothing stopped it.
+    // Whether the lobby's sounds should play: the lobby is drawn, not under the loading screen (lobby_hold.ts), and nothing stopped it.
     // The Lobby sounds slider (owner 2026-11-29: players found the lobby too loud, some wanted it off), read twice a second in
     // applySounds so a move of the slider is heard at once, by the page's settings reader (window.__kaspPage, injector.ts: 0 to 100,
     // no key = 100, heard as the square of its share), as lobby_search.ts reads its own. At 0 no sound is wanted: nothing loads, and
@@ -2554,7 +2616,7 @@ startBox('lobby', (feature) => {
     const awayNow = (): boolean => (window.__kaspPage?.isOn(MUTE_AWAY) ?? false) && !document.hasFocus();
     let away = awayNow();
     const soundWanted = (): boolean =>
-        volume > 0 && !away && !broken && !passBroken && passScene !== null && performance.now() - lobbyTickAt < pauseMs();
+        volume > 0 && !away && !broken && !passBroken && passScene !== null && !kaspLobbyHold.on() && performance.now() - lobbyTickAt < pauseMs();
     // The rain's sounds, louder with the gust of this moment (26g3; the probe's applyRainSound and applyRoof): the hiss at its % x 0.6,
     // the roof at its % x the recording's loudness, both eased over 0.4 s. Also sent
     // from the frame every 120 ms while gusts blow, so they swell smoothly with each gust.
@@ -4299,40 +4361,71 @@ startBox('lobby', (feature) => {
         sizeInfo = `${nodes.length} parts: ${nodes.map((node) => String(node[p.nodeName])).join(', ')}`;
     }
 
+    // What the lobby is still missing, in plain words, or null when it is whole: the loading screen stays over it until then
+    // (lobby_hold.ts). Every piece the look draws with that is being read or made now; a piece that failed is not waited for (the look
+    // is drawn without it, as always). Then the tank: the game puts the hull in the scene once its model is loaded, and the turret on it,
+    // inside the hull's own node (the owner's recording of the scene, and the game's code). It is waited for TANK_WAIT_MS at most after
+    // all the rest, as nothing tells us a tank the game could not load.
+    const TANK_WAIT_MS = 5000;
+    // whether a node of this name is inside the node, down to depth levels
+    function holds(node: Bag, name: RegExp, p: KaspLobbyPassNames, depth: number): boolean {
+        const list = node[p.children];
+        if (!isBag(list)) return false;
+        const count = Number(invoke(list, p.size, []));
+        for (let k = 0; k < count; k++) {
+            const kid = invoke(list, p.at, [k]);
+            if (isBag(kid) && (name.test(String(kid[p.nodeName])) || (depth > 1 && holds(kid, name, p, depth - 1)))) return true;
+        }
+        return false;
+    }
+    let tankAskedAt: number | null = null;
+    function missingPiece(s: Scene, n: KaspLobbyNames, p: KaspLobbyPassNames): string | null {
+        if (standardState === 'loading') return 'the hangar model';
+        if (nightAsset === null && nightState === 'making') return 'the night pictures';
+        if (lensAsset === null && lensState === 'making') return 'the lamp pictures';
+        if (skyAsset === null && skyState === 'making') return 'the grey sky';
+        if (fixturesState === 'loading') return 'the lamps';
+        if (seasonState === 'loading') return 'the outside';
+        if (pumpkinState === 'loading') return 'the pumpkins';
+        if (treeState === 'loading') return 'the trees';
+        if (fireState === 'loading') return 'the fireplace';
+        if (dayPicState === 'loading') return 'the day sky';
+        const hull = tankNodes(s, n, p).filter((node) => /^hull$/i.test(String(node[p.nodeName])));
+        if (hull.some((node) => holds(node, /^turret$/i, p, 3))) return null;
+        tankAskedAt ??= performance.now();
+        return performance.now() - tankAskedAt < TANK_WAIT_MS ? 'the tank' : null;
+    }
+
     // Right after the game's own picture: our pass, for the lobby world's camera only, in a tick where the lobby frame came through.
     function afterPicture(camera: unknown): void {
         const n = names;
         const s = scene;
         const ps = passScene;
-        const api = kaspLobbyPass;
         if (n === null || n.pass === undefined || s === null || ps === null || passBroken || broken || gameOwn) return;
         if (performance.now() - lobbyTickAt > LOBBY_TICK_MS) return;
-        // a square look before the square is in the scene: the game's picture as it is (the room's stages painted the room's outside
-        // over the square's town, a dark blue background until the square was found)
-        if (ps.square === null && look.square != null) return;
+        mark('first picture');
+        // the hangar not in the scene yet: the game's picture as it is. Our stages painted the outside's colours over it, a dark blue
+        // background until the hangar was found (guarded for the 2027 square's looks only until 2026-12-23). A square look also waits
+        // for its square.
+        if (!ps.found || (ps.square === null && look.square != null)) return;
         const p = n.pass;
         try {
             const world = invoke(s.system, n.world, []);
             if (!isBag(world) || camera !== world[p.worldCamera] || !isBag(camera)) return;
-            const gl = bag(s.renderer, p.glHolder)[p.glContext];
-            if (!(gl instanceof WebGL2RenderingContext)) throw new Error(p.glContext);
             const vp = camera[p.viewProjection];
             if (!(vp instanceof Float32Array) || vp.length !== 16) throw new Error(p.viewProjection);
             const pos = readVector(bag(camera, p.position), n);
-            if (gpu === null || gpuGl !== gl) {
-                gpu?.dispose();
-                const early = warmed.get(gl);
-                dropWarmed(gl);
-                gpu = early ?? api.make(gl);
-                gpuGl = gl;
-                gpuEarly = early !== undefined;
-            }
-            // made during the loading screen: never waited for (the game's picture alone until the card is done, long before the
-            // lobby shows); made only now (no early context): checked now, as before
-            if (!gpu.ready(!gpuEarly)) return;
-            if (ps.square !== null) gpu.drawSquare(buildSquareFrame(vp, pos, ps.square, s, ps.box));
-            else gpu.draw(buildFrame(vp, pos, ps));
+            const pass = passGpu(s, p);
+            if (pass === null) return;
+            if (ps.square !== null) pass.drawSquare(buildSquareFrame(vp, pos, ps.square, s, ps.box));
+            else pass.draw(buildFrame(vp, pos, ps));
             passFrames++;
+            mark('first picture with the look');
+            if (kaspLobbyHold.waiting()) {
+                const missing = missingPiece(s, n, p);
+                if (missing === null) mark('lobby whole');
+                kaspLobbyHold.picture(missing);
+            }
         } catch {
             stopPass();
         }
@@ -4394,6 +4487,7 @@ startBox('lobby', (feature) => {
     // the lobby's sounds stop; a new graphics context of the game gets no programs any more, and those built early are put away. The
     // box has taken its listeners, timers and observer away.
     feature.onOff(() => {
+        kaspLobbyHold.letGo('the lobby was switched off');
         const S = show;
         if (S !== null) {
             S.send();
@@ -4403,6 +4497,13 @@ startBox('lobby', (feature) => {
         const graphics = window.__kaspGraphics;
         if (graphics !== undefined) graphics.made = null;
         dropWarmed(null);
+    });
+
+    // The loading screen is kept only for a lobby our look is drawn in. The moment it goes, the drone starts its flight anew, so its
+    // first hello is seen and not flown behind the loading screen.
+    kaspLobbyHold.link({
+        running: () => feature.on() && names?.pass !== undefined && !broken && !passBroken && !gameOwn,
+        shown: () => droneApi?.reset(),
     });
 
     window.__kaspLobby = {
@@ -4444,6 +4545,9 @@ startBox('lobby', (feature) => {
                 rings: standard === null ? null : standard.rings,
                 equipSizes: sizeInfo,
                 look: gameOwn ? 'game' : look === LOOKS[lookName] ? lookName : lookName + ' (tuned)',
+                loading: { ...loading },
+                loadingScreen: kaspLobbyHold.on() ? 'kept over the lobby' : kaspLobbyHold.last(),
+                pictures: [...picturesMade],
                 nightPictures: nightPics !== null ? `ready in ${nightMs} ms` : nightState,
                 lensPictures: lensAsset !== null ? 'ready' : lensState,
                 greySky: skyAsset !== null ? `ready in ${skyMs} ms` : skyState,
