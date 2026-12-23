@@ -3130,6 +3130,54 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         ];
     }
 
+    // The loading screen kept over the lobby until the lobby is whole (owner 2026-12-23, src/modules/lobby/lobby_hold.ts). The game's
+    // root component draws one of two things in its box: the loading screen while the player's data is on its way, then the lobby
+    // (build main.3c2ed6ee):
+    //     function(t,n){var i=t.f1jg_1.s1xp_1;if(!0!==t.f1jg_1.v1xp_1||!t.f1jg_1.r1xp_1){var r=St(yt);return n.gar(r,Ru),Ct}
+    //     var e,u=St(Et);if(n.gar(u,Pu),!function(t){..not in a battle..}(t)){var s=St(Tt);n.gar(s,Mu)}   <- the 3D
+    //     if(i instanceof Pt){if(..){var _=St(Rt);n.gar(_,Nu)}}else if(..)..                              <- the main lobby
+    //     else{var c=St(Is);n.gar(c,Bu)}}(e,t)                                                            <- the start screen's loader
+    // Between the two, for a moment at the start, it draws the loading screen a second time in another place of the list:
+    //     else if(t.f1jg_1.z1xp_1){var h=St(yt);n.gar(h,Lu)}
+    // The loading screen is given one React key in both places, and at the end, after everything else, the same loading screen with
+    // the same key is drawn again while __kaspLobbyHold says so. With the key React sees one and the same loading screen in all these
+    // draws and leaves it standing (without it in the middle one, the loading screen was thrown away and made anew twice at each
+    // start, and the player's video with it: owner 2026-12-23, seen with a built-in probe); at the end of the list it moves none of
+    // the lobby's own parts, so none of them is made twice.
+    function patchLobbyHold(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const fail = (what: string): null => {
+            warn(`${LOG} could not find the game's ${what} in this bundle, the lobby shows before it is fully loaded`);
+            return null;
+        };
+        const loading = exactlyOne(
+            code,
+            new RegExp(R`function\((${N}),(${N})\)\{var (${N})=\1\.(${N})\.${N};if\(!0!==\1\.\4\.${N}\|\|!\1\.\4\.${N}\)\{var (${N})=(${N})\((${N})\);return \2\.(${N})\(\5,(${N})\),${N}\}`, 'g'),
+        );
+        // the start screen's loader sets a prop of its own, which shows how a drawn part is given its props
+        const props = exactlyOne(code, new RegExp(R`function (${N})\((${N})\)\{return \2\.(${N})\(\)\.runLoader=!0,${N}\}`, 'g'));
+        if (loading?.index === undefined || props === null) return fail('loading screen');
+        const [root, list, screen, , , make, loader, add, given] = loading.slice(1);
+        const from = loading.index + loading[0].length;
+        const rest = code.slice(from, from + 3000);
+        const drawn = R`\{var (${N})=${asPattern(make)}\(${N}\);${asPattern(list)}\.${asPattern(add)}\(\1,${N}\)`;
+        const scene = exactlyOne(rest, new RegExp(R`(?<=\}\(${asPattern(root)}\)\))${drawn}(?=\}if\(${asPattern(screen)} instanceof )`, 'g'));
+        const main = exactlyOne(rest, new RegExp(R`${drawn}(?=\}\}else if\()`, 'g'));
+        const again = exactlyOne(rest, new RegExp(R`\{var (${N})=${asPattern(make)}\(${asPattern(loader)}\);${asPattern(list)}\.${asPattern(add)}\(\1,(?=(${N})\)\})`, 'g'));
+        const end = exactlyOne(rest, new RegExp(R`(?<=else)${drawn}\}(?=\}\(${N},${N}\))`, 'g'));
+        if (scene === null || main === null || again === null || end === null || !end[0].endsWith(`,${props[1]})}`) || !(scene.index < main.index && main.index < end.index)) return fail('lobby');
+        const keyed = (own: string): string => `function(t){${own}(t);t.${props[3]}().key="kasp-lobby-hold"}`;
+        const after = (found: RegExpExecArray, text: string): Edit => ({ at: from + found.index + found[0].length, length: 0, text });
+        return [
+            { at: loading.index + loading[0].lastIndexOf(`,${given})`) + 1, length: given.length, text: keyed(given) },
+            { at: from + again.index + again[0].length, length: again[2].length, text: keyed(again[2]) },
+            after(scene, ';var kaspScene=!0'),
+            after(main, ';var kaspMain=!0'),
+            after(end, `window.__kaspLobbyHold&&window.__kaspLobbyHold(${root},!!kaspMain,!!kaspScene)&&${list}.${add}(${make}(${loader}),${keyed(given)});`),
+        ];
+    }
+
     // lobby.css and the later lobby parts wait for this mark on <html>, put there only once the lobby edit went into the bundle.
     // The combo manager (build-plan 31a): window.__kaspCombos, added to the game's garage module, gives the garage state, the game's
     // names for it, and the game's own actions to equip a combo, each given to the game's own store as a click gives it, so every check
@@ -4230,7 +4278,10 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                 }
                 // the pass edits nothing: it only reads names, and goes in with the lobby
                 const pass = patchLobbyPass(code, names);
-                if (pass !== null && addGroup('lobby-pass', [], ['lobby'])) lobby.pass = pass;
+                if (pass !== null && addGroup('lobby-pass', [], ['lobby'])) {
+                    lobby.pass = pass;
+                    addGroup('lobby-hold', patchLobbyHold(code), ['lobby-pass']);
+                }
             }
         }
         if (isOn('kasp_lobbyui')) {
