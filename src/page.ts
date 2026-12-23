@@ -3,6 +3,7 @@
 import './modules/core/box';
 import './modules/core/status';
 import './modules/core/page_marks';
+import './modules/screens/full_screen';
 import './modules/core/glide';
 import './modules/screens/shop_quick_buy';
 import './modules/screens/containers_3d_loader';

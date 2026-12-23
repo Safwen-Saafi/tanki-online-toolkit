@@ -3017,29 +3017,37 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // lobby's) and one in a battle (the pause menu's): each blocks the browser's F11 and starts the page's own full screen, which the
     // browser always ends on Esc, so the Esc that opens the battle's exit menu also dropped the full screen (probe of 2026-12-15: F11
     // blocked by the game, requestFullscreen from it, then Esc ended it before the game saw the key). Neither shortcut is put in the
-    // key list any more (0&& before each), so F11 reaches the browser, whose full screen only F11 ends. The game's full screen button
-    // still uses the page's own.
+    // key list any more (0&& before each), so F11 reaches the browser, whose full screen a pressed Esc does not end: F11 does, or Esc
+    // held for 1.5 seconds (Chromium 159). src/modules/screens/full_screen.ts puts the page's own on top of it.
+    // The game knows only the page's own (document.fullscreenElement), never F11's. So its full screen button, which still uses the
+    // page's own and is seen only with our lobby look off, does not end F11's: no page can.
     //   lobby:  i.t2l(this.t1mi_1,r,Pq,Pq,Pq,Pq,(n=this,function(t){return t.preventDefault(),lKt(n),Mq}))
     //           function lKt(t){t.xau_1.l1mi_1?document.exitFullscreen():document.documentElement.requestFullscreen()}
     //   battle: this.l1u8_1=function(t){var n=function(n){var i;return i=t,n.preventDefault(),Yh(i),Mn};return n.callableName="onFullscreenKey",n}(this)
     //           Ph(t).t2l(t.c1u8_1,Gi(),Qn,Qn,Qn,Qn,t.l1u8_1)
+    // Each shortcut is looked for by the name of what it calls, found first at a readable text (the game holds two such full screen
+    // functions, and only the lobby's is called in the lobby's shape), not by a pattern through the whole file: this part's searches take
+    // about 32 ms in all, 48 before (saved game file, 2026-12-23).
+    const FULLSCREEN_TOGGLE = '?document.exitFullscreen():document.documentElement.requestFullscreen()}';
+    const LOBBY_FULLSCREEN_KEY =
+        '«list».«add»(this.«key»,«keys»,«none»,«none»,«none»,«none»,(«self»=this,function(«event»){return «event».preventDefault(),«toggle»(«self»),«unit»}))';
+    const BATTLE_FULLSCREEN_KEY = '«list»(«self»).«add»(«self».«key»,«keys»(),«none»,«none»,«none»,«none»,«self».«handler»)';
     function patchBrowserFullscreenKey(code: string): readonly Edit[] | null {
         const N = '[\\w$]+';
         const R = String.raw;
-        const TOGGLE = R`\(${N}\)\{${N}\.${N}\.${N}\?document\.exitFullscreen\(\):document\.documentElement\.requestFullscreen\(\)\}`;
-        const lobby = exactlyOne(
-            code,
-            new RegExp(R`${N}\.${N}\(this\.${N},${N},(${N}),\1,\1,\1,\((${N})=this,function\((${N})\)\{return \3\.preventDefault\(\),(${N})\(\2\),${N}\}\)\)`, 'g'),
-        );
-        const lobbyToggle = lobby === null ? null : exactlyOne(code, new RegExp(R`function ${asPattern(lobby[4])}${TOGGLE}`, 'g'));
+        const toggleStart = new RegExp(R`function (${N})\(${N}\)\{${N}\.${N}\.${N}$`);
+        const lobbyKeys: number[] = [];
+        for (let at = code.indexOf(FULLSCREEN_TOGGLE); at >= 0; at = code.indexOf(FULLSCREEN_TOGGLE, at + 1)) {
+            const toggle = toggleStart.exec(code.slice(Math.max(0, at - 400), at))?.[1];
+            const key = toggle === undefined ? null : findShape(code, LOBBY_FULLSCREEN_KEY, { toggle });
+            if (key !== null) lobbyKeys.push(key.at);
+        }
+        const lobby = lobbyKeys.length === 1 ? lobbyKeys[0] : undefined;
         const handler = exactlyOne(
             code,
             new RegExp(R`this\.(${N})=function\(${N}\)\{var ${N}=function\((${N})\)\{var ${N};return [^;{}]{0,40}\2\.preventDefault\(\),${N}\(${N}\),${N}\};return ${N}\.callableName="onFullscreenKey"`, 'g'),
-        );
-        const battle = handler === null ? null : exactlyOne(
-            code,
-            new RegExp(R`${N}\((${N})\)\.${N}\(\1\.${N},${N}\(\),(${N}),\2,\2,\2,\1\.${asPattern(handler[1])}\)`, 'g'),
-        );
+        )?.[1];
+        const battle = handler === undefined ? null : findShape(code, BATTLE_FULLSCREEN_KEY, { handler });
         // In a battle the controls' key list (the keys the player can set in the settings) has F11 too, and the battle's key handler
         // blocks every key of that list (probe of 2026-12-15: F11 blocked there, so it did nothing in a battle once the shortcuts
         // above were out). F11 is no longer blocked there; what the game does with it stays.
@@ -3048,13 +3056,13 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             code,
             new RegExp(R`function ${N}\(${N},(${N}),(${N}),(${N})\)\{var (${N})=${N}\(\)\.${N}\(\2\);null==\4\|\|\(\2\.preventDefault\(\),\1\.${N}\(\4,\3\)\)\}`, 'g'),
         );
-        if (lobby?.index === undefined || lobbyToggle === null || battle?.index === undefined || controls?.index === undefined) {
+        if (lobby === undefined || battle === null || controls?.index === undefined) {
             warn(`${LOG} could not find the game's F11 shortcuts in this bundle, F11 stays the game's full screen, which Esc ends`);
             return null;
         }
         return [
-            { at: lobby.index, length: 0, text: '0&&' },
-            { at: battle.index, length: 0, text: '0&&' },
+            { at: lobby, length: 0, text: '0&&' },
+            { at: battle.at, length: 0, text: '0&&' },
             { at: controls.index + controls[0].indexOf(`${controls[2]}.preventDefault()`), length: 0, text: `"F11"!==${controls[2]}.code&&` },
         ];
     }
