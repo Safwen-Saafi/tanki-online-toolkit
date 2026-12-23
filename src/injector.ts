@@ -3530,6 +3530,21 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return edits;
     }
 
+    // The numbers on the garage's tiles in a battle (build-plan 49d, battle_tiles.ts). One component draws every tile of the garage's
+    // lists, and hands the tile's element to a small function each time it draws it, which writes the item's id on it only for an item
+    // with a "new" mark. The element and the id go to window.__kaspGarageTile first. As in this build (main.3c2ed6ee):
+    //   function(t){if(null==t);else if(s.f1jg_1.u1ps_1){t.setAttribute("garage_item_id",s.props.itemId.toString())
+    const GARAGE_TILE = /(function\(([\w$]+)\)\{if\(null==\2\);else if\()([\w$]+)\.[\w$]+\.[\w$]+\)\{\2\.setAttribute\("garage_item_id",(\3\.props\.itemId\.toString\(\))\)/g;
+    function patchGarageTiles(code: string): readonly Edit[] | null {
+        const found = exactlyOne(code, GARAGE_TILE);
+        if (found === null) {
+            warn(`${LOG} could not find how the garage draws a tile in this bundle, the garage's tiles show no battle numbers`);
+            return null;
+        }
+        const [, before, tile, , id] = found;
+        return [{ at: found.index + before.length, length: 0, text: `window.__kaspGarageTile&&window.__kaspGarageTile(${tile},${id}),` }];
+    }
+
     // The garage main screen's Paints and Combos buttons (build-plan 38, garage_buttons.ts). A main screen card's click is the game's
     // nHn(t,category): t.was().cas(new HH(category)), then Uy().hs7(t.was(),new rH(category)), the second with history, so the back
     // arrow returns to the main screen. window.__kaspGarageOpen(name) sends the same two for PAINT or INVISIBLE (our Combos tab),
@@ -4388,6 +4403,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (isOn('kasp_combomanager') && addGroup('combos', patchCombos(code))) {
             // the garage's Combos tab, in the showroom's tab column only
             if (isOn('kasp_showroom')) addGroup('combo-tab', patchComboTab(code), ['combos']);
+            addGroup('garage-tiles', patchGarageTiles(code), ['combos']);
         }
         if (isOn('kasp_showroom')) addGroup('garage-open', patchGarageOpen(code));
         addGroup('paint-count', patchPaintCount(code));

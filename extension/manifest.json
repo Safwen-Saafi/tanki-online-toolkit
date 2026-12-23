@@ -65,6 +65,7 @@
         "styles/lobby.css",
         "styles/lobby_ui.css",
         "styles/combos_screen.css",
+        "styles/battle_tiles.css",
         "styles/lobby_combos.css",
         "styles/glass_containers.css"
       ],

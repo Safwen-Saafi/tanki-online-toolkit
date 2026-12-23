@@ -190,3 +190,29 @@ test('an equip never puts a protection in a slot the player has not unlocked', a
     assert.deepEqual(sent, ['mount 10', 'unprotect 32', 'protect 30 in 0']);
     assert.equal(report.parts.find((p) => p.name === 'Dolphin').status, 'failed');
 });
+
+test("in a battle each turret and protection tile has its number, by the item's id", () => {
+    inBattle(1);
+    const numbers = service.tileNumbers();
+    const users = (n, kills, best) => ({ kind: 'users', users: n, kills, best });
+    assert.deepEqual(Object.fromEntries(numbers), {
+        10: { kind: 'shield', shield: 0 },
+        11: { kind: 'shield', shield: 1 },
+        30: users(2, 6, true),
+        // one slot unlocked: the second best is not green
+        31: users(1, 1, false),
+    });
+});
+
+test('a protection the player does not own is never green, and the tiles have no numbers outside a battle', () => {
+    assert.equal(service.tileNumbers(), null);
+    inBattle();
+    garage.items = garage.items.map((it) => (it.id === '30' ? { ...it, owned: false } : it));
+    const numbers = service.tileNumbers();
+    assert.equal(numbers.get('30').best, false);
+    assert.equal(numbers.get('31').best, true);
+    assert.equal(numbers.has('34'), false, 'Armadillo is about no turret');
+    assert.equal(numbers.has('20'), false, 'a hull');
+    state.statistics.loaded = false;
+    assert.equal(service.tileNumbers(), null);
+});

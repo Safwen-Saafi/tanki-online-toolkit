@@ -42,11 +42,12 @@ export function countProtections(enemies: readonly BattleEnemy[], stops: Readonl
     return counts;
 }
 
-// The protections worth wearing, best first: the most kills, then the most enemies. One whose turret no enemy uses is left out.
+// The protections worth wearing, best first: the most enemies who use the turret, then the most kills (the owner, 2026-12-23). One
+// whose turret no enemy uses is left out.
 export function rankProtections(counts: ReadonlyMap<string, ProtectionCount>): string[] {
     return [...counts]
         .filter(([, count]) => count.users > 0)
-        .sort(([a, x], [b, y]) => y.kills - x.kills || y.users - x.users || (a < b ? -1 : 1))
+        .sort(([a, x], [b, y]) => y.users - x.users || y.kills - x.kills || (a < b ? -1 : 1))
         .map(([property]) => property);
 }
 
@@ -120,6 +121,15 @@ export function clickTick(ticks: readonly string[], property: string, slots: num
     if (property === EVERY_TURRET) return slots > 0 ? [property] : [];
     const others = ticks.filter((p) => p !== EVERY_TURRET);
     return others.length < slots ? [...others, property] : [...ticks];
+}
+
+// The protections worth wearing now: the best the player owns (`list` is best first), as many as he may wear. Green on the garage's
+// Protection tiles (build-plan 49d).
+export function bestOwned(list: readonly TickProtection[], slots: number): string[] {
+    return list
+        .filter((p) => p.owned && p.users > 0)
+        .slice(0, slots)
+        .map((p) => p.property);
 }
 
 export const goesAlone = (property: string): boolean => property === EVERY_TURRET;

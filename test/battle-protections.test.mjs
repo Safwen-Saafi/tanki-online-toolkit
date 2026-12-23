@@ -39,9 +39,9 @@ test('an enemy with no tank for the moment, or a turret the game has no protecti
     assert.equal(counts.get('RAILGUN_RESISTANCE').shield, 1);
 });
 
-test('the best protections: most kills, then most enemies, and none nobody needs', () => {
+test('the best protections: most enemies, then most kills, and none nobody needs', () => {
     const enemies = [enemy('smoky', 3), enemy('rail', 1), enemy('rail', 2), enemy('isida', 8)];
-    assert.deepEqual(battle.rankProtections(battle.countProtections(enemies, STOPS)), ['ISIS_RESISTANCE', 'RAILGUN_RESISTANCE', 'SMOKY_RESISTANCE']);
+    assert.deepEqual(battle.rankProtections(battle.countProtections(enemies, STOPS)), ['RAILGUN_RESISTANCE', 'ISIS_RESISTANCE', 'SMOKY_RESISTANCE']);
     // at the start of a battle nobody has a kill
     assert.deepEqual(battle.rankProtections(battle.countProtections([enemy('smoky', 0), enemy('rail', 0), enemy('rail', 0)], STOPS)), ['RAILGUN_RESISTANCE', 'SMOKY_RESISTANCE']);
 });
@@ -116,6 +116,13 @@ test('a click ticks and unticks, stops at the slots, and Spectrum goes alone', (
     assert.deepEqual(battle.clickTick(['ALL_RESISTANCE'], 'A', 4), ['A']);
 });
 
+test('green goes to the best owned ones, never more than the slots', () => {
+    const list = [prot('RAILGUN', { users: 2 }), prot('SMOKY', { users: 1, owned: false }), prot('TWINS', { users: 1 }), prot('SHAFT', { users: 1 }), prot('MINE')];
+    assert.deepEqual(words(battle.bestOwned(list, 4)), ['RAILGUN', 'TWINS', 'SHAFT']);
+    assert.deepEqual(words(battle.bestOwned(list, 2)), ['RAILGUN', 'TWINS']);
+    assert.deepEqual(battle.bestOwned(list, 0), []);
+});
+
 test('the percent grows with the level, and is unknown when a number is missing', () => {
     assert.equal(battle.percentAt(5, 50, 45, 45), 50);
     assert.equal(battle.percentAt(5, 50, 0, 45), 5);
@@ -142,12 +149,30 @@ test('in the saved game file every battle name is found, and fits the way the ga
         assert.match(address, /^https:\/\/[a-z0-9.-]*tankionline\.com\/static\/images\/[a-z_]+\.[0-9a-f]+\.svg$/);
     }
     assert.equal(Object.keys(icons).length, 20);
+    // the garage's tile function (build-plan 49d) hands us the tile and its item's id each time, and still does what it did
+    assert.ok(run.hooked.includes('garage-tiles'), run.warnings.join('; '));
+    const [text, state, field] = /function\(t\)\{if\(null==t\);else if\(window\.__kaspGarageTile&&[^{]*?,s\.([\w$]+)\.([\w$]+)\)\{t\.setAttribute\("garage_item_id",s\.props\.itemId\.toString\(\)\)/.exec(run.patchedCode);
+    const seen = [];
+    const window = { __kaspGarageTile: (tile, id) => seen.push([tile, id]) };
+    const written = (isNew) => {
+        const tile = { ids: [], setAttribute: (_, id) => tile.ids.push(id) };
+        const call = new Function('window', 's', `return ${text}}}`)(window, { [state]: { [field]: isNew }, props: { itemId: 4310 } });
+        call(tile);
+        call(null);
+        return tile;
+    };
+    const marked = written(true);
+    const plain = written(false);
+    assert.deepEqual(seen, [[marked, '4310'], [plain, '4310']]);
+    assert.deepEqual([marked.ids, plain.ids], [['4310'], []]);
 });
 
-test('a battle the injector does not know leaves the combos in, with one warning', { skip }, async () => {
-    const code = fs.readFileSync(saved.file, 'utf8').replace('return"BattleUsers(onlineUsers=', 'return"BattleCrowd(onlineUsers=');
+test('a battle or a tile the injector does not know leaves the combos in, with one warning each', { skip }, async () => {
+    const code = fs.readFileSync(saved.file, 'utf8').replace('return"BattleUsers(onlineUsers=', 'return"BattleCrowd(onlineUsers=').replace('setAttribute("garage_item_id"', 'setAttribute("garage_id"');
     const run = await (await openPage({})).giveBundle(saved.name, code);
     assert.equal(namesIn(run), 'null');
     assert.ok(run.hooked.includes('combos'), run.hooked.join(', '));
     assert.equal(run.warnings.filter((w) => w.includes('protections by battle')).length, 1);
+    assert.ok(!run.hooked.includes('garage-tiles') && !run.patchedCode.includes('__kaspGarageTile'));
+    assert.equal(run.warnings.filter((w) => w.includes('draws a tile')).length, 1);
 });

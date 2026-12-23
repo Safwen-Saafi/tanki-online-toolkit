@@ -14,7 +14,7 @@
 // It runs in a feature box (core/box.ts, build-plan 34f4), made at load and kept: its pauses and timers go through the box.
 // Switched off, the server messages in slices end, and an equip already running sends nothing more and reports back.
 import { startBox } from '../core/box';
-import { NO_TURRET, countProtections, percentAt, rankProtections, readEnemies } from './battle_protections';
+import { NO_TURRET, bestOwned, countProtections, percentAt, rankProtections, readEnemies } from './battle_protections';
 import type { BattleEnemy, TickProtection } from './battle_protections';
 import { CODE_SLOTS, CODE_VERSION, GAME_ID, LINE, decode, encode } from './combo_code';
 import { ask, collect, isObject, text } from './game_objects';
@@ -75,8 +75,9 @@ export interface KaspComboService {
     // what each of these chat lines is before any click: broken, newer, a combo already saved, or new (one garage read for all;
     // nothing written)
     readonly codeStates: (lines: readonly string[]) => Promise<KaspComboCodeState[]>;
-    // 49b: the battle read once, now; null outside a battle, before the garage is loaded, or when its names were not found
-    readonly battle: () => KaspBattle | null;
+    // 49d: the battle's numbers for the garage's own tiles, by the item's id, read once, now; null outside a battle, before the garage
+    // is loaded, or when the battle's names were not found
+    readonly tileNumbers: () => ReadonlyMap<string, KaspTileNumber> | null;
 }
 
 // The battle that is loaded (build-plan 49b): its enemies, and for each turret family of the game the protection the game's own list
@@ -111,6 +112,12 @@ export interface KaspBattle {
     readonly protections: readonly KaspBattleProtection[];
     readonly slots: number;
 }
+
+// What a garage tile says in a battle: on a turret, the enemies protected against it; on a protection, the enemies who use the turret it
+// stops with their kills, and whether it is one of the best the player owns.
+export type KaspTileNumber =
+    | { readonly kind: 'shield'; readonly shield: number }
+    | { readonly kind: 'users'; readonly users: number; readonly kills: number; readonly best: boolean };
 
 export type KaspComboCodeState = 'broken' | 'newer' | 'saved' | 'new';
 
@@ -1140,9 +1147,30 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         return percentAt(value[b.paramStart], value[b.paramValue], params[b.level], upgrade[b.levels]);
     }
 
-    function battle(): KaspBattle | null {
+    // every Mk of a turret and every protection; none for a turret the game has no protection for, nor for a protection about no turret
+    function tileNumbers(): ReadonlyMap<string, KaspTileNumber> | null {
+        const b = hook()?.battle ?? null;
         const g = readGarage();
-        return g === null ? null : battleOf(g);
+        const battle = g === null ? null : battleOf(g);
+        if (b === null || g === null || battle === null) return null;
+        const best = bestOwned(battle.protections, battle.slots);
+        const numbers = new Map<string, KaspTileNumber>();
+        for (const item of g.items) {
+            const id = text(item[g.names.id]);
+            const category = categoryOf(g, item);
+            if (category === 'WEAPON') {
+                const base = baseOf(g, item);
+                const turret = battle.turrets.find((t) => t.base === base && t.property !== null);
+                if (turret !== undefined) numbers.set(id, { kind: 'shield', shield: turret.shield });
+            } else if (category === PROTECTION) {
+                const property = propertyOf(b, item);
+                const turret = property === null ? undefined : battle.turrets.find((t) => t.property === property);
+                if (property !== null && turret !== undefined) {
+                    numbers.set(id, { kind: 'users', users: turret.users, kills: turret.kills, best: item[g.names.owned] === true && best.includes(property) });
+                }
+            }
+        }
+        return numbers;
     }
 
     function battleOf(g: Garage): KaspBattle | null {
@@ -1213,6 +1241,6 @@ export const kaspComboService: KaspComboService | undefined = (function () {
     // the hook comes with the game's code, later; the service is there from the start while the switch is on (applies at the next start)
     if (!(window.__kaspPage?.isOn('kasp_combomanager') ?? true)) return;
     return {
-        ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, worn, snapshot, loadGarage, exportFile, chooseFile, importFile, shareLine, findCode, addCode, codeStates, battle,
+        ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, worn, snapshot, loadGarage, exportFile, chooseFile, importFile, shareLine, findCode, addCode, codeStates, tileNumbers,
     };
 })();

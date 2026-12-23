@@ -530,6 +530,8 @@ interface Window {
         readonly shows: (category: unknown) => boolean;
         readonly seen: (tab: string | null) => void;
     };
+    // Called by the game each time it draws a garage tile, with the tile and its item's id (49d, patchGarageTiles, battle_tiles.ts).
+    __kaspGarageTile?: (tile: Element, id: string) => void;
     // The garage main screen's Paints and Combos buttons (38, garage_buttons.ts): opens 'PAINT' or 'INVISIBLE' (our Combos tab) the
     // way a main screen card opens its screen (patchGarageOpen); false for any other name.
     __kaspGarageOpen?: (name: string) => boolean;
