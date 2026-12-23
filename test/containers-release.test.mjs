@@ -27,6 +27,7 @@ async function stand(t, look = 'eclipse') {
     const card = { shapes: 0, pictures: 0, empty: 0, depths: [] };
     const depth = (format, width, height, samples = 1) => String(format).startsWith('DEPTH') && card.depths.push(`${width}x${height}${samples > 1 ? ` ${samples} samples` : ''}`);
     const workers = { started: 0, stopped: 0 };
+    const skies = { read: 0, closed: 0 };
     const given = (what, view) => {
         if (!ArrayBuffer.isView(view) || view.byteLength === 0) card.empty++;
         else card[what] += view.byteLength;
@@ -47,6 +48,11 @@ async function stand(t, look = 'eclipse') {
         },
         {
             ProgressEvent: class extends Event {},
+            createImageBitmap: async (file) => {
+                assert.ok(file.size > 0);
+                skies.read++;
+                return { width: 1024, height: 1024, close: () => skies.closed++ };
+            },
             fetch: async (asked) => {
                 const address = typeof asked === 'string' ? asked : asked.url;
                 if (!address.startsWith(BASE)) return fetch(asked);
@@ -88,12 +94,13 @@ async function stand(t, look = 'eclipse') {
     }
     const scene = openContainers(BASE, () => {}, () => {}, { hue: null, look }, () => {});
     await scene.ready;
-    return { blocks, card, scene, workers };
+    return { blocks, card, scene, skies, workers };
 }
 const kept = (blocks) => blocks.filter((block) => !block.detached).reduce((sum, block) => sum + block.byteLength, 0);
 
 test('every file, shape and picture leaves RAM once the graphics card has it', async (t) => {
-    const { blocks, card, scene, workers } = await stand(t);
+    const { blocks, card, scene, skies, workers } = await stand(t);
+    assert.deepEqual(skies, { read: 6, closed: 6 }, "the sky's picture");
     const room = card.shapes;
     await Promise.all(
         KINDS.map(async (kind) => {

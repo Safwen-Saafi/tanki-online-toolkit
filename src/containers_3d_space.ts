@@ -6,13 +6,13 @@
 //   black, its clouds only a breath of colour (the owner, the same day: the first one was too blue). While the lid is open the eclipse
 //   blazes. Half of it stands over the floor and its mirror makes it whole.
 // - "space" (2026-12-21, a player's idea, tuned by the owner on a test page): the deep sky of containers_3d_deep_sky.ts, and behind each
-//   container an object of its own: a green gas giant with its moon (Common), a blue supergiant (Rare), a lava planet with a surface like the
+//   container a planet of its own: a green gas giant with its moon (Common), a blue supergiant (Rare), a lava planet with a surface like the
 //   Sun's (Epic), a black hole with its disk (Legendary). They light up and go dark as the eclipses do; their lower half is their own, not a
 //   mirror. Their numbers are the owner's (SPACE_TUNE).
-// The floor (containers_3d_room.ts) draws them with ECLIPSES too, with the same SPACE define (Space.defines). No dust (owner, 2026-12-20).
-// What it costs: the eclipse look's clouds are painted once into a picture of the whole sky; each frame only looks that up, and adds the
-// eclipse and stars. The space look paints its milky way and nebulae once the same way; each frame its objects are drawn for every pixel
-// they cover, and the light falling into the black hole is followed step by step.
+// The floor (containers_3d_room.ts) draws the eclipses with ECLIPSES too; the planets are drawn over it. No dust (owner, 2026-12-20).
+// What it costs: the eclipse look's clouds are a ready picture of the whole sky (containers_3d_sky_pictures.ts); each frame only looks that
+// up, and adds the eclipse and stars. The space look's milky way and nebulae are looked up the same way; each frame the lit planet is drawn
+// for every pixel it covers, and the light falling into the black hole is followed step by step.
 import {
     AdditiveBlending,
     BackSide,
@@ -20,7 +20,6 @@ import {
     BufferAttribute,
     BufferGeometry,
     Color,
-    CubeCamera,
     CustomBlending,
     Mesh,
     OneFactor,
@@ -31,23 +30,24 @@ import {
     Vector2,
     Vector3,
     Vector4,
-    WebGLCubeRenderTarget,
 } from 'three';
 import type { IUniform, PerspectiveCamera, WebGLRenderer } from 'three';
 import { buildDeepSky } from './containers_3d_deep_sky';
 import { noise } from './containers_3d_quads';
-import type { ContainersLook } from './container_kinds';
+import { skyPicture } from './containers_3d_sky_pictures';
+import { CONTAINER_KINDS } from './container_kinds';
+import type { ContainerKind, ContainersLook } from './container_kinds';
 
 const SKY = 60; // m: the box the sky is painted on, all round the camera
-const SKY_DETAIL = 1024; // px: one side of the sky's picture
 const STARS = 9000;
+const BEHIND = 2.5; // m: an eclipse or a planet stands this far behind its container
 
 // The space look's sky, the owner's numbers (2026-12-21): milky way, nebulae, dark dust, far galaxies; how bright the stars are, and how
 // many of them show; gas drift, near stars, pulsing stars; how often comets come, their size, how often novae come.
 const DEEP = { look: new Vector4(3, 3, 1, 1), starPower: 2.69, stars: 1, life: new Vector4(3, 3, 2, 0), events: { comets: 0.8, cometSize: 0.72, novae: 2.84 } };
-// The space look's objects, the owner's numbers (2026-12-21), sixteen per container in the order of CONTAINER_KINDS. The first four of each
+// The space look's planets, the owner's numbers (2026-12-21), sixteen per container in the order of CONTAINER_KINDS. The first four of each
 // are the same for all: size (m), height of its middle over the floor (m), to the side (m), brightness. The other twelve are its own (the
-// b, e and x of its function in ECLIPSES).
+// b, e and x of its function in PLANETS).
 const SPACE_TUNE: readonly (readonly number[])[] = [
     // gas giant: light's angle, band flow, turbulence, storm size; axis tilt, haze, light from the front, night side; moon size, distance, speed, orbit tilt
     [0.92, 0.33, 0.13, 1, 186, 0.024, 1.57, 0.16, 12.5, 1.1, 0.39, 0.68, 0.06, 1.5, 0.11, 2],
@@ -61,7 +61,7 @@ const SPACE_TUNE: readonly (readonly number[])[] = [
 
 // the milky way lies across this pole
 const POLE = new Vector3(0.42, 0.78, -0.46).normalize();
-const pole = `vec3(${POLE.toArray().map((x) => x.toFixed(4)).join(', ')})`;
+export const pole = `vec3(${POLE.toArray().map((x) => x.toFixed(4)).join(', ')})`;
 
 export const NOISE = `
     float n2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -70,25 +70,6 @@ export const NOISE = `
     float noise(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); vec2 e = vec2(0., 1.);
       return mix(mix(mix(n3(i), n3(i + e.yxx), f.x), mix(n3(i + e.xyx), n3(i + e.yyx), f.x), f.y), mix(mix(n3(i + e.xxy), n3(i + e.yxy), f.x), mix(n3(i + e.xyy), n3(i + e.yyy), f.x), f.y), f.z); }`;
 const ROUND_VERTEX = 'varying vec3 vp; void main() { vp = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
-
-// ---------- the sky's clouds, painted once: the room's colour's, the container's colour's, the milky way's light, and how thick its dark dust is ----------
-const CLOUDS_FRAGMENT = `
-    varying vec3 vp;
-    ${NOISE}
-    float fbm(vec3 p) { float s = 0., a = .5; for (int i = 0; i < 6; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
-    void main() {
-      vec3 d = normalize(vp), q = d * 2.1;
-      vec3 w = vec3(fbm(q + 3.1), fbm(q + 11.7), fbm(q + 23.3)) - .5;
-      float one = fbm(q * 1.2 + w * 2.6), two = fbm(q * 1.5 + w.zxy * 3. + 40.), fine = fbm(q * 4.5 + w * 4. + 70.);
-      float across = dot(d, ${pole}) + (one - .5) * .22, band = exp(-across * across / .045), heart = exp(-across * across / .006);
-      float lanes = smoothstep(.46, .66, fbm(q * 2.6 + w * 3.5 + 90.)) * band;
-      vec4 c;
-      c.r = pow(smoothstep(.36, .80, one), 1.6) * (.35 + .9 * fine);
-      c.g = pow(smoothstep(.38, .78, two), 1.5) * (.3 + fine);
-      c.b = (band * .35 + heart * .5) * (.45 + .8 * fine) * (1. - .75 * lanes);
-      c.a = 1. - .6 * lanes;
-      gl_FragColor = sqrt(clamp(c, 0., 1.));
-    }`;
 
 // ---------- the sky as it is seen: those clouds in their colours, and two far galaxies ----------
 // fire: the colour of the sun that is up, as far as it is up
@@ -124,14 +105,14 @@ const STAR_VERTEX = `
 const STAR_FRAGMENT = 'varying vec3 light; void main() { vec2 p = gl_PointCoord * 2. - 1.; float r = dot(p, p); gl_FragColor = vec4(light * (exp(-r * 9.) + .16 * exp(-r * 2.5) * (1. - r)) * step(r, 1.), 1.); }';
 
 // ---------- what stands behind each container, laid over the stars and over the floor ----------
-// spot: the point of each container the camera looks at. state: how far its eclipse or object is lit, how much it blazes (the lid is open).
+// spot: the point of each container the camera looks at. state: how far its eclipse is lit, how much it blazes (the lid is open).
 // Each one always faces the eye, BEHIND its container as that eye sees it. An eclipse's middle is at the height of the floor, and what is
 // lower is the floor's mirror of the upper half, the deeper the fainter and the softer (the owner's pick, 2026-12-20; a second ring in the
-// floor was not). An object of the space look (SPACE 1) is whole, its lower half its own (owner 2026-12-21). eclipses() gives the light along
+// floor was not). A planet of the space look is whole, its lower half its own (owner 2026-12-21). eclipses() gives the light along
 // a ray, and in alpha how much it hides there. The sky and the floor use the same one, so nothing shows where the floor ends.
 export const ECLIPSES = `
     uniform vec4 spot[4]; uniform vec4 state[4]; uniform vec3 fires[4]; uniform float time;
-    const float BEHIND = 2.5, SUN = 1.12;
+    const float BEHIND = ${BEHIND.toFixed(1)}, SUN = 1.12;
 
     // ----- the eclipse -----
     // at: beside and over its middle (m). lit: how bright its fire is. soft: how blurred it is seen (m). hides: how much of the sky is behind it.
@@ -149,10 +130,38 @@ export const ECLIPSES = `
       return corona * lit * lit;
     }
 
-#if SPACE
-    // ----- the space look's objects -----
-    // tune: four vec4 per container, in the order of CONTAINER_KINDS (SPACE_TUNE)
-    uniform vec4 tune[16];
+    vec4 eclipses(vec3 ray, vec3 eye) {
+      vec3 light = vec3(0.); float clear = 1., shine = mix(.16, .62, pow(1. - min(abs(ray.y), 1.), 4.));
+      for (int i = 0; i < 4; i++) {
+        if (state[i].x < .004) continue;
+        vec2 to = spot[i].xz - eye.xz; float off = length(to); vec2 way = to / max(off, .01); float go = dot(ray.xz, way); if (go < .05) continue;
+        float t = (off + BEHIND) / go, y = eye.y + ray.y * t, hides;
+        // its lower half is the floor's mirror of its upper half
+        float below = max(-y, 0.);
+        vec3 s = eclipse(vec2(dot(ray.xz, vec2(-way.y, way.x)) * t, abs(y)), fires[i], state[i].x, state[i].y, .09 * below, hides);
+        // from straight above there is none
+        float there = smoothstep(1.2, 2.6, off); s *= mix(shine, 1., exp(-below * below * 14.)) * there; hides *= exp(-below * 2.2) * there;
+        light = light * (1. - hides) + s * clear; clear *= 1. - hides;
+      }
+      return vec4(light, 1. - clear);
+    }`;
+
+const SUN_FRAGMENT = `
+    varying vec3 vp;
+    uniform vec3 eye;
+    ${NOISE}
+    ${ECLIPSES}
+    void main() {
+      vec4 s = eclipses(normalize(vp - eye), eye);
+      gl_FragColor = vec4(s.rgb + (n2(gl_FragCoord.xy) - .5) / 255., s.a);
+    }`;
+
+// ---------- the space look's planets: what stands behind each container there ----------
+// Each has a program of its own: with all four in one, and a copy of them in the floor's, Windows took 11 s to build it on a first open
+// (measured 2026-12-23). So they are drawn over the floor, one mesh a planet, and only while it is lit. spot: the point of its container the
+// camera looks at. state: how far it is lit, how much it blazes. tune: its line of SPACE_TUNE.
+const PLANET_PARTS = `
+    uniform vec3 eye; uniform vec4 spot; uniform vec4 state; uniform vec3 fire; uniform float time; uniform vec4 tune[4];
     float ofbm(vec3 p) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return s / .9375; }
     vec3 h33(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
     float bump(float x, float at, float w) { float d = (x - at) / w; return exp(-d * d); }
@@ -162,7 +171,11 @@ export const ECLIPSES = `
       vec3 l = vec3(610., 550., 465.);
       vec3 k = 1. / (pow(l / 550., vec3(5.)) * (exp(1.4388e7 / (l * clamp(T, 1000., 40000.))) - 1.)) / vec3(.01626, .01820, .01997);
       return k / max(max(k.r, k.g), k.b);
-    }
+    }`;
+const PLANETS: Readonly<Record<ContainerKind, { readonly code: string; readonly light: string }>> = {
+    common: {
+        light: 'gasGiant(p, c, b, e, x, sf, blaze)',
+        code: `
     // ----- Common: a green gas giant -----
     // Built like Jupiter in Hubble's and Juno's pictures: bands of uneven width (pale zones, darker belts, the two widest just off the
     // equator, narrower ones toward the poles), wind a few percent faster or slower than the planet from band to band, folded white clouds
@@ -260,8 +273,11 @@ export const ECLIPSES = `
       vec4 moon = vec4(rock * mlit * (1. + .25 * blaze) + rock * e.w * .02, 1.) * moonBody;
       // in front of the planet it covers it; behind, the planet covers it
       return M.z > 0. ? moon + planet * (1. - moon.a) : planet + moon * (1. - planet.a);
-    }
-
+    }`,
+    },
+    rare: {
+        light: 'blueStar(p, c, b, e, sf, blaze)',
+        code: `
     // ----- Rare: a blue supergiant seen close -----
     // Its colour is a black body's at 21000 K, like Rigel, a fifth of the container's colour mixed in. Each point's own temperature moves with
     // the flowing gas (the light goes as T^4); toward the edge we see higher, cooler gas, so it is darker and redder (quadratic limb
@@ -295,8 +311,11 @@ export const ECLIPSES = `
       float o = max(r - 1., 0.);
       vec3 halo = blackbody(T) * theme * (exp(-o / (reach * .5)) * .5 + exp(-o / (reach * 2.)) * .3) * b.w * smoothstep(reach * 8., reach * 3., o);
       return vec4((col * body + halo * (1. - body)) * (1. + .5 * blaze), body);
-    }
-
+    }`,
+    },
+    epic: {
+        light: 'sunPlanet(p, c, b, e, x, sf, blaze)',
+        code: `
     // ----- Epic: a lava planet with a surface like the Sun's -----
     // The owner (2026-12-21): "make the surface similar to the Sun". Built on NASA SDO's 304 Å pictures of the Sun (the orange Sun most
     // people know), checked against them in preview pictures: a boiling network of soft cells with darker lanes between them, fine wispy
@@ -383,8 +402,11 @@ export const ECLIPSES = `
       }
       vec3 around = (sunRamp(.45) * hair * 1.2 + vec3(.65, .12, 0.) * halo * 1.2 + sunRamp(.35 + .45 * (1. - exp(-prom * 1.2))) * (1. - exp(-prom * 1.5))) * (1. - body);
       return vec4(col * body + around, body);
-    }
-
+    }`,
+    },
+    legendary: {
+        light: 'blackHole(p, c, b, e, blaze)',
+        code: `
     // ----- Legendary: a black hole with its disk of hot gas -----
     // Light is followed step by step as the hole bends it (the hole's size is 1); where it crosses the disk it picks up the disk's light,
     // where it falls in it is black, and where it gets away it shows the sky it then points at.
@@ -443,51 +465,25 @@ export const ECLIPSES = `
       // then the bent nebulae showing red inside the ring, none of them wanted). Light that falls in is black, and so is light that passed
       // through the empty gap inside the disk's inner edge: inside the ring there is only black.
       return vec4(col, alpha + (1. - alpha) * max(gone, inner));
-    }
-
-    // ----- one container's object -----
-    vec4 thing(int i, vec2 at, vec3 c, float lit, float blaze, float soft) {
-      vec4 a = tune[i * 4], b = tune[i * 4 + 1], e = tune[i * 4 + 2], x = tune[i * 4 + 3];
-      vec2 p = (at - vec2(a.z, a.y)) / max(a.x, .01); float sf = soft / max(a.x, .01);
-      vec4 o;
-      if (i == 0) o = gasGiant(p, c, b, e, x, sf, blaze);
-      else if (i == 3) o = blackHole(p, c, b, e, blaze);
-      else if (i == 2) o = sunPlanet(p, c, b, e, x, sf, blaze);
-      else o = blueStar(p, c, b, e, sf, blaze);
-      return vec4(o.rgb * a.w * lit * lit, o.a * smoothstep(0., .4, lit));
-    }
-#endif
-
-    vec4 eclipses(vec3 ray, vec3 eye) {
-      vec3 light = vec3(0.); float clear = 1., shine = mix(.16, .62, pow(1. - min(abs(ray.y), 1.), 4.));
-      for (int i = 0; i < 4; i++) {
-        if (state[i].x < .004) continue;
-        vec2 to = spot[i].xz - eye.xz; float off = length(to); vec2 way = to / max(off, .01); float go = dot(ray.xz, way); if (go < .05) continue;
-        float t = (off + BEHIND) / go, y = eye.y + ray.y * t, hides;
-#if SPACE
-        // an object is whole: its lower half is its own
-        float below = 0.;
-        vec4 o = thing(i, vec2(dot(ray.xz, vec2(-way.y, way.x)) * t, y), fires[i], state[i].x, state[i].y, 0.); vec3 s = o.rgb; hides = o.a;
-#else
-        // an eclipse's lower half is the floor's mirror of its upper half
-        float below = max(-y, 0.);
-        vec3 s = eclipse(vec2(dot(ray.xz, vec2(-way.y, way.x)) * t, abs(y)), fires[i], state[i].x, state[i].y, .09 * below, hides);
-#endif
-        // from straight above there is none
-        float there = smoothstep(1.2, 2.6, off); s *= mix(shine, 1., exp(-below * below * 14.)) * there; hides *= exp(-below * 2.2) * there;
-        light = light * (1. - hides) + s * clear; clear *= 1. - hides;
-      }
-      return vec4(light, 1. - clear);
-    }`;
-
-const SUN_FRAGMENT = `
+    }`,
+    },
+};
+// light: its light and how much it hides at p, its middle at 0 and its edge at 1. code: what light needs
+const planetFragment = (code: string, light: string): string => `
     varying vec3 vp;
-    uniform vec3 eye;
     ${NOISE}
-    ${ECLIPSES}
+    ${PLANET_PARTS}
+    ${code}
     void main() {
-      vec4 s = eclipses(normalize(vp - eye), eye);
-      gl_FragColor = vec4(s.rgb + (n2(gl_FragCoord.xy) - .5) / 255., s.a);
+      vec3 ray = normalize(vp - eye), c = fire;
+      vec2 to = spot.xz - eye.xz; float off = length(to); vec2 way = to / max(off, .01); float go = dot(ray.xz, way); if (go < .05) discard;
+      float t = (off + ${BEHIND.toFixed(1)}) / go, lit = state.x, blaze = state.y, sf = 0.;
+      vec4 a = tune[0], b = tune[1], e = tune[2], x = tune[3];
+      vec2 p = (vec2(dot(ray.xz, vec2(-way.y, way.x)) * t, eye.y + ray.y * t) - vec2(a.z, a.y)) / max(a.x, .01);
+      vec4 o = ${light};
+      // from straight above there is none
+      float there = smoothstep(1.2, 2.6, off);
+      gl_FragColor = vec4(o.rgb * a.w * lit * lit * there + (n2(gl_FragCoord.xy) - .5) / 255., o.a * smoothstep(0., .4, lit) * there);
     }`;
 
 // how the stage tells the universe what one container is doing
@@ -502,11 +498,12 @@ export interface Sun {
 export interface Space {
     // behind the containers
     readonly back: Scene;
-    // what the eclipses need, for the floor: their numbers, and SPACE (1 for the space look) for its program
+    // what the eclipses need, for the floor
     readonly eclipses: Readonly<Record<string, IUniform>>;
-    readonly defines: Readonly<Record<string, number>>;
-    // its programs, built beside the page's work, and then the sky's picture
-    readonly ready: Promise<void>;
+    // the space look's planets, for the stage to draw over its floor; none in the eclipse look
+    readonly planets: readonly Mesh[];
+    // its programs, built beside the page's work, and its ready pictures; the planets' programs are the stage's to build
+    readonly ready: Promise<unknown>;
     readonly move: (dt: number) => void;
     readonly free: () => void;
 }
@@ -529,8 +526,9 @@ function starField(): BufferGeometry {
     return new BufferGeometry().setAttribute('position', new BufferAttribute(new Float32Array(places), 3)).setAttribute('star', new BufferAttribute(new Float32Array(looks), 4));
 }
 
-// suns: what each container's eclipse or object does now; this file only reads it. look: which of the two looks.
-export function buildSpace(renderer: WebGLRenderer, camera: PerspectiveCamera, tone: Color, res: Vector2, suns: readonly Sun[], look: ContainersLook): Space {
+// base: the address of the extension's containers/ folder. suns: what each container's eclipse or planet does now; this file only reads it.
+// look: which of the two looks.
+export function buildSpace(renderer: WebGLRenderer, base: string, camera: PerspectiveCamera, tone: Color, res: Vector2, suns: readonly Sun[], look: ContainersLook): Space {
     const space = look === 'space';
     const time = { value: 0 };
     const eye = { value: camera.position };
@@ -538,66 +536,49 @@ export function buildSpace(renderer: WebGLRenderer, camera: PerspectiveCamera, t
     const fire = { value: new Vector3() };
     const blaze = { value: 0 };
     const shared = { time, eye, res: { value: res }, tone: { value: tone }, fire, blaze };
-    const tune = { value: SPACE_TUNE.flatMap((one) => [0, 4, 8, 12].map((at) => new Vector4(one[at], one[at + 1], one[at + 2], one[at + 3]))) };
-    const eclipsing = { ...(space ? { tune } : {}), time, spot: { value: suns.map((one) => new Vector4(...one.at, 0)) }, state: { value: states }, fires: { value: suns.map((one) => one.fire) } };
-    const defines = { SPACE: space ? 1 : 0 };
+    const eclipsing = { time, spot: { value: suns.map((one) => new Vector4(...one.at, 0)) }, state: { value: states }, fires: { value: suns.map((one) => one.fire) } };
     const none = { depthTest: false, depthWrite: false, toneMapped: false } as const;
 
     const round = new BoxGeometry(SKY, SKY, SKY);
-    const eclipses = new Mesh(
-        round,
-        new ShaderMaterial({
-            ...none,
-            side: BackSide,
-            transparent: true,
-            blending: CustomBlending,
-            blendSrc: OneFactor,
-            blendDst: OneMinusSrcAlphaFactor,
-            defines,
-            uniforms: { ...shared, ...eclipsing },
-            vertexShader: ROUND_VERTEX,
-            fragmentShader: SUN_FRAGMENT,
-        }),
-    );
+    // laid over what is behind it by its own light and how much it hides
+    const over = (uniforms: Record<string, IUniform>, fragmentShader: string): Mesh => {
+        const mesh = new Mesh(
+            round,
+            new ShaderMaterial({ ...none, side: BackSide, transparent: true, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, uniforms, vertexShader: ROUND_VERTEX, fragmentShader }),
+        );
+        mesh.frustumCulled = false;
+        return mesh;
+    };
+    const planet = (kind: ContainerKind, i: number): Mesh => {
+        const [spot, state, sun, tune] = [eclipsing.spot.value[i], states[i], suns[i], SPACE_TUNE[i]];
+        if (spot === undefined || state === undefined || sun === undefined || tune === undefined) throw new Error(`no planet for ${kind}`);
+        const four = [0, 4, 8, 12].map((at) => new Vector4().fromArray(tune, at));
+        return over({ eye, time, spot: { value: spot }, state: { value: state }, fire: { value: sun.fire }, tune: { value: four } }, planetFragment(PLANETS[kind].code, PLANETS[kind].light));
+    };
+    const planets = !space ? [] : CONTAINER_KINDS.map(planet);
     const back = new Scene();
-    // the space look's deep sky, or the eclipse look's sky, its clouds painted once into a picture of the whole sky
-    const deep = space ? buildDeepSky(renderer, eye, res, { value: DEEP.look }, { value: DEEP.starPower }, { value: DEEP.life }) : null;
-    // nothing in a sky hides anything, so no depth buffer (24 MB)
-    const painted = space ? null : new WebGLCubeRenderTarget(SKY_DETAIL, { generateMipmaps: false, depthBuffer: false });
-    const maker = new Scene();
+    // the space look's deep sky, or the eclipse look's sky, its clouds a ready picture of the whole sky
+    const deep = space ? buildDeepSky(renderer, base, eye, res, { value: DEEP.look }, { value: DEEP.starPower }, { value: DEEP.life }) : null;
+    const clouds = space ? null : skyPicture(renderer, base, 'clouds');
     const parts: (Mesh | Points)[] = [];
     if (deep !== null) parts.push(deep.sky, deep.stars, deep.near);
-    if (painted !== null) {
-        parts.push(new Mesh(round, new ShaderMaterial({ ...none, side: BackSide, uniforms: { ...shared, clouds: { value: painted.texture } }, vertexShader: ROUND_VERTEX, fragmentShader: SKY_FRAGMENT })));
+    if (clouds !== null) {
+        parts.push(new Mesh(round, new ShaderMaterial({ ...none, side: BackSide, uniforms: { ...shared, clouds: { value: clouds.texture } }, vertexShader: ROUND_VERTEX, fragmentShader: SKY_FRAGMENT })));
         parts.push(new Points(starField(), new ShaderMaterial({ ...none, blending: AdditiveBlending, transparent: true, uniforms: shared, vertexShader: STAR_VERTEX, fragmentShader: STAR_FRAGMENT })));
-        maker.add(new Mesh(round, new ShaderMaterial({ ...none, side: BackSide, vertexShader: ROUND_VERTEX, fragmentShader: CLOUDS_FRAGMENT })));
+        // the eclipses last, over the stars
+        parts.push(over({ ...shared, ...eclipsing }, SUN_FRAGMENT));
     }
-    // the eclipses or objects last, over the stars
-    [...parts, eclipses].forEach((part, i) => {
+    parts.forEach((part, i) => {
         part.renderOrder = i;
         part.frustumCulled = false;
         back.add(part);
     });
     deep?.move(DEEP.stars, 0, camera, DEEP.events);
-    let freed = false;
-    async function make(): Promise<void> {
-        if (painted === null) {
-            await Promise.all([renderer.compileAsync(back, camera), deep?.ready(camera)]);
-            return;
-        }
-        // for the picture it is drawn into, or it would be built again for that
-        renderer.setRenderTarget(painted);
-        const clouds = renderer.compileAsync(maker, camera);
-        renderer.setRenderTarget(null);
-        await Promise.all([clouds, renderer.compileAsync(back, camera)]);
-        if (!freed) new CubeCamera(0.1, 2 * SKY, painted).update(renderer, maker);
-    }
-
     return {
         back,
         eclipses: eclipsing,
-        defines,
-        ready: make(),
+        planets,
+        ready: Promise.all([deep?.ready, clouds?.ready, renderer.compileAsync(back, camera)]),
         move(dt) {
             time.value += dt;
             deep?.move(DEEP.stars, dt, camera, DEEP.events);
@@ -607,6 +588,8 @@ export function buildSpace(renderer: WebGLRenderer, camera: PerspectiveCamera, t
             let most = 0.01;
             suns.forEach((one, i) => {
                 states[i]?.set(one.up, one.blaze, 0, 0);
+                const its = planets[i];
+                if (its !== undefined) its.visible = one.up >= 0.004;
                 // never brighter than one of them, while one takes over from another
                 fire.value.addScaledVector(one.fire, one.up / Math.max(1, total));
                 if (one.up <= most) return;
@@ -615,12 +598,8 @@ export function buildSpace(renderer: WebGLRenderer, camera: PerspectiveCamera, t
             });
         },
         free() {
-            freed = true;
-            painted?.dispose();
+            clouds?.free();
             deep?.free();
-            maker.traverse((o) => {
-                if (o instanceof Mesh) (o.material as ShaderMaterial).dispose();
-            });
         },
     };
 }

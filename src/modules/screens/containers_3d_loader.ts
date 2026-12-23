@@ -15,8 +15,9 @@
 // opening of a container are not leaving (page_marks.ts): the 3D is kept, so it stands there at once when they close.
 // The containers stand in a room (src/containers_3d_room.ts): it fills the screen, the camera flies to the picked kind, and a container falls only when the camera first comes to it. The empty
 // room is drawn first of all, before the possible rewards, and the spinner stands in it, in the black sun, while the containers load
-// (owner 2026-12-20). Until the room is drawn the screen is black, without a spinner: data-kasp-cn-space on <html> is there before the
-// screen opens, so the game's own backdrop never shows in this look (owner, the same day). Its colour is the game colour's.
+// (owner 2026-12-20). The room needs 0.15 to 0.4 s, so until it is drawn a plain picture of its first view stands there, from the screen's
+// first moment and without a spinner (owner 2026-12-23: that time was black). data-kasp-cn-space on <html> is there before the screen opens,
+// so the game's own backdrop never shows in this look. Its colour is the game colour's.
 // The container in front can be turned and zoomed (src/container_view.ts): a drag anywhere on the scene turns it, a click on it comes
 // closer, a click on another one goes to it, and the signs in the place of OPEN say so. Taking its key brings the usual view back first, and while the
 // key is in use the view stays.
@@ -31,7 +32,7 @@
 // src/container_show.ts shows the server's rewards.
 import { containerShow, openAmount } from '../../container_show';
 import { containerSounds } from '../../container_sounds';
-import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst, tabKeyCount } from '../../container_kinds';
+import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst, OPENS_ON, tabKeyCount, viewFile } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
@@ -55,7 +56,7 @@ startBox('containers-3d', (feature) => {
     const SHOW_MARK = 'data-kasp-cn-show';
     const MOUSE_MARK = 'data-kasp-cn-mouse';
     const root = document.documentElement;
-    let picked: ContainerKind = 'common';
+    let picked: ContainerKind = OPENS_ON;
     let pictureBox: Element | null = null;
     let scene: Containers3d | null = null;
     let starting = false;
@@ -64,7 +65,7 @@ startBox('containers-3d', (feature) => {
     const keysReady = new Set<ContainerKind>();
     const pictures = new Set<ContainerKind>(); // the kinds that show the game's own picture
     // the kind the camera flies to: the next notch of the wheel counts from it
-    let heading: ContainerKind = 'common';
+    let heading: ContainerKind = OPENS_ON;
     let running = false;
     let nextFrame = 0;
     let lastFrame = 0;
@@ -90,6 +91,25 @@ startBox('containers-3d', (feature) => {
 
     const switchedOn = (): boolean => window.__kaspPage?.isOn(SWITCH_KEY) ?? true;
 
+    // The room's first view as a plain picture, read before the screen opens, so it is there in the screen's first moment. It shows the
+    // place of the first container (OPENS_ON), also on the rare visit that opens on another one.
+    const firstView = document.createElement('img');
+    firstView.className = 'kasp-cn-first';
+    firstView.alt = '';
+    firstView.decoding = 'sync'; // drawn with the screen's first picture, never a moment after it
+    function readView(): void {
+        const base = root.getAttribute('data-kasp-containers-base');
+        if (base === null || !root.hasAttribute('data-kasp-lobby-ui') || !switchedOn()) return;
+        const { hue, look } = roomPick();
+        const address = base + viewFile(look, hue);
+        if (firstView.src !== address) firstView.src = address;
+    }
+    // stands: in the picture box; the room's second picture takes it away (frame)
+    function standView(stands: boolean): void {
+        if (!stands) firstView.remove();
+        else if (firstView.parentElement !== pictureBox) pictureBox?.append(firstView);
+    }
+
     // The spinner in the picture box, while the picked container is neither drawn nor given up, once the room is drawn.
     const wait = document.createElement('div');
     wait.className = 'kasp-cn-wait';
@@ -99,6 +119,7 @@ startBox('containers-3d', (feature) => {
         // without any 3D the game's pictures stand before the game's own backdrop
         const space = switchedOn() && pictures.size < CONTAINER_KINDS.length;
         root.toggleAttribute(SPACE_MARK, space);
+        if (scene === null) standView(space && pictureBox !== null && firstView.src !== '');
         if (pictureBox === null || ready.has(picked) || pictures.has(picked) || (space && scene === null)) {
             wait.remove();
             return;
@@ -187,6 +208,7 @@ startBox('containers-3d', (feature) => {
         }
         // asked for before the drawing: a drawing that keeps failing then switches this box off, and the game's pictures come back
         nextFrame = feature.frame(frame);
+        standView(false); // the room was on the page with the last picture
         const dt = Math.min((time - lastFrame) / 1000, 0.05);
         lastFrame = time;
         scene.showReward(rewardShow.step(dt));
@@ -650,11 +672,25 @@ startBox('containers-3d', (feature) => {
         return true;
     }
 
-    // All the containers and their keys load at once, and the first one falls only when everything is there (owner 2026-12-20): nothing
-    // loads during a fall, a key's entrance or the way to another container.
-    async function fill(made: Containers3d): Promise<void> {
+    // The planets of the space look: the background stands without them, the containers wait for them (owner 2026-12-23).
+    async function loadPlanets(made: Containers3d): Promise<void> {
+        const from = performance.now();
+        try {
+            const failed = await made.planets();
+            if (scene !== made) return;
+            for (const kind of failed) failures.push(`${kind} planet: its program could not be built`);
+            times.push(`planets ${((performance.now() - from) / 1000).toFixed(2)} s`);
+        } catch (e: unknown) {
+            if (scene === made) failures.push(`planets: ${said(e)}`);
+        }
+    }
+
+    // All the containers and their keys load at once, and the first one falls only when everything is there (owner 2026-12-20), the planets
+    // too: nothing loads during a fall, a key's entrance or the way to another container.
+    async function fill(made: Containers3d, planets: Promise<void>): Promise<void> {
         const from = performance.now();
         const loaded = await Promise.all(nearFirst(picked).map(async (kind) => ({ kind, there: await loadKind(made, kind) })));
+        await planets;
         // left, or switched off, while they loaded
         if (scene !== made) return;
         times.push(`all ${((performance.now() - from) / 1000).toFixed(2)} s`);
@@ -676,6 +712,7 @@ startBox('containers-3d', (feature) => {
             return;
         }
         takeMouse(box);
+        readView();
         if (starting) {
             waiting();
             return;
@@ -717,9 +754,10 @@ startBox('containers-3d', (feature) => {
         const made = scene;
         place();
         times.push(`empty room ${((performance.now() - from) / 1000).toFixed(2)} s`);
+        const planets = loadPlanets(made);
         await rewardsFirst();
         if (scene !== made) return;
-        await fill(made);
+        await fill(made, planets);
     }
 
     function pick(kind: ContainerKind): void {
@@ -737,6 +775,9 @@ startBox('containers-3d', (feature) => {
 
     linkContainers({ show: feature.guard(show), pick: feature.guard(pick), leave: feature.guard(leave) });
     feature.listen(window, 'resize', place);
+    // at each press too: a look picked in the settings is read before the screen opens
+    feature.listen(window, 'load', readView);
+    feature.listen(window, 'pointerdown', readView, { capture: true, passive: true });
     feature.onOff(() => drop(CONTAINER_KINDS));
     // with the 3D off the game's pictures are there from the first moment, with it on the black before the room
     if (!switchedOn()) for (const kind of CONTAINER_KINDS) pictures.add(kind);

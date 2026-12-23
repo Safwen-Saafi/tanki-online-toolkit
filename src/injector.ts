@@ -29,6 +29,7 @@
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
 import { allOf, asPattern, exactlyOne, findShape } from './patch_search';
 import { GAME_CLASS, dot } from './game_classes';
+import { colouredKeys } from './container_kinds';
 import { hidesAddress, inClan, keep as keepPrivate, sendTo, listFor, onChange as onPrivateChange, setListMaker, setView, talksByLast, viewOf, type ChatFields } from './private_chat';
 import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, damageHeatId } from './aim_marks';
 
@@ -89,7 +90,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     window.__kaspPage = { isOn, choice, volume, language };
 
     // What this script did to the game's code (build-plan 34e), for the owner's __kaspStatus() (core/status.ts); loadBundle fills it.
-    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false, caughtBy: null, gameFile: null };
+    const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false, caughtBy: null, gameFile: null, keyPictures: [] };
     window.__kaspInjector = injectorRecord;
 
     // The parts that look at the page's own requests (wrapRequests, below, the one wrapper of each): set by their parts when they
@@ -4359,6 +4360,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             const res = await fetch(src + ORIGINAL, { signal: AbortSignal.timeout(BUNDLE_TIMEOUT_MS) });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const original = await res.text();
+            injectorRecord.keyPictures = colouredKeys(original);
             const started = performance.now();
             let patched: ReturnType<typeof patchBundle>;
             try {

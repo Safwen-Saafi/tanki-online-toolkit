@@ -13,11 +13,25 @@ const bundle = await build({
 });
 globalThis.document = { createElement: () => ({ getContext: () => null }), createElementNS: () => ({ addEventListener() {}, removeEventListener() {} }) };
 const { buildFlyer, buildRoom, CONTAINER_KINDS, holdToOpen, LENS, Mesh, MeshStandardMaterial, PerspectiveCamera, SPOTS, Vector3, viewHand } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+// the sky's ready pictures: which sides were read, and which are still in RAM
+const read = [];
+const inRam = new Set();
+globalThis.fetch = async (address) => {
+    read.push(address);
+    return { ok: true, blob: async () => address };
+};
+globalThis.createImageBitmap = async (address, how) => {
+    const picture = { address, how, close: () => inRam.delete(picture) };
+    inRam.add(picture);
+    return picture;
+};
 const FRAME = 1 / 60;
 const rad = (degrees) => (degrees * Math.PI) / 180;
 
-function room(look) {
+// built: what compileAsync gives back. broken: a material whose program the graphics card refused.
+function room(look, { built = async () => {}, broken = () => false } = {}) {
     const drawn = [];
+    const given = [];
     let target = null;
     const renderer = {
         capabilities: { getMaxAnisotropy: () => 1 },
@@ -31,13 +45,16 @@ function room(look) {
         coordinateSystem: 2000, // WebGL's
         clear() {},
         compile() {},
-        compileAsync: async () => {},
+        compileAsync: (scene) => built(scene),
+        initTexture: (texture) => given.push(texture),
+        getContext: () => ({ LINK_STATUS: 'linked', getProgramParameter: (program, name) => name === 'linked' && !program.broken }),
+        properties: { get: (material) => ({ currentProgram: { program: { broken: broken(material) } } }) },
         render: (scene, camera) => drawn.push({ scene, shadows: renderer.shadowMap.autoUpdate, at: camera.position.clone(), onScreen: target === null }),
     };
-    const stage = buildRoom(renderer, { hue: null, look });
+    const stage = buildRoom(renderer, 'base/', { hue: null, look });
     stage.size(1920, 1080);
     const nameOf = (scene) => CONTAINER_KINDS.find((kind) => stage.scene(kind) === scene) ?? (scene === stage.scenes[0] ? 'sky' : scene === stage.scenes[1] ? 'floor' : 'other');
-    return { stage, drawn, nameOf };
+    return { stage, drawn, given, nameOf };
 }
 
 test('at rest each container is seen the same way, and its key floats at its place on the screen', () => {
@@ -125,12 +142,191 @@ test('on a usual screen the container left behind is out of sight before it is p
     }
 });
 
-test('the sky is painted once, on all six sides, before the universe is ready', async () => {
-    const { stage, drawn } = room();
+for (const [look, names] of [['eclipse', ['clouds']], ['space', ['milky', 'nebulae']]]) {
+    test(`the ${look} look's painted sky is a ready picture, out of RAM once the graphics card has it, and nothing is painted for it`, async () => {
+        read.length = 0;
+        const { stage, drawn, given } = room(look);
+        await stage.ready;
+        assert.deepEqual(read.filter((address) => address.includes('/sky-')).toSorted(), names.flatMap((name) => [0, 1, 2, 3, 4, 5].map((i) => `base/sky-${name}-${i}.webp`)));
+        const skies = given.filter((one) => one.isCubeTexture);
+        assert.equal(skies.length, names.length);
+        for (const { images } of skies) {
+            assert.deepEqual(images.map(({ address }) => Number(/(\d)\.webp$/.exec(address)[1])), [0, 1, 2, 3, 4, 5], 'the sides are in their order');
+            for (const { how } of images) assert.deepEqual(how, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+        }
+        assert.equal(inRam.size, 0);
+        assert.equal(drawn.length, 0);
+    });
+}
+
+test('the background is shown only once every ready picture of it is there', async () => {
+    const { fetch } = globalThis;
+    try {
+        for (const [look, late] of [['eclipse', 'sky-clouds-2'], ['space', 'sky-milky-0'], ['space', 'sky-nebulae-5']]) {
+            let come = null;
+            globalThis.fetch = (address) => (address.includes(late) ? new Promise((resolve) => (come = () => resolve(fetch(address)))) : fetch(address));
+            const { stage } = room(look);
+            let there = false;
+            const ready = stage.ready.then(() => (there = true));
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            assert.equal(there, false, `${late} is not there yet`);
+            come();
+            await ready;
+        }
+    } finally {
+        globalThis.fetch = fetch;
+    }
+});
+
+test('a side of the sky that cannot be read is a failure, and the others leave RAM', async () => {
+    const { fetch } = globalThis;
+    globalThis.fetch = async (address) => (address.endsWith('-3.webp') ? { ok: false, status: 404 } : fetch(address));
+    try {
+        await assert.rejects(room('space').stage.ready, /could not be read .*3: 404/);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        assert.equal(inRam.size, 0);
+    } finally {
+        globalThis.fetch = fetch;
+    }
+});
+
+// The planets' programs take Windows seconds on a first open, and the screen was black for that long (owner 2026-12-23).
+const PLANETS = { common: 'vec4 gasGiant(', rare: 'vec4 blueStar(', epic: 'vec4 sunPlanet(', legendary: 'vec4 blackHole(' };
+const codeOf = (mesh) => mesh.material.fragmentShader;
+const planetsIn = (code) => CONTAINER_KINDS.filter((kind) => code.includes(PLANETS[kind]));
+
+test('the space look: the background is ready without any planet, and each planet is a program of its own', async () => {
+    let done = null;
+    const asked = [];
+    const { stage, drawn } = room('space', {
+        built(scene) {
+            const planets = scene.children.filter((one) => planetsIn(codeOf(one)).length > 0);
+            asked.push(planets.length);
+            return planets.length === 0 ? Promise.resolve() : new Promise((resolve) => (done = resolve));
+        },
+    });
     await stage.ready;
-    assert.equal(drawn.length, 6);
-    assert.equal(new Set(drawn.map(({ scene }) => scene)).size, 1);
-    assert.ok(!stage.scenes.includes(drawn[0].scene));
+    const [sky, floor] = stage.scenes;
+    for (const mesh of [...sky.children, ...floor.children]) assert.deepEqual(planetsIn(codeOf(mesh)), [], 'the background waits for no planet');
+    assert.deepEqual(asked, [0, 0]);
+    assert.doesNotMatch(codeOf(floor.children[0]), /eclipses\(/, 'the floor mirrors no eclipse in this look');
+    assert.match(codeOf(room('eclipse').stage.scenes[1].children[0]), /eclipses\(/);
+
+    const planets = stage.planets();
+    let there = false;
+    planets.then(() => (there = true));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(there, false);
+    stage.arrive('common');
+    stage.move(FRAME, 'common');
+    drawn.length = 0;
+    stage.render(FRAME, new Map(), () => false);
+    assert.equal(drawn.length, 2, 'the sky and the floor are drawn while the planets are being built');
+    const ones = floor.children.filter((one) => planetsIn(codeOf(one)).length > 0);
+    assert.deepEqual(ones.map((one) => planetsIn(codeOf(one))), CONTAINER_KINDS.map((kind) => [kind]));
+    assert.ok(ones.every((one) => !one.visible));
+
+    done();
+    assert.deepEqual(await planets, [], 'none failed');
+    const [top, mirror] = floor.children;
+    assert.ok(ones.every((one) => one.renderOrder > top.renderOrder && one.renderOrder < mirror.renderOrder), 'over the floor, under the mirror of the containers');
+});
+
+// The owner, 2026-12-23: nothing behind the containers moves while they load, and no planet is there before them.
+test('in every look nothing behind the containers moves or changes until everything is loaded, then it comes to its speed softly', async () => {
+    for (const look of ['eclipse', 'fluid', 'space']) {
+        for (const kind of CONTAINER_KINDS) {
+            const { stage } = room(look);
+            await stage.ready;
+            const behind = stage.scenes.slice(0, look === 'fluid' ? 1 : 2);
+            const seen = () => JSON.stringify([stage.camera(kind).matrixWorld, behind.flatMap((scene) => scene.children.filter((one) => one.visible)).map(({ material, geometry }) => [
+                Object.entries(material.uniforms).map(([name, { value }]) => [name, value?.isTexture ? null : value]), geometry.drawRange])]);
+            const run = (seconds) => {
+                for (let t = 0; t < seconds; t += FRAME) {
+                    stage.move(FRAME, kind);
+                    stage.render(FRAME, new Map(), () => false);
+                }
+            };
+            stage.arrive(kind);
+            stage.move(0, kind);
+            stage.render(0, new Map(), () => false);
+            const first = seen();
+            run(2);
+            await stage.planets();
+            stage.loaded(false);
+            run(8); // long enough for a comet or a nova
+            assert.equal(seen(), first, `${look}, ${kind}: something moved`);
+            stage.loaded(true);
+            if (look === 'fluid') continue; // its doorways have a test of their own
+            const { time } = behind[0].children[0].material.uniforms;
+            run(FRAME);
+            assert.ok(time.value > 0 && time.value < FRAME / 2, `${look}: it starts softly (${time.value})`);
+            run(2);
+            const from = time.value;
+            stage.render(FRAME, new Map(), () => false);
+            assert.ok(Math.abs(time.value - from - FRAME) < 1e-6);
+        }
+    }
+});
+
+test('the eclipse and the fluid behind the container in front are fully lit in the first picture', () => {
+    for (const look of ['eclipse', 'fluid']) {
+        for (const kind of CONTAINER_KINDS) {
+            const { stage } = room(look);
+            const lit = stage.scenes[0].children[look === 'eclipse' ? 2 : 0].material.uniforms.state.value;
+            stage.arrive(kind);
+            stage.move(0, kind);
+            stage.render(0, new Map(), () => false);
+            assert.deepEqual(lit.map((one) => one.x), CONTAINER_KINDS.map((one) => (one === kind ? 1 : 0)), look);
+        }
+    }
+});
+
+test('the space look: no planet is there until everything is loaded, then the one in front lights up, alone', async () => {
+    for (const kind of CONTAINER_KINDS) {
+        read.length = 0;
+        const { stage } = room('space');
+        await stage.ready;
+        assert.ok(read.every((address) => address.includes('/sky-')), 'no picture of a planet either');
+        const lit = () => stage.scenes[1].children.filter((one) => one.visible).flatMap((one) => planetsIn(codeOf(one)));
+        const go = (to, seconds = 2.5) => {
+            for (let t = 0; t < seconds; t += FRAME) {
+                stage.move(FRAME, to);
+                stage.render(FRAME, new Map(), () => false);
+            }
+        };
+        stage.arrive(kind);
+        go(kind);
+        await stage.planets();
+        go(kind);
+        assert.deepEqual(lit(), [], `${kind}: built, but the containers are still loading`);
+        stage.loaded(true);
+        go(kind, 0.1);
+        const real = stage.scenes[1].children.find((one) => planetsIn(codeOf(one)).includes(kind));
+        assert.deepEqual(lit(), [kind]);
+        assert.ok(real.material.uniforms.state.value.x < 0.6, 'it lights up softly');
+        go(kind);
+        assert.ok(real.material.uniforms.state.value.x > 0.99);
+        const next = CONTAINER_KINDS[(CONTAINER_KINDS.indexOf(kind) + 1) % 4];
+        go(next);
+        assert.deepEqual(lit(), [next]);
+    }
+});
+
+test('the space look: a planet the graphics card refuses is left out and named, the others stay', async () => {
+    const { stage } = room('space', { broken: (material) => material.fragmentShader.includes(PLANETS.rare) });
+    await stage.ready;
+    assert.deepEqual(await stage.planets(), ['rare']);
+    assert.deepEqual(stage.scenes[1].children.flatMap((one) => planetsIn(codeOf(one))), ['common', 'epic', 'legendary']);
+});
+
+test('the other looks have no planets to wait for', async () => {
+    for (const look of ['eclipse', 'fluid']) {
+        const { stage, drawn } = room(look);
+        await stage.ready;
+        assert.deepEqual(await stage.planets(), []);
+        assert.equal(drawn.length, 0);
+    }
 });
 
 test('a container may fall only when the camera is nearly there', () => {
@@ -341,12 +537,13 @@ test('only the eclipse of the container in front is lit, it changes with the fli
             stage.render(FRAME, new Map(), (one) => open && one === kind);
         }
     };
+    stage.loaded(true);
     stage.arrive('epic');
     go('epic', true);
     assert.ok(suns().epic.x > 0.99 && suns().epic.y > 0.99 && suns().rare.x < 0.01 && suns().rare.y === 0);
     go('rare', false);
     assert.ok(suns().rare.x > 0.99 && suns().epic.x < 0.01 && suns().epic.y < 0.01);
-    assert.ok(Math.abs(time.value - 5) < 0.1);
+    assert.ok(Math.abs(time.value - 4.5) < 0.1, 'its time runs, after a soft start of a second');
 });
 
 test('the eclipse left behind stays fully lit for the first half of the flight, never lights up again, and is dark at the end', () => {
@@ -445,6 +642,8 @@ test('the fluid look draws its room with fluid in the doorway behind each contai
     assert.equal(drawn.filter((one) => one.onScreen)[0]?.scene, stage.scenes[0], 'the room is drawn first');
     assert.equal(fluid.value[0].x, 1.7, "the panel's numbers reach the room");
     const rare = state.value[CONTAINER_KINDS.indexOf('rare')];
+    // the doorways are full from the first picture, but nothing in them moves until every container is there
+    assert.equal(walls.material.uniforms.pour, undefined);
     const swirl = (open) => {
         const from = rare.w;
         for (let t = 0; t < 1; t += FRAME) {
@@ -453,7 +652,13 @@ test('the fluid look draws its room with fluid in the doorway behind each contai
         }
         return rare.w - from;
     };
+    assert.equal(swirl(false), 0);
+    stage.loaded(false);
+    assert.equal(swirl(false), 0);
+    stage.loaded(true);
+    const starting = swirl(false);
     const shut = swirl(false);
+    assert.ok(starting > 0 && starting < shut, 'it comes to its speed softly');
     swirl(true);
     const opened = swirl(true);
     assert.ok(shut > 0.04 && opened > shut * 2.5 && rare.z > 0.95, `swirled ${shut} shut, ${opened} open`);

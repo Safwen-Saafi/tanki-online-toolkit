@@ -575,8 +575,20 @@ html[data-kasp-cn-key="held"] .ContainersComponentStyle-sideGradients * {
     to { transform: rotate(45deg) scale(1.05); opacity: 1; }
 }
 
-/* the containers in 3D (data-kasp-cn-space, containers_3d_loader.ts): black from the screen's first moment until the room is drawn over
-   it, never the lobby's own backdrop; the spinner stands in the middle of the black sun (owner 2026-12-20) */
+/* the room's first view, a picture (containers_3d_loader.ts), until the 3D is drawn over it: 2.4 times as wide as high, as high as the
+   screen, and its point at 52% of its width on the screen's 52%, where the room's camera has its middle */
+.kasp-cn-first {
+    position: fixed;
+    top: 0;
+    left: calc(52vw - 124.8vh);
+    width: 240vh;
+    max-width: none;
+    height: 100vh;
+    pointer-events: none;
+}
+
+/* the containers in 3D (data-kasp-cn-space, containers_3d_loader.ts): black under that picture from the screen's first moment, never the
+   lobby's own backdrop; the spinner stands in the middle of the black sun (owner 2026-12-20) */
 html[data-kasp-lobby-ui][data-kasp-cn-space] .ContainersComponentStyle-containersBlock::before {
     content: '';
     position: fixed;

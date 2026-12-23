@@ -38,6 +38,11 @@ test('a good game file starts once, edited, and the mark is cleared', async () =
     assert.equal(record.caughtBy, 'network rule');
 });
 
+test("the coloured key pictures are read out of the game's file, for the Containers screen's bar", async () => {
+    const { run } = await startGame('window.gameStarted = "static/images/rare_key_active.a94e1131.png static/images/rare_key_inactive.c38e21a3.png";');
+    assert.deepEqual([...run.page.__kaspInjector.keyPictures], ['static/images/rare_key_active.a94e1131.png']);
+});
+
 test('a game file our edits break starts from its original file, without our page marks', async () => {
     // "#!" is only allowed at the very start of a file: the original compiles, the edited copy (mark line first) does not.
     const game = '#!game\nwindow.gameStarted = true;';

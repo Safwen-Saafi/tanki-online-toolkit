@@ -22,24 +22,21 @@ import {
     BufferAttribute,
     BufferGeometry,
     Color,
-    CubeCamera,
     Mesh,
     Points,
-    Scene,
     ShaderMaterial,
     Vector2,
     Vector3,
     Vector4,
-    WebGLCubeRenderTarget,
 } from 'three';
 import type { PerspectiveCamera, WebGLRenderer } from 'three';
+import { skyPicture } from './containers_3d_sky_pictures';
 
 // the comets' sun: the blue star's way (Rare), so every tail points away from it
 const SUN_WAY_AZ = -110;
 const SUN_WAY_EL = 8;
 
 const BOX = 60;
-const DETAIL = 1024;
 
 // ---------- where things are: azimuth (degrees, 0 is +z, 90 is +x, as the camera's "way") and elevation (degrees) ----------
 const rad = Math.PI / 180;
@@ -49,7 +46,7 @@ const azOf = (v: Vector3): number => Math.atan2(v.x, v.z) / rad;
 // plane goes through two points 6 degrees down, at -110 and 34, so it crosses all four views.
 const A = dir(-110, -6);
 const B = dir(34, -6);
-const POLE = new Vector3().crossVectors(A, B).normalize();
+export const POLE = new Vector3().crossVectors(A, B).normalize();
 if (POLE.y < 0) POLE.negate();
 const onBand = (az: number, lat = 0): Vector3 => {
     const u = A.clone(), v = new Vector3().crossVectors(POLE, A).normalize();
@@ -64,16 +61,16 @@ const onBand = (az: number, lat = 0): Vector3 => {
     }
     return best.addScaledVector(POLE, Math.sin(lat * rad)).normalize();
 };
-const CORE = onBand(-13); // the milky way's middle, on the right of Common and Epic
-const SIDE = new Vector3().crossVectors(POLE, CORE).normalize();
-const EMISSION = onBand(-46, 2); // left of Common and Epic
-const REFLECTION = onBand(-95, -5); // right of Rare
-const DARK = onBand(17, 1); // left of Legendary
+export const CORE = onBand(-13); // the milky way's middle, on the right of Common and Epic
+export const SIDE = new Vector3().crossVectors(POLE, CORE).normalize();
+export const EMISSION = onBand(-46, 2); // left of Common and Epic
+export const REFLECTION = onBand(-95, -5); // right of Rare
+export const DARK = onBand(17, 1); // left of Legendary
 const ANDROMEDA = dir(52, -14); // right of Legendary
 const LMC = dir(-128, -20); // lower left of Rare
 const SMC = dir(-118, -25);
 // a frame round a point of the sky: its two sideways directions
-function frame(c: Vector3, turn = 0): [Vector3, Vector3] {
+export function frame(c: Vector3, turn = 0): [Vector3, Vector3] {
     const a = new Vector3().crossVectors(new Vector3(0, 1, 0), c).normalize();
     const b = new Vector3().crossVectors(c, a).normalize();
     return [a.clone().multiplyScalar(Math.cos(turn)).addScaledVector(b, Math.sin(turn)), b.clone().multiplyScalar(Math.cos(turn)).addScaledVector(a, -Math.sin(turn))];
@@ -81,7 +78,7 @@ function frame(c: Vector3, turn = 0): [Vector3, Vector3] {
 // More nebulae all round the sky, so a turned view always has some (owner 2026-12-21): spread evenly, away from the ones placed by hand.
 // kind 0 glowing gas with pillars, 1 blue reflection, 2 dark cloud.
 const PLACED = [EMISSION, REFLECTION, DARK, ANDROMEDA, LMC, SMC];
-const EXTRA: { at: Vector3; kind: number; size: number; turn: number }[] = [];
+export const EXTRA: { at: Vector3; kind: number; size: number; turn: number }[] = [];
 {
     const n = 30;
     for (let i = 0; i < n; i++) {
@@ -93,13 +90,13 @@ const EXTRA: { at: Vector3; kind: number; size: number; turn: number }[] = [];
         EXTRA.push({ at: c, kind, size, turn: i * 1.7 });
     }
 }
-const v3 = (v: Vector3): string => `vec3(${v.toArray().map((x) => x.toFixed(5)).join(', ')})`;
-const at = (name: string, c: Vector3, turn = 0): string => {
+export const v3 = (v: Vector3): string => `vec3(${v.toArray().map((x) => x.toFixed(5)).join(', ')})`;
+export const at = (name: string, c: Vector3, turn = 0): string => {
     const [a, b] = frame(c, turn);
     return `const vec3 ${name} = ${v3(c)}, ${name}1 = ${v3(a)}, ${name}2 = ${v3(b)};`;
 };
 
-const NOISE = `
+export const NOISE = `
     float n2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float n3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
     float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(n2(i), n2(i + vec2(1., 0.)), f.x), mix(n2(i + vec2(0., 1.)), n2(i + vec2(1., 1.)), f.x), f.y); }
@@ -111,89 +108,7 @@ const NOISE = `
     float ridge(vec2 p) { float s = 0., a = .5; for (int i = 0; i < 5; i++) { s += a * (1. - abs(noise(p) * 2. - 1.)); p = p * 2.07 + 5.3; a *= .5; } return s; }
     // a point's place round a point of the sky (radians across), far away when it is behind
     vec2 local(vec3 d, vec3 c, vec3 a, vec3 b) { float z = dot(d, c); return z < .3 ? vec2(99.) : vec2(dot(d, a), dot(d, b)) / z; }`;
-const VERTEX = 'varying vec3 vp; void main() { vp = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
-
-// ---------- the milky way, painted once: its starlight, how yellow (bulge), its pink spots, and how much its dust lets through ----------
-const MILKY = `
-    varying vec3 vp;
-    ${NOISE}
-    void main() {
-      vec3 d = normalize(vp), q = d * 3.;
-      float lat = asin(clamp(dot(d, ${v3(POLE)}), -1., 1.)), lon = atan(dot(d, ${v3(SIDE)}), dot(d, ${v3(CORE)}));
-      vec3 w = vec3(fbm(q + 1.), fbm(q + 5.), fbm(q + 9.)) - .5;
-      float thick = .11 * (.75 + .6 * fbm(q * .9 + 2.)) * (1. + 1.3 * exp(-lon * lon / .3));
-      float band = exp(-lat * lat / (2. * thick * thick));
-      float bulge = exp(-(lon * lon / (2. * .3 * .3) + lat * lat / (2. * .13 * .13)));
-      float clouds = .45 + 1.1 * pow(fbm(q * 7. + w * 2.5), 1.7);
-      float light = (band * .7 + band * band * .5) * clouds + bulge * 1.4 + exp(-lat * lat / (2. * .3 * .3)) * .07;
-      // galactic cirrus: thin dust clouds all over the sky, lit by the milky way's own light (the real "integrated flux nebula")
-      float cirrus = pow(smoothstep(.35, .8, fbm(q * 1.6 + w * 2.2 + 31.)), 1.6) * (.45 + .9 * pow(ridge(q * 3.5 + w * 3. + 13.), 2.5));
-      light += cirrus * .16 + (.035 + .03 * fbm(q * 2. + 50.));
-      float lanes = smoothstep(.45, .75, ridge(q * 6. + w * 3.));
-      float off = (lat - .02 * sin(lon * 2.3 + 1.) - .01) / (thick * .5), rift = exp(-off * off) * smoothstep(1.8, .2, abs(lon));
-      float dust = rift * (.5 + .6 * lanes) + band * lanes * .5 + exp(-lat * lat / (2. * .2 * .2)) * smoothstep(.62, .8, ridge(q * 4. + w * 2. + 11.)) * .45;
-      float spots = pow(smoothstep(.66, .9, fbm(q * 9. + w * 3. + 21.)), 2.) * exp(-lat * lat / (2. * thick * thick * .36));
-      dust += cirrus * .35;
-      gl_FragColor = sqrt(clamp(vec4(light * .55, bulge * 1.2 + band * .12 + cirrus * .6, spots, 1. - .9 * clamp(dust, 0., 1.)), 0., 1.));
-    }`;
-
-// ---------- the nebulae, painted once: hydrogen's red, oxygen's teal, the reflection's blue, how much dark dust hides ----------
-const NEBULAE = `
-    varying vec3 vp;
-    ${NOISE}
-    ${at('E', EMISSION, 0.4)}
-    ${at('R', REFLECTION, -0.5)}
-    ${at('K', DARK, 0.9)}
-    const int EXTRA = ${EXTRA.length};
-    const vec3 XC[EXTRA] = vec3[EXTRA](${EXTRA.map((e) => v3(e.at)).join(', ')});
-    const vec3 XA[EXTRA] = vec3[EXTRA](${EXTRA.map((e) => v3(frame(e.at, e.turn)[0])).join(', ')});
-    const vec3 XB[EXTRA] = vec3[EXTRA](${EXTRA.map((e) => v3(frame(e.at, e.turn)[1])).join(', ')});
-    const vec2 XK[EXTRA] = vec2[EXTRA](${EXTRA.map((e) => `vec2(${e.kind.toFixed(1)}, ${e.size.toFixed(4)})`).join(', ')});
-    // the pillars' pattern: stretched along the way to the middle, so they point at it
-    float pillars(float ang, float r, vec2 w, float seed) { return fbm(vec3(cos(ang) * 2.2, sin(ang) * 2.2, r * 2.6) + vec3(w * 1.4, seed)); }
-    // glowing gas: hydrogen (x), oxygen (y), its dark pillars (w)
-    vec4 glowing(vec2 p, float seed) {
-      float rr = length(p);
-      if (rr > 1.7) return vec4(0.);
-      vec2 w = vec2(fbm(p * 2.5 + 1. + seed), fbm(p * 2.5 + 7. + seed)) - .5;
-      float shape = smoothstep(1.25, .3, rr + w.x * 1.1);
-      float gas = shape * (.3 + 1.1 * pow(fbm(p * 6. + w * 3. + seed), 1.5));
-      float ang = atan(p.y, p.x), now = pillars(ang, rr, w, seed), inner = pillars(ang, rr - .035, w, seed);
-      float zone = smoothstep(.2, .42, rr) * smoothstep(1.1, .65, rr);
-      float pillar = smoothstep(.55, .63, now) * zone;
-      float rim = clamp((now - inner) * 9., 0., 1.) * smoothstep(.5, .57, now) * zone * shape;
-      return vec4(gas * (1. - .85 * pillar) + rim * 1.3, shape * exp(-rr * rr / .1) * (.5 + .7 * fbm(p * 5. + 3. + seed)) * (1. - pillar), 0., pillar * .92 * shape);
-    }
-    float reflecting(vec2 p, float seed) {
-      float rr = length(p);
-      if (rr > 1.8) return 0.;
-      vec2 w = vec2(fbm(p * 2. + 4. + seed), fbm(p * 2. + 8. + seed)) - .5;
-      float wisps = pow(ridge(vec2(p.x * 1.6, p.y * 8.) + w * 2.5 + seed), 3.);
-      return (exp(-rr * rr / .3) * .35 + wisps * exp(-rr * rr / .55) * .9) * smoothstep(1.7, .6, rr);
-    }
-    float darkCloud(vec2 p, float seed) {
-      float rr = length(p);
-      if (rr > 1.8) return 0.;
-      vec2 w = vec2(fbm(p * 1.5 + 2. + seed), fbm(p * 1.5 + 6. + seed)) - .5;
-      return smoothstep(.48, .7, fbm(p * 2.2 + w * 1.5 + seed)) * exp(-rr * rr / .55);
-    }
-    void main() {
-      vec3 d = normalize(vp);
-      vec4 g = glowing(local(d, E, E1, E2) / .17, 0.);
-      float ha = g.x, o3 = g.y, dark = g.w, blue = reflecting(local(d, R, R1, R2) / .09, 0.);
-      vec2 p = local(d, K, K1, K2) / .075;
-      dark = max(dark, darkCloud(p, 0.));
-      dark = max(dark, exp(-dot(p - vec2(1.05, .35), p - vec2(1.05, .35)) / .012) * .95 + exp(-dot(p - vec2(-.9, -.55), p - vec2(-.9, -.55)) / .006) * .9);
-      for (int i = 0; i < EXTRA; i++) {
-        if (dot(d, XC[i]) < cos(XK[i].y * 2.)) continue;
-        vec2 q = local(d, XC[i], XA[i], XB[i]) / XK[i].y;
-        float seed = float(i) * 13.1;
-        if (XK[i].x < .5) { vec4 e = glowing(q, seed); ha += e.x * .8; o3 += e.y * .8; dark = max(dark, e.w); }
-        else if (XK[i].x < 1.5) blue += reflecting(q, seed);
-        else dark = max(dark, darkCloud(q, seed));
-      }
-      gl_FragColor = sqrt(clamp(vec4(ha, o3, blue, dark), 0., 1.));
-    }`;
+export const VERTEX = 'varying vec3 vp; void main() { vp = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }';
 
 // ---------- the sky as it is seen ----------
 // look: milky way, nebulae, dark dust, galaxies
@@ -268,7 +183,7 @@ const SKY_FRAGMENT = `
       vec4 n = textureCube(nebulae, g); n *= n;
       // the gas's glow swells and fades a little, here and there
       n.rgb *= .8 + .4 * noise(d * 2.5 + vec3(time * .02 * life.x, 0., 3.));
-      // fine dust threads, sharper than the painted picture, only where the milky way is
+      // fine dust threads, sharper than the ready picture, only where the milky way is
       float lat = dot(d, ${v3(POLE)}), inBand = exp(-lat * lat / .02);
       float fine = inBand > .02 ? smoothstep(.5, .78, ridge3(d * 55.)) * inBand : 0.;
       float through = mix(1., m.a * (1. - .5 * fine), clamp(look.z, 0., 1.));
@@ -451,13 +366,14 @@ export interface DeepSky {
     readonly sky: Mesh;
     readonly stars: Points;
     readonly near: Points;
-    readonly ready: (camera: PerspectiveCamera) => Promise<void>;
+    // its two ready pictures are there
+    readonly ready: Promise<unknown>;
     // shown: how many stars. events: how often comets and novae come (0 never, 1 now and then, 3 often), and the comets' size.
     readonly move: (shown: number, dt: number, camera: PerspectiveCamera, events: { comets: number; cometSize: number; novae: number }) => void;
     readonly free: () => void;
 }
-// look, power and life are the page's numbers (life: gas flow, near stars, pulsing stars); eye is the camera's place
-export function buildDeepSky(renderer: WebGLRenderer, eye: { value: Vector3 }, res: Vector2, look: { value: Vector4 }, power: { value: number }, life: { value: Vector4 }): DeepSky {
+// base: the address of the extension's containers/ folder. look, power and life are the page's numbers (life: gas flow, near stars, pulsing stars); eye is the camera's place
+export function buildDeepSky(renderer: WebGLRenderer, base: string, eye: { value: Vector3 }, res: Vector2, look: { value: Vector4 }, power: { value: number }, life: { value: Vector4 }): DeepSky {
     const time = { value: 0 };
     const cometAt = { value: new Vector3(0, 0, 1) }, cometTail = { value: new Vector3(1, 0, 0) }, cometSide = { value: new Vector3(0, 1, 0) };
     const comet = { value: new Vector4() };
@@ -465,9 +381,8 @@ export function buildDeepSky(renderer: WebGLRenderer, eye: { value: Vector3 }, r
     const nova = { value: new Vector2() };
     const alive = { time, life, cometAt, cometTail, cometSide, comet, novaAt, nova };
     const none = { depthTest: false, depthWrite: false, toneMapped: false } as const;
-    // nothing in a sky hides anything, so no depth buffer (24 MB each)
-    const milky = new WebGLCubeRenderTarget(DETAIL, { generateMipmaps: false, depthBuffer: false });
-    const nebulae = new WebGLCubeRenderTarget(DETAIL, { generateMipmaps: false, depthBuffer: false });
+    const milky = skyPicture(renderer, base, 'milky');
+    const nebulae = skyPicture(renderer, base, 'nebulae');
     const round = new BoxGeometry(BOX, BOX, BOX);
     const pictures = { milky: { value: milky.texture }, nebulae: { value: nebulae.texture } };
     const sky = new Mesh(round, new ShaderMaterial({ ...none, side: BackSide, uniforms: { ...pictures, eye, look, ...alive }, vertexShader: VERTEX, fragmentShader: SKY_FRAGMENT }));
@@ -487,30 +402,13 @@ export function buildDeepSky(renderer: WebGLRenderer, eye: { value: Vector3 }, r
         camera.getWorldDirection(ahead);
         return [azOf(ahead), Math.asin(Math.max(-1, Math.min(1, ahead.y))) / rad];
     };
-    const makers = [MILKY, NEBULAE].map((fragmentShader) => {
-        const scene = new Scene();
-        scene.add(new Mesh(round, new ShaderMaterial({ ...none, side: BackSide, vertexShader: VERTEX, fragmentShader })));
-        return scene;
-    });
     const total = field.attributes['position']?.count ?? 0;
     const nearTotal = nearStars.attributes['position']?.count ?? 0;
-    let freed = false;
     return {
         sky,
         stars,
         near,
-        async ready(camera) {
-            const built = [milky, nebulae].map((target, i) => {
-                renderer.setRenderTarget(target);
-                const done = renderer.compileAsync(makers[i] as Scene, camera);
-                renderer.setRenderTarget(null);
-                return done;
-            });
-            await Promise.all(built);
-            if (freed) return;
-            new CubeCamera(0.1, 2 * BOX, milky).update(renderer, makers[0] as Scene);
-            new CubeCamera(0.1, 2 * BOX, nebulae).update(renderer, makers[1] as Scene);
-        },
+        ready: Promise.all([milky.ready, nebulae.ready]),
         move(shown, dt, camera, events) {
             field.setDrawRange(0, Math.round(total * shown));
             nearStars.setDrawRange(0, Math.round(nearTotal * Math.min(1, life.value.y)));
@@ -561,13 +459,8 @@ export function buildDeepSky(renderer: WebGLRenderer, eye: { value: Vector3 }, r
             }
         },
         free() {
-            freed = true;
-            milky.dispose();
-            nebulae.dispose();
-            for (const scene of makers)
-                scene.traverse((o) => {
-                    if (o instanceof Mesh) (o.material as ShaderMaterial).dispose();
-                });
+            milky.free();
+            nebulae.free();
             field.dispose();
             nearStars.dispose();
             (near.material as ShaderMaterial).dispose();

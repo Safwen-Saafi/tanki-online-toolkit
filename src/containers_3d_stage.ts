@@ -97,6 +97,9 @@ export interface Stage {
     readonly fine: (kind: ContainerKind) => boolean;
     // done once the empty stage can be drawn without holding the page up; a failure throws
     readonly ready: Promise<unknown>;
+    // builds what stands behind the containers and is not in the empty stage yet (the space look's planets), once, after ready. Gives back the
+    // kinds it failed for
+    readonly planets: () => Promise<readonly ContainerKind[]>;
     // what shines in the metal parts, given before the first model comes
     readonly surround: (light: Texture) => void;
     // the camera at once in front of this kind
@@ -120,8 +123,7 @@ export interface Stage {
     readonly first: (kind: ContainerKind) => void;
     // since: how long ago each container was let fall (s); one that still waits is not in it. open: its lid is up
     readonly render: (dt: number, since: ReadonlyMap<ContainerKind, number>, open: (kind: ContainerKind) => boolean) => void;
-    // every container and key is loaded: the room's fluid may pour into its doorways (owner 2026-12-21: before that it made the first
-    // moments lag, so the doorways stay empty and the fluid costs nothing until then)
+    // every container, key and planet is loaded: the planet in front lights up, and what is behind the containers may move (owner 2026-12-23)
     readonly loaded: (done: boolean) => void;
     readonly free: () => void;
 }
