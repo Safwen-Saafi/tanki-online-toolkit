@@ -3,7 +3,7 @@
 export const CONTAINER_KINDS = ['common', 'rare', 'epic', 'legendary'] as const;
 export type ContainerKind = (typeof CONTAINER_KINDS)[number];
 // The one the screen opens on: the lobby's button always picks it, and no other can be picked until everything is loaded (owner 2026-12-23).
-// Only the way back from the shop and a link in the news can open it on another one.
+// Only the way back from the shop and a link in the news can open it on another one. Its first view is the only one with a ready picture.
 export const OPENS_ON: ContainerKind = 'common';
 
 // The 3D looks of the Containers screen (setting kasp_containerslook, read each time the screen opens): the eclipse, the room with a

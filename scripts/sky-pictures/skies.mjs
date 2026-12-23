@@ -3,9 +3,7 @@
 // on a first open Windows took seconds to build these programs while the screen stayed black. Where the things in the sky are is in the
 // extension's own files, as the stars and the sky's shader need it too: a change there, or here, needs new pictures (README.md).
 import { at, CORE, DARK, EMISSION, EXTRA, frame, NOISE as DEEP_NOISE, POLE, REFLECTION, SIDE, v3, VERTEX } from '../../src/containers_3d_deep_sky.ts';
-import { CONTAINER_KINDS, OPENS_ON } from '../../src/container_kinds.ts';
-import { FIRES } from '../../src/containers_3d_room.ts';
-import { NOISE as CLOUD_NOISE, PLANET_PARTS, PLANETS, pole, SPACE_TUNE } from '../../src/containers_3d_space.ts';
+import { NOISE as CLOUD_NOISE, pole } from '../../src/containers_3d_space.ts';
 
 // ---------- the milky way, painted once: its starlight, how yellow (bulge), its pink spots, and how much its dust lets through ----------
 const MILKY = `
@@ -109,20 +107,4 @@ const CLOUDS_FRAGMENT = `
     }`;
 
 export const SKIES = { milky: MILKY, nebulae: NEBULAE, clouds: CLOUDS_FRAGMENT };
-
-// ---------- the space look's planet the screen opens on, at its first moment, fully lit, its middle in the picture's middle ----------
-export const PLANET_PICTURES = Object.fromEntries([OPENS_ON].map((kind) => [kind, {
-    tune: SPACE_TUNE[CONTAINER_KINDS.indexOf(kind)],
-    fire: FIRES[kind],
-    fragment: `
-    ${CLOUD_NOISE}
-    ${PLANET_PARTS}
-    ${PLANETS[kind].code}
-    uniform float size;
-    void main() {
-      vec4 a = tune[0], b = tune[1], e = tune[2], x = tune[3]; vec3 c = fire; float blaze = 0., sf = 0.;
-      vec2 p = (gl_FragCoord.xy / size * 2. - 1.) * ${PLANETS[kind].reach.toFixed(2)};
-      gl_FragColor = clamp(${PLANETS[kind].light}, 0., 1.);
-    }`,
-}]));
 export { VERTEX };

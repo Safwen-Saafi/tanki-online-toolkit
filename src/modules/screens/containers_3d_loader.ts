@@ -590,7 +590,6 @@ startBox('containers-3d', (feature) => {
         return {
             hue: root.style.getPropertyValue('--kasp-theme-strength').trim() === '1' && Number.isFinite(hue) ? hue : null,
             look: containersLookOf(window.__kaspPage?.choice(CONTAINERS_LOOK_KEY) ?? null),
-            first: picked,
         };
     }
 

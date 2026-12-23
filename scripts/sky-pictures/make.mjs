@@ -1,4 +1,4 @@
-// Draws the ready pictures of the Containers screen (its painted skies, its first planet, and its first view in each look) into
+// Draws the ready pictures of the Containers screen (its painted skies, and its first view in each look) into
 // extension/containers/ (README.md). Run by hand, only when its background itself changes.
 //   node scripts/sky-pictures/make.mjs <python.exe with moderngl, numpy and pillow>
 import { spawnSync } from 'node:child_process';
@@ -23,7 +23,7 @@ const bundle = await build({
     write: false,
     logLevel: 'silent',
 });
-const { BoxGeometry, CubeCamera, Matrix4, PLANET_PICTURES, SKIES, VERTEX, WebGLCubeRenderTarget } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { BoxGeometry, CubeCamera, Matrix4, SKIES, VERTEX, WebGLCubeRenderTarget } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 // the six cameras of three.js itself, so every side has the order and the turn the extension's own painting had
 const BOX = 60;
@@ -35,7 +35,6 @@ const box = new BoxGeometry(BOX, BOX, BOX);
 const order = {
     size: 1024,
     skies: SKIES,
-    planets: PLANET_PICTURES,
     vertex: VERTEX,
     places: [...box.getAttribute('position').array],
     corners: [...box.index.array],
@@ -50,5 +49,5 @@ function draw(script, what) {
     if (status !== 0) process.exit(status ?? 1);
 }
 draw('draw.py', order);
-// the first views show the skies and the planet just drawn
+// the first views show the skies just drawn
 draw('views.py', { ...(await firstViews(join(HERE, '../..'))), folder: order.folder });

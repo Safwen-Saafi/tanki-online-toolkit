@@ -34,8 +34,8 @@ import {
 import type { IUniform, PerspectiveCamera, WebGLRenderer } from 'three';
 import { buildDeepSky } from './containers_3d_deep_sky';
 import { noise } from './containers_3d_quads';
-import { planetPicture, skyPicture } from './containers_3d_sky_pictures';
-import { CONTAINER_KINDS, OPENS_ON } from './container_kinds';
+import { skyPicture } from './containers_3d_sky_pictures';
+import { CONTAINER_KINDS } from './container_kinds';
 import type { ContainerKind, ContainersLook } from './container_kinds';
 
 const SKY = 60; // m: the box the sky is painted on, all round the camera
@@ -48,7 +48,7 @@ const DEEP = { look: new Vector4(3, 3, 1, 1), starPower: 2.69, stars: 1, life: n
 // The space look's planets, the owner's numbers (2026-12-21), sixteen per container in the order of CONTAINER_KINDS. The first four of each
 // are the same for all: size (m), height of its middle over the floor (m), to the side (m), brightness. The other twelve are its own (the
 // b, e and x of its function in PLANETS).
-export const SPACE_TUNE: readonly (readonly number[])[] = [
+const SPACE_TUNE: readonly (readonly number[])[] = [
     // gas giant: light's angle, band flow, turbulence, storm size; axis tilt, haze, light from the front, night side; moon size, distance, speed, orbit tilt
     [0.92, 0.33, 0.13, 1, 186, 0.024, 1.57, 0.16, 12.5, 1.1, 0.39, 0.68, 0.06, 1.5, 0.11, 2],
     // blue star: size of the flow, its speed, darker edge, glow; flow contrast, turning speed, glow reach, white in the middle
@@ -160,7 +160,7 @@ const SUN_FRAGMENT = `
 // Each has a program of its own: with all four in one, and a copy of them in the floor's, Windows took 11 s to build it on a first open
 // (measured 2026-12-23). So they are drawn over the floor, one mesh a planet, and only while it is lit. spot: the point of its container the
 // camera looks at. state: how far it is lit, how much it blazes. tune: its line of SPACE_TUNE.
-export const PLANET_PARTS = `
+const PLANET_PARTS = `
     uniform vec3 eye; uniform vec4 spot; uniform vec4 state; uniform vec3 fire; uniform float time; uniform vec4 tune[4];
     float ofbm(vec3 p) { float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return s / .9375; }
     vec3 h33(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }
@@ -172,10 +172,8 @@ export const PLANET_PARTS = `
       vec3 k = 1. / (pow(l / 550., vec3(5.)) * (exp(1.4388e7 / (l * clamp(T, 1000., 40000.))) - 1.)) / vec3(.01626, .01820, .01997);
       return k / max(max(k.r, k.g), k.b);
     }`;
-// reach: how far its light goes from its middle, in its own size, and with it how much its ready picture shows
-export const PLANETS: Readonly<Record<ContainerKind, { readonly reach: number; readonly code: string; readonly light: string }>> = {
+const PLANETS: Readonly<Record<ContainerKind, { readonly code: string; readonly light: string }>> = {
     common: {
-        reach: 1.6,
         light: 'gasGiant(p, c, b, e, x, sf, blaze)',
         code: `
     // ----- Common: a green gas giant -----
@@ -278,7 +276,6 @@ export const PLANETS: Readonly<Record<ContainerKind, { readonly reach: number; r
     }`,
     },
     rare: {
-        reach: 3.05,
         light: 'blueStar(p, c, b, e, sf, blaze)',
         code: `
     // ----- Rare: a blue supergiant seen close -----
@@ -317,7 +314,6 @@ export const PLANETS: Readonly<Record<ContainerKind, { readonly reach: number; r
     }`,
     },
     epic: {
-        reach: 1.55,
         light: 'sunPlanet(p, c, b, e, x, sf, blaze)',
         code: `
     // ----- Epic: a lava planet with a surface like the Sun's -----
@@ -409,7 +405,6 @@ export const PLANETS: Readonly<Record<ContainerKind, { readonly reach: number; r
     }`,
     },
     legendary: {
-        reach: 1.32,
         light: 'blackHole(p, c, b, e, blaze)',
         code: `
     // ----- Legendary: a black hole with its disk of hot gas -----
@@ -491,12 +486,6 @@ const planetFragment = (code: string, light: string): string => `
       gl_FragColor = vec4(o.rgb * a.w * lit * lit * there + (n2(gl_FragCoord.xy) - .5) / 255., o.a * smoothstep(0., .4, lit) * there);
     }`;
 
-// the planet's ready picture in its place: a short program, built in a moment
-const stillFragment = (): string => {
-    const reach = PLANETS[OPENS_ON].reach.toFixed(2);
-    return planetFragment('uniform sampler2D still;', `max(abs(p.x), abs(p.y)) > ${reach} ? vec4(0.) : texture2D(still, p / (2. * ${reach}) + .5)`);
-};
-
 // how the stage tells the universe what one container is doing
 export interface Sun {
     readonly fire: Vector3;
@@ -513,11 +502,6 @@ export interface Space {
     readonly eclipses: Readonly<Record<string, IUniform>>;
     // the space look's planets, for the stage to draw over its floor; none in the eclipse look
     readonly planets: readonly Mesh[];
-    // the ready picture of the first planet (OPENS_ON), in its place until the planets are built; none when the screen opens on another
-    // container, whose planet comes once it is built
-    readonly still: Mesh | null;
-    // the planets are built: the real one takes over from its picture, in the same moment of its turning
-    readonly built: () => void;
     // its programs, built beside the page's work, and its ready pictures; the planets' programs are the stage's to build
     readonly ready: Promise<unknown>;
     readonly move: (dt: number) => void;
@@ -543,8 +527,8 @@ function starField(): BufferGeometry {
 }
 
 // base: the address of the extension's containers/ folder. suns: what each container's eclipse or planet does now; this file only reads it.
-// look: which of the two looks. first: the kind the screen opens on.
-export function buildSpace(renderer: WebGLRenderer, base: string, camera: PerspectiveCamera, tone: Color, res: Vector2, suns: readonly Sun[], look: ContainersLook, first: ContainerKind): Space {
+// look: which of the two looks.
+export function buildSpace(renderer: WebGLRenderer, base: string, camera: PerspectiveCamera, tone: Color, res: Vector2, suns: readonly Sun[], look: ContainersLook): Space {
     const space = look === 'space';
     const time = { value: 0 };
     const eye = { value: camera.position };
@@ -565,19 +549,13 @@ export function buildSpace(renderer: WebGLRenderer, base: string, camera: Perspe
         mesh.frustumCulled = false;
         return mesh;
     };
-    // the planets' own time: it stands still until they are built, so the real one goes on where its picture stands
-    const turning = { value: 0 };
-    let built = false;
-    const planet = (kind: ContainerKind, i: number, more: Record<string, IUniform>, fragment: string): Mesh => {
+    const planet = (kind: ContainerKind, i: number): Mesh => {
         const [spot, state, sun, tune] = [eclipsing.spot.value[i], states[i], suns[i], SPACE_TUNE[i]];
         if (spot === undefined || state === undefined || sun === undefined || tune === undefined) throw new Error(`no planet for ${kind}`);
         const four = [0, 4, 8, 12].map((at) => new Vector4().fromArray(tune, at));
-        return over({ eye, time: turning, spot: { value: spot }, state: { value: state }, fire: { value: sun.fire }, tune: { value: four }, ...more }, fragment);
+        return over({ eye, time, spot: { value: spot }, state: { value: state }, fire: { value: sun.fire }, tune: { value: four } }, planetFragment(PLANETS[kind].code, PLANETS[kind].light));
     };
-    const planets = !space ? [] : CONTAINER_KINDS.map((kind, i) => planet(kind, i, {}, planetFragment(PLANETS[kind].code, PLANETS[kind].light)));
-    const picture = space && first === OPENS_ON ? planetPicture(renderer, base) : null;
-    const firstAt = CONTAINER_KINDS.indexOf(OPENS_ON);
-    const still = picture === null ? null : planet(OPENS_ON, firstAt, { still: { value: picture.texture } }, stillFragment());
+    const planets = !space ? [] : CONTAINER_KINDS.map(planet);
     const back = new Scene();
     // the space look's deep sky, or the eclipse look's sky, its clouds a ready picture of the whole sky
     const deep = space ? buildDeepSky(renderer, base, eye, res, { value: DEEP.look }, { value: DEEP.starPower }, { value: DEEP.life }) : null;
@@ -600,16 +578,9 @@ export function buildSpace(renderer: WebGLRenderer, base: string, camera: Perspe
         back,
         eclipses: eclipsing,
         planets,
-        still,
-        built() {
-            built = true;
-            picture?.free();
-        },
-        ready: Promise.all([deep?.ready, clouds?.ready, picture?.ready, renderer.compileAsync(back, camera)]),
+        ready: Promise.all([deep?.ready, clouds?.ready, renderer.compileAsync(back, camera)]),
         move(dt) {
             time.value += dt;
-            if (built) turning.value += dt;
-            if (still !== null) still.visible = !built && (suns[firstAt]?.up ?? 0) >= 0.004;
             deep?.move(DEEP.stars, dt, camera, DEEP.events);
             const total = suns.reduce((sum, one) => sum + one.up, 0);
             fire.value.set(0, 0, 0);
@@ -618,7 +589,7 @@ export function buildSpace(renderer: WebGLRenderer, base: string, camera: Perspe
             suns.forEach((one, i) => {
                 states[i]?.set(one.up, one.blaze, 0, 0);
                 const its = planets[i];
-                if (its !== undefined) its.visible = built && one.up >= 0.004;
+                if (its !== undefined) its.visible = one.up >= 0.004;
                 // never brighter than one of them, while one takes over from another
                 fire.value.addScaledVector(one.fire, one.up / Math.max(1, total));
                 if (one.up <= most) return;
@@ -628,7 +599,6 @@ export function buildSpace(renderer: WebGLRenderer, base: string, camera: Perspe
         },
         free() {
             clouds?.free();
-            picture?.free();
             deep?.free();
         },
     };

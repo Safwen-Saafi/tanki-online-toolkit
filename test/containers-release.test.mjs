@@ -92,7 +92,7 @@ async function stand(t, look = 'eclipse') {
             return made;
         };
     }
-    const scene = openContainers(BASE, () => {}, () => {}, { hue: null, look, first: 'common' }, () => {});
+    const scene = openContainers(BASE, () => {}, () => {}, { hue: null, look }, () => {});
     await scene.ready;
     return { blocks, card, scene, skies, workers };
 }

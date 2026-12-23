@@ -111,8 +111,8 @@ does not.
   saves `augment-ids-EN.json` or `augment-ids-RU.json` in Downloads), then `node scripts/augment-ids/merge.mjs <EN file> <RU file>` merges them
   into `extension/data/augment_ids.json` (it checks every line and refuses a broken file; `--dry-run` writes nothing). Until then a new
   augment says "No information yet" in the battle tab. Not part of the extension, never commits. See `scripts/augment-ids/README.md`.
-- Ready pictures of the Containers screen (the skies, the space look's first planet and the first view of each look): only when its empty background
-  changes (a shader text, a colour or number of it, the camera's rest place, the game colours), `node scripts/sky-pictures/make.mjs <python.exe>` (a Python with moderngl, numpy and pillow, kept outside the project) draws the 27
+- Ready pictures of the Containers screen (the skies and the first view of each look): only when its empty background
+  changes (a shader text, a colour or number of it, the camera's rest place, the game colours), `node scripts/sky-pictures/make.mjs <python.exe>` (a Python with moderngl, numpy and pillow, kept outside the project) draws the 26
   pictures again into `extension/containers/`.
   Not part of the extension, never commits. See `scripts/sky-pictures/README.md`.
 - Game update check: after a game update, double-click `scripts/game-update-check/start.cmd` (a full-screen menu: check the live game or a

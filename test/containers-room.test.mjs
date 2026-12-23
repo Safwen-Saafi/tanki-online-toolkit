@@ -29,8 +29,7 @@ const FRAME = 1 / 60;
 const rad = (degrees) => (degrees * Math.PI) / 180;
 
 // built: what compileAsync gives back. broken: a material whose program the graphics card refused.
-// first: the kind the screen opens on.
-function room(look, { built = async () => {}, broken = () => false, first = 'common' } = {}) {
+function room(look, { built = async () => {}, broken = () => false } = {}) {
     const drawn = [];
     const given = [];
     let target = null;
@@ -52,7 +51,7 @@ function room(look, { built = async () => {}, broken = () => false, first = 'com
         properties: { get: (material) => ({ currentProgram: { program: { broken: broken(material) } } }) },
         render: (scene, camera) => drawn.push({ scene, shadows: renderer.shadowMap.autoUpdate, at: camera.position.clone(), onScreen: target === null }),
     };
-    const stage = buildRoom(renderer, 'base/', { hue: null, look, first });
+    const stage = buildRoom(renderer, 'base/', { hue: null, look });
     stage.size(1920, 1080);
     const nameOf = (scene) => CONTAINER_KINDS.find((kind) => stage.scene(kind) === scene) ?? (scene === stage.scenes[0] ? 'sky' : scene === stage.scenes[1] ? 'floor' : 'other');
     return { stage, drawn, given, nameOf };
@@ -163,10 +162,10 @@ for (const [look, names] of [['eclipse', ['clouds']], ['space', ['milky', 'nebul
 test('the background is shown only once every ready picture of it is there', async () => {
     const { fetch } = globalThis;
     try {
-        for (const [look, late] of [['eclipse', 'sky-clouds-2'], ['space', 'sky-milky-0'], ['space', 'sky-nebulae-5'], ['space', 'planet-common']]) {
+        for (const [look, late] of [['eclipse', 'sky-clouds-2'], ['space', 'sky-milky-0'], ['space', 'sky-nebulae-5']]) {
             let come = null;
             globalThis.fetch = (address) => (address.includes(late) ? new Promise((resolve) => (come = () => resolve(fetch(address)))) : fetch(address));
-            const { stage } = room(look, { first: 'common' });
+            const { stage } = room(look);
             let there = false;
             const ready = stage.ready.then(() => (there = true));
             await new Promise((resolve) => setTimeout(resolve, 10));
@@ -194,7 +193,6 @@ test('a side of the sky that cannot be read is a failure, and the others leave R
 // The planets' programs take Windows seconds on a first open, and the screen was black for that long (owner 2026-12-23).
 const PLANETS = { common: 'vec4 gasGiant(', rare: 'vec4 blueStar(', epic: 'vec4 sunPlanet(', legendary: 'vec4 blackHole(' };
 const codeOf = (mesh) => mesh.material.fragmentShader;
-const stillsOf = (stage) => stage.scenes[1].children.filter((one) => one.material.uniforms.still !== undefined);
 const planetsIn = (code) => CONTAINER_KINDS.filter((kind) => code.includes(PLANETS[kind]));
 
 test('the space look: the background is ready without any planet, and each planet is a program of its own', async () => {
@@ -224,7 +222,6 @@ test('the space look: the background is ready without any planet, and each plane
     drawn.length = 0;
     stage.render(FRAME, new Map(), () => false);
     assert.equal(drawn.length, 2, 'the sky and the floor are drawn while the planets are being built');
-    assert.deepEqual(stillsOf(stage).map((one) => one.visible), [true], 'with the ready picture of the planet in front');
     const ones = floor.children.filter((one) => planetsIn(codeOf(one)).length > 0);
     assert.deepEqual(ones.map((one) => planetsIn(codeOf(one))), CONTAINER_KINDS.map((kind) => [kind]));
     assert.ok(ones.every((one) => !one.visible));
@@ -235,90 +232,85 @@ test('the space look: the background is ready without any planet, and each plane
     assert.ok(ones.every((one) => one.renderOrder > top.renderOrder && one.renderOrder < mirror.renderOrder), 'over the floor, under the mirror of the containers');
 });
 
-test('the space look: the planet the screen opens on is there from the first picture, and the real one takes over in the same pose', async () => {
-    for (const kind of ['common']) {
-        read.length = 0;
-        const { stage, given } = room('space', { first: kind });
-        const [still, ...more] = stillsOf(stage);
-        assert.equal(more.length, 0);
-        await stage.ready;
-        assert.deepEqual(read.filter((address) => address.includes('planet')), [`base/planet-${kind}.webp`], 'only the one in front is read');
-        const { still: picture, spot, state, tune } = still.material.uniforms;
-        assert.ok(given.includes(picture.value) && picture.value.image.address === `base/planet-${kind}.webp`);
-        assert.equal(picture.value.flipY, false);
-        assert.equal(inRam.size, 0);
-        const step = (seconds) => {
-            stage.move(seconds, kind);
-            stage.render(seconds, new Map(), () => false);
-        };
-        stage.arrive(kind);
-        step(0);
-        assert.ok(still.visible && state.value.x === 1, `${kind}: it is not fully lit in the first picture`);
-        step(2);
-        let freed = 0;
-        picture.value.addEventListener('dispose', () => freed++);
-        await stage.planets();
-        const real = stage.scenes[1].children.find((one) => planetsIn(codeOf(one)).includes(kind));
-        assert.deepEqual([stillsOf(stage).length, freed], [0, 1], 'its picture is gone');
-        assert.equal(real.material.uniforms.time.value, 0, 'the pose of its picture');
-        for (const [name, uniform] of Object.entries({ spot, state, tune })) assert.deepEqual(real.material.uniforms[name].value, uniform.value, name);
-        step(FRAME);
-        assert.ok(real.visible && real.material.uniforms.time.value === FRAME, 'it turns on from there');
-    }
-});
-
-test('the space look: opened on another container, no planet has a picture and the background waits for none', async () => {
-    for (const kind of CONTAINER_KINDS.filter((one) => one !== 'common')) {
-        read.length = 0;
-        const { stage } = room('space', { first: kind });
-        await stage.ready;
-        assert.deepEqual([stillsOf(stage).length, read.filter((address) => address.includes('planet'))], [0, []], kind);
-    }
-});
-
-test('the space look: the ready picture goes dark with the flight to another container', async () => {
-    const { stage } = room('space', { first: 'common' });
-    await stage.ready;
-    const [still] = stillsOf(stage);
-    stage.arrive('common');
-    for (let t = 0; t < 2.5; t += FRAME) {
-        stage.move(FRAME, 'rare');
-        stage.render(FRAME, new Map(), () => false);
-    }
-    assert.equal(still.visible, false);
-});
-
-test('in every look what is behind the container in front is fully lit in the first picture', () => {
+// The owner, 2026-12-23: nothing behind the containers moves while they load, and no planet is there before them.
+test('in every look nothing behind the containers moves or changes until everything is loaded, then it comes to its speed softly', async () => {
     for (const look of ['eclipse', 'fluid', 'space']) {
-        for (const kind of look === 'space' ? ['common'] : CONTAINER_KINDS) {
-            const { stage } = room(look, { first: kind });
-            const lit = (look === 'eclipse' ? stage.scenes[0].children[2] : look === 'fluid' ? stage.scenes[0].children[0] : stillsOf(stage)[0]).material.uniforms.state.value;
+        for (const kind of CONTAINER_KINDS) {
+            const { stage } = room(look);
+            await stage.ready;
+            const behind = stage.scenes.slice(0, look === 'fluid' ? 1 : 2);
+            const seen = () => JSON.stringify([stage.camera(kind).matrixWorld, behind.flatMap((scene) => scene.children.filter((one) => one.visible)).map(({ material, geometry }) => [
+                Object.entries(material.uniforms).map(([name, { value }]) => [name, value?.isTexture ? null : value]), geometry.drawRange])]);
+            const run = (seconds) => {
+                for (let t = 0; t < seconds; t += FRAME) {
+                    stage.move(FRAME, kind);
+                    stage.render(FRAME, new Map(), () => false);
+                }
+            };
             stage.arrive(kind);
             stage.move(0, kind);
             stage.render(0, new Map(), () => false);
-            assert.deepEqual(look === 'space' ? lit.x : lit.map((one) => one.x), look === 'space' ? 1 : CONTAINER_KINDS.map((one) => (one === kind ? 1 : 0)), look);
+            const first = seen();
+            run(2);
+            await stage.planets();
+            stage.loaded(false);
+            run(8); // long enough for a comet or a nova
+            assert.equal(seen(), first, `${look}, ${kind}: something moved`);
+            stage.loaded(true);
+            if (look === 'fluid') continue; // its doorways have a test of their own
+            const { time } = behind[0].children[0].material.uniforms;
+            run(FRAME);
+            assert.ok(time.value > 0 && time.value < FRAME / 2, `${look}: it starts softly (${time.value})`);
+            run(2);
+            const from = time.value;
+            stage.render(FRAME, new Map(), () => false);
+            assert.ok(Math.abs(time.value - from - FRAME) < 1e-6);
         }
     }
 });
 
-test('the space look: a planet is drawn once it is built, without waiting for the containers, the one in front alone', async () => {
-    const { stage } = room('space', { first: 'epic' });
-    await stage.ready;
-    const lit = () => stage.scenes[1].children.filter((one) => one.visible).flatMap((one) => planetsIn(codeOf(one)));
-    const go = (kind) => {
-        for (let t = 0; t < 2.5; t += FRAME) {
-            stage.move(FRAME, kind);
-            stage.render(FRAME, new Map(), () => false);
+test('the eclipse and the fluid behind the container in front are fully lit in the first picture', () => {
+    for (const look of ['eclipse', 'fluid']) {
+        for (const kind of CONTAINER_KINDS) {
+            const { stage } = room(look);
+            const lit = stage.scenes[0].children[look === 'eclipse' ? 2 : 0].material.uniforms.state.value;
+            stage.arrive(kind);
+            stage.move(0, kind);
+            stage.render(0, new Map(), () => false);
+            assert.deepEqual(lit.map((one) => one.x), CONTAINER_KINDS.map((one) => (one === kind ? 1 : 0)), look);
         }
-    };
-    stage.arrive('epic');
-    go('epic');
-    assert.deepEqual(lit(), []);
-    await stage.planets();
-    go('epic');
-    assert.deepEqual(lit(), ['epic']);
-    go('rare');
-    assert.deepEqual(lit(), ['rare']);
+    }
+});
+
+test('the space look: no planet is there until everything is loaded, then the one in front lights up, alone', async () => {
+    for (const kind of CONTAINER_KINDS) {
+        read.length = 0;
+        const { stage } = room('space');
+        await stage.ready;
+        assert.ok(read.every((address) => address.includes('/sky-')), 'no picture of a planet either');
+        const lit = () => stage.scenes[1].children.filter((one) => one.visible).flatMap((one) => planetsIn(codeOf(one)));
+        const go = (to, seconds = 2.5) => {
+            for (let t = 0; t < seconds; t += FRAME) {
+                stage.move(FRAME, to);
+                stage.render(FRAME, new Map(), () => false);
+            }
+        };
+        stage.arrive(kind);
+        go(kind);
+        await stage.planets();
+        go(kind);
+        assert.deepEqual(lit(), [], `${kind}: built, but the containers are still loading`);
+        stage.loaded(true);
+        go(kind, 0.1);
+        const real = stage.scenes[1].children.find((one) => planetsIn(codeOf(one)).includes(kind));
+        assert.deepEqual(lit(), [kind]);
+        assert.ok(real.material.uniforms.state.value.x < 0.6, 'it lights up softly');
+        go(kind);
+        assert.ok(real.material.uniforms.state.value.x > 0.99);
+        const next = CONTAINER_KINDS[(CONTAINER_KINDS.indexOf(kind) + 1) % 4];
+        go(next);
+        assert.deepEqual(lit(), [next]);
+    }
 });
 
 test('the space look: a planet the graphics card refuses is left out and named, the others stay', async () => {
@@ -545,12 +537,13 @@ test('only the eclipse of the container in front is lit, it changes with the fli
             stage.render(FRAME, new Map(), (one) => open && one === kind);
         }
     };
+    stage.loaded(true);
     stage.arrive('epic');
     go('epic', true);
     assert.ok(suns().epic.x > 0.99 && suns().epic.y > 0.99 && suns().rare.x < 0.01 && suns().rare.y === 0);
     go('rare', false);
     assert.ok(suns().rare.x > 0.99 && suns().epic.x < 0.01 && suns().epic.y < 0.01);
-    assert.ok(Math.abs(time.value - 5) < 0.1);
+    assert.ok(Math.abs(time.value - 4.5) < 0.1, 'its time runs, after a soft start of a second');
 });
 
 test('the eclipse left behind stays fully lit for the first half of the flight, never lights up again, and is dark at the end', () => {

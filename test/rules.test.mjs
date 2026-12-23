@@ -233,20 +233,6 @@ test('the painted skies are there: six sides each, packed without loss, at most 
     assert.ok(size <= 10 * 1048576, `${(size / 1048576).toFixed(1)} MB`);
 });
 
-// The planet the screen opens on as it stands in its first moment, shown until its program is built. Its edges are clear, so it needs its
-// fourth channel. The screen always opens on Common (owner 2026-12-23), so no other planet needs a picture.
-test('the ready picture of the first planet is there, alone: 1024 pixels a side, with its clear edges, at most 200 KB', () => {
-    const there = fs.readdirSync(path.join(EXTENSION, 'containers')).filter((name) => name.startsWith('planet-'));
-    assert.deepEqual(there, ['planet-common.webp']);
-    for (const kind of ['common']) {
-        const file = fs.readFileSync(path.join(ROOT, `extension/containers/planet-${kind}.webp`));
-        assert.ok(file.toString('latin1', 0, 4) === 'RIFF' && file.toString('latin1', 12, 16) === 'VP8X', `${kind} is not a WebP with a fourth channel`);
-        assert.ok((file[20] & 0x10) !== 0, `${kind} has no fourth channel`);
-        assert.deepEqual([file.readUIntLE(24, 3) + 1, file.readUIntLE(27, 3) + 1], [1024, 1024], kind);
-        assert.ok(file.length <= 200 * 1024, `${kind}: ${file.length} bytes`);
-    }
-});
-
 // The room's first view in each look, shown until the 3D is there (scripts/sky-pictures/views.mjs): 2.4 times as wide as high, as the style says.
 test('one first view for every look and game colour is there, and no more, and the style places it by its shape', () => {
     const kinds = readText('src/container_kinds.ts');
@@ -255,7 +241,7 @@ test('one first view for every look and game colour is there, and no more, and t
     assert.ok(themes.length > 0);
     assert.deepEqual(hues.toSorted(), themes.toSorted(), 'a game colour without its pictures: run scripts/sky-pictures/make.mjs');
     const names = ['space-common', 'eclipse-common', ...[208, ...hues].map((hue) => `fluid-common-${hue}`)];
-    const there = fs.readdirSync(path.join(EXTENSION, 'containers')).filter((name) => name.startsWith('view-'));
+    const there = fs.readdirSync(path.join(EXTENSION, 'containers')).filter((name) => name.endsWith('.webp') && !name.startsWith('sky-'));
     assert.deepEqual(there.toSorted(), names.map((name) => `view-${name}.webp`).toSorted());
     let size = 0;
     for (const name of there) {

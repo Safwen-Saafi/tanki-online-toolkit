@@ -19,7 +19,7 @@ test('a left scene leaves no listener on the shape every Sprite shares', async (
         shared.removeEventListener('dispose', listener);
     };
     shared.addEventListener('dispose', listener);
-    const scene = openContainers('https://none.invalid/', () => {}, () => {}, { hue: null, look: 'eclipse', first: 'common' }, () => {});
+    const scene = openContainers('https://none.invalid/', () => {}, () => {}, { hue: null, look: 'eclipse' }, () => {});
     await scene.ready; // as the loader does before it can leave
     scene.free();
     await new Promise((resolve) => setTimeout(resolve, 20));
