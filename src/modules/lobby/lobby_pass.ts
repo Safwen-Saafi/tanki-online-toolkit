@@ -657,21 +657,36 @@ export interface KaspLobbySquareFrame {
     readonly room: KaspLobbyRoom | null;
 }
 
+// The pass's graphics programs by name (the 2027 square's start with sq; room is both kinds').
+export type KaspLobbyProgram =
+    | 'grade' | 'atmos' | 'lamp' | 'siren' | 'equip' | 'room' | 'nightx' | 'ncb' | 'ncx' | 'cloudx' | 'leaf' | 'streak' | 'wet' | 'drip' | 'fogx' | 'sunx' | 'bird'
+    | 'clear' | 'hwx' | 'glow' | 'web' | 'gift' | 'fire' | 'ice' | 'drift' | 'flake' | 'splash' | 'mesh' | 'mirror' | 'bolt' | 'mix'
+    | 'sqFlake' | 'sqGround' | 'sqLamp' | 'sqTwinkle' | 'sqDay' | 'sqSky' | 'sqWindow' | 'sqGlobe' | 'sqSpill' | 'sqFog';
+// When a look's programs are built (lobby_presets.ts, kaspLobbyPrograms): first = with the pass, what every picture of the look draws;
+// soon = one at a time once the lobby is calm (next), what comes later. Any other is built when it is first drawn.
+export interface KaspLobbyProgramList {
+    readonly first: readonly KaspLobbyProgram[];
+    readonly soon: readonly KaspLobbyProgram[];
+}
+
 // One pass per GL context; draw throws when a stage breaks (the game's GL state is put back first).
 export interface KaspLobbyGpu {
-    // whether its programs are done (wait: check them now whatever it takes); draw and drawSquare only after it said true
+    // whether its first programs are done (wait: check them now whatever it takes); draw and drawSquare only after it said true
     readonly ready: (wait: boolean) => boolean;
+    // one small step with the programs of `soon` (one handed to the card, or checked once it is done); false when all are done
+    readonly next: () => boolean;
     readonly draw: (frame: KaspLobbyPassFrame) => void;
     // the New Year 2027 square's own stages (46a step 2b), in place of draw
     readonly drawSquare: (frame: KaspLobbySquareFrame) => void;
     readonly dispose: () => void;
     // For the owner's console checks (26d step 9): the emergency lights' program (made, or why not) and how often they were drawn.
     readonly siren: () => { readonly program: string; readonly drawn: number };
+    // The programs that were in no list, or drawn before their turn: built while a picture waited for them.
+    readonly late: () => readonly KaspLobbyProgram[];
 }
 
 interface KaspLobbyPassApi {
-    // square: for a New Year 2027 look; only its own kind of programs is built at once (the square's or the hangar's)
-    readonly make: (gl: WebGL2RenderingContext, square: boolean) => KaspLobbyGpu;
+    readonly make: (gl: WebGL2RenderingContext, programs: KaspLobbyProgramList) => KaspLobbyGpu;
     readonly loadStandard: (folder: string) => Promise<KaspLobbyStandard>;
     readonly nightPictures: (asset: KaspLobbyAsset) => Promise<ReadonlyMap<string, ImageBitmap>>;
     // The Halloween hangar's lamp heads round the ring lamps' spots and their light cones (26f4c), from the extension's hangars/ folder.
@@ -2656,6 +2671,82 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         return pics;
     }
 
+    // The parts of a picture that faces show, as boxes in its points: each face's box, with a border of at least EDGE points and its
+    // sides on whole EDGEs, the boxes that touch made one. Whole EDGEs keep the card's smaller copies of a cut out part (half, quarter,
+    // down to 1/64) the same as those of the whole picture. Null when a face repeats the picture (it reads past its sides).
+    const EDGE = 64;
+    // smaller pictures (up to 5 MB on the card) are sent whole
+    const CUT_FROM = 2048 * 2048;
+    type Box = readonly [number, number, number, number];
+    function shownBoxes(uvs: readonly Float32Array[], W: number, H: number): Box[] | null {
+        let boxes: Box[] = [];
+        const low = (v: number): number => Math.max(0, Math.floor(v / EDGE) - 1) * EDGE;
+        const high = (v: number, most: number): number => Math.min(most, (Math.ceil(v / EDGE) + 1) * EDGE);
+        for (const uv of uvs)
+            for (let i = 0; i + 5 < uv.length; i += 6) {
+                const u = [uv[i], uv[i + 2], uv[i + 4]];
+                const v = [uv[i + 1], uv[i + 3], uv[i + 5]];
+                if ([...u, ...v].some((x) => !(x >= 0 && x <= 1))) return null;
+                let box: Box = [low(Math.min(...u) * W), low(Math.min(...v) * H), high(Math.max(...u) * W, W), high(Math.max(...v) * H, H)];
+                for (;;) {
+                    const one = box;
+                    const touching = boxes.filter((b) => b[0] <= one[2] && one[0] <= b[2] && b[1] <= one[3] && one[1] <= b[3]);
+                    if (touching.length === 0) break;
+                    boxes = boxes.filter((b) => !touching.includes(b));
+                    box = [
+                        Math.min(one[0], ...touching.map((b) => b[0])),
+                        Math.min(one[1], ...touching.map((b) => b[1])),
+                        Math.max(one[2], ...touching.map((b) => b[2])),
+                        Math.max(one[3], ...touching.map((b) => b[3])),
+                    ];
+                }
+                boxes.push(box);
+            }
+        return boxes;
+    }
+    // Batches and their pictures, each picture cut down to the parts the batches show when those are less than half of it (2026-12-24:
+    // the whole 4096 x 4096 wall picture of a season, 85 MB on the card, was sent for four lamp heads, and again for the fireplace).
+    // A batch is split by the part its faces lie in, its picture places moved to that part; nothing else of it changes.
+    async function cutPictures(batches: readonly KaspLobbyBatch[]): Promise<{ readonly batches: readonly KaspLobbyBatch[]; readonly pics: Map<string, ImageBitmap> }> {
+        const whole = await pictures(batches);
+        const pics = new Map<string, ImageBitmap>();
+        const out: KaspLobbyBatch[] = [];
+        for (const [pic, bmp] of whole) {
+            const own = batches.filter((b) => b.pic === pic);
+            const W = bmp.width;
+            const H = bmp.height;
+            const boxes = W * H < CUT_FROM ? null : shownBoxes(own.map((b) => b.uv), W, H);
+            if (boxes === null || boxes.reduce((sum, b) => sum + (b[2] - b[0]) * (b[3] - b[1]), 0) * 2 > W * H) {
+                pics.set(pic, bmp);
+                out.push(...own);
+                continue;
+            }
+            const parts = await Promise.all(
+                boxes.map(([x0, y0, x1, y1]) => createImageBitmap(bmp, x0, y0, x1 - x0, y1 - y0, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })),
+            );
+            // the whole picture is not kept for this: another asset of the same picture asking now has it already, a later one reads it again
+            picCache.delete(own[0].url);
+            boxes.forEach(([x0, y0, x1, y1], n) => {
+                const name = `${pic}#${n}`;
+                pics.set(name, parts[n]);
+                for (const b of own) {
+                    const pos: number[] = [];
+                    const uv: number[] = [];
+                    for (let f = 0; f * 6 + 5 < b.uv.length; f++) {
+                        // a face lies in one part whole, so its first corner tells which (a part's border is never on a corner's place)
+                        const u = b.uv[f * 6] * W;
+                        const v = b.uv[f * 6 + 1] * H;
+                        if (u < x0 || u > x1 || v < y0 || v > y1) continue;
+                        pos.push(...b.pos.subarray(f * 9, f * 9 + 9));
+                        for (let k = 0; k < 3; k++) uv.push((b.uv[(f * 3 + k) * 2] * W - x0) / (x1 - x0), (b.uv[(f * 3 + k) * 2 + 1] * H - y0) / (y1 - y0));
+                    }
+                    if (pos.length > 0) out.push({ ...b, pic: name, pos: Float32Array.from(pos), uv: Float32Array.from(uv) });
+                }
+            });
+        }
+        return { batches: out, pics };
+    }
+
     // The game's own hangar, read once from its folder: the room and the floor (the floor blend draws the floor again), and the
     // road's flat ground just outside (its upward faces under 160, as the probe's ensureRoad), seen from above for the blend.
     async function loadStandard(folder: string): Promise<KaspLobbyStandard> {
@@ -2919,7 +3010,9 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
     interface Piece {
         readonly vao: WebGLVertexArrayObject;
         readonly count: number;
-        readonly tex: WebGLTexture;
+        // its own picture, sent to the card the first time a drawing shows it (plainOf): the night and lens drawings never do
+        readonly bmp: ImageBitmap;
+        tex: WebGLTexture | null;
         readonly mode: number;
         readonly name: string;
         readonly pic: string;
@@ -2960,13 +3053,13 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         po: [number, number];
     }
 
-    function make(gl: WebGL2RenderingContext, square: boolean): KaspLobbyGpu {
+    function make(gl: WebGL2RenderingContext, list: KaspLobbyProgramList): KaspLobbyGpu {
         const UNIT = Math.max(0, Math.min(15, (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number) - 1));
         const PANO = Math.max(0, UNIT - 1);
         // The programs are compiled and linked without waiting for any of them (46, loading: waiting for each of the 41 in turn froze
         // the lobby's first drawn frame about 0.15 s): make() can run during the loading screen (it only creates, it binds nothing),
         // and ready() tells when all are done, without waiting where the card can say so (KHR_parallel_shader_compile); only then are
-        // they checked and their uniforms read (finish). A refused one with a fail is left out (only its part of the look), as its
+        // they checked and their uniforms read (check). A refused one with a fail is left out (only its part of the look), as its
         // try below did before; any other stops the pass, as before.
         const parallel = gl.getExtension('KHR_parallel_shader_compile');
         const COMPLETION_STATUS = 0x91b1;
@@ -2993,7 +3086,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             names: readonly string[],
             attribs?: ReadonlyArray<readonly [number, string]>,
             fail?: (why: string) => void,
-        ): Program => {
+        ): Pending => {
             const vs = shader(gl.VERTEX_SHADER, vsSrc);
             const fs = shader(gl.FRAGMENT_SHADER, fsSrc);
             const p = gl.createProgram();
@@ -3007,30 +3100,24 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             for (const [at, name] of attribs ?? []) gl.bindAttribLocation(p, at, name);
             gl.linkProgram(p);
             programs.push(p);
-            const u: Record<string, WebGLUniformLocation | null> = {};
-            pending.push({ p, vs, fs, names, u, fail: fail ?? null });
-            return { p, u };
+            const made: Pending = { p, vs, fs, names, u: {}, fail: fail ?? null };
+            pending.push(made);
+            return made;
         };
         // the first program not yet known to be done, and whether all were checked
         let waiting = 0;
         let finished = false;
-        function finish(): void {
-            for (const x of pending) {
-                if (gl.getProgramParameter(x.p, gl.LINK_STATUS) !== true) {
-                    const why = `lobby program: ${gl.getShaderInfoLog(x.vs) ?? ''} ${gl.getShaderInfoLog(x.fs) ?? ''} ${gl.getProgramInfoLog(x.p) ?? ''}`;
-                    if (x.fail === null) throw new Error(why);
-                    x.fail(why);
-                    continue;
-                }
-                for (const n of x.names) x.u[n] = gl.getUniformLocation(x.p, n);
-            }
-            for (const x of pending) {
-                gl.deleteShader(x.vs);
-                gl.deleteShader(x.fs);
-            }
-            pending.length = 0;
+        function check(x: Pending): void {
+            const linked = gl.getProgramParameter(x.p, gl.LINK_STATUS) === true;
+            const why = linked ? '' : `lobby program: ${gl.getShaderInfoLog(x.vs) ?? ''} ${gl.getShaderInfoLog(x.fs) ?? ''} ${gl.getProgramInfoLog(x.p) ?? ''}`;
+            gl.deleteShader(x.vs);
+            gl.deleteShader(x.fs);
+            pending.splice(pending.indexOf(x), 1);
+            if (linked) for (const n of x.names) x.u[n] = gl.getUniformLocation(x.p, n);
+            else if (x.fail === null) throw new Error(why);
+            else x.fail(why);
         }
-        // Whether the programs can be used now: with wait, they are checked now whatever it takes (made at the first drawn frame, as
+        // Whether the first programs can be used now: with wait, they are checked now whatever it takes (made at the first drawn frame, as
         // before); without, false while the card still works on one (made early, during the loading screen).
         function ready(wait: boolean): boolean {
             if (finished) return true;
@@ -3038,46 +3125,84 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 while (waiting < pending.length && gl.getProgramParameter(pending[waiting].p, COMPLETION_STATUS) === true) waiting++;
                 if (waiting < pending.length) return false;
             }
-            finish();
+            for (const x of [...pending]) check(x);
             finished = true;
             return true;
         }
-        // The hangar's 30 programs (draw) and the 2027 square's 10 (drawSquare) are never drawn in one lobby, and the game's own programs
-        // wait behind ours on the graphics card, so only the look's kind is built early. The other kind is built when it is first drawn:
-        // only the console's tuning (lobby.ts tune) can change the kind.
-        const later: typeof program = (...given) => {
+        // Only what the look draws is built with the pass (2026-12-24): the game's own first programs wait on the graphics card behind
+        // ours (0.35 s for all 31 on a GT 730, though Chrome knew them), and a look draws 4 to 12 of them. The rest is built by next(),
+        // one at a time, or when it is first drawn (every stage starts its program before it sets its numbers): that picture then waits
+        // for the card.
+        const first: ReadonlySet<KaspLobbyProgram> = new Set(list.first);
+        const soon = new Map<KaspLobbyProgram, () => boolean>();
+        const lateOnes: KaspLobbyProgram[] = [];
+        const named = (name: KaspLobbyProgram, ...given: Parameters<typeof program>): Program => {
+            if (first.has(name)) return program(...given);
             const u: Record<string, WebGLUniformLocation | null> = {};
-            let made: Program | null = null;
-            return {
-                get p() {
+            let made: Pending | null = null;
+            let done = false;
+            let refused: unknown = null;
+            // checked now whatever it takes; one the card refused (and with no fail of its own) says so each time it is drawn
+            const finish = (x: Pending): void => {
+                if (refused !== null) throw refused;
+                try {
+                    check(x);
+                } catch (e) {
+                    refused = e;
+                    throw e;
+                }
+                Object.assign(u, x.u);
+                done = true;
+            };
+            if (list.soon.includes(name))
+                soon.set(name, () => {
+                    if (done) return true;
                     if (made === null) {
                         made = program(...given);
-                        finish();
-                        Object.assign(u, made.u);
+                        return false;
                     }
-                    return made.p;
+                    if (parallel !== null && gl.getProgramParameter(made.p, COMPLETION_STATUS) !== true) return false;
+                    try {
+                        finish(made);
+                    } catch {
+                        // refused: the stage that draws it says so
+                    }
+                    return true;
+                });
+            return {
+                get p() {
+                    if (!done) {
+                        lateOnes.push(name);
+                        made ??= program(...given);
+                        finish(made);
+                    }
+                    return (made as Pending).p;
                 },
                 u,
             };
         };
-        const roomProgram = square ? later : program;
-        const squareProgram = square ? program : later;
+        function next(): boolean {
+            if (gl.isContextLost()) return false;
+            const name = list.soon.find((n) => soon.has(n));
+            if (name !== undefined && soon.get(name)?.() === true) soon.delete(name);
+            return soon.size > 0;
+        }
         const uni = (pr: Program, name: string): WebGLUniformLocation | null => pr.u[name] ?? null;
         const DEPTH_U = ['uDepth', 'uInv', 'uCam', 'uViewport', 'uWall', 'uOut', 'uDoorIn', 'uDoorOut'];
-        const grade = roomProgram(FULL_VS, GRADE_FS, [...DEPTH_U, 'uIn', 'uHor', 'uZen']);
-        const atmos = roomProgram(FULL_VS, ATMOS_FS, [
+        const grade = named('grade', FULL_VS, GRADE_FS, [...DEPTH_U, 'uIn', 'uHor', 'uZen']);
+        const atmos = named('atmos', FULL_VS, ATMOS_FS, [
             ...DEPTH_U, 'uTime', 'uStars', 'uFog', 'uFogStart', 'uFogHeight', 'uFogMove', 'uCover', 'uGlow', 'uGroundZ', 'uSkyZ', 'uSkyNear',
             'uSkyLow', 'uZones', 'uCloud', 'uCloudK', 'uCloudSpeed', 'uCloudCol', 'uFlash', 'uBolt', 'uFlashCol', 'uLatD', 'uBoltTex', 'uFogCol',
             'uSunDir', 'uSunCol', 'uCoverCol', 'uCoverThick', 'uSpark',
         ]);
-        const lampProg = roomProgram(FULL_VS, LAMP_FS, [...DEPTH_U, 'uLamp', 'uN', 'uMode', 'uPower', 'uReach', 'uGlow', 'uCol', 'uVP']);
+        const lampProg = named('lamp', FULL_VS, LAMP_FS, [...DEPTH_U, 'uLamp', 'uN', 'uMode', 'uPower', 'uReach', 'uGlow', 'uCol', 'uVP']);
         const lampArray = new Float32Array(24);
         // The emergency lights (26d step 9): made on their own, so a graphics card that refuses them leaves only them out.
         let sirenProg: Program | null = null;
         let sirenState = 'made';
         let sirenDrawn = 0;
         try {
-            sirenProg = roomProgram(FULL_VS, SIREN_FS, [...DEPTH_U, 'uLamp', 'uRot', 'uStb', 'uDir', 'uN', 'uReach', 'uBeamReach', 'uBeam'], undefined, (why) => {
+            sirenProg = named('siren', FULL_VS, SIREN_FS, [...DEPTH_U, 'uLamp', 'uRot', 'uStb', 'uDir', 'uN', 'uReach', 'uBeamReach', 'uBeam'], undefined, (why) => {
                 sirenProg = null;
                 sirenState = 'refused: ' + why.slice(0, 300);
             });
@@ -3089,84 +3214,84 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // The lobby equip show (31c2), made on its own the same way.
         let equipProg: Program | null = null;
         try {
-            equipProg = roomProgram(FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uO', 'uDrone', 'uMode', 'uCol', 'uHasCol'], undefined, () => (equipProg = null));
+            equipProg = named('equip', FULL_VS, EQUIP_FS, [...DEPTH_U, 'uC', 'uRims', 'uLR', 'uB', 'uE', 'uL', 'uK', 'uO', 'uDrone', 'uMode', 'uCol', 'uHasCol'], undefined, () => (equipProg = null));
         } catch {
             equipProg = null;
         }
         // The waiting room (26d step 10), made on its own the same way.
         let roomProg: Program | null = null;
         try {
-            roomProg = program(FULL_VS, ROOM_FS, [...DEPTH_U, 'uBase', 'uBeamCol', 'uBeamDir', 'uFace', 'uDrone', 'uR', 'uFloor', 'uTop', 'uSoft', 'uAmt', 'uExact', 'uW', 'uRise', 'uRow', 'uDeck', 'uLogo', 'uHasLogo'], undefined, () => (roomProg = null));
+            roomProg = named('room', FULL_VS, ROOM_FS, [...DEPTH_U, 'uBase', 'uBeamCol', 'uBeamDir', 'uFace', 'uDrone', 'uR', 'uFloor', 'uTop', 'uSoft', 'uAmt', 'uExact', 'uW', 'uRise', 'uRow', 'uDeck', 'uLogo', 'uHasLogo'], undefined, () => (roomProg = null));
         } catch {
             roomProg = null;
         }
         // the Tanki logo's texture for the room, made once from its picture
         let logoTex: WebGLTexture | null = null;
         let logoPic: ImageBitmap | null = null;
-        const nightxProg = roomProgram(NIGHTX_VS, NIGHTX_FS, [
+        const nightxProg = named('nightx', NIGHTX_VS, NIGHTX_FS, [
             'uVP', 'uCam', 'uOut', 'uLat', 'uMode', 'uStart', 'uGap', 'uH', 'uGround', 'uSize', 'uRedSize', 'uSides', 'uRed', 'uCol', 'uPostCol',
             'uFogCol', 'uBright', 'uFog', 'uFogStart', 'uHalo',
         ]);
-        const ncbProg = roomProgram(NCB_VS, NCB_FS, [
+        const ncbProg = named('ncb', NCB_VS, NCB_FS, [
             'uSlow', 'uVP', 'uCam', 'uOut', 'uLat', 'uSpan', 'uDist', 'uTime', 'uGround', 'uSize', 'uH', 'uSpeed', 'uMode', 'uLampN', 'uLamp', 'uCol',
             'uBright',
         ]);
-        const ncxProg = roomProgram(FULL_VS, NCX_FS, [
+        const ncxProg = named('ncx', FULL_VS, NCX_FS, [
             ...DEPTH_U, 'uPic', 'uHasPic', 'uTime', 'uGroundZ', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uLat', 'uMode', 'uHor', 'uZen', 'uWnAmt', 'uWnDense',
             'uWnSize', 'uWnNear', 'uWnFar', 'uWnChange', 'uMet', 'uMetT', 'uMetB', 'uMetLen', 'uMetW', 'uPlAmt', 'uPlR', 'uPlStart', 'uPlGap', 'uPlH',
             'uPlSides', 'uPlN', 'uPlCol', 'uStars',
         ]);
-        const cloudxProg = roomProgram(FULL_VS, CLOUDX_FS, [...DEPTH_U, 'uTime', 'uAmt', 'uCover', 'uSize', 'uSpeed', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uCol', 'uShade', 'uPic', 'uHasPic']);
-        const leafProg = roomProgram(LEAF_VS, LEAF_FS, ['uVP', 'uCam', 'uP', 'uA', 'uB', 'uSize', 'uGround', 'uFloor', 'uWall', 'uOut', 'uMode', 'uLight', 'uSun']);
-        const streakProg = roomProgram(STREAK_VS, STREAK_FS, [
+        const cloudxProg = named('cloudx', FULL_VS, CLOUDX_FS, [...DEPTH_U, 'uTime', 'uAmt', 'uCover', 'uSize', 'uSpeed', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uCol', 'uShade', 'uPic', 'uHasPic']);
+        const leafProg = named('leaf', LEAF_VS, LEAF_FS, ['uVP', 'uCam', 'uP', 'uA', 'uB', 'uSize', 'uGround', 'uFloor', 'uWall', 'uOut', 'uMode', 'uLight', 'uSun']);
+        const streakProg = named('streak', STREAK_VS, STREAK_FS, [
             'uVP', 'uCam', 'uViewport', 'uTime', 'uSpeed', 'uLen', 'uWind', 'uWidth', 'uBright', 'uOut', 'uLat', 'uRange', 'uZ', 'uColor', 'uDrift',
             'uDens', 'uCount',
         ]);
-        const wetProg = roomProgram(FULL_VS, WET_FS, [
+        const wetProg = named('wet', FULL_VS, WET_FS, [
             ...DEPTH_U, 'uCol', 'uVP', 'uLat', 'uLim', 'uSky', 'uFlashCol', 'uAmt', 'uDepthW', 'uPud', 'uShine', 'uFloorZ', 'uFlash', 'uTime', 'uHasCol',
             'uRings', 'uMir', 'uHasMir',
         ]);
-        const dripProg = roomProgram(DRIP_VS, DRIP_FS, [
+        const dripProg = named('drip', DRIP_VS, DRIP_FS, [
             'uVP', 'uCam', 'uViewport', 'uTime', 'uG', 'uTop', 'uGround', 'uAt', 'uWidth', 'uBright', 'uWind', 'uSplash', 'uOut', 'uLat', 'uSpan', 'uColor',
         ]);
-        const fogxProg = roomProgram(FULL_VS, FOGX_FS, [
+        const fogxProg = named('fogx', FULL_VS, FOGX_FS, [
             ...DEPTH_U, 'uVP', 'uLat', 'uRoomMax', 'uTime', 'uFloorZ', 'uGroundZ', 'uFar', 'uMode', 'uFlAmt', 'uFlH', 'uFlDepth', 'uFlSpeed', 'uFlLump',
             'uFlOutR', 'uFlIn', 'uFlOutC', 'uBkAmt', 'uBkSize', 'uBkSpeed', 'uBkGap', 'uBkHigh', 'uBkStart', 'uBkCol', 'uBmAmt', 'uBmPool', 'uBmDust',
             'uBmSoft', 'uBmCol', 'uBmDir', 'uDoor', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uSlAmt', 'uSlW', 'uSlO', 'uSlD', 'uSlCol', 'uCnAmt', 'uCnTan',
             'uCnReach', 'uCnDust', 'uCnCol', 'uCnLamp', 'uCnN',
         ]);
-        const sunxProg = roomProgram(FULL_VS, SUNX_FS, [...DEPTH_U, 'uCol', 'uTime', 'uGroundZ', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uShAmt', 'uShH', 'uShSpeed']);
-        const birdProg = roomProgram(BIRD_VS, BIRD_FS, ['uBat', 'uOne', 'uVP', 'uCam', 'uOut', 'uLat', 'uDist', 'uZ', 'uSpan', 'uTime', 'uSize', 'uSpeed', 'uHaze']);
-        const clearProg = roomProgram(FULL_VS, CLEAR_FS, DEPTH_U);
-        const hwxProg = roomProgram(FULL_VS, HWX_FS, [...DEPTH_U, 'uC', 'uN', 'uR', 'uAmt', 'uDim', 'uCol']);
-        const glowProg = roomProgram(GLOW_VS, GLOW_FS, ['uVP', 'uCam', 'uP', 'uSize', 'uPull', 'uC0', 'uC1', 'uBright', 'uTime', 'uBlink', 'uMode']);
-        const webProg = roomProgram(WEB_VS, WEB_FS, ['uVP', 'uW', 'uLat', 'uSize', 'uCol', 'uAmt', 'uTime']);
-        const giftProg = roomProgram(GIFT_VS, GIFT_FS, ['uVP', 'uG', 'uGs', 'uLight']);
-        const fireProg = roomProgram(FIRE_VS, FIRE_FS, ['uVP', 'uCam', 'uP', 'uQ', 'uTime', 'uPull', 'uBright']);
-        const iceProg = roomProgram(ICE_VS, ICE_FS, ['uVP', 'uCam', 'uOut', 'uLat', 'uSpan', 'uTop', 'uAt', 'uLen', 'uWidth', 'uN', 'uColor', 'uTime', 'uGlint']);
-        const driftProg = roomProgram(FULL_VS, DRIFT_FS, [...DEPTH_U, 'uLat', 'uLim', 'uCol', 'uAmt', 'uDepthW', 'uGust', 'uFloorZ', 'uTime', 'uSpark']);
-        const flakeProg = roomProgram(FLAKE_VS, FLAKE_FS, [
+        const sunxProg = named('sunx', FULL_VS, SUNX_FS, [...DEPTH_U, 'uCol', 'uTime', 'uGroundZ', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uShAmt', 'uShH', 'uShSpeed']);
+        const birdProg = named('bird', BIRD_VS, BIRD_FS, ['uBat', 'uOne', 'uVP', 'uCam', 'uOut', 'uLat', 'uDist', 'uZ', 'uSpan', 'uTime', 'uSize', 'uSpeed', 'uHaze']);
+        const clearProg = named('clear', FULL_VS, CLEAR_FS, DEPTH_U);
+        const hwxProg = named('hwx', FULL_VS, HWX_FS, [...DEPTH_U, 'uC', 'uN', 'uR', 'uAmt', 'uDim', 'uCol']);
+        const glowProg = named('glow', GLOW_VS, GLOW_FS, ['uVP', 'uCam', 'uP', 'uSize', 'uPull', 'uC0', 'uC1', 'uBright', 'uTime', 'uBlink', 'uMode']);
+        const webProg = named('web', WEB_VS, WEB_FS, ['uVP', 'uW', 'uLat', 'uSize', 'uCol', 'uAmt', 'uTime']);
+        const giftProg = named('gift', GIFT_VS, GIFT_FS, ['uVP', 'uG', 'uGs', 'uLight']);
+        const fireProg = named('fire', FIRE_VS, FIRE_FS, ['uVP', 'uCam', 'uP', 'uQ', 'uTime', 'uPull', 'uBright']);
+        const iceProg = named('ice', ICE_VS, ICE_FS, ['uVP', 'uCam', 'uOut', 'uLat', 'uSpan', 'uTop', 'uAt', 'uLen', 'uWidth', 'uN', 'uColor', 'uTime', 'uGlint']);
+        const driftProg = named('drift', FULL_VS, DRIFT_FS, [...DEPTH_U, 'uLat', 'uLim', 'uCol', 'uAmt', 'uDepthW', 'uGust', 'uFloorZ', 'uTime', 'uSpark']);
+        const flakeProg = named('flake', FLAKE_VS, FLAKE_FS, [
             'uDrift', 'uGust', 'uLampN', 'uLampStart', 'uLampGap', 'uLampZ', 'uLampR', 'uLampGlow', 'uLampSides', 'uLampCol', 'uVP', 'uCam', 'uViewport',
             'uTime', 'uSpeed', 'uSize', 'uWind', 'uSway', 'uBright', 'uMode', 'uOut', 'uLat', 'uRange', 'uZ', 'uRoomMin', 'uRoomMax', 'uColor', 'uAlphaMul',
         ]);
-        const sqFlakeProg = squareProgram(SQ_FLAKE_VS, FLAKE_FS, [
+        const sqFlakeProg = named('sqFlake', SQ_FLAKE_VS, FLAKE_FS, [
             'uVP', 'uCam', 'uEye', 'uViewport', 'uOut', 'uLat', 'uTan', 'uZ', 'uTime', 'uSpeed', 'uSize', 'uSway', 'uBright', 'uDrift', 'uGust', 'uReach',
             'uStart', 'uSpread', 'uSpill', 'uNear', 'uClose', 'uFar', 'uSizes', 'uSwirl', 'uFlicker', 'uColor', 'uLampCol', 'uAlphaMul', 'uLamp', 'uLampN',
             'uLampR', 'uLampGlow',
         ]);
-        const sqGroundProg = squareProgram(FULL_VS, SQ_GROUND_FS, [
+        const sqGroundProg = named('sqGround', FULL_VS, SQ_GROUND_FS, [
             ...DEPTH_U, 'uCol', 'uHasCol', 'uTime', 'uSpark', 'uSize', 'uLevel', 'uUp', 'uSnowSat', 'uWarm', 'uCell', 'uChance', 'uSharp', 'uHalo', 'uRate',
             'uTurn', 'uSparkCol', 'uIce', 'uIceSize', 'uIceRate', 'uIceSat', 'uBlue', 'uIceCol', 'uFade', 'uLoose', 'uHeight', 'uFall', 'uStreak', 'uWisp',
             'uGap', 'uChurn', 'uSnowCol', 'uDrift', 'uFloor', 'uPix', 'uLat',
         ]);
-        const sqLampProg = squareProgram(FULL_VS, SQ_LAMP_FS, [
+        const sqLampProg = named('sqLamp', FULL_VS, SQ_LAMP_FS, [
             ...DEPTH_U, 'uLamp', 'uLampN', 'uMode', 'uCol', 'uPool', 'uPoolR', 'uFace', 'uHalo', 'uHaloR', 'uTail', 'uTailR', 'uFogGlow', 'uMargin',
             'uTank', 'uTankK', 'uTankRise',
         ]);
         // the festive lights' program (2f, new): if the card refuses it, only the festive lights are left out, never the whole pass
         let sqTwinkleProg: Program | null = null;
         try {
-            sqTwinkleProg = squareProgram(SQ_TWINKLE_VS, SQ_TWINKLE_FS, [
+            sqTwinkleProg = named('sqTwinkle', SQ_TWINKLE_VS, SQ_TWINKLE_FS, [
                 'uPts', 'uBase', 'uDepth', 'uColTex', 'uVP', 'uInv', 'uCam', 'uColor', 'uViewport', 'uTime', 'uGlow', 'uSize', 'uMinPx', 'uSpeed',
                 'uSpread', 'uSharp', 'uSteady', 'uOwn', 'uSat', 'uMargin', 'uHasCol', 'uCore', 'uHalo', 'uHaloSoft',
             ], undefined, () => (sqTwinkleProg = null));
@@ -3176,7 +3301,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // the day's program (2i, new): if the card refuses it, only the day's sky and light are left out
         let sqDayProg: Program | null = null;
         try {
-            sqDayProg = squareProgram(FULL_VS, SQ_DAY_FS, [
+            sqDayProg = named('sqDay', FULL_VS, SQ_DAY_FS, [
                 ...DEPTH_U, 'uTex', 'uMode', 'uTriN', 'uTri', 'uSkyAt', 'uSky', 'uSkyBright', 'uTime', 'uClouds', 'uCover', 'uCloudSize', 'uCloudSpeed',
                 'uCloudLow', 'uCloudHigh', 'uHasTex', 'uCloudCol', 'uCloudShade', 'uBright', 'uContrast', 'uSat', 'uLift', 'uTint',
             ], undefined, () => (sqDayProg = null));
@@ -3186,7 +3311,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // the night sky's program (2h, new): if the card refuses it, only the sky is left out
         let sqSkyProg: Program | null = null;
         try {
-            sqSkyProg = squareProgram(FULL_VS, SQ_SKY_FS, [
+            sqSkyProg = named('sqSky', FULL_VS, SQ_SKY_FS, [
                 ...DEPTH_U, 'uColTex', 'uHasCol', 'uTime', 'uSkyAt', 'uMode', 'uStars', 'uCells', 'uShare', 'uSharp', 'uHaloS', 'uTw', 'uTwSpeed',
                 'uDarkBelow', 'uDarkSoft', 'uLow', 'uStarCol', 'uPainted', 'uPaintFrom', 'uPaintRing', 'uPaintSpeed', 'uMoon', 'uMoonN', 'uMoonGlow',
                 'uMoonSize', 'uMoonHalo', 'uMoonHaloSize', 'uMoonOver', 'uMoonCol', 'uMet', 'uMetT', 'uMetB', 'uMetLen', 'uMetW', 'uMetCol',
@@ -3198,7 +3323,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         let sqWindowProg: Program | null = null;
         let sqSpillProg: Program | null = null;
         try {
-            sqWindowProg = squareProgram(SQ_WINDOW_VS, SQ_WINDOW_FS, [
+            sqWindowProg = named('sqWindow', SQ_WINDOW_VS, SQ_WINDOW_FS, [
                 'uWin', 'uVP', 'uGrow', 'uDepth', 'uColTex', 'uInv', 'uCam', 'uOff', 'uCol', 'uViewport', 'uMode', 'uEdge', 'uHasCol', 'uMaskFrom',
                 'uMaskSoft', 'uWarmth', 'uGlow', 'uGlowR', 'uGlass', 'uSheen', 'uSheenW', 'uSheenAt', 'uInside', 'uGTop', 'uGLow',
             ], undefined, () => (sqWindowProg = null));
@@ -3208,7 +3333,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // the lamp globes' program (unlit glass by day, new): if the card refuses it, the globes stay as the game draws them
         let sqGlobeProg: Program | null = null;
         try {
-            sqGlobeProg = squareProgram(SQ_GLOBE_VS, SQ_GLOBE_FS, [
+            sqGlobeProg = named('sqGlobe', SQ_GLOBE_VS, SQ_GLOBE_FS, [
                 'uGlobe', 'uVP', 'uCam', 'uDepth', 'uColTex', 'uInv', 'uViewport', 'uLit', 'uShade', 'uRimCol', 'uHasCol', 'uAmt', 'uEdge',
                 'uMask', 'uSoft', 'uRim', 'uShine', 'uSharp',
             ], undefined, () => (sqGlobeProg = null));
@@ -3216,19 +3341,19 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             sqGlobeProg = null;
         }
         try {
-            sqSpillProg = squareProgram(FULL_VS, SQ_SPILL_FS, [...DEPTH_U, 'uWin', 'uWinN', 'uCol', 'uSpill', 'uAhead', 'uDown', 'uReach', 'uSpread', 'uSoft', 'uFace'], undefined, () => (sqSpillProg = null));
+            sqSpillProg = named('sqSpill', FULL_VS, SQ_SPILL_FS, [...DEPTH_U, 'uWin', 'uWinN', 'uCol', 'uSpill', 'uAhead', 'uDown', 'uReach', 'uSpread', 'uSoft', 'uFace'], undefined, () => (sqSpillProg = null));
         } catch {
             sqSpillProg = null;
         }
-        const sqFogProg = squareProgram(FULL_VS, SQ_FOG_FS, [
+        const sqFogProg = named('sqFog', FULL_VS, SQ_FOG_FS, [
             ...DEPTH_U, 'uTime', 'uFloor', 'uEnd', 'uSkyAt', 'uSky', 'uLumps', 'uLumpSize', 'uDrift', 'uChurn', 'uLow', 'uHaze', 'uLowCol', 'uHazeCol', 'uLat',
         ]);
-        const splashProg = roomProgram(FULL_VS, SPLASH_FS, ['uDepth', 'uInv', 'uCam', 'uViewport', 'uTime', 'uRate', 'uBright', 'uWall', 'uOut', 'uColor']);
+        const splashProg = named('splash', FULL_VS, SPLASH_FS, ['uDepth', 'uInv', 'uCam', 'uViewport', 'uTime', 'uRate', 'uBright', 'uWall', 'uOut', 'uColor']);
         const PIECE_ATTRIBS: ReadonlyArray<readonly [number, string]> = [[0, 'aP'], [1, 'aT']];
-        const meshProg = roomProgram(MESH_VS, MESH_FS, ['uVP', 'uOff', 'uTex', 'uMode', 'uBright', 'uAmt', 'uAlpha', 'uXr', 'uXs', 'uXt'], PIECE_ATTRIBS);
-        const mirrorProg = roomProgram(MIRROR_VS, MIRROR_FS, ['uVP', 'uOff', 'uPlane', 'uTex', 'uMode', 'uWall', 'uDoorIn', 'uDoorOut', 'uOut', 'uCam', 'uIn', 'uHor', 'uZen'], PIECE_ATTRIBS);
-        const boltProg = roomProgram(BOLT_VS, BOLT_FS, ['uVP', 'uOff', 'uBoltTex', 'uCam', 'uOut', 'uLat', 'uBolt', 'uFlash', 'uTop'], PIECE_ATTRIBS);
-        const mixProg = roomProgram(MIX_VS, MIX_FS, ['uVP', 'uOff', 'uMap', 'uOut', 'uLat', 'uWall', 'uDepth', 'uAmt', 'uBox', 'uTint', 'uTintIn', 'uTone', 'uLim', 'uOutR', 'uFade', 'uInside'], PIECE_ATTRIBS);
+        const meshProg = named('mesh', MESH_VS, MESH_FS, ['uVP', 'uOff', 'uTex', 'uMode', 'uBright', 'uAmt', 'uAlpha', 'uXr', 'uXs', 'uXt'], PIECE_ATTRIBS);
+        const mirrorProg = named('mirror', MIRROR_VS, MIRROR_FS, ['uVP', 'uOff', 'uPlane', 'uTex', 'uMode', 'uWall', 'uDoorIn', 'uDoorOut', 'uOut', 'uCam', 'uIn', 'uHor', 'uZen'], PIECE_ATTRIBS);
+        const boltProg = named('bolt', BOLT_VS, BOLT_FS, ['uVP', 'uOff', 'uBoltTex', 'uCam', 'uOut', 'uLat', 'uBolt', 'uFlash', 'uTop'], PIECE_ATTRIBS);
+        const mixProg = named('mix', MIX_VS, MIX_FS, ['uVP', 'uOff', 'uMap', 'uOut', 'uLat', 'uWall', 'uDepth', 'uAmt', 'uBox', 'uTint', 'uTintIn', 'uTone', 'uLim', 'uOutR', 'uFade', 'uInside'], PIECE_ATTRIBS);
         const aP = 0;
         const aT = 1;
         const makeVao = (): WebGLVertexArrayObject => {
@@ -3387,6 +3512,10 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             return t;
         }
 
+        // A piece's own picture on the card. Until 2026-12-24 every piece's was sent as the piece was made: the game's wall and floor
+        // too, about 107 MB in the lobby's first picture, which most looks only draw with their night or lens pictures.
+        const plainOf = (p: Piece): WebGLTexture => (p.tex ??= uploadPicture(p.bmp));
+
         function piecesOf(asset: KaspLobbyAsset): Piece[] {
             const cached = pieceCache.get(asset.key);
             if (cached !== undefined) return cached;
@@ -3407,7 +3536,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 gl.enableVertexAttribArray(aT);
                 gl.vertexAttribPointer(aT, 2, gl.FLOAT, false, 0, 0);
                 pieceBufs.push(pb, tb);
-                list.push({ vao: v, count: b.pos.length / 3, tex: uploadPicture(bmp), mode: b.mode, name: b.name, pic: b.pic, ntex: null, ltex: null });
+                list.push({ vao: v, count: b.pos.length / 3, bmp, tex: null, mode: b.mode, name: b.name, pic: b.pic, ntex: null, ltex: null });
             }
             gl.bindVertexArray(vao);
             pieceCache.set(asset.key, list);
@@ -3460,7 +3589,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     }
                 }
                 gl.uniform1i(uni(meshProg, 'uMode'), only === 'sun' || only === 'lens' ? 3 : only === 'glow' ? 4 : p.mode);
-                gl.bindTexture(gl.TEXTURE_2D, only === 'sun' && p.ntex !== null ? p.ntex : only === 'lens' && p.ltex !== null ? p.ltex : p.tex);
+                gl.bindTexture(gl.TEXTURE_2D, only === 'sun' && p.ntex !== null ? p.ntex : only === 'lens' && p.ltex !== null ? p.ltex : plainOf(p));
                 gl.bindVertexArray(p.vao);
                 gl.drawArrays(gl.TRIANGLES, 0, p.count);
             }
@@ -3801,7 +3930,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 for (const p of piecesOf(a)) {
                     if (p.mode === 2) continue;
                     gl.uniform1i(uni(mirrorProg, 'uMode'), p.mode);
-                    gl.bindTexture(gl.TEXTURE_2D, p.tex);
+                    gl.bindTexture(gl.TEXTURE_2D, plainOf(p));
                     gl.bindVertexArray(p.vao);
                     gl.drawArrays(gl.TRIANGLES, 0, p.count);
                 }
@@ -4056,8 +4185,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 if (f.floorMix && st.draw === null) {
                     const M = f.floorMix;
                     const gm = groundMapOf(f, M.ground);
-                    // the floor's pieces loaded first: loading them uploads pictures through the slot the ground picture is bound to
-                    // below (the probe loaded them after, so its first frame read the wrong picture)
+                    // the floor's pieces made first: making them binds things of their own, before the ground picture is bound below
                     const floorPieces = piecesOf(M.std);
                     gl.enable(gl.DEPTH_TEST);
                     gl.depthFunc(gl.LEQUAL);
@@ -5578,7 +5706,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             for (const m of groundMaps.values()) gl.deleteTexture(m.tex);
         }
 
-        return { ready, draw, drawSquare, dispose, siren: () => ({ program: sirenState, drawn: sirenDrawn }) };
+        return { ready, next, draw, drawSquare, dispose, siren: () => ({ program: sirenState, drawn: sirenDrawn }), late: () => lateOnes };
     }
 
     // The Halloween hangar's lamp heads (its room0 faces round the four ring lamp spots) and their light cones (transp1), as the probe's
@@ -5588,7 +5716,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const keep: Keep = (name, c) => name !== 'room0' || spots.some((l) => Math.hypot(c[0] - l[0], c[1] - l[1]) < 75 && Math.abs(c[2] - l[2] - 7) < 40);
         const model = await sharedModel(base + 'halloween2024-object.3ds');
         const batches = batchesOf(model, ['room0', 'transp1'], (pic) => base + 'halloween2024-' + encodeURIComponent(pic), keep);
-        return { key: 'halloween-lamps', batches, pics: await pictures(batches) };
+        return { key: 'halloween-lamps', ...(await cutPictures(batches)) };
     }
 
     // A seasonal outside (26k, the probe's ensureSeason): the season hangar's sky, town and its mist pieces; its ground just outside the
@@ -5772,8 +5900,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         ): Promise<KaspLobbyAsset> => {
             const set = roomPieceFaces(room, boxes, skip);
             const only: Model = { objects: [{ ...room, groups: room.groups.map((g) => ({ ...g, faces: g.faces.filter((f) => set.has(f)) })) }], materials: model.materials };
-            const batches = batchesOf(only, ['room0'], fileOf);
-            return { key, batches, pics: await pictures(batches) };
+            return { key, ...(await cutPictures(batchesOf(only, ['room0'], fileOf))) };
         };
         const [fire, logs, rug] = await Promise.all([
             asset('xmas-fireplace', FIREPLACE_BOXES.fire, FIREPLACE_BOXES.logs),

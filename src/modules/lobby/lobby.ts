@@ -19,11 +19,10 @@
 import { startBox } from '../core/box';
 import { kaspHangarPictures } from './hangar_files';
 import { kaspLobbyDroneMaker } from './lobby_drone';
-import { kaspLobbyHold } from './lobby_hold';
 import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
 import { kaspLobbyPass } from './lobby_pass';
 import { picturesMade } from './picture_steps';
-import { SQUARE_BAUBLES, SQUARE_DAY, SQUARE_FOG, SQUARE_GARLAND, SQUARE_GROUND, SQUARE_LAMPS, SQUARE_SNOW, SQUARE_MOON, SQUARE_SHOOT, SQUARE_SKY, SQUARE_STAR, SQUARE_STARS, SQUARE_WINDOWS, kaspLobbyPresets, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
+import { SQUARE_BAUBLES, SQUARE_DAY, SQUARE_FOG, SQUARE_GARLAND, SQUARE_GROUND, SQUARE_LAMPS, SQUARE_SNOW, SQUARE_MOON, SQUARE_SHOOT, SQUARE_SKY, SQUARE_STAR, SQUARE_STARS, SQUARE_WINDOWS, kaspLobbyPresets, kaspLobbyPrograms, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
 import { kaspSearch } from './lobby_search';
 import { kaspSquareModel } from './square_model';
 import type { KaspLobbyDroneApi } from './lobby_drone';
@@ -131,6 +130,8 @@ startBox('lobby', (feature) => {
     // A lobby frame this long after the last one (back from a battle, say) puts the search moment straight where it should be.
     const SEARCH_SNAP_MS = 500;
     const MOUSE_EASE = 0.05;
+    // Where the game's camera breathing starts (its own numbers, the ones the injector's search for it holds).
+    const WOBBLE_START: KaspLobbyVector = { x: 0, y: 30 * Math.sin(0.3), z: 30 * Math.sin(0.6) };
     // The pass draws only right after a lobby frame (26f1): a game picture this long after the last one is not the lobby's.
     const LOBBY_TICK_MS = 250;
 
@@ -335,12 +336,18 @@ startBox('lobby', (feature) => {
     }
 
     // Every frame, before the game's own camera, light and lamp code in the same update reads these.
-    function writeLook(s: Scene, n: KaspLobbyNames): void {
+    // snap: the lobby has just come up, so the camera stands at the mouse's side at once (it started in the middle and ran there in
+    // its first 0.3 s, owner 2026-12-24).
+    function writeLook(s: Scene, n: KaspLobbyNames, snap: boolean): void {
         const w = s.want;
+        if (snap) mouse.eased = { x: mouse.x, y: mouse.y };
         mouse.eased.x += (mouse.x - mouse.eased.x) * MOUSE_EASE;
         mouse.eased.y += (mouse.y - mouse.eased.y) * MOUSE_EASE;
         // The game puts the camera at our point plus its own breathing, so ours adds the part of the breathing it does not have.
-        const wobble = readVector(bag(s.system, n.wobble), n);
+        // The game works the breathing out after this, so a new lobby's first picture finds none yet: the place it starts from then, or
+        // our part of it would come all at once in the second picture (a small jump, 2026-12-24).
+        const breath = readVector(bag(s.system, n.wobble), n);
+        const wobble = breath.x === 0 && breath.y === 0 && breath.z === 0 ? WOBBLE_START : breath;
         // while the game searches the breathing is held still (owner 2026-11-24): ours takes the game's own away
         const more = gameOwn ? 0 : lerp(look.light.breathing - 1, -1, searchFx.still);
         const follow = gameOwn ? 0 : look.light.follow * (1 - searchFx.still);
@@ -738,6 +745,7 @@ startBox('lobby', (feature) => {
         if (n === null || broken || !isBag(system)) return;
         const now = performance.now();
         lobbyTickAt = now;
+        lobbyTicked = true;
         try {
             let fresh = false;
             if (scene === null || scene.system !== system) {
@@ -749,7 +757,6 @@ startBox('lobby', (feature) => {
                 faceSaved = null;
                 faceWrote = null;
                 droneApi?.reset();
-                tankAskedAt = null;
                 lastFrame = now;
                 fresh = true;
                 firstWrites(next, n);
@@ -759,18 +766,18 @@ startBox('lobby', (feature) => {
             lastFrame = now;
             const dt = Math.min(0.05, gap / 1000);
             sweepTime += dt;
-            searchStep(dt, fresh || gap > SEARCH_SNAP_MS);
+            const snap = fresh || gap > SEARCH_SNAP_MS;
+            searchStep(dt, snap);
             faceTank(scene, n, dt);
             // every frame until the hangar is in the scene, so the look starts on the frame it shows (46, owner 2026-12-18: a dark blue
             // background for up to a second, fixed then for the 2027 square's looks only; every look since 2026-12-23)
             checkParts(scene, n);
-            writeLook(scene, n);
+            writeLook(scene, n, snap);
             equipStep(scene, n);
             sizeStep(scene, n);
             droneApi?.fly(scene, n, now, dt);
         } catch {
             broken = true;
-            kaspLobbyHold.letGo('the lobby broke');
             if (scene !== null) restore(scene, n);
         }
     }
@@ -794,6 +801,8 @@ startBox('lobby', (feature) => {
     })();
     // The running look. Only the tuning panel changes it (tune, below, from the console; build-plan 46a): every other read takes it fresh.
     let look: LobbyLook = LOOKS[lookName];
+    // The graphics programs the picked look draws, and when they are built (a tuned look builds what it adds as it is drawn).
+    const lookPrograms = kaspLobbyPrograms[lookName];
     // The tuning panel's "game's own": the game's own light, shadows, lamps and breathing, and no pass (the camera stays ours).
     let gameOwn = false;
     // How dark it is at the look's hour (0 by day, 1 at night): the hangar's painted sunbeams left, turned round.
@@ -1019,6 +1028,8 @@ startBox('lobby', (feature) => {
     }
     let passFrames = 0;
     let lobbyTickAt = 0;
+    // the lobby's tick came and its picture is not drawn yet
+    let lobbyTicked = false;
     // The look is read once at start and stays for the whole session (a new one applies after a restart), so the pieces it turns off
     // are taken out of the hangar's model when the game loads it (hangar_files.ts asks removesPart, piece by piece): the game never
     // has them, from the first frame and after every battle (owner 2026-11-25: they were hidden once a second here, after the game had
@@ -1201,9 +1212,13 @@ startBox('lobby', (feature) => {
             // still waiting for the hangar: looked for again right before the game draws (46, loading: the game adds the hangar after
             // the lobby's tick and draws it in the same frame, which then stayed on screen through the game's first build of it, about
             // 0.14 s, without our look)
+            // whether this is the lobby is asked before the game adds and draws: its first picture with the hangar can take it longer than
+            // LOBBY_TICK_MS on a slow PC. Asked after, our look was left out of that picture, and with Halloween and Christmas, whose
+            // sky and town are hidden for our own, the outside was black until the next one (2026-12-24)
+            const inLobby = lobbyTicked || performance.now() - lobbyTickAt <= LOBBY_TICK_MS;
             beforePicture();
             const out: unknown = Reflect.apply(base, this, args);
-            afterPicture(args[1]);
+            if (inLobby) afterPicture(args[1]);
             return out;
         };
         wrapped = { renderer, name: p.frame, base, own };
@@ -1288,7 +1303,6 @@ startBox('lobby', (feature) => {
     // The pass off for the rest of the page's life: the game's frame call and the hidden parts put back.
     function stopPass(): void {
         passBroken = true;
-        kaspLobbyHold.letGo('the look broke');
         unwrapFrame();
         showHidden();
         passScene = null;
@@ -1496,10 +1510,63 @@ startBox('lobby', (feature) => {
     // the one of the context the lobby draws on (the others are put away then).
     let gpuEarly = false;
     const warmed = new Map<WebGL2RenderingContext, KaspLobbyGpu>();
+    // The first time a PC meets our programs (after an update of the extension, of Chrome or of the graphics driver) Chrome has to build
+    // them; after that it knows them, on any context. The game's context comes only a moment before the lobby's first picture: built
+    // there, the game's own programs waited behind ours (526 ms for its first hangar picture, about 70 otherwise) and our look came
+    // 0.27 s after the hangar, so the game's day hangar was seen first (the owner's measuring, 2026-12-24). So they are built first
+    // on a small context of our own, thrown away after, while the loading screen is up; the game's contexts wait for that (never two
+    // builds at once) and get theirs from what Chrome knows. Anything that fails, or takes AHEAD_MOST_MS, leaves it as it was before.
+    const AHEAD_MOST_MS = 30_000;
+    const AHEAD_LOOK_MS = 50;
+    let ahead = false;
+    const waitingForAhead = new Set<WebGL2RenderingContext>();
+    function buildAhead(): void {
+        if (typeof OffscreenCanvas === 'undefined') return;
+        // the game's own settings (read in its code), so Chrome takes the programs for the same ones
+        const own = new OffscreenCanvas(1, 1).getContext('webgl2', { alpha: false, antialias: true, depth: true, stencil: true, preserveDrawingBuffer: false });
+        if (own === null) return;
+        let built: KaspLobbyGpu | null = null;
+        const startedAt = performance.now();
+        const end = (): void => {
+            ahead = false;
+            try {
+                built?.dispose();
+                own.getExtension('WEBGL_lose_context')?.loseContext();
+            } catch {
+                // the context may be gone
+            }
+            for (const gl of waitingForAhead) warmGpu(gl);
+            waitingForAhead.clear();
+        };
+        const check = (): void => {
+            try {
+                if (built !== null && !own.isContextLost() && !built.ready(false) && performance.now() - startedAt < AHEAD_MOST_MS) {
+                    feature.timeout(check, AHEAD_LOOK_MS);
+                    return;
+                }
+            } catch {
+                // a program was refused: the lobby's own check meets it again and says so
+            }
+            end();
+        };
+        ahead = true;
+        try {
+            // the ones that come later too, so Chrome knows them by then
+            built = kaspLobbyPass.make(own, { first: [...lookPrograms.first, ...lookPrograms.soon], soon: [] });
+        } catch {
+            end();
+            return;
+        }
+        feature.timeout(check, AHEAD_LOOK_MS);
+    }
     function warmGpu(gl: WebGL2RenderingContext | null): void {
+        if (gl !== null && ahead) {
+            waitingForAhead.add(gl);
+            return;
+        }
         if (gl === null || gpu !== null || warmed.has(gl) || passBroken || gl.isContextLost()) return;
         try {
-            warmed.set(gl, kaspLobbyPass.make(gl, look.square != null));
+            warmed.set(gl, kaspLobbyPass.make(gl, lookPrograms));
             mark('programs started');
         } catch {
             // built at the first drawn frame instead
@@ -1511,15 +1578,32 @@ startBox('lobby', (feature) => {
     function passGpu(s: Scene, p: KaspLobbyPassNames): KaspLobbyGpu | null {
         const gl = bag(s.renderer, p.glHolder)[p.glContext];
         if (!(gl instanceof WebGL2RenderingContext)) throw new Error(p.glContext);
+        // still being built on our own context: the game's own picture until then
+        if (ahead) return null;
         if (gpu === null || gpuGl !== gl) {
             gpu?.dispose();
             const early = warmed.get(gl);
             dropWarmed(gl);
-            gpu = early ?? kaspLobbyPass.make(gl, look.square != null);
+            gpu = early ?? kaspLobbyPass.make(gl, lookPrograms);
             gpuGl = gl;
             gpuEarly = early !== undefined;
         }
         return gpu.ready(!gpuEarly) ? gpu : null;
+    }
+    // The look's later programs (the search's, the combo show's, the lightning), one small step at a time once the lobby has stood for
+    // a moment, so none of them holds up a picture when it is first needed. 3 s and 0.25 s are our numbers: past the stops of the
+    // lobby's start on the slowest PC measured (2026-12-24), before most players start a search.
+    const SOON_AFTER_MS = 3000;
+    const SOON_EVERY_MS = 250;
+    let soonFor: KaspLobbyGpu | null = null;
+    function soonStep(): void {
+        const pass = soonFor;
+        if (pass === null || pass !== gpu || passBroken) return;
+        try {
+            if (pass.next()) feature.timeout(soonStep, SOON_EVERY_MS);
+        } catch {
+            // built when they are first drawn instead
+        }
     }
     function dropWarmed(keep: WebGL2RenderingContext | null): void {
         for (const [gl, w] of warmed) {
@@ -1534,6 +1618,7 @@ startBox('lobby', (feature) => {
     }
     function loadEarly(): void {
         mark('hangar asked');
+        buildAhead();
         const graphics = window.__kaspGraphics;
         if (graphics !== undefined) {
             graphics.made = feature.guard(warmGpu);
@@ -2601,7 +2686,7 @@ startBox('lobby', (feature) => {
         src.start(t0, a, dur);
         sound.barks++;
     }
-    // Whether the lobby's sounds should play: the lobby is drawn, not under the loading screen (lobby_hold.ts), and nothing stopped it.
+    // Whether the lobby's sounds should play: the lobby is drawn and nothing stopped it.
     // The Lobby sounds slider (owner 2026-11-29: players found the lobby too loud, some wanted it off), read twice a second in
     // applySounds so a move of the slider is heard at once, by the page's settings reader (window.__kaspPage, injector.ts: 0 to 100,
     // no key = 100, heard as the square of its share), as lobby_search.ts reads its own. At 0 no sound is wanted: nothing loads, and
@@ -2616,7 +2701,7 @@ startBox('lobby', (feature) => {
     const awayNow = (): boolean => (window.__kaspPage?.isOn(MUTE_AWAY) ?? false) && !document.hasFocus();
     let away = awayNow();
     const soundWanted = (): boolean =>
-        volume > 0 && !away && !broken && !passBroken && passScene !== null && !kaspLobbyHold.on() && performance.now() - lobbyTickAt < pauseMs();
+        volume > 0 && !away && !broken && !passBroken && passScene !== null && performance.now() - lobbyTickAt < pauseMs();
     // The rain's sounds, louder with the gust of this moment (26g3; the probe's applyRainSound and applyRoof): the hiss at its % x 0.6,
     // the roof at its % x the recording's loudness, both eased over 0.4 s. Also sent
     // from the frame every 120 ms while gusts blow, so they swell smoothly with each gust.
@@ -4361,48 +4446,12 @@ startBox('lobby', (feature) => {
         sizeInfo = `${nodes.length} parts: ${nodes.map((node) => String(node[p.nodeName])).join(', ')}`;
     }
 
-    // What the lobby is still missing, in plain words, or null when it is whole: the loading screen stays over it until then
-    // (lobby_hold.ts). Every piece the look draws with that is being read or made now; a piece that failed is not waited for (the look
-    // is drawn without it, as always). Then the tank: the game puts the hull in the scene once its model is loaded, and the turret on it,
-    // inside the hull's own node (the owner's recording of the scene, and the game's code). It is waited for TANK_WAIT_MS at most after
-    // all the rest, as nothing tells us a tank the game could not load.
-    const TANK_WAIT_MS = 5000;
-    // whether a node of this name is inside the node, down to depth levels
-    function holds(node: Bag, name: RegExp, p: KaspLobbyPassNames, depth: number): boolean {
-        const list = node[p.children];
-        if (!isBag(list)) return false;
-        const count = Number(invoke(list, p.size, []));
-        for (let k = 0; k < count; k++) {
-            const kid = invoke(list, p.at, [k]);
-            if (isBag(kid) && (name.test(String(kid[p.nodeName])) || (depth > 1 && holds(kid, name, p, depth - 1)))) return true;
-        }
-        return false;
-    }
-    let tankAskedAt: number | null = null;
-    function missingPiece(s: Scene, n: KaspLobbyNames, p: KaspLobbyPassNames): string | null {
-        if (standardState === 'loading') return 'the hangar model';
-        if (nightAsset === null && nightState === 'making') return 'the night pictures';
-        if (lensAsset === null && lensState === 'making') return 'the lamp pictures';
-        if (skyAsset === null && skyState === 'making') return 'the grey sky';
-        if (fixturesState === 'loading') return 'the lamps';
-        if (seasonState === 'loading') return 'the outside';
-        if (pumpkinState === 'loading') return 'the pumpkins';
-        if (treeState === 'loading') return 'the trees';
-        if (fireState === 'loading') return 'the fireplace';
-        if (dayPicState === 'loading') return 'the day sky';
-        const hull = tankNodes(s, n, p).filter((node) => /^hull$/i.test(String(node[p.nodeName])));
-        if (hull.some((node) => holds(node, /^turret$/i, p, 3))) return null;
-        tankAskedAt ??= performance.now();
-        return performance.now() - tankAskedAt < TANK_WAIT_MS ? 'the tank' : null;
-    }
-
     // Right after the game's own picture: our pass, for the lobby world's camera only, in a tick where the lobby frame came through.
     function afterPicture(camera: unknown): void {
         const n = names;
         const s = scene;
         const ps = passScene;
         if (n === null || n.pass === undefined || s === null || ps === null || passBroken || broken || gameOwn) return;
-        if (performance.now() - lobbyTickAt > LOBBY_TICK_MS) return;
         mark('first picture');
         // the hangar not in the scene yet: the game's picture as it is. Our stages painted the outside's colours over it, a dark blue
         // background until the hangar was found (guarded for the 2027 square's looks only until 2026-12-23). A square look also waits
@@ -4412,6 +4461,7 @@ startBox('lobby', (feature) => {
         try {
             const world = invoke(s.system, n.world, []);
             if (!isBag(world) || camera !== world[p.worldCamera] || !isBag(camera)) return;
+            lobbyTicked = false;
             const vp = camera[p.viewProjection];
             if (!(vp instanceof Float32Array) || vp.length !== 16) throw new Error(p.viewProjection);
             const pos = readVector(bag(camera, p.position), n);
@@ -4421,10 +4471,9 @@ startBox('lobby', (feature) => {
             else pass.draw(buildFrame(vp, pos, ps));
             passFrames++;
             mark('first picture with the look');
-            if (kaspLobbyHold.waiting()) {
-                const missing = missingPiece(s, n, p);
-                if (missing === null) mark('lobby whole');
-                kaspLobbyHold.picture(missing);
+            if (soonFor !== pass) {
+                soonFor = pass;
+                feature.timeout(soonStep, SOON_AFTER_MS);
             }
         } catch {
             stopPass();
@@ -4487,7 +4536,6 @@ startBox('lobby', (feature) => {
     // the lobby's sounds stop; a new graphics context of the game gets no programs any more, and those built early are put away. The
     // box has taken its listeners, timers and observer away.
     feature.onOff(() => {
-        kaspLobbyHold.letGo('the lobby was switched off');
         const S = show;
         if (S !== null) {
             S.send();
@@ -4497,13 +4545,6 @@ startBox('lobby', (feature) => {
         const graphics = window.__kaspGraphics;
         if (graphics !== undefined) graphics.made = null;
         dropWarmed(null);
-    });
-
-    // The loading screen is kept only for a lobby our look is drawn in. The moment it goes, the drone starts its flight anew, so its
-    // first hello is seen and not flown behind the loading screen.
-    kaspLobbyHold.link({
-        running: () => feature.on() && names?.pass !== undefined && !broken && !passBroken && !gameOwn,
-        shown: () => droneApi?.reset(),
     });
 
     window.__kaspLobby = {
@@ -4546,7 +4587,6 @@ startBox('lobby', (feature) => {
                 equipSizes: sizeInfo,
                 look: gameOwn ? 'game' : look === LOOKS[lookName] ? lookName : lookName + ' (tuned)',
                 loading: { ...loading },
-                loadingScreen: kaspLobbyHold.on() ? 'kept over the lobby' : kaspLobbyHold.last(),
                 pictures: [...picturesMade],
                 nightPictures: nightPics !== null ? `ready in ${nightMs} ms` : nightState,
                 lensPictures: lensAsset !== null ? 'ready' : lensState,
@@ -4563,6 +4603,7 @@ startBox('lobby', (feature) => {
                 searchFx: { ...searchFx },
                 siren: sirenWhy,
                 sirenPass: gpu === null ? 'no pass' : gpu.siren(),
+                latePrograms: gpu === null ? [] : [...gpu.late()],
             });
         },
     };

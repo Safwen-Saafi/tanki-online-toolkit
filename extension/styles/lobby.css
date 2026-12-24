@@ -17,17 +17,6 @@ html[data-kasp-lobby] [class*="FooterComponentStyle-containerMenu"] {
     pointer-events: auto !important;
 }
 
-/* The game's loading screen kept over the lobby until the lobby is whole (owner 2026-12-23, src/modules/lobby/lobby_hold.ts, which
-   puts the mark on <html>): above every layer of the lobby and its windows (the game's own top ones are at z-index 60 and 100). */
-html[data-kasp-lobby-hold] .ApplicationLoaderComponentStyle-container {
-    z-index: 100000 !important;
-}
-/* Its picture layer is never see-through there: the player's video is put in it a moment after the game draws it, and until then the
-   layer is empty (owner 2026-12-23: the lobby flashed through). Black, as the page itself is behind it when no lobby is. */
-html[data-kasp-lobby-hold] .ApplicationLoaderComponentStyle-container.-background {
-    background-color: #000 !important;
-}
-
 /* ---------- The drone's roast bubble (26d step 11, owner 2026-11-25: look A "Comic" of lobby-ideas/drone-bubble.html) ----------
    lobby.ts makes one <div class="kasp-roast"> on <body> and, when the drone stops at hello spot 1 or 2, writes once: its text,
    data-spot (1 or 2), the drone's place on the screen (--kasp-roast-x, --kasp-roast-y) and half size (--kasp-roast-gap), and

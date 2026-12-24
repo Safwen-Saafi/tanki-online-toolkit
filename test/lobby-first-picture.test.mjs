@@ -14,6 +14,7 @@ import { build } from 'esbuild';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HANGARS = path.join(ROOT, 'extension', 'hangars');
 const BASE = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/hangars/';
+const FOLDER = 'https://s.eu.tankionline.com/0/1';
 const bundle = async (file) =>
     (await build({ entryPoints: [path.join(ROOT, 'src/modules/lobby', file)], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
 const code = bundle('lobby.ts');
@@ -21,24 +22,28 @@ const load = (text) => import(`data:text/javascript;base64,${Buffer.from(text).t
 // (the looks' file also writes its list on <html>, for the settings)
 globalThis.document = { documentElement: { setAttribute() {} } };
 const { kaspLobbyLooks } = await load(await bundle('lobby_looks.ts'));
+const { kaspLobbyPrograms, kaspLobbyPresets } = await load(await bundle('lobby_presets.ts'));
 const LOOKS = kaspLobbyLooks.map((look) => look.value);
 const SEASONAL = ['halloween', 'christmas'];
 const isSquare = (look) => look.startsWith('new-year-2027');
 
 class Card {}
-// a graphics context that takes every call: `drawn` counts the draws, `linked` the programs; done = whether the card has finished them
+// a graphics context that takes every call: `drawn` counts the draws, `linked` the programs built, `used` holds the ones drawn with;
+// done = whether the card has finished them
 function card() {
-    const seen = { drawn: 0, linked: 0, done: true };
+    const seen = { drawn: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0 };
     const answers = {
         drawingBufferWidth: 100,
         drawingBufferHeight: 100,
         isContextLost: () => false,
-        getExtension: () => ({}),
+        getExtension: () => ({ loseContext: () => void seen.lost++ }),
         getProgramParameter: (_program, name) => (name === 0x91b1 ? seen.done : true),
         getParameter: (name) => (/BINDING|PROGRAM/.test(name) ? null : name === 'VIEWPORT' ? new Int32Array([0, 0, 100, 100]) : name === 'COLOR_WRITEMASK' ? [true, true, true, true] : 16),
         checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
         getError: () => 0,
         linkProgram: () => void seen.linked++,
+        useProgram: (program) => void (program !== null && seen.used.add(program)),
+        texImage2D: (...given) => void seen.sent.push(given.at(-1)?.name),
         drawArrays: () => {
             if (seen.fail) throw new Error('the card gave up');
             seen.drawn++;
@@ -54,6 +59,10 @@ function card() {
 
 // the lobby's own timers must not keep Node running after the tests
 const { setTimeout: later, setInterval: every } = globalThis;
+// a clock that can be put forward: a slow PC without the wait
+let ahead = 0;
+const clock = performance.now.bind(performance);
+performance.now = () => clock() + ahead;
 const point = (x, y, z) => ({ x, y, z });
 const colour = () => ({ red: 1, green: 1, blue: 1, alpha: 1, colourSet() {} });
 const kids = (list) => ({ size: () => list.length, at: (i) => list[i] });
@@ -85,18 +94,22 @@ const PASS = {
 
 let opened = 0;
 // The page with this look picked, and the lobby just opened, its hangar still loading. picture() is one lobby picture: the lobby's
-// tick, the game adding what it has loaded (`between`), then the game's draw; it gives what the game drew with.
-async function openLobby(look, { done = true, season = true } = {}) {
+// tick, the game adding what it has loaded (`between`), then the game's draw; it gives what the game drew with. adding, drawing = how
+// many ms the game takes for each; tick = false: a picture of the same 3D with the lobby gone.
+// own = the card of our own small context (its programs' `done` as given), null = the browser gives none; hangar = the normal hangar's
+// files come too (the bundled Halloween hangar's stand in for them); quick = the lobby's own waits are cut to a few ms.
+async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false } = {}) {
     const { gl, seen } = card();
     seen.done = done;
-    const attributes = new Map([['data-kasp-hangar-base', BASE], ['data-kasp-hangar-folder', 'https://s.eu.tankionline.com/0/1']]);
+    const attributes = new Map([['data-kasp-hangar-base', BASE], ['data-kasp-hangar-folder', FOLDER]]);
     const asked = { season };
+    const heard = new Map();
     const stand = {
         window: globalThis,
         WebGL2RenderingContext: Card,
         innerWidth: 1600,
         innerHeight: 900,
-        addEventListener() {},
+        addEventListener: (kind, listener) => void heard.set(kind, listener),
         removeEventListener() {},
         MutationObserver: class {
             observe() {}
@@ -111,18 +124,23 @@ async function openLobby(look, { done = true, season = true } = {}) {
             },
             hasFocus: () => true,
             hidden: false,
-            // (the game's loading screen is on the page: the lobby opens under it, lobby_hold.ts)
             getElementsByClassName: () => ({ length: 1 }),
             addEventListener() {},
             removeEventListener() {},
         },
-        createImageBitmap: async () => ({ width: 1, height: 1, close() {} }),
+        createImageBitmap: async (from) => ({ width: 1, height: 1, close() {}, name: from.name }),
+        OffscreenCanvas: own === null ? undefined : class { getContext = () => own.gl; },
         // the season's own files when they may come; everything else (the normal hangar's) stays on its way
         fetch: (address) => {
+            if (normal && String(address).startsWith(FOLDER)) {
+                const name = String(address).slice(FOLDER.length + 1);
+                const data = fs.readFileSync(path.join(HANGARS, `halloween2024-${name}`));
+                return Promise.resolve({ ok: true, arrayBuffer: async () => new Uint8Array(data).buffer, blob: async () => ({ name }) });
+            }
             const file = String(address).startsWith(BASE) ? path.join(HANGARS, decodeURIComponent(String(address).slice(BASE.length))) : null;
             return file !== null && asked.season && fs.existsSync(file) ? Promise.resolve(new Response(fs.readFileSync(file))) : new Promise(() => {});
         },
-        setTimeout: (...given) => later(...given).unref(),
+        setTimeout: (action, ms, ...given) => later(action, quick ? Math.min(ms, 4) : ms, ...given).unref(),
         setInterval: (...given) => every(...given).unref(),
         __kaspPage: { isOn: (key) => key === 'kasp_lobby', choice: (key) => (key === 'kasp_lobby_look' ? look : null), volume: () => 0, language: () => 'EN' },
         __kaspRequests: { fetch: () => new Promise(() => {}), hangar: null },
@@ -134,13 +152,17 @@ async function openLobby(look, { done = true, season = true } = {}) {
     const scene = [];
     const camera = { viewProjection: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), position: point(0, 500, 200) };
     const drawnWith = [];
+    let slow = 0;
     const renderer = {
         lighting: { ambient: colour(), key: { keyColour: colour(), keyStrength: 1 } },
         state: { shadowsOn: false, sharpness: 1 },
         setSharpness() {},
         shadow: { shadowCopy: () => ({}) },
         glHolder: { glContext: gl },
-        frame: () => drawnWith.push(scene.filter((node) => node.shown).map((node) => node.nodeName)),
+        frame: () => {
+            ahead += slow;
+            drawnWith.push(scene.filter((node) => node.shown).map((node) => node.nodeName));
+        },
     };
     const world = { renderer: () => renderer, root: { children: kids(scene) }, worldCamera: camera };
     const system = {
@@ -150,28 +172,19 @@ async function openLobby(look, { done = true, season = true } = {}) {
     lobby.start({ ...NAMES, shadowFields: [], pass: PASS });
     return {
         lobby,
+        system,
+        mouse: (clientX, clientY) => heard.get('mousemove')({ clientX, clientY }),
         seen,
-        picture(between = () => {}) {
+        picture(between = () => {}, { adding = 0, drawing = 0, tick = true } = {}) {
             const before = seen.drawn;
-            lobby.frame(system);
+            if (tick) lobby.frame(system);
             between();
+            ahead += adding;
+            slow = drawing;
             renderer.frame({}, camera);
             return { game: drawnWith.at(-1), ours: seen.drawn - before };
         },
         load: () => scene.push(...(isSquare(look) ? square() : hangar())),
-        // the tank as the owner's recording of the live scene has it (lobby-restyle-research.md, diagnostic run 1): the hull right under
-        // the scene's root, the turret inside the hull; whole = the turret is on it too
-        tank: (whole) => {
-            let hull = scene.find((one) => one.nodeName === 'hull');
-            if (hull === undefined) scene.push((hull = piece('hull', [-100, -100, 0], [100, 100, 100])));
-            hull.children = kids(whole ? [piece('turret', [-50, -50, 100], [50, 50, 150])] : []);
-        },
-        // the game's root component draws the main lobby: whether the loading screen stays over it, now and at its last draw
-        open() {
-            const root = { forceUpdate: (after) => ((root.held = globalThis.__kaspLobbyHold(root, true, true)), after?.()) };
-            root.forceUpdate();
-            return root;
-        },
     };
 }
 const settle = () => new Promise((resolve) => later(resolve, 60));
@@ -214,68 +227,178 @@ for (const look of SEASONAL) {
     });
 }
 
-test("only the look's own kind of programs is built: the hangar's 31, or the 2027 square's 11", async () => {
-    for (const [look, count] of [['day-normal', 31], ['halloween', 31], ['new-year-2027', 11]]) {
-        const page = await openLobby(look);
-        page.picture(page.load);
-        assert.equal(page.seen.linked, count, look);
-    }
+// a slow PC: the game's first picture with its hangar takes longer than the lobby's 250 ms; our look was then left out of it, with the
+// sky and town of Halloween and Christmas already hidden (a black outside, seen by a player until the next picture, 2026-12-24)
+for (const look of LOOKS)
+    test(`${look}: the look is in the hangar's first picture however long the game takes for it`, async () => {
+        for (const took of [{ drawing: 2000 }, { adding: 2000 }, { adding: 2000, drawing: 2000 }]) {
+            const page = await openLobby(look);
+            page.picture();
+            await settle();
+            page.picture();
+            assert.ok(page.picture(page.load, took).ours > 0, JSON.stringify(took));
+            assert.ok(page.picture(undefined, took).ours > 0, 'the next one');
+        }
+    });
+
+test('nothing of ours is drawn once the lobby is gone', async () => {
+    const page = await openLobby('christmas');
+    page.picture();
+    await settle();
+    assert.ok(page.picture(page.load, { drawing: 2000 }).ours > 0);
+    ahead += 300;
+    assert.equal(page.picture(undefined, { tick: false }).ours, 0);
 });
 
-// ---- the loading screen kept over the lobby (lobby_hold.ts) until it is whole ----
-const pictures = (page, count) => {
-    for (let i = 0; i < count; i++) page.picture();
-};
-for (const look of LOOKS.filter(isSquare)) {
-    test(`${look}: the loading screen stays until the hangar, the look and the tank are there`, async () => {
-        const page = await openLobby(look);
-        const root = page.open();
-        assert.equal(root.held, true, 'the lobby opens under the loading screen');
-        await settle();
-        pictures(page, 5);
-        assert.equal(root.held, true, 'no hangar yet');
-        page.load();
-        page.tank(false);
-        pictures(page, 5);
-        assert.equal(root.held, true, 'the hull is there, its turret still loading');
-        page.tank(true);
-        pictures(page, 2);
-        assert.equal(root.held, true, 'two whole pictures');
-        pictures(page, 1);
-        assert.equal(root.held, false, 'the third');
-        assert.equal(page.lobby.state.loadingScreen.why, 'whole');
-    });
-}
-for (const look of LOOKS.filter((one) => !isSquare(one))) {
-    test(`${look}: the loading screen stays while the look's own files are read, however long the hangar is there`, async () => {
-        const page = await openLobby(look);
-        const root = page.open();
-        page.load();
-        page.tank(true);
-        await settle();
-        pictures(page, 10);
-        assert.equal(root.held, true, "the look's hangar model is still on its way");
-        assert.equal(page.lobby.state.loadingScreen, 'kept over the lobby');
-    });
-}
-test('the graphics card still busy with our programs: the loading screen stays', async () => {
-    const page = await openLobby('new-year-2027', { done: false });
-    const root = page.open();
-    await settle();
-    page.load();
-    page.tank(true);
-    pictures(page, 10);
-    assert.equal(root.held, true);
-    page.seen.done = true;
-    pictures(page, 3);
-    assert.equal(root.held, false);
-});
-test('a lobby that breaks lets the loading screen go at once', async () => {
-    const page = await openLobby('new-year-2027');
-    const root = page.open();
-    page.load();
-    page.seen.fail = true;
+// The first time a PC meets our programs Chrome builds them, for a second or more: on a small context of our own, while the loading
+// screen is up. Until then nothing is asked of the game's context, so its own programs do not wait behind ours (2026-12-24).
+test('our programs are built on our own context first, and the game gets them once they are done', async () => {
+    const own = card();
+    own.seen.done = false;
+    const page = await openLobby('christmas', { own });
     page.picture();
-    assert.equal(page.lobby.state.passBroken, true);
-    assert.equal(root.held, false);
+    await settle();
+    assert.equal(own.seen.linked, 15, 'on our own context: the 12 Christmas draws and the 3 that come later');
+    const early = page.picture(page.load);
+    assert.equal(page.seen.linked, 0, "none on the game's while they are built");
+    assert.equal(early.ours, 0);
+    assert.ok(early.game.includes('bg0'), "the game's own town stands until then, no black outside");
+    own.seen.done = true;
+    await settle();
+    await settle();
+    assert.equal(own.seen.lost, 1, 'our own context is thrown away');
+    assert.equal(page.seen.linked, 12);
+    assert.ok(page.picture().ours > 0, 'the look');
+});
+
+test('our programs known to the browser already: the look is in the first picture, as before', async () => {
+    const page = await openLobby('christmas', { own: card() });
+    page.picture();
+    await settle();
+    await settle();
+    assert.equal(page.seen.linked, 12);
+    assert.ok(page.picture(page.load).ours > 0);
+});
+
+test('a build that never ends is given up after 30 seconds, and the game gets the programs the old way', async () => {
+    const own = card();
+    own.seen.done = false;
+    const page = await openLobby('christmas', { own });
+    page.picture();
+    await settle();
+    assert.equal(page.seen.linked, 0);
+    ahead += 31_000;
+    await settle();
+    await settle();
+    assert.equal(page.seen.linked, 12);
+    assert.ok(page.picture(page.load).ours > 0);
+});
+
+test('no context of our own to be had: the programs go to the game as before', async () => {
+    const page = await openLobby('christmas', { own: { gl: null } });
+    page.picture();
+    await settle();
+    assert.equal(page.seen.linked, 12);
+    assert.ok(page.picture(page.load).ours > 0);
+});
+
+test("the game's own wall and floor pictures are not sent to the card again when only their shapes are drawn", async () => {
+    const page = await openLobby('day-normal', { hangar: true });
+    page.picture();
+    for (let i = 0; i < 10; i++) await settle();
+    page.picture(page.load);
+    page.picture();
+    assert.ok(page.seen.sent.includes('bg1 1024.webp'), "the road's picture is sent, so the hangar was read and drawn with");
+    assert.deepEqual(page.seen.sent.filter((name) => /^(gar1|flr1)/.test(name ?? '')), []);
+});
+
+// The game's own first programs wait on the card behind ours, so a look builds only what it draws (kaspLobbyPrograms). Two minutes of
+// each look: a program missing from its list shows as late, one too many as never drawn. (The 2027 square's stand-in here has no lamps
+// and windows, so its list, all of its own programs, is only counted.)
+for (const look of LOOKS) {
+    test(`${look}: exactly the programs it draws are built before its first picture`, async () => {
+        const { first, soon } = kaspLobbyPrograms[look];
+        const page = await openLobby(look, { own: { gl: null }, hangar: true });
+        page.picture();
+        const wanted = ['day-normal', 'day-sunny'].includes(look) || isSquare(look) ? [] : ['night pictures'];
+        for (let i = 0; i < 60 && !(isSquare(look) || ['hangar read', ...wanted].every((step) => page.lobby.state.loading[step] > 0)); i++) await settle();
+        await settle();
+        assert.equal(page.seen.linked, first.length, 'built with the pass');
+        page.picture(page.load);
+        for (let i = 0; i < 600; i++) {
+            ahead += 200;
+            page.picture();
+        }
+        assert.equal(page.lobby.state.passBroken, false);
+        const late = page.lobby.state.latePrograms;
+        if (isSquare(look)) assert.deepEqual(late, []);
+        else {
+            // (the lightning may strike before the lobby has built it, as the made-up time runs faster than its timers)
+            assert.deepEqual(late.filter((name) => !soon.includes(name)), [], 'none is missing from the list');
+            assert.equal(page.seen.used.size - late.length, first.length, 'none on the list is never drawn');
+        }
+    });
+}
+
+test('the later programs come one at a time once the lobby has stood for a moment, and no picture waits for one', async () => {
+    const page = await openLobby('night-rainy', { own: card(), quick: true });
+    page.picture();
+    await settle();
+    const { first, soon } = kaspLobbyPrograms['night-rainy'];
+    assert.equal(page.seen.linked, first.length);
+    // the card slow with the first of them: the others wait their turn
+    page.picture(page.load);
+    page.seen.done = false;
+    await settle();
+    assert.equal(page.seen.linked, first.length + 1);
+    page.seen.done = true;
+    await settle();
+    await settle();
+    assert.equal(page.seen.linked, first.length + soon.length);
+    assert.deepEqual(page.lobby.state.latePrograms, []);
+    assert.ok(page.picture().ours > 0);
+});
+
+test('a program on no list is built when it is first drawn (the tuning panel changing the look)', async () => {
+    const page = await openLobby('day-foggy', { own: card() });
+    page.picture();
+    await settle();
+    await settle();
+    page.picture(page.load);
+    assert.equal(page.seen.linked, 4);
+    page.lobby.tune(kaspLobbyPresets['day-rainy']);
+    assert.ok(page.picture().ours > 0);
+    assert.equal(page.lobby.state.passBroken, false);
+    assert.ok(page.lobby.state.latePrograms.includes('streak'), 'the rain');
+});
+
+// The camera in the lobby's first pictures, 200 a second: only the game's slow breathing (as its own code works it out, after our part of
+// each tick) may move it. It ran to the mouse's side in the first 0.3 s, and jumped a little in the second picture (2026-12-24).
+test('the camera stands at its place from the first picture on, wherever the mouse is', async () => {
+    for (const at of [null, [1500, 800], [0, 0]]) {
+        const page = await openLobby('christmas');
+        const { cam, wobble } = page.system;
+        if (at !== null) page.mouse(...at);
+        let time = 0;
+        const pictures = (count) =>
+            Array.from({ length: count }, (_, i) => {
+                const dt = i === 0 ? 0.02 : 0.005;
+                ahead += dt * 1000;
+                time += dt;
+                page.picture(() => Object.assign(wobble, point(30 * Math.sin(0.3 * time), 30 * Math.sin(0.1 * time + 0.3), 30 * Math.sin(0.2 * time + 0.6))));
+                return [cam.x + wobble.x, cam.y + wobble.y, cam.z + wobble.z];
+            });
+        const steps = (seen) => seen.slice(1).map((spot, i) => Math.hypot(...spot.map((v, k) => v - seen[i][k])));
+        // the breathing goes at most 0.1 of the game's units in a picture
+        assert.ok(Math.max(...steps(pictures(60))) < 0.3, `the mouse at ${at}`);
+        // back from the garage or the shop (the same 3D), the mouse somewhere else meanwhile
+        page.mouse(200, 700);
+        ahead += 60_000;
+        assert.ok(Math.max(...steps(pictures(60))) < 0.3, `back from the garage, the mouse at ${at} before`);
+        // moved while the lobby stands, the camera still follows it softly
+        const before = pictures(1)[0];
+        page.mouse(1500, 100);
+        const after = pictures(60);
+        assert.ok(Math.max(...steps(after)) < 5 && Math.hypot(...after.at(-1).map((v, k) => v - before[k])) > 20, 'the camera follows the mouse');
+    }
 });
