@@ -4,6 +4,7 @@
 // inside this file's own scope.
 
 import type { KaspLobbyLookName } from './lobby_looks';
+import type { KaspLobbyProgram, KaspLobbyProgramList } from './lobby_pass';
 
 export interface RoadNumbers {
     readonly amount: number;
@@ -876,6 +877,36 @@ export interface LeafNumbers {
     readonly wind: number;
     readonly gusts: number;
 }
+
+// Which of the pass's graphics programs each look draws (2026-12-24): only those are built before the lobby's first picture, as the game
+// waits for them. A program missing here is still built when it is first drawn, so the look stays right and that one picture is late;
+// test/lobby-first-picture.test.mjs draws every look and says which name is missing or too many. The 2027 square keeps all of its own.
+export const kaspLobbyPrograms: Readonly<Record<KaspLobbyLookName, KaspLobbyProgramList>> = (function () {
+    // later in every hangar look: the search's emergency lights and lift, and the combo show
+    const later: readonly KaspLobbyProgram[] = ['siren', 'room', 'equip'];
+    const hangar = (...first: readonly KaspLobbyProgram[]): KaspLobbyProgramList => ({ first, soon: later });
+    // the first lightning comes some seconds after the lobby opens
+    const rain = (...first: readonly KaspLobbyProgram[]): KaspLobbyProgramList => ({ first, soon: ['bolt', ...later] });
+    const square: KaspLobbyProgramList = {
+        first: ['sqFlake', 'sqGround', 'sqLamp', 'sqTwinkle', 'sqDay', 'sqSky', 'sqWindow', 'sqGlobe', 'sqSpill', 'sqFog'],
+        soon: ['room'],
+    };
+    return {
+        'day-normal': hangar('mesh', 'mix', 'atmos', 'cloudx', 'leaf'),
+        'day-sunny': hangar('grade', 'mesh', 'mix', 'atmos', 'bird', 'sunx', 'flake'),
+        'night-normal': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'nightx', 'ncx', 'ncb'),
+        'day-rainy': rain('grade', 'mesh', 'mix', 'mirror', 'wet', 'atmos', 'splash', 'streak', 'drip'),
+        'night-rainy': rain('grade', 'mesh', 'mix', 'lamp', 'mirror', 'wet', 'atmos', 'splash', 'streak', 'drip'),
+        'day-snowy': hangar('grade', 'mesh', 'mix', 'drift', 'atmos', 'fogx', 'ice', 'flake'),
+        'night-snowy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'fogx', 'nightx', 'ncx', 'ice', 'flake'),
+        halloween: hangar('clear', 'mesh', 'grade', 'mix', 'hwx', 'glow', 'web', 'lamp', 'atmos', 'fogx', 'ncb', 'bird'),
+        christmas: hangar('clear', 'mesh', 'gift', 'grade', 'mix', 'hwx', 'glow', 'fire', 'lamp', 'atmos', 'ice', 'flake'),
+        'day-foggy': hangar('mesh', 'mix', 'atmos', 'fogx'),
+        'night-foggy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'fogx', 'nightx', 'flake'),
+        'new-year-2027': square,
+        'new-year-2027-day': square,
+    };
+})();
 
 export const kaspLobbyPresets: Readonly<Record<KaspLobbyLookName, LobbyLook>> = (function () {
     'use strict';
