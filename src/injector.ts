@@ -3202,6 +3202,82 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     const fieldsOf = (text: string): Record<string, string> =>
         Object.fromEntries([...text.matchAll(/([A-Za-z0-9]+)="\+(?:[\w$]+\()*this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
 
+    // the names a data class's toString spells out, in their order; with `brackets` one of the server's classes, which print as
+    // "Name [a = 1 b = 2 ]" and not as "Name(a=1, b=2)"
+    function classFields(code: string, label: string, brackets = false): Record<string, string> | null {
+        const R = String.raw;
+        if (!brackets) {
+            const found = exactlyOne(code, new RegExp(R`toString=function\(\)\{return"${label}\(([^}]*?)"\}`, 'g'));
+            return found === null ? null : fieldsOf(found[1]);
+        }
+        const found = exactlyOne(code, new RegExp(R`toString=function\(\)\{var t="${label} \[";return(.*?)\}`, 'g'));
+        return found === null ? null : Object.fromEntries([...found[1].matchAll(/([A-Za-z0-9]+) = "\+(?:[\w$]+\()*this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
+    }
+
+    // The game's names for the battle's players (build-plan 49b), all in the store's one state beside the garage: the player's own id,
+    // whether a battle is loaded and its mode, and per player his team, kills, turret and protections (maps by player id); and in the
+    // garage the game's own map from a turret to the protection against it. The game reads that map with the turret's garage id
+    // (weaponToResistanceModule.get(item.id)), which gives the maps' "get"; its battle tab asks onlineUsers whether a player is still
+    // there, which gives the sets' "has". One name missing: one warning, no battle reading, and the combos work without it.
+    function battleNames(code: string, slice: string, garage: KaspComboNames): KaspBattleNames | null {
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the battle's ${what} in this bundle, the protections by battle are off`);
+            return null;
+        };
+        const N = '[\\w$]+';
+        const states = [...code.matchAll(/return"Garage\(([^}]*?)"\}/g)].filter((m) => m[1].includes('mountedItems='));
+        const state = states.length === 1 ? fieldsOf(states[0][1]) : {};
+        const modules = state['weaponToResistanceModule'];
+        const all = classFields(code, 'TOState');
+        const user = classFields(code, 'User');
+        const stats = classFields(code, 'BattleStatistics');
+        const users = classFields(code, 'BattleUsers');
+        const score = classFields(code, 'UserStat', true);
+        const tank = classFields(code, 'TankInfoCC', true);
+        const resistance = classFields(code, 'TankResistance', true);
+        const property = classFields(code, 'PropertyData', true);
+        const items = classFields(code, 'GarageItem');
+        const upgrade = classFields(code, 'UpgradableItemParams');
+        const levels = classFields(code, 'UpgradeParamsData', true);
+        if (upgrade === null || levels === null) return skip('levels');
+        if (all === null || user === null || stats === null || users === null || score === null || tank === null || resistance === null || property === null || items === null) return skip('classes');
+        if (all['garage'] !== slice || modules === undefined) return skip('place');
+        const get = exactlyOne(code, new RegExp(`\\.${asPattern(modules)}\\.(${N})\\(${N}\\.${asPattern(garage.id)}\\)`, 'g'));
+        const has = new Set(allOf(code, new RegExp(`\\.${asPattern(users['onlineUsers'] ?? '')}\\.(${N})\\(${N}\\.${N}\\(\\)\\)`, 'g')).map((m) => m[1]));
+        if (get === null || has.size !== 1) return skip('lists');
+        const names: KaspBattleNames = {
+            user: all['user'],
+            statistics: all['battleStatistics'],
+            users: all['battleUsers'],
+            userId: user['id'],
+            loaded: stats['battleLoaded'],
+            mode: stats['mode'],
+            online: users['onlineUsers'],
+            teams: users['teams'],
+            stats: users['stats'],
+            tanks: users['tankInfo'],
+            resistances: users['tankResistance'],
+            kills: score['kills'],
+            statUser: score['user'],
+            weapon: tank['weaponId'],
+            weaponBase: tank['weaponBaseId'],
+            percent: resistance['resistanceInPercent'],
+            property: resistance['resistanceProperty'],
+            modules,
+            params: items['upgradeableParams'],
+            paramProperty: property['property'],
+            paramValue: property['finalValue'],
+            paramStart: property['initialValue'],
+            level: upgrade['currentLevel'],
+            upgrade: upgrade['upgradeParams'],
+            levels: levels['upgradeLevelsCount'],
+            slots: state['unlockedProtectionSlots'],
+            get: get[1],
+            has: [...has][0],
+        };
+        return Object.values(names).some((name) => name === undefined) ? skip('fields') : names;
+    }
+
     function patchCombos(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the garage's ${what} in this bundle, the combo manager is off`);
@@ -3210,19 +3286,13 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const R = String.raw;
         const N = '[\\w$]+';
         const sameModule = (a: number, b: number): boolean => !borderBetween(code, Math.min(a, b), Math.max(a, b));
-        // the names a data class's toString spells out, in their order
-        const dataFields = (label: string): Record<string, string> | null => {
-            const found = exactlyOne(code, new RegExp(R`toString=function\(\)\{return"${label}\(([^}]*?)"\}`, 'g'));
-            return found === null ? null : fieldsOf(found[1]);
-        };
         const states = [...code.matchAll(/return"Garage\(([^}]*?)"\}/g)].filter((m) => m[1].includes('mountedItems='));
         if (states.length !== 1) return skip('state');
         const state = fieldsOf('itemsOnDepot=' + states[0][1]);
-        const items = dataFields('GarageItem');
-        const devices = dataFields('GarageDevice');
-        const mod = exactlyOne(code, /toString=function\(\)\{var t="ModificationCC \[";return(.*?)\}/g);
-        if (items === null || devices === null || mod === null) return skip('item, augment or Mk names');
-        const modFields = Object.fromEntries([...mod[1].matchAll(/([A-Za-z0-9]+) = "\+this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
+        const items = classFields(code, 'GarageItem');
+        const devices = classFields(code, 'GarageDevice');
+        const modFields = classFields(code, 'ModificationCC', true);
+        if (items === null || devices === null || modFields === null) return skip('item, augment or Mk names');
         // the picture's address: the one getter the game names "url"
         const url = exactlyOne(code, new RegExp(R`\)\.(${N})=function\(\)\{var t=this\.${N};if\(null!=t\)return t;${N}\("url"\)\}`, 'g'));
         if (url === null) return skip('picture address');
@@ -3338,6 +3408,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                   );
         const load = opener !== null && opener.index !== undefined && sameModule(opener.index, mount.at) ? opener[1] : null;
         if (load === null) warn(`${LOG} could not find the game's garage loading in this bundle, the lobby's combos need one garage visit`);
+        // The battle (build-plan 49b): the names to read it with, from the same store. Its own part: missing, the combos work as before.
+        const battle = battleNames(code, slice, names);
         const C = (part: keyof typeof others): string => others[part]?.cls ?? '';
         // The game's own pictures the turret and hull screen shows in its augment, skin and shot colour buttons (its code, 2026-12-01):
         // standard skin, standard shot colour, no augment (turret, hull), and the lock for a turret with no skins or shot colours. Each
@@ -3350,9 +3422,20 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                 return [key, publicPath === null || path === undefined ? null : publicPath + path];
             }),
         );
+        // The game's white protection icons (build-plan 49c), by the protection's own word (RAILGUN_RESISTANCE). Their files carry the
+        // turret's name; three are named otherwise than the protection. One not found: that tile shows the protection's own picture.
+        const renamed: Readonly<Record<string, string>> = { CRIT: 'CRITICAL', HAMMER: 'SHOTGUN', VULCAN: 'MACHINE_GUN' };
+        const protectionIcons = Object.fromEntries(
+            [...code.matchAll(/"(static\/images\/([a-z_]+)_resistance\.[0-9a-f]{6,}\.svg)"/g)].map(([, file, name]) => {
+                const word = name.toUpperCase();
+                return [`${renamed[word] ?? word}_RESISTANCE`, publicPath === null ? null : publicPath + file];
+            }),
+        );
         const text =
-            `window.__kaspCombos={names:${JSON.stringify(names)},icons:${JSON.stringify(icons)},` +
+            `window.__kaspCombos={names:${JSON.stringify(names)},icons:${JSON.stringify(icons)},protectionIcons:${JSON.stringify(protectionIcons)},` +
             `garage:function(){try{return ${store}.${root}.${slice}}catch(e){return null}},` +
+            `battle:${JSON.stringify(battle)},` +
+            `state:function(){try{return ${store}.${root}}catch(e){return null}},` +
             `mount:function(i){${send(`new ${mount.cls}(i,!0)`)}},` +
             `protect:function(i,x){${send(`new ${C('protect')}(i,x)`)}},` +
             `unprotect:function(i){${send(`new ${C('unprotect')}(i,!0)`)}},` +
@@ -3445,6 +3528,21 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             warn(`${LOG} could not find the garage's screen title in this bundle, the Combos screen has no title`);
         }
         return edits;
+    }
+
+    // The numbers on the garage's tiles in a battle (build-plan 49d, battle_tiles.ts). One component draws every tile of the garage's
+    // lists, and hands the tile's element to a small function each time it draws it, which writes the item's id on it only for an item
+    // with a "new" mark. The element and the id go to window.__kaspGarageTile first. As in this build (main.3c2ed6ee):
+    //   function(t){if(null==t);else if(s.f1jg_1.u1ps_1){t.setAttribute("garage_item_id",s.props.itemId.toString())
+    const GARAGE_TILE = /(function\(([\w$]+)\)\{if\(null==\2\);else if\()([\w$]+)\.[\w$]+\.[\w$]+\)\{\2\.setAttribute\("garage_item_id",(\3\.props\.itemId\.toString\(\))\)/g;
+    function patchGarageTiles(code: string): readonly Edit[] | null {
+        const found = exactlyOne(code, GARAGE_TILE);
+        if (found === null) {
+            warn(`${LOG} could not find how the garage draws a tile in this bundle, the garage's tiles show no battle numbers`);
+            return null;
+        }
+        const [, before, tile, , id] = found;
+        return [{ at: found.index + before.length, length: 0, text: `window.__kaspGarageTile&&window.__kaspGarageTile(${tile},${id}),` }];
     }
 
     // The garage main screen's Paints and Combos buttons (build-plan 38, garage_buttons.ts). A main screen card's click is the game's
@@ -4305,6 +4403,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (isOn('kasp_combomanager') && addGroup('combos', patchCombos(code))) {
             // the garage's Combos tab, in the showroom's tab column only
             if (isOn('kasp_showroom')) addGroup('combo-tab', patchComboTab(code), ['combos']);
+            addGroup('garage-tiles', patchGarageTiles(code), ['combos']);
         }
         if (isOn('kasp_showroom')) addGroup('garage-open', patchGarageOpen(code));
         addGroup('paint-count', patchPaintCount(code));

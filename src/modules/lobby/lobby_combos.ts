@@ -176,8 +176,8 @@ startBox('lobby-combos', (feature) => {
         if (text !== undefined) e.textContent = text;
         return e;
     };
-    const picture = (address: string | null): HTMLImageElement => {
-        const img = el('img');
+    const picture = (address: string | null, cls?: string): HTMLImageElement => {
+        const img = el('img', cls);
         img.alt = '';
         img.draggable = false;
         if (address !== null) img.src = address;
@@ -327,20 +327,24 @@ startBox('lobby-combos', (feature) => {
         if (combos.length === 0) cards.push(emptyCard());
         for (const combo of combos) {
             const views = snap?.views.get(combo.id) ?? null;
-            const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
+            // the combo's own part first: with no augment the view still has a picture, the game's "no augment" one
+            const look = (slot: 'turret' | 'hull' | 'turretAugment' | 'hullAugment'): string | null =>
+                combo[slot] === null ? null : views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
             let card = had.get(combo.id);
             if (card === undefined) {
                 card = el('button', 'kasp-lc-card');
                 card.type = 'button';
                 card.dataset['id'] = combo.id;
-                card.append(el('b'), picture(null), picture(null));
+                card.append(el('b'), picture(null), picture(null), picture(null, 'kasp-lc-aug-turret'), picture(null, 'kasp-lc-aug-hull'));
                 const id = combo.id;
                 feature.onElement(card, 'click', () => pick(id));
             }
-            const [name, turret, hull] = card.children;
+            const [name, turret, hull, turretAugment, hullAugment] = card.children;
             if (name !== undefined && name.textContent !== combo.name) name.textContent = combo.name;
             if (turret instanceof HTMLImageElement) show(turret, look('turret'));
             if (hull instanceof HTMLImageElement) show(hull, look('hull'));
+            if (turretAugment instanceof HTMLImageElement) showAugment(turretAugment, look('turretAugment'));
+            if (hullAugment instanceof HTMLImageElement) showAugment(hullAugment, look('hullAugment'));
             card.classList.toggle('kasp-lc-picked', combo.id === picked);
             card.classList.toggle('kasp-lc-worn', combo.id === worn);
             card.classList.toggle('kasp-lc-ticked', selecting?.has(combo.id) ?? false);
@@ -357,6 +361,12 @@ startBox('lobby-combos', (feature) => {
         if (address === null || img.getAttribute('src') === address) return;
         img.style.visibility = '';
         img.src = address;
+    }
+
+    // a kept card never shows the icon of an augment its combo no longer has
+    function showAugment(img: HTMLImageElement, address: string | null): void {
+        img.hidden = address === null;
+        show(img, address);
     }
 
     // a pick: only the white edge moves, and the foot follows

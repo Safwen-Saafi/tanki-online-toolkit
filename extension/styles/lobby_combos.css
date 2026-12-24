@@ -479,11 +479,27 @@ html[data-kasp-lobby-ui][data-kasp-lobby-combos] #kasp-lobby-combos {
         object-fit: contain;
     }
 
-    & .kasp-lc-card img:first-of-type {
+    & .kasp-lc-card img:nth-of-type(1) {
         left: 0.3em;
     }
 
-    & .kasp-lc-card img:last-of-type {
+    & .kasp-lc-card img:nth-of-type(2) {
+        right: 0.3em;
+    }
+
+    /* the augment icons (49a): each at the bottom right corner of its turret's or hull's picture */
+    & .kasp-lc-card :is(.kasp-lc-aug-turret, .kasp-lc-aug-hull) {
+        top: auto;
+        bottom: 0.5em;
+        width: 2.5em;
+        height: 2.5em;
+    }
+
+    & .kasp-lc-card .kasp-lc-aug-turret {
+        left: 6em;
+    }
+
+    & .kasp-lc-card .kasp-lc-aug-hull {
         right: 0.3em;
     }
 

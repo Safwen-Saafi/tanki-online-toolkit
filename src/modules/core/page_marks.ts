@@ -31,6 +31,13 @@ export function linkGarageButtons(show: (mainBox: Element | null) => void): void
     garageButtons = show;
 }
 
+// The numbers on the garage's tiles in a battle (battle_tiles.ts, build-plan 49d), handed over the same way: told each change of the
+// garage's lit tab.
+let battleTiles: ((tab: string | null) => void) | undefined;
+export function linkBattleTiles(seen: (tab: string | null) => void): void {
+    battleTiles = seen;
+}
+
 // The Containers screen's 3D (containers_3d_loader.ts, build-plan 47b), handed over the same way. show: the screen's picture box while
 // that screen is on the page, null when it is not. pick: the picked kind, each time it changes. leave: the player left the containers.
 // The game draws the Containers screen, the possible rewards window and the opening of a container in turn in one box of its own (read
@@ -227,7 +234,10 @@ export function linkContainers(link: ContainersLink): void {
         if (value === null) root.removeAttribute(name);
         else root.setAttribute(name, value);
         // the garage's Combos screen (build-plan 31b) closes when the lit tab leaves it: another tab, the main screen, no garage
-        if (name === 'data-kasp-garage-tab') window.__kaspCombosTab?.seen(value);
+        if (name === 'data-kasp-garage-tab') {
+            window.__kaspCombosTab?.seen(value);
+            battleTiles?.(value);
+        }
         // the lobby's Combos window (31c) closes when the lobby goes (a battle, the garage, any other screen): only its back arrow
         // closes it on the lobby itself
         if (name === 'data-kasp-at-play' && value === null) lobbyCombos?.close();

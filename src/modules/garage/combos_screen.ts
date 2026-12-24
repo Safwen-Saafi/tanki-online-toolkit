@@ -10,15 +10,19 @@
 // longer owned dimmed), and its Equip button puts it on through the combo service (combos.ts). <html> carries data-kasp-combos
 // while it is up (showroom.ts: the Turrets pose). Only with the showroom garage switch (its column), read at start. Nothing runs
 // between clicks; the cooldown is a CSS animation.
+// In a battle (build-plan 49c) the column has a second page, Choose prots: the protections the enemies' turrets ask for, the best ones
+// ticked, and the button that puts the combo and the ticked ones on; each card says how many enemies are protected against its turret.
+// Both are read from the battle at a drawing, in the same read of the garage, never by themselves.
 // It runs in a feature box (core/box.ts, build-plan 34f4): the Combos tab's answers go through it as hooks that give the game's own
 // answer for an empty category when ours throws or the box is off, and so do its listeners, timers and async actions. Switched off,
 // our screen closes; the tab stays in the game's bar with no name, and opening it shows the game's empty category.
 import { GAME_CLASS } from '../../game_classes';
 import { startBox } from '../core/box';
 import { kaspGlide } from '../core/glide';
+import { clickTick, goesAlone, startingTicks } from './battle_protections';
 import { kaspComboAnim } from './combo_anim';
 import { kaspComboService } from './combos';
-import type { KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboService, KaspComboSlot, KaspComboSnapshot, KaspComboView } from './combos';
+import type { KaspBattle, KaspBattleProtection, KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboPart, KaspComboService, KaspComboSlot, KaspComboSnapshot, KaspComboView } from './combos';
 
 startBox('combos-screen', (feature) => {
     'use strict';
@@ -51,7 +55,6 @@ startBox('combos-screen', (feature) => {
         deleteTitle: 'Delete combo',
         deleteText: 'Delete “{name}”? This cannot be undone.',
         cancel: 'Cancel',
-        protectionsToo: 'Equip protections too',
         empty: 'No combos yet',
         emptyHint: 'Put on what you like, then press Save on the first card.',
         notOwned: 'not owned',
@@ -75,9 +78,7 @@ startBox('combos-screen', (feature) => {
         augment: 'Augment',
         skin: 'Skin',
         turretShot: 'Shot colour',
-        protection: 'Protection',
         gear: 'Equipment',
-        protections: 'Protections',
         export: 'Export',
         import: 'Import',
         exportTip: 'Save this combo in a file',
@@ -114,6 +115,17 @@ startBox('combos-screen', (feature) => {
         'code-nothing': 'Nothing in this code is in your game',
         'code-not-loaded': 'Open the garage first',
         'code-storage': 'The browser refused to save',
+        choose: 'Choose prots',
+        back: 'Back',
+        equipCombo: 'Equip combo',
+        needed: "Against this battle's turrets",
+        others: 'The others',
+        places: '{n} of {m}',
+        alone: '{name} goes alone',
+        noEnemies: 'No enemies to count yet',
+        'kills-one': '{n} kill',
+        'kills-other': '{n} kills',
+        shield: 'Enemies protected against this turret: {n}',
     };
     // the game's own words where it has them (устройство, модуль защиты, установить), players' words for the rest
     const RU: Words = {
@@ -134,7 +146,6 @@ startBox('combos-screen', (feature) => {
         deleteTitle: 'Удалить комбо',
         deleteText: 'Удалить «{name}»? Вернуть его будет нельзя.',
         cancel: 'Отмена',
-        protectionsToo: 'Ставить и модули защиты',
         empty: 'Комбо пока нет',
         emptyHint: 'Собери танк как нравится и нажми «Сохранить» на первой карточке.',
         notOwned: 'нет в гараже',
@@ -158,9 +169,7 @@ startBox('combos-screen', (feature) => {
         augment: 'Устройство',
         skin: 'Скин',
         turretShot: 'Цвет выстрела',
-        protection: 'Модуль защиты',
         gear: 'Снаряжение',
-        protections: 'Модули защиты',
         export: 'Экспорт',
         import: 'Импорт',
         exportTip: 'Сохранить это комбо в файл',
@@ -197,19 +206,33 @@ startBox('combos-screen', (feature) => {
         'code-nothing': 'Ничего из этого кода нет в твоей игре',
         'code-not-loaded': 'Сначала открой гараж',
         'code-storage': 'Браузер не дал сохранить',
+        choose: 'Выбрать защиту',
+        back: 'Назад',
+        equipCombo: 'Установить комбо',
+        needed: 'Против пушек этого боя',
+        others: 'Остальные',
+        places: '{n} из {m}',
+        alone: '{name} ставится отдельно',
+        noEnemies: 'Врагов пока не видно',
+        'kills-one': '{n} убийство',
+        'kills-few': '{n} убийства',
+        'kills-many': '{n} убийств',
+        'kills-other': '{n} убийства',
+        shield: 'Врагов с защитой от этой пушки: {n}',
     };
-    const say = (key: string): string => ((page?.language() ?? 'EN') === 'RU' ? RU : EN)[key] ?? key;
+    const russian = (): boolean => (page?.language() ?? 'EN') === 'RU';
+    const say = (key: string): string => (russian() ? RU : EN)[key] ?? key;
+    const kills = (n: number): string => say(`kills-${new Intl.PluralRules(russian() ? 'ru' : 'en').select(n)}`).replace('{n}', String(n));
 
     // the column's parts (the owner's design C, 2026-12-01): one card per group, names only (no kind words). The turret and the hull
-    // big, with their augment, skin and shot colour as chips under them; then, side by side, the equipment as a list of three and the
-    // protections as the game's 4 slots, each only its picture, big, filling its card.
+    // big, with their augment, skin and shot colour as chips under them; then the equipment, three tiles in a row. No
+    // protections: a combo has none (build-plan 49b).
     const OWNERS = [
         { slot: 'turret', extras: ['turretAugment', 'turretSkin', 'turretShot'] },
         { slot: 'hull', extras: ['hullAugment', 'hullSkin'] },
     ] as const;
     const GEAR: readonly string[] = ['grenade', 'drone', 'paint'];
-    const PROTECTION_SLOTS = 4;
-    const SHOWN: readonly string[] = [...OWNERS.flatMap((o) => [o.slot, ...o.extras]), ...GEAR, 'protection'];
+    const SHOWN: readonly string[] = [...OWNERS.flatMap((o) => [o.slot, ...o.extras]), ...GEAR];
     const KIND: Readonly<Record<string, string>> = { turretAugment: 'augment', hullAugment: 'augment', turretSkin: 'skin', hullSkin: 'skin' };
 
     let screen: HTMLDivElement | null = null;
@@ -241,6 +264,13 @@ startBox('combos-screen', (feature) => {
     let stopResize = (): void => {};
     let renaming = false;
     let equipping = false;
+    // the Choose prots page (49c) while it is open: the battle as it was when it opened, and the ticked protections by their property.
+    // The ticks belong to the battle, so another combo picked keeps them.
+    interface Choice {
+        readonly battle: KaspBattle;
+        ticks: readonly string[];
+    }
+    let choosing: Choice | null = null;
     let dragId: string | null = null;
     // the card to flash once at the next drawing (the Save card pointed at it)
     let flashing: string | null = null;
@@ -299,6 +329,7 @@ startBox('combos-screen', (feature) => {
         fileReport = null;
         codeNote = null;
         selecting = null;
+        choosing = null;
         renaming = false;
         render();
     }
@@ -307,6 +338,7 @@ startBox('combos-screen', (feature) => {
         closeDialog();
         closePaste();
         selecting = null;
+        choosing = null;
         document.documentElement.removeAttribute(MARK);
         screen?.remove();
         screen = null;
@@ -366,9 +398,25 @@ startBox('combos-screen', (feature) => {
         col.replaceChildren();
         drawRow(held, list, combos, worn, snap);
         edges();
-        drawColumn(col, combos.find((c) => c.id === picked) ?? null, snap);
+        const combo = combos.find((c) => c.id === picked) ?? null;
+        const battle = snap?.battle ?? null;
+        if (combo === null || battle === null) choosing = null;
+        // in a battle both pages are drawn, one over the other with only one shown (combos_screen.css), so the column has the size of
+        // the taller one and nothing jumps between them
+        const pages = combo !== null && battle !== null;
+        col.classList.toggle('kasp-cb-pages', pages);
+        if (!pages) drawColumn(col, combo, snap);
+        else {
+            const first = el('div', `kasp-cb-page${choosing === null ? '' : ' kasp-cb-away'}`);
+            const second = el('div', `kasp-cb-page${choosing === null ? ' kasp-cb-away' : ''}`);
+            drawColumn(first, combo, snap);
+            drawChoice(second, combo, choosing ?? freshChoice(battle));
+            col.append(first, second);
+        }
         flashing = null;
     }
+
+    const freshChoice = (battle: KaspBattle): Choice => ({ battle, ticks: startingTicks(battle.protections, battle.slots) });
 
     function drawRow(held: HTMLDivElement, list: HTMLDivElement, combos: readonly KaspCombo[], worn: string | null, snap: KaspComboSnapshot | null): void {
         // what is worn is already a saved combo (exactly): the Save card says so, and a click shows that combo instead of saving
@@ -389,8 +437,19 @@ startBox('combos-screen', (feature) => {
             card.classList.toggle('kasp-cb-worn', combo.id === worn);
             card.classList.toggle('kasp-cb-flash', combo.id === flashing);
             const views = snap?.views.get(combo.id) ?? null;
-            const look = (slot: 'turret' | 'hull'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
+            const look = (slot: 'turret' | 'hull' | 'turretAugment' | 'hullAugment'): string | null => views?.find((v) => v.slot === slot)?.picture ?? combo[slot]?.picture ?? null;
             card.append(el('b', undefined, combo.name), picture(look('turret')), picture(look('hull')));
+            // in a battle: how many enemies are protected against its turret (none said for a turret with no protection in the game)
+            const turret = snap?.battle?.turrets.find((t) => t.base === combo.turret?.base);
+            if (turret !== undefined && turret.property !== null) {
+                const badge = el('span', `kasp-cb-shield kasp-cb-shield-${turret.shield === 0 ? 'none' : turret.shield < 3 ? 'few' : 'many'}`, String(turret.shield));
+                badge.title = say('shield').replace('{n}', String(turret.shield));
+                card.classList.add('kasp-cb-shielded');
+                card.append(badge);
+            }
+            // tested on the combo itself: with no augment the view still has a picture, the game's "no augment" one
+            if (combo.turretAugment !== null) card.append(picture(look('turretAugment'), 'kasp-cb-aug-turret'));
+            if (combo.hullAugment !== null) card.append(picture(look('hullAugment'), 'kasp-cb-aug-hull'));
             if (selecting !== null) {
                 card.classList.toggle('kasp-cb-ticked', selecting.has(combo.id));
                 card.append(el('i', 'kasp-cb-tick'));
@@ -417,6 +476,100 @@ startBox('combos-screen', (feature) => {
         return card;
     }
 
+    // the Choose prots page: the protections the enemies' turrets ask for, best first, then the player's others, small; a click ticks
+    // one, and Equip combo puts the combo and exactly the ticked ones on. A click changes only the ticks, nothing is read or drawn again.
+    function drawChoice(page: HTMLDivElement, combo: KaspCombo, choice: Choice): void {
+        const { battle } = choice;
+        const top = el('div', 'kasp-cb-choicetop');
+        const back = el('button', 'kasp-cb-back');
+        back.type = 'button';
+        back.title = say('back');
+        back.setAttribute('aria-label', back.title);
+        feature.onElement(back, 'click', () => {
+            choosing = null;
+            render();
+        });
+        const head = el('div', 'kasp-cb-choicehead');
+        head.append(el('div', 'kasp-cb-cap', combo.name), el('div', 'kasp-cb-title', say('choose')));
+        top.append(back, head);
+
+        const count = el('span', 'kasp-cb-count');
+        const tiles: Array<{ readonly property: string; readonly tile: HTMLButtonElement }> = [];
+        const showTicks = (): void => {
+            for (const { property, tile } of tiles) {
+                const on = choice.ticks.includes(property);
+                tile.classList.toggle('kasp-cb-on', on);
+                // all places taken: a click on it would do nothing
+                tile.classList.toggle('kasp-cb-shut', !on && !clickTick(choice.ticks, property, battle.slots).includes(property));
+                tile.setAttribute('aria-pressed', String(on));
+            }
+            const alone = battle.protections.find((p) => goesAlone(p.property) && choice.ticks.includes(p.property));
+            count.textContent = alone === undefined ? say('places').replace('{n}', String(choice.ticks.length)).replace('{m}', String(battle.slots)) : say('alone').replace('{name}', alone.part.name);
+        };
+        const tileOf = (p: KaspBattleProtection): HTMLButtonElement => {
+            const tile = el('button', `kasp-cb-prot${p.owned ? '' : ' kasp-cb-gone'}`);
+            tile.type = 'button';
+            tile.disabled = !p.owned;
+            const percent = p.percent === null ? '' : `${p.percent}%`;
+            // the tile says the turret, the hover words the protection's own name too
+            tile.title = [p.part.name, p.turret, p.owned ? percent : say('notOwned')].filter((word) => word !== null && word !== '').join(' · ');
+            const name = el('b', undefined, p.turret ?? p.part.name);
+            tile.append(picture(p.icon ?? p.part.picture), name);
+            if (p.users > 0) {
+                if (p.owned && percent !== '') name.append(' ', el('em', undefined, percent));
+                const numbers = el('small');
+                numbers.append(el('strong', undefined, `×${p.users}`), ` · ${p.owned ? kills(p.kills) : say('notOwned')}`);
+                tile.append(numbers);
+            }
+            feature.onElement(tile, 'click', () => {
+                if (equipping) return;
+                choice.ticks = clickTick(choice.ticks, p.property, battle.slots);
+                showTicks();
+            });
+            tiles.push({ property: p.property, tile });
+            return tile;
+        };
+        const boxOf = (word: string, cls: string, list: readonly KaspBattleProtection[]): HTMLDivElement => {
+            const box = el('div', 'kasp-cb-box');
+            const line = el('div', 'kasp-cb-choiceline');
+            line.append(el('span', 'kasp-cb-cap', say(word)));
+            const grid = el('div', cls);
+            grid.append(...list.map(tileOf));
+            box.append(line, grid);
+            return box;
+        };
+        const neededBox = boxOf('needed', 'kasp-cb-needed', battle.protections.filter((p) => p.users > 0));
+        neededBox.firstElementChild?.append(count);
+        if (!battle.protections.some((p) => p.users > 0)) neededBox.append(el('div', 'kasp-cb-note', say('noEnemies')));
+        const others = battle.protections.filter((p) => p.users === 0);
+        const boxes = el('div', 'kasp-cb-boxes');
+        boxes.append(neededBox);
+        if (others.length > 0) boxes.append(boxOf('others', 'kasp-cb-others', others));
+        showTicks();
+
+        const actions = el('div', 'kasp-cb-actions');
+        const ticked = (): KaspComboPart[] =>
+            choice.ticks.map((property) => battle.protections.find((p) => p.property === property)?.part).filter((part) => part !== undefined);
+        // while the page is not the one shown its button is only there for its size: a live one would draw the screen again when its
+        // countdown ends, over a name being typed
+        actions.append(choice === choosing ? equipButton('equipCombo', () => startEquip(combo.id, ticked())) : el('button', 'kasp-cb-equip', say('equipCombo')));
+        page.append(top, boxes, actions);
+    }
+
+    // in a battle, in Equip's place: opens the Choose prots page
+    function chooseButton(): HTMLButtonElement {
+        const b = el('button', 'kasp-cb-equip kasp-cb-choose', equipping ? say('equipping') : say('choose'));
+        b.type = 'button';
+        b.disabled = equipping;
+        feature.onElement(b, 'click', () => {
+            const battle = service?.snapshot()?.battle ?? null;
+            choosing = battle === null ? null : freshChoice(battle);
+            renaming = false;
+            render();
+        });
+        return b;
+    }
+
     function drawColumn(col: HTMLDivElement, combo: KaspCombo | null, snap: KaspComboSnapshot | null): void {
         if (combo === null) {
             const top = el('div', 'kasp-cb-toprow');
@@ -438,7 +591,7 @@ startBox('combos-screen', (feature) => {
         // a locked slot (no skins or shot colours at all) has nothing of its own to change: it shows its turret's or hull's dot
         const did = (v: KaspComboView): KaspComboReportPart | undefined => {
             const slot = v.state === 'locked' ? (v.slot.startsWith('turret') ? 'turret' : 'hull') : v.slot;
-            return done.find((p) => p.slot === slot && (slot !== 'protection' || p.name === v.name));
+            return done.find((p) => p.slot === slot);
         };
         const dot = (v: KaspComboView, into: HTMLElement): void => {
             const d = did(v);
@@ -475,8 +628,7 @@ startBox('combos-screen', (feature) => {
             card.append(head, side);
             cards.append(card);
         }
-        // the equipment and the protections, side by side
-        const pair = el('div', 'kasp-cb-pair');
+        // the equipment
         const gear = shown.filter((v) => GEAR.includes(v.slot));
         if (gear.length > 0) {
             const card = box('kasp-cb-gear');
@@ -491,34 +643,14 @@ startBox('combos-screen', (feature) => {
                 }
             }
             card.append(el('div', 'kasp-cb-cap', say('gear')), tiles);
-            pair.append(card);
+            cards.append(card);
         }
-        const protections = shown.filter((v) => v.slot === 'protection');
-        if (protections.length > 0) {
-            // dimmed while the Equip protections switch is off (an equip then leaves the protections as they are)
-            const card = box(`kasp-cb-prots${(page?.isOn('kasp_comboprotections') ?? true) ? '' : ' kasp-cb-off'}`);
-            const slots = el('div', 'kasp-cb-slots');
-            for (const v of protections.slice(0, PROTECTION_SLOTS)) {
-                const slot = el('div', lineClass('kasp-cb-slot', v));
-                slot.title = tipOf(v);
-                slot.append(picture(v.picture));
-                dot(v, slot);
-                slots.append(slot);
-            }
-            // the game's 4 slots: the ones the combo leaves empty shown empty
-            for (let i = protections.length; i < PROTECTION_SLOTS; i++) slots.append(el('div', 'kasp-cb-slot kasp-cb-free'));
-            // the Equip protections switch, in the card's title (owner, 2026-12-01)
-            const title = el('div', 'kasp-cb-captop');
-            title.append(el('div', 'kasp-cb-cap', say('protections')), protectionsSwitch());
-            card.append(title, slots);
-            pair.append(card);
-        }
-        if (pair.childElementCount > 0) cards.append(pair);
         col.append(cards);
         const message = messageLine(combo);
         if (message !== null) col.append(message);
         const actions = el('div', 'kasp-cb-actions');
-        actions.append(equipButton(combo), copyButton(combo), deleteButton(combo));
+        const battle = snap?.battle ?? null;
+        actions.append(battle === null ? equipButton('equip', () => startEquip(combo.id)) : chooseButton(), copyButton(combo), deleteButton(combo));
         col.append(actions);
     }
 
@@ -533,10 +665,12 @@ startBox('combos-screen', (feature) => {
             ['failed', 'sumFailed'],
         ];
         for (const [status, word] of counts) {
-            const count = done.filter((p) => p.status === status).length;
-            if (count === 0) continue;
+            const these = done.filter((p) => p.status === status);
+            if (these.length === 0) continue;
             const part = el('span');
-            part.append(el('i', `kasp-cb-dot kasp-cb-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
+            // which ones: the protections have no dot of their own on this page
+            part.title = these.map((p) => p.name).filter((name) => name !== '').join(', ');
+            part.append(el('i', `kasp-cb-dot kasp-cb-st-${status}`), el('b', undefined, String(these.length)), document.createTextNode(` ${say(word)}`));
             out.append(part);
         }
         return out;
@@ -584,6 +718,7 @@ startBox('combos-screen', (feature) => {
         const select = button('kasp-cb-sel', say('select'), say('selectTip'), () => {
             closePaste();
             selecting = new Set();
+            choosing = null;
             renaming = false;
             render();
         });
@@ -608,6 +743,7 @@ startBox('combos-screen', (feature) => {
         } finally {
             importing = false;
         }
+        choosing = null;
         codeNote = null;
         report = null;
         note = null;
@@ -720,6 +856,7 @@ startBox('combos-screen', (feature) => {
             button.disabled = false;
         }
         codeNote = codeWords(result);
+        choosing = null;
         if (result.ok) {
             picked = service.list()[0]?.id ?? picked;
             closePaste();
@@ -754,10 +891,6 @@ startBox('combos-screen', (feature) => {
     function savedViews(combo: KaspCombo): KaspComboView[] {
         const out: KaspComboView[] = [];
         for (const slot of SHOWN) {
-            if (slot === 'protection') {
-                for (const p of combo.protections ?? []) if (p !== null) out.push({ slot, name: p.name, picture: p.picture, owned: true, worn: false });
-                continue;
-            }
             const part = combo[slot as KaspComboSlot];
             if (part !== null) out.push({ slot, name: part.name, picture: part.picture, owned: true, worn: false });
         }
@@ -809,26 +942,8 @@ startBox('combos-screen', (feature) => {
         render();
     }
 
-    function protectionsSwitch(): HTMLButtonElement {
-        const on = page?.isOn('kasp_comboprotections') ?? true;
-        const sw = el('button', 'kasp-cb-switch');
-        sw.type = 'button';
-        sw.setAttribute('role', 'switch');
-        sw.setAttribute('aria-checked', String(on));
-        sw.title = say('protectionsToo');
-        sw.setAttribute('aria-label', sw.title);
-        sw.append(el('i'));
-        // saved by the switch service in the extension's world (the one place a switch is written), which answers at once
-        feature.onElement(sw, 'click', () => {
-            window.postMessage({ type: 'kasp:combo-protections', on: !on }, window.location.origin);
-            sw.setAttribute('aria-checked', String(!on));
-            feature.timeout(render, 50);
-        });
-        return sw;
-    }
-
-    function equipButton(combo: KaspCombo): HTMLButtonElement {
-        const b = el('button', 'kasp-cb-equip', equipping ? say('equipping') : say('equip'));
+    function equipButton(word: string, start: () => void): HTMLButtonElement {
+        const b = el('button', 'kasp-cb-equip', equipping ? say('equipping') : say(word));
         b.type = 'button';
         b.disabled = equipping;
         const wait = service?.cooldownMs() ?? 0;
@@ -846,7 +961,7 @@ startBox('combos-screen', (feature) => {
         }
         feature.onElement(b, 'click', () => {
             if (equipping || b.classList.contains('kasp-cb-cool')) return;
-            startEquip(combo.id);
+            start();
         });
         return b;
     }
@@ -938,6 +1053,7 @@ startBox('combos-screen', (feature) => {
     function showKnown(id: string): void {
         picked = id;
         flashing = id;
+        choosing = null;
         note = null;
         renaming = false;
         render();
@@ -954,6 +1070,7 @@ startBox('combos-screen', (feature) => {
         } finally {
             saving = false;
         }
+        choosing = null;
         renaming = false;
         report = null;
         fileReport = null;
@@ -967,7 +1084,8 @@ startBox('combos-screen', (feature) => {
         render();
     }
 
-    async function onEquip(id: string): Promise<void> {
+    // `protections`: the ones ticked on the Choose prots page, which closes when it is done; without them the worn ones stay
+    async function onEquip(id: string, protections?: readonly KaspComboPart[]): Promise<void> {
         // locked while the game searches for a battle (combos_screen.css greys the screen; no equip show starts)
         if (service === undefined || document.documentElement.hasAttribute('data-kasp-at-search')) return;
         equipping = true;
@@ -978,10 +1096,11 @@ startBox('combos-screen', (feature) => {
         try {
             // the equip show around the equip (combo_anim.ts), unless it is switched off or this combo is worn already
             const show = window.__kaspPage?.isOn('kasp_comboshow') ?? true;
-            const equip = (): Promise<KaspComboReport> => service.equip(id);
+            const equip = (): Promise<KaspComboReport> => service.equip(id, protections);
             report = { id, report: await (show && service.worn() !== id ? kaspComboAnim.run(equip) : equip()) };
         } finally {
             equipping = false;
+            choosing = null;
             render();
         }
     }
