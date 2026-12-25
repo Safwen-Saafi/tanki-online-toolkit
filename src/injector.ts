@@ -272,6 +272,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
 
     // The battle loading screen and the start screen tell when they open and close (patchLoadingScreens), for the player's own loading
     // videos (loading_videos.ts). Called from inside the game's code, so it must never throw into it.
+    // Told by an event, not a message: an event reaches the extension's world at once, inside the game's own drawing work, so the video
+    // is in the screen before the browser shows it. A message arrives a little later, and the game's colour showed until then.
     // The plain loading screen reports its state at each of its updates, so only a change is posted.
     const loadingShown = new Map<string, boolean>();
     window.__kaspLoadingScreen = function (screen: unknown, open: unknown): void {
@@ -280,10 +282,9 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             const shown = open === true;
             if (loadingShown.get(screen) === shown) return;
             loadingShown.set(screen, shown);
-            const message: KaspLoadingScreenMessage = { type: 'kasp:loading-screen', screen, open: shown };
-            window.postMessage(message, window.location.origin);
+            window.dispatchEvent(new CustomEvent('kasp:loading-screen', { detail: `${screen} ${shown ? 'open' : 'closed'}` }));
         } catch {
-            // a missed message only means a video that does not start or stop
+            // a missed event only means a video that does not start or stop
         }
     };
 
