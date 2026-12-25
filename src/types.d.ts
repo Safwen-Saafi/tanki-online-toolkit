@@ -55,14 +55,6 @@ interface KaspMountedMessage {
     readonly baseId?: string;
 }
 
-interface KaspLoadingScreenMessage {
-    readonly type: "kasp:loading-screen";
-    // which screen: the battle loading screen or the start screen
-    readonly screen: "battle" | "start" | "plain";
-    // true when it opened, false when it closed
-    readonly open: boolean;
-}
-
 interface KaspGrenadeThrowMessage {
     readonly type: "kasp:grenade-throw";
     // The reload time the game's event carries, in milliseconds (the game's own number is in seconds), 0 when it could not be read.

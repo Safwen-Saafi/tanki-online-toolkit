@@ -1,0 +1,166 @@
+// The player's loading videos (src/modules/screens/loading_videos.ts): a loading screen is never empty while its video is ready (owner
+// 2026-12-25: the game's colour, which is behind it, flashed through). The source file is bundled here with esbuild (nothing written)
+// and run on a small stand-in page with a video that does only what the test tells it. What the browser really draws is checked by hand.
+import { test, before, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { build } from 'esbuild';
+import { ROOT, openPage } from './page.mjs';
+
+class El extends EventTarget {
+    constructor(tag = 'div') {
+        super();
+        Object.assign(this, { tag, style: {}, children: [], parentElement: null, textContent: '' });
+    }
+    get isConnected() {
+        return this === document.documentElement || (this.parentElement?.isConnected ?? false);
+    }
+    setAttribute() {}
+    removeAttribute() {}
+    remove() {
+        const siblings = this.parentElement?.children;
+        siblings?.splice(siblings.indexOf(this), 1);
+        this.parentElement = null;
+    }
+    appendChild(node) {
+        node.remove();
+        this.children.push(node);
+        node.parentElement = this;
+    }
+    prepend(...nodes) {
+        for (const node of nodes.reverse()) {
+            node.remove();
+            this.children.unshift(node);
+            node.parentElement = this;
+        }
+    }
+}
+class Video extends El {
+    currentTime = 0;
+    readyState = 0;
+    videoWidth = 1920;
+    videoHeight = 1080;
+    load() {}
+    pause() {}
+    play() {
+        this.playing = true;
+        return Promise.resolve();
+    }
+}
+class Canvas extends El {
+    drawn = [];
+    getContext() {
+        return { drawImage: (video) => this.drawn.push(video.currentTime) };
+    }
+}
+
+let code;
+let video;
+let still;
+let screen;
+const document = { documentElement: null, createElement: null, querySelector: () => screen };
+const say = (detail) => globalThis.window.dispatchEvent(new CustomEvent('kasp:loading-screen', { detail }));
+const openScreen = () => {
+    screen = new El();
+    document.documentElement.appendChild(screen);
+};
+// as the game does it: the screen says closed, then leaves the page with all that is in it
+const closeScreen = () => {
+    say('battle closed');
+    screen.remove();
+    screen = null;
+};
+
+before(async () => {
+    const stubs = {
+        './loading_screens': "export const kaspLoadingScreens = { videoFirst: (key) => key === 'battle' };",
+        './loading_videos_store': "export const getLoadingVideo = async () => ({ blob: {}, name: 'mine.mp4' });",
+    };
+    const plugin = {
+        name: 'stubs',
+        setup(b) {
+            b.onResolve({ filter: /loading_(screens|videos_store)$/ }, (args) => ({ path: args.path, namespace: 'stub' }));
+            b.onLoad({ filter: /.*/, namespace: 'stub' }, (args) => ({ contents: stubs[args.path] }));
+        },
+    };
+    const built = await build({
+        entryPoints: [path.join(ROOT, 'src/modules/screens/loading_videos.ts')], bundle: true, format: 'esm', write: false, plugins: [plugin],
+    });
+    code = built.outputFiles[0].text;
+});
+
+let run = 0;
+beforeEach(async () => {
+    const window = new EventTarget();
+    document.documentElement = new El('html');
+    document.createElement = (tag) => {
+        if (tag === 'video') return (video = new Video(tag));
+        if (tag === 'canvas') return (still = new Canvas(tag));
+        return new El(tag);
+    };
+    Object.assign(globalThis, { window, document, HTMLElement: El, HTMLMediaElement: { HAVE_CURRENT_DATA: 2 } });
+    URL.createObjectURL = () => 'blob:mine';
+    screen = null;
+    // a new address each time, so each test has the script started anew
+    await import(`data:text/javascript;base64,${Buffer.from(`${code}\n// ${++run}`).toString('base64')}`);
+    await new Promise((resolve) => setImmediate(resolve));
+    video.readyState = 4;
+    video.dispatchEvent(new Event('loadeddata'));
+});
+
+test('the video is in the screen, over its still picture, before the open event is over', () => {
+    assert.deepEqual(still.drawn, [0], 'the still is drawn ahead, when the video is ready');
+    openScreen();
+    say('battle open');
+    assert.deepEqual(screen.children, [still, video]);
+    assert.equal(video.playing, true);
+});
+
+test('a screen made anew has the video at once, going on from where it was, over a still of that moment', () => {
+    openScreen();
+    say('battle open');
+    video.currentTime = 4.2;
+    closeScreen();
+    openScreen();
+    say('battle open');
+    assert.deepEqual(screen.children, [still, video]);
+    assert.equal(still.drawn.at(-1), 4.2);
+    video.dispatchEvent(new Event('pause'));
+    assert.equal(video.currentTime, 4.2, 'a pause told late does not send it back to its start');
+});
+
+test('after its screen closed the video goes back to its start, and the still for the next time with it', () => {
+    openScreen();
+    say('battle open');
+    video.currentTime = 4.2;
+    closeScreen();
+    video.dispatchEvent(new Event('pause'));
+    assert.equal(video.currentTime, 0);
+    video.dispatchEvent(new Event('seeked'));
+    openScreen();
+    say('battle open');
+    assert.equal(still.drawn.at(-1), 0);
+});
+
+test('the still stays while the video has no picture', () => {
+    video.currentTime = 9;
+    video.readyState = 1;
+    openScreen();
+    say('battle open');
+    assert.deepEqual(still.drawn, [0]);
+    assert.deepEqual(screen.children, [still, video]);
+});
+
+test('the injector tells a screen inside the game call itself, each change once', async () => {
+    const { page, posted } = await openPage();
+    const told = [];
+    page.CustomEvent = CustomEvent;
+    page.dispatchEvent = (event) => told.push(`${event.type}: ${event.detail}`);
+    page.__kaspLoadingScreen('battle', true);
+    assert.deepEqual(told, ['kasp:loading-screen: battle open']);
+    page.__kaspLoadingScreen('battle', true);
+    page.__kaspLoadingScreen('other', true);
+    page.__kaspLoadingScreen('battle', false);
+    assert.deepEqual(told, ['kasp:loading-screen: battle open', 'kasp:loading-screen: battle closed']);
+    assert.ok(!posted.some((message) => message.type === 'kasp:loading-screen'), 'not as a message, which arrives late');
+});

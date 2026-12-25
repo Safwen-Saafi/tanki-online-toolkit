@@ -12,9 +12,11 @@
 // picture layer, under the logo, the tips, the loading ring and the dark fade, and plays. The game takes it out with the screen;
 // the browser then pauses it, and it goes back to its start unless the screen opened again right away (the game closes and opens
 // its big loading screen once during some first loads: the video goes on there).
+// The screen is never empty while its video is ready (owner 2026-12-25: the game's colour, which is behind it, flashed through): the
+// open event is handled inside the game's own drawing work, before the browser shows the screen, and a still picture of the video
+// lies under it for the moments the video itself draws nothing (just put in, or starting again after its end).
 import { GAME_CLASS, dot } from '../../game_classes';
 import { startBox } from '../core/box';
-import { kaspMessages } from '../core/messages';
 import { kaspLoadingScreens } from './loading_screens';
 import { getLoadingVideo } from './loading_videos_store';
 import type { KaspLoadingVideoKey } from './loading_videos_store';
@@ -33,8 +35,6 @@ startBox('loading-videos', (box) => {
     const LOG = '[KI-test][loading-videos]';
     // The start screen's frame: the frame the login and sign-up screens use too, holding the start screen's own content.
     const START_FRAME = `.-entranceBackground:has(${dot(GAME_CLASS.startScreen)})`;
-    // Sent to ourselves after a video was taken out with its screen; it arrives after any open already on its way.
-    const REWIND = 'kasp:loading-video-rewind';
     // Each screen: the layer its picture is drawn on (also where the video goes), every element whose own picture is not drawn
     // while the video is ready, and where the video goes in its layer's stacking. The battle screen's picture layer is its own
     // element, with the logo and the tips in a later sibling, so the video is simply its child. The small loading screen and the
@@ -46,11 +46,19 @@ startBox('loading-videos', (box) => {
         start: { layer: START_FRAME, covers: START_FRAME, zIndex: '-1' },
     };
     const KEYS: readonly KaspLoadingVideoKey[] = ['battle', 'plain', 'start'];
+    // the video and its still lie the same way over the whole layer
+    const FILL = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none';
 
     // Read once, like the pictures: which screens show their video.
     const first = new Set(KEYS.filter((key) => kaspLoadingScreens.videoFirst(key)));
-    // The videos with their first frame ready, and the screens open now.
-    const ready = new Map<KaspLoadingVideoKey, HTMLVideoElement>();
+    // A video with its first frame ready, the still picture that lies under it, and the video's time the still was drawn at.
+    interface ReadyVideo {
+        readonly video: HTMLVideoElement;
+        readonly still: HTMLCanvasElement;
+        stillAt: number;
+    }
+    // The ready videos, and the screens open now.
+    const ready = new Map<KaspLoadingVideoKey, ReadyVideo>();
     const open = new Set<KaspLoadingVideoKey>();
     // counts each making of a screen's video, so an older one that ends late is thrown away
     const makings = new Map<KaspLoadingVideoKey, number>();
@@ -67,29 +75,40 @@ startBox('loading-videos', (box) => {
         else console.warn(LOG, text, error instanceof Error ? error.message : error);
     }
 
-    function put(key: KaspLoadingVideoKey, video: HTMLVideoElement, layer: HTMLElement): void {
+    // The still becomes the picture the video is at now; while the video has none (it is going to another place), the still stays.
+    function drawStill(one: ReadyVideo): void {
+        if (one.stillAt === one.video.currentTime || one.video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+        one.still.getContext('2d')?.drawImage(one.video, 0, 0, one.still.width, one.still.height);
+        one.stillAt = one.video.currentTime;
+    }
+
+    function put(key: KaspLoadingVideoKey, one: ReadyVideo, layer: HTMLElement): void {
+        const { video, still } = one;
         if (video.parentElement !== layer) {
-            video.style.zIndex = SCREENS[key].zIndex;
-            layer.prepend(video);
+            drawStill(one);
+            still.style.zIndex = video.style.zIndex = SCREENS[key].zIndex;
+            layer.prepend(still, video);
         }
         video.play().catch((error: unknown) => warn(`the ${key} video did not play:`, error));
     }
 
     function show(key: KaspLoadingVideoKey): void {
-        const video = ready.get(key);
-        if (video === undefined) return;
+        const one = ready.get(key);
+        if (one === undefined) return;
         const layer = document.querySelector(SCREENS[key].layer);
-        if (layer instanceof HTMLElement) put(key, video, layer);
+        if (layer instanceof HTMLElement) put(key, one, layer);
         else warn(`the ${key} screen's picture layer was not found, its video does not play`);
     }
 
     function drop(key: KaspLoadingVideoKey): void {
-        const video = ready.get(key);
-        if (video === undefined) return;
+        const one = ready.get(key);
+        if (one === undefined) return;
         ready.delete(key);
+        const { video, still } = one;
         const address = video.src;
         video.pause();
         video.remove();
+        still.remove();
         video.removeAttribute('src');
         video.load();
         URL.revokeObjectURL(address);
@@ -110,11 +129,19 @@ startBox('loading-videos', (box) => {
         video.playsInline = true;
         video.preload = 'auto';
         video.setAttribute('aria-hidden', 'true');
-        video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none';
+        video.style.cssText = FILL;
         const address = URL.createObjectURL(saved.blob);
         box.onElement(video, 'loadeddata', () => {
             if (makings.get(key) !== making || ready.has(key)) return;
-            ready.set(key, video);
+            const still = document.createElement('canvas');
+            still.className = 'kasp-loading-still';
+            still.setAttribute('aria-hidden', 'true');
+            still.style.cssText = FILL;
+            still.width = video.videoWidth;
+            still.height = video.videoHeight;
+            const one: ReadyVideo = { video, still, stillAt: -1 };
+            drawStill(one);
+            ready.set(key, one);
             writeCovers();
             if (open.has(key)) show(key);
         }, { once: true });
@@ -123,35 +150,32 @@ startBox('loading-videos', (box) => {
             warn(`the ${key} video could not be loaded, the screen keeps the game's own picture`);
             URL.revokeObjectURL(address);
         }, { once: true });
-        // taken out with its screen (the browser pauses a video that leaves the page)
+        // taken out with its screen (the browser pauses a video that leaves the page); one already put back on a screen goes on
         box.onElement(video, 'pause', () => {
-            if (!video.isConnected) window.postMessage({ type: REWIND, screen: key }, location.origin);
+            if (!video.isConnected) video.currentTime = 0;
+        });
+        // back at its start: the still for the next time is drawn now, not while a screen opens
+        box.onElement(video, 'seeked', () => {
+            const one = ready.get(key);
+            if (one?.video === video && !video.isConnected) drawStill(one);
         });
         video.src = address;
         video.load();
     }
 
-    box.listen(window, 'message', (event: MessageEvent) => {
-        const data: unknown = event.data;
-        if (event.source !== window || typeof data !== 'object' || data === null) return;
-        const { type, screen } = data as { type?: unknown; screen?: unknown };
-        if (type !== REWIND || (screen !== 'battle' && screen !== 'plain' && screen !== 'start')) return;
-        const video = ready.get(screen);
-        // put back on a screen in the meantime: it goes on from where it was
-        if (video !== undefined && !video.isConnected) video.currentTime = 0;
-    });
-
-    kaspMessages.on('kasp:loading-screen', box.guard((data) => {
-        const screen = data.screen;
-        if (screen !== 'battle' && screen !== 'start' && screen !== 'plain') return;
-        if (data.open !== true) {
+    // "<screen> open" or "<screen> closed", from the injector
+    box.listen(window, 'kasp:loading-screen', (event: CustomEvent<unknown>) => {
+        const [name, state] = String(event.detail).split(' ');
+        const screen = KEYS.find((key) => key === name);
+        if (screen === undefined) return;
+        if (state !== 'open') {
             // the game takes the video out with its screen (the small one only after its fade)
             open.delete(screen);
             return;
         }
         open.add(screen);
         if (first.has(screen)) show(screen);
-    }));
+    });
 
     changedNow = box.guard((key: KaspLoadingVideoKey) => {
         if (!first.has(key)) return;
