@@ -84,7 +84,7 @@ const square = () => [
 ];
 // every name the lobby asks for is its own key, so the scene below reads like the code
 const NAMES = Object.fromEntries(
-    ['cam', 'target', 'base', 'platform', 'cameraComponent', 'wobble', 'lightDir', 'lampSpeed', 'x', 'y', 'z', 'rotation', 'fov', 'world', 'renderer', 'lighting', 'ambient', 'key', 'keyColour', 'keyStrength', 'colourSet', 'red', 'green', 'blue', 'alpha', 'state', 'shadowsOn', 'sharpness', 'setSharpness', 'shadow', 'shadowCopy'].map((k) => [k, k]),
+    ['cam', 'target', 'base', 'platform', 'cameraComponent', 'wobble', 'breathTime', 'lightDir', 'lampSpeed', 'x', 'y', 'z', 'rotation', 'fov', 'world', 'renderer', 'lighting', 'ambient', 'key', 'keyColour', 'keyStrength', 'colourSet', 'red', 'green', 'blue', 'alpha', 'state', 'shadowsOn', 'sharpness', 'setSharpness', 'shadow', 'shadowCopy'].map((k) => [k, k]),
 );
 const PASS = {
     ...Object.fromEntries(['frame', 'glHolder', 'glContext', 'viewProjection', 'root', 'worldCamera', 'nodeName', 'setShown', 'children', 'size', 'at', 'bounds', 'position'].map((k) => [k, k])),
@@ -97,8 +97,9 @@ let opened = 0;
 // tick, the game adding what it has loaded (`between`), then the game's draw; it gives what the game drew with. adding, drawing = how
 // many ms the game takes for each; tick = false: a picture of the same 3D with the lobby gone.
 // own = the card of our own small context (its programs' `done` as given), null = the browser gives none; hangar = the normal hangar's
-// files come too (the bundled Halloween hangar's stand in for them); quick = the lobby's own waits are cut to a few ms.
-async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false } = {}) {
+// files come too (the bundled Halloween hangar's stand in for them); quick = the lobby's own waits are cut to a few ms; drone = the
+// drone flies; search = the battle search's camera is on.
+async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false, drone = false, search = false } = {}) {
     const { gl, seen } = card();
     seen.done = done;
     const attributes = new Map([['data-kasp-hangar-base', BASE], ['data-kasp-hangar-folder', FOLDER]]);
@@ -125,7 +126,7 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
             hasFocus: () => true,
             hidden: false,
             getElementsByClassName: () => ({ length: 1 }),
-            addEventListener() {},
+            addEventListener: (kind, listener) => void heard.set(kind, listener),
             removeEventListener() {},
         },
         createImageBitmap: async (from) => ({ width: 1, height: 1, close() {}, name: from.name }),
@@ -142,7 +143,7 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
         },
         setTimeout: (action, ms, ...given) => later(action, quick ? Math.min(ms, 4) : ms, ...given).unref(),
         setInterval: (...given) => every(...given).unref(),
-        __kaspPage: { isOn: (key) => key === 'kasp_lobby', choice: (key) => (key === 'kasp_lobby_look' ? look : null), volume: () => 0, language: () => 'EN' },
+        __kaspPage: { isOn: (key) => key === 'kasp_lobby' || (search && key === 'kasp_searchcamera'), choice: (key) => (key === 'kasp_lobby_look' ? look : null), volume: () => 0, language: () => 'EN' },
         __kaspRequests: { fetch: () => new Promise(() => {}), hangar: null },
         __kaspGraphics: { gl, made: null },
     };
@@ -166,14 +167,30 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
     };
     const world = { renderer: () => renderer, root: { children: kids(scene) }, worldCamera: camera };
     const system = {
-        cam: point(0, 600, 200), target: point(0, 0, 100), base: point(0, 0, 0), wobble: point(0, 0, 0), lightDir: point(0, 0, -1), lampSpeed: 1,
+        cam: point(0, 600, 200), target: point(0, 0, 100), base: point(0, 0, 0), wobble: point(0, 0, 0), breathTime: 0, lightDir: point(0, 0, -1), lampSpeed: 1, dronePlace: point(300, 0, 200),
         platform: { rotation: point(0, 0, 0) }, cameraComponent: { fov: 1 }, world: () => world,
     };
-    lobby.start({ ...NAMES, shadowFields: [], pass: PASS });
+    lobby.start({ ...NAMES, shadowFields: [], pass: PASS, ...(drone ? { drone: { home: 'dronePlace', place: 'place', pressed: 'pressed', grabbed: 'grabbed', mesh: 'mesh' } } : {}) });
     return {
         lobby,
         system,
         mouse: (clientX, clientY) => heard.get('mousemove')({ clientX, clientY }),
+        // to another tab, and back
+        tab(hidden) {
+            stand.document.hidden = hidden;
+            heard.get('visibilitychange')?.();
+        },
+        searching: (on) => heard.get('animationstart')({ animationName: on ? 'kasp-search-on' : 'kasp-search-off' }),
+        // the game's own tick, `step` seconds after its last one: our part, then its breathing as its own code works it out, from the clock
+        // it adds the whole step to. Gives where the camera and the drone are then.
+        gameTick(step) {
+            ahead += step * 1000;
+            lobby.frame(system, step);
+            const time = (system.breathTime += step);
+            Object.assign(system.wobble, point(30 * Math.sin(0.3 * time), 30 * Math.sin(0.1 * time + 0.3), 30 * Math.sin(0.2 * time + 0.6)));
+            const { cam, wobble, dronePlace } = system;
+            return { camera: [cam.x + wobble.x, cam.y + wobble.y, cam.z + wobble.z], drone: [dronePlace.x, dronePlace.y, dronePlace.z] };
+        },
         seen,
         picture(between = () => {}, { adding = 0, drawing = 0, tick = true } = {}) {
             const before = seen.drawn;
@@ -400,5 +417,97 @@ test('the camera stands at its place from the first picture on, wherever the mou
         page.mouse(1500, 100);
         const after = pictures(60);
         assert.ok(Math.max(...steps(after)) < 5 && Math.hypot(...after.at(-1).map((v, k) => v - before[k])) > 20, 'the camera follows the mouse');
+    }
+});
+
+// The player goes from the lobby to another tab and comes back: the game ticks on about once a second while the tab is hidden, and the
+// camera jumped to where it would have been by then (owner 2026-12-25). It goes on from the picture he left, and so does the drone.
+const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+// what the breathing alone moves the camera in one picture, at most, 200 pictures a second
+const ONE_PICTURE = 0.1;
+// away = the hidden ticks' steps, first = the step of the first picture back
+const AWAY = {
+    'under a second, no hidden tick': { away: [], first: 0.7 },
+    '5 seconds': { away: Array(5).fill(1), first: 0.4 },
+    'a minute': { away: Array(60).fill(1), first: 0.9 },
+    '10 minutes, the last ones a minute apart': { away: [...Array(300).fill(1), ...Array(5).fill(60)], first: 40 },
+};
+for (const [name, { away, first }] of Object.entries(AWAY)) {
+    test(`back from another tab (${name}): the camera and the drone go on from where they were`, async () => {
+        const page = await openLobby('christmas', { drone: true });
+        for (let i = 0; i < 400; i++) page.gameTick(0.005);
+        // the mouse goes up to the tabs, and the tab is changed before the camera has followed it
+        page.mouse(1500, 5);
+        let left = null;
+        for (let i = 0; i < 5; i++) left = page.gameTick(0.005);
+        page.tab(true);
+        for (const step of away) page.gameTick(step);
+        page.tab(false);
+        let last = page.gameTick(first);
+        assert.ok(apart(last.camera, left.camera) < ONE_PICTURE, `the camera moved ${apart(last.camera, left.camera)} in the first picture back`);
+        assert.ok(apart(last.drone, left.drone) < 0.01, `the drone moved ${apart(last.drone, left.drone)}`);
+        let [camera, drone] = [0, 0];
+        for (let i = 0; i < 200; i++) {
+            const next = page.gameTick(0.005);
+            camera = Math.max(camera, apart(next.camera, last.camera));
+            drone = Math.max(drone, apart(next.drone, last.drone));
+            last = next;
+        }
+        // the mouse follow is the fastest: a twentieth of what is left of its way in a picture
+        assert.ok(camera < 5 && drone < 5, `then ${camera} and ${drone} at most in a picture`);
+        assert.ok(apart(last.camera, left.camera) > 1, 'the camera moves again');
+        assert.ok(apart(last.drone, left.drone) > 1, 'the drone flies again');
+        assert.equal(page.lobby.state.broken, false);
+    });
+}
+
+test('to another tab while the camera glides for a search: the glide goes on after it', async () => {
+    const page = await openLobby('christmas', { search: true });
+    for (let i = 0; i < 20; i++) page.gameTick(0.005);
+    const rest = page.gameTick(0.005);
+    page.searching(true);
+    let left = null;
+    for (let i = 0; i < 60; i++) left = page.gameTick(0.005);
+    assert.ok(apart(left.camera, rest.camera) > 1, 'the glide is on its way');
+    for (const away of [[], [1, 1, 1]]) {
+        page.tab(true);
+        for (const step of away) page.gameTick(step);
+        page.tab(false);
+        const jump = apart(page.gameTick(0.8).camera, left.camera);
+        assert.ok(jump < ONE_PICTURE, `the camera moved ${jump} in the first picture back, ${away.length} hidden ticks`);
+        left = page.gameTick(0.005);
+    }
+    let last = left;
+    let most = 0;
+    for (let i = 0; i < 1000; i++) {
+        const next = page.gameTick(0.005);
+        most = Math.max(most, apart(next.camera, last.camera));
+        last = next;
+    }
+    assert.ok(apart(last.camera, left.camera) > 20 && most < 5, `the glide goes on, ${most} at most in a picture`);
+});
+
+test('a freeze of the page moves the camera no more than one long picture', async () => {
+    const page = await openLobby('christmas');
+    for (let i = 0; i < 400; i++) page.gameTick(0.005);
+    const before = page.gameTick(0.005);
+    assert.ok(apart(page.gameTick(8).camera, before.camera) < 1.5);
+});
+
+test('a lobby that comes up while the player is on another tab: its look in the first picture he sees, the camera at the mouse', async () => {
+    const page = await openLobby('christmas');
+    // from the battle to the other tab: no lobby yet
+    page.tab(true);
+    page.mouse(1500, 100);
+    for (let i = 0; i < 5; i++) page.gameTick(1);
+    page.load();
+    page.gameTick(1);
+    page.tab(false);
+    assert.ok(page.picture().ours > 0);
+    let last = page.gameTick(0.005);
+    for (let i = 0; i < 60; i++) {
+        const next = page.gameTick(0.005);
+        assert.ok(apart(next.camera, last.camera) < 0.3);
+        last = next;
     }
 });
