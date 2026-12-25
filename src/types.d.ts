@@ -171,14 +171,15 @@ interface KaspShowroom {
 // The game's own names the lobby needs (build-plan 26), found by src/injector.ts in the game's code at start and handed to
 // src/modules/lobby/lobby.ts once, so lobby.ts never spells a game name. Load-bearing: later lobby parts add their names here.
 interface KaspLobbyNames {
-    // The hangar system: its camera point, look-at point, tank base, platform node, camera component, breathing offset, the
-    // light direction it copies into the key light every frame, and the ring lamps' turn speed.
+    // The hangar system: its camera point, look-at point, tank base, platform node, camera component, breathing offset and the clock
+    // it is worked out from (seconds), the light direction it copies into the key light every frame, and the ring lamps' turn speed.
     readonly cam: string;
     readonly target: string;
     readonly base: string;
     readonly platform: string;
     readonly cameraComponent: string;
     readonly wobble: string;
+    readonly breathTime: string;
     readonly lightDir: string;
     readonly lampSpeed: string;
     // A vector's parts, a node's rotation (a vector), a camera component's lens (radians).
@@ -279,7 +280,7 @@ interface KaspLobbyRecord {
 // hangar system calls frame first thing in every lobby frame.
 interface KaspLobby {
     readonly start: (names: KaspLobbyNames) => void;
-    readonly frame: (system: unknown) => void;
+    readonly frame: (system: unknown, step: unknown) => void;
     // Called by hangar_files.ts once the game has asked for its hangar (26f2): the model and the night pictures are read at once.
     readonly prepare: () => void;
     // Asked by hangar_files.ts when the hangar's model arrives (owner 2026-11-25), piece by piece of the model: whether this look turns

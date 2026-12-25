@@ -2,7 +2,7 @@
 // game's own hangar; this file shows it the way the owner tuned it in the lobby probe: his camera "final1" (the tank near and on the
 // left, the drag that turns it still working) and the hangar's own light, shadow, ring lamps and sway at the numbers of his final
 // "day normal" preset (26a). The injector (src/injector.ts) edits the hangar's per-frame update at start, only while the switch
-// kasp_lobby is on, so that the game calls window.__kaspLobby.frame(system) first thing in every lobby frame, and it hands this file
+// kasp_lobby is on, so that the game calls window.__kaspLobby.frame(system, step) first thing in every lobby frame, and it hands this file
 // the game's names once (start), found in the game's own code; nothing here spells a game name.
 // On the first frame of each lobby scene the game's own values are recorded before anything is written, and every restore uses
 // that record. The look always runs at its full settings, whatever the PC (owner, 2026-11-21: a player with a low frame rate changes
@@ -129,6 +129,8 @@ startBox('lobby', (feature) => {
     } as const;
     // A lobby frame this long after the last one (back from a battle, say) puts the search moment straight where it should be.
     const SEARCH_SNAP_MS = 500;
+    // The longest step the lobby's movements take in one picture (seconds), however long the picture took.
+    const MOST_STEP = 0.05;
     const MOUSE_EASE = 0.05;
     // Where the game's camera breathing starts (its own numbers, the ones the injector's search for it holds).
     const WOBBLE_START: KaspLobbyVector = { x: 0, y: 30 * Math.sin(0.3), z: 30 * Math.sin(0.6) };
@@ -244,6 +246,8 @@ startBox('lobby', (feature) => {
     let broken = false;
     let sweepTime = 0;
     let lastFrame = 0;
+    // The player went from the lobby to another tab and has not seen the lobby since (start's listener sets it): its movements stand still.
+    let leftTab = false;
     const mouse = { x: 0, y: 0, eased: { x: 0, y: 0 } };
     const state: Record<string, unknown> = {};
 
@@ -337,12 +341,14 @@ startBox('lobby', (feature) => {
 
     // Every frame, before the game's own camera, light and lamp code in the same update reads these.
     // snap: the lobby has just come up, so the camera stands at the mouse's side at once (it started in the middle and ran there in
-    // its first 0.3 s, owner 2026-12-24).
-    function writeLook(s: Scene, n: KaspLobbyNames, snap: boolean): void {
+    // its first 0.3 s, owner 2026-12-24). still: the player is on another tab, or just back from it.
+    function writeLook(s: Scene, n: KaspLobbyNames, snap: boolean, still: boolean): void {
         const w = s.want;
         if (snap) mouse.eased = { x: mouse.x, y: mouse.y };
-        mouse.eased.x += (mouse.x - mouse.eased.x) * MOUSE_EASE;
-        mouse.eased.y += (mouse.y - mouse.eased.y) * MOUSE_EASE;
+        else if (!still) {
+            mouse.eased.x += (mouse.x - mouse.eased.x) * MOUSE_EASE;
+            mouse.eased.y += (mouse.y - mouse.eased.y) * MOUSE_EASE;
+        }
         // The game puts the camera at our point plus its own breathing, so ours adds the part of the breathing it does not have.
         // The game works the breathing out after this, so a new lobby's first picture finds none yet: the place it starts from then, or
         // our part of it would come all at once in the second picture (a small jump, 2026-12-24).
@@ -739,14 +745,29 @@ startBox('lobby', (feature) => {
         }
     }
 
-    function frame(system: unknown): void {
+    // While the page is hidden the game draws nothing but goes on ticking, about once a second, and right after our call it adds the
+    // whole step to the clock of its camera breathing: back from another tab, the camera jumped to where it would have been by then (up
+    // to 124 units, owner 2026-12-25). So what is too much is taken off that clock first: the whole step while the player is away, what
+    // is over the longest step otherwise (a freeze).
+    function holdBreathing(system: Bag, n: KaspLobbyNames, step: unknown, still: boolean): void {
+        if (typeof step !== 'number' || !Number.isFinite(step)) return;
+        const over = still ? step : step - MOST_STEP;
+        if (over > 0) system[n.breathTime] = num(system, n.breathTime) - over;
+    }
+
+    // step = the seconds since the game's last tick.
+    function frame(system: unknown, step: unknown): void {
         frames++;
         const n = names;
         if (n === null || broken || !isBag(system)) return;
         const now = performance.now();
         lobbyTickAt = now;
         lobbyTicked = true;
+        // the first picture back is still the one the player left; the movements go on from it in the next
+        const still = leftTab;
+        if (!document.hidden) leftTab = false;
         try {
+            holdBreathing(system, n, step, still);
             let fresh = false;
             if (scene === null || scene.system !== system) {
                 const next = bind(system, n);
@@ -764,15 +785,15 @@ startBox('lobby', (feature) => {
             }
             const gap = now - lastFrame;
             lastFrame = now;
-            const dt = Math.min(0.05, gap / 1000);
+            const dt = still ? 0 : Math.min(MOST_STEP, gap / 1000);
             sweepTime += dt;
-            const snap = fresh || gap > SEARCH_SNAP_MS;
+            const snap = fresh || (gap > SEARCH_SNAP_MS && !still);
             searchStep(dt, snap);
             faceTank(scene, n, dt);
             // every frame until the hangar is in the scene, so the look starts on the frame it shows (46, owner 2026-12-18: a dark blue
             // background for up to a second, fixed then for the 2027 square's looks only; every look since 2026-12-23)
             checkParts(scene, n);
-            writeLook(scene, n, snap);
+            writeLook(scene, n, snap, still);
             equipStep(scene, n);
             sizeStep(scene, n);
             droneApi?.fly(scene, n, now, dt);
@@ -4530,6 +4551,10 @@ startBox('lobby', (feature) => {
             },
             { passive: true },
         );
+        // away from the lobby itself only: from the garage or a battle, the lobby comes up later as always
+        feature.listen(document, 'visibilitychange', () => {
+            if (document.hidden && performance.now() - lobbyTickAt < LOBBY_TICK_MS) leftTab = true;
+        });
     }
 
     // Switched off: a show still waiting sends its equip now (its timers are gone, so it would wait for ever) and ends with its sound;

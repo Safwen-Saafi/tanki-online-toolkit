@@ -2224,11 +2224,12 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
 
     // The lobby (build-plan 26a, see blueprint/context/lobby-restyle-research.md). The game's hangar system has one per-frame update
     // (the one that draws its "Controls" debug window, with "Move camera" and "Disable tank rotation"); it gets a call to
-    // window.__kaspLobby.frame(this) as its first statement, so lobby.ts writes the camera and light before the game's own code in
-    // that update reads them. Every game name lobby.ts needs is read here from the game's code, each anchored on the game's own
-    // strings (its lateinit error texts "cameraComponent" and "platformMesh", the hangar's node names "cam0", "cam_t0" and "tnk_base",
-    // the ShadowSettings text and the renderer's "Depth bias: " console line) or on a code shape next to them, and the names two places
-    // give must agree. One missing or doubtful name skips the whole lobby: the game keeps its own lobby.
+    // window.__kaspLobby.frame(this,n) as its first statement (n = the seconds since its last tick), so lobby.ts writes the camera
+    // and light before the game's own code in that update reads them. Every game name lobby.ts needs is read here from the game's
+    // code, each anchored on the game's own strings (its lateinit error texts "cameraComponent" and "platformMesh", the hangar's
+    // node names "cam0", "cam_t0" and "tnk_base", the ShadowSettings text and the renderer's "Depth bias: " console line) or on a
+    // code shape next to them, and the names two places give must agree. One missing or doubtful name skips the whole lobby: the
+    // game keeps its own lobby.
     // How far after the start of the hangar's update its "Disable tank rotation" text may be.
     const LOBBY_UPDATE_RANGE = 2000;
     // The names patchLobby found, handed to lobby.ts once the patched bundle is about to run.
@@ -2255,7 +2256,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const [, cam, , , target, base, , z] = points;
         const wobbleCode = one(R`function\(t,n\)\{if\(t\.${N}\)\{t\.(${N})=${N}\(t\.\1,n\);var i=t\.\1,r=t\.(${N}),e=${N}\(\.3,i\)\+0;r\.(${N})=30\*Math\.sin\(e\);var u=t\.\2,s=${N}\(\.1,i\)\+\.3;u\.(${N})=30\*Math\.sin\(s\);var ${N}=t\.\2,${N}=${N}\(\.2,i\)\+\.6;${N}\.(${N})=30\*Math\.sin\(${N}\),${N}\(t\)\.(${N})\.${N}\(t\.(${N}),t\.\2\),${N}\(t\)\.${N}\(t\.(${N})\)\}\}`);
         if (wobbleCode === null || wobbleCode[5] !== z || wobbleCode[7] !== cam || wobbleCode[8] !== target) return skip('breathing');
-        const [, , wobble, x, y, , cameraPlace] = wobbleCode;
+        const [, breathTime, wobble, x, y, , cameraPlace] = wobbleCode;
         const light = one(R`"freeCameraEntity"\)\}function ${N}\(t\)\{t\.(${N})\(\)\.(${N})\(\)\.(${N})\.(${N})\.${N}\.${N}\(t\.(${N})\)\}function ${N}\(t,n\)\{var i=${N}\(t\)\.(${N});i\.(${N})=i\.\7\+n\}`);
         if (light === null || light[7] !== z) return skip('light direction');
         const [, world, renderer, lighting, key, lightDir, rotation] = light;
@@ -2286,7 +2287,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (fovCode === null || fovCode[2] !== cameraPlace) return skip('lens');
 
         const names: KaspLobbyNames = {
-            cam, target, base, platform, cameraComponent, wobble, lightDir, lampSpeed,
+            cam, target, base, platform, cameraComponent, wobble, breathTime, lightDir, lampSpeed,
             x, y, z, rotation, fov: fovCode[1],
             world, renderer,
             lighting, ambient, key, keyColour, keyStrength,
@@ -2295,7 +2296,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             shadow: shadowPlace[1], shadowCopy: shadowCopyCode[1], shadowFields,
         };
         const at = update.index + update[0].indexOf('{') + 1;
-        return { edits: [{ at, length: 0, text: 'window.__kaspLobby&&window.__kaspLobby.frame(this);' }], names };
+        return { edits: [{ at, length: 0, text: 'window.__kaspLobby&&window.__kaspLobby.frame(this,n);' }], names };
     }
 
     // The lobby's picture pass (build-plan 26f1). Its game names: the renderer's frame call that draws the whole picture (it keeps a
