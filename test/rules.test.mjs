@@ -133,7 +133,7 @@ test('every source file is imported by exactly one entry (core/box.ts by both)',
     // game_classes.ts (build-plan 34i), aim_marks.ts (39) and container_kinds.ts (47b) are plain data, imported by name wherever they
     // are used, so no entry
     // starts them
-    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_sky_pictures.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'containers_3d_show.ts', 'containers_3d_release.ts', ...Object.keys(ENTRIES)]);
+    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_sky_pictures.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'containers_3d_show.ts', 'containers_3d_release.ts', 'containers_3d_spot.ts', 'containers_3d_pace.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;
@@ -170,23 +170,28 @@ test('three.js is only in js/containers_3d.js, a module the page may import', ()
     for (const name of ['js/containers_3d.js', 'containers/*', 'containers/basis/*']) assert.ok(shared.includes(name), `${name} is not in web_accessible_resources`);
 });
 
+const KINDS = ['common', 'epic', 'legendary', 'rare'];
+const MODELS = KINDS.flatMap((kind) => [`${kind}-key.glb`, `${kind}.glb`]);
+
+// A .glb: a 12-byte head, then the JSON part (its length, its type, its text), then the binary part (8 bytes before its data).
+function readModel(name) {
+    const file = fs.readFileSync(path.join(EXTENSION, 'containers', name));
+    const jsonEnd = 20 + file.readUInt32LE(12);
+    return { file, model: JSON.parse(file.toString('utf8', 20, jsonEnd)), dataAt: jsonEnd + 8 };
+}
+
 // The browser refuses a packed picture whose width or height does not divide by 4, and the part is then drawn as a grey mirror or
 // flat black (seen on the owner's test page, 2026-12-19).
 test('the 3D containers and keys have no bad picture size and no tangents', () => {
-    const folder = path.join(EXTENSION, 'containers');
-    const models = fs.readdirSync(folder).filter((name) => name.endsWith('.glb'));
-    const kinds = ['common', 'epic', 'legendary', 'rare'];
-    assert.deepEqual(models.sort(), kinds.flatMap((kind) => [`${kind}-key.glb`, `${kind}.glb`]).sort());
+    const models = fs.readdirSync(path.join(EXTENSION, 'containers')).filter((name) => name.endsWith('.glb'));
+    assert.deepEqual(models.sort(), [...MODELS, ...MODELS.map((name) => `light-${name}`)].sort());
     const wrong = [];
     for (const name of models) {
-        const file = fs.readFileSync(path.join(folder, name));
-        // a .glb: a 12-byte head, then the JSON part (its length, its type, its text), then the binary part (8 bytes before its data)
-        const jsonEnd = 20 + file.readUInt32LE(12);
-        const model = JSON.parse(file.toString('utf8', 20, jsonEnd));
+        const { file, model, dataAt } = readModel(name);
         // the keys came with a list of only zeros here, which draws a model flat black (seen on the owner's test page, 2026-12-19)
         if (model.meshes.some((mesh) => mesh.primitives.some((part) => 'TANGENT' in part.attributes))) wrong.push(`${name} has a TANGENT list`);
         for (const picture of model.images) {
-            const at = jsonEnd + 8 + (model.bufferViews[picture.bufferView].byteOffset ?? 0);
+            const at = dataAt + (model.bufferViews[picture.bufferView].byteOffset ?? 0);
             const [width, height] = [file.readUInt32LE(at + 20), file.readUInt32LE(at + 24)];
             if (picture.mimeType !== 'image/ktx2' || width % 4 !== 0 || height % 4 !== 0) wrong.push(`${name} ${picture.name} ${picture.mimeType} ${width}x${height}`);
         }
@@ -197,9 +202,8 @@ test('the 3D containers and keys have no bad picture size and no tangents', () =
 // Drawn with the full shapes, four containers kept the owner's RTX 5060 at 95% (measured 2026-12-20), so each part brings a lighter one.
 test('every part of a 3D container has a lighter shape with the same materials', () => {
     const wrong = [];
-    for (const kind of ['common', 'epic', 'legendary', 'rare']) {
-        const file = fs.readFileSync(path.join(EXTENSION, 'containers', `${kind}.glb`));
-        const model = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12)));
+    for (const kind of KINDS) {
+        const { model } = readModel(`${kind}.glb`);
         const pieces = (node) => model.meshes[node.mesh].primitives;
         const triangles = (node) => pieces(node).map((piece) => model.accessors[piece.indices].count / 3);
         for (const part of model.nodes.filter((node) => node.mesh !== undefined && node.extras?.lod === undefined)) {
@@ -214,6 +218,28 @@ test('every part of a 3D container has a lighter shape with the same materials',
         }
     }
     assert.deepEqual(wrong, [], wrong.join('; '));
+});
+
+// The light containers (build-plan 50) move the same parts by the same names, so a light file is the full one with less in it.
+test('every light 3D file has the parts and materials of the full one, one shape a part, at most 12 MB together', () => {
+    const isLighter = (node) => node.extras?.lod !== undefined;
+    // each part as "its parent > its name: its materials"
+    const partsOf = (model) => {
+        const parentOf = (i) => model.nodes.find((node) => node.children?.includes(i))?.name ?? '';
+        const materials = (node) => (node.mesh === undefined ? [] : model.meshes[node.mesh].primitives.map((piece) => model.materials[piece.material].name));
+        return model.nodes.flatMap((node, i) => (isLighter(node) ? [] : [`${parentOf(i)} > ${node.name}: ${materials(node).sort().join()}`])).sort();
+    };
+    const triangles = (model) => model.meshes.flatMap((mesh) => mesh.primitives).reduce((sum, piece) => sum + model.accessors[piece.indices].count / 3, 0);
+    let size = 0;
+    for (const name of MODELS) {
+        const [full, light] = [readModel(name), readModel(`light-${name}`)];
+        assert.deepEqual(partsOf(light.model), partsOf(full.model), `light-${name}: other parts`);
+        assert.equal(light.model.nodes.filter(isLighter).length, 0, `light-${name} has a second shape`);
+        assert.equal(light.model.images.length, full.model.images.length, `light-${name}: other pictures`);
+        assert.ok(triangles(light.model) <= 100000, `light-${name}: ${triangles(light.model)} triangles`);
+        size += light.file.length;
+    }
+    assert.ok(size <= 12 * 1048576, `${(size / 1048576).toFixed(1)} MB`);
 });
 
 // The Containers screen's painted skies (scripts/sky-pictures/): the fourth channel is dust, so a packing that changes the numbers is no good.
@@ -434,6 +460,7 @@ test('the off-by-default switches are the same list in injector.ts and switches.
         return [...match[1].matchAll(/'([^']+)'/g)].map((key) => key[1]).sort();
     };
     assert.deepEqual(listIn('injector.ts'), listIn('modules/core/switches.ts'));
+    assert.ok(listIn('injector.ts').includes('kasp_containerslight'), 'only a player who asks for the light containers gets them');
 });
 
 // A comment that points to a file must point to one that is there: when the modules were grouped into folders, 42 comments kept

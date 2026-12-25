@@ -34,7 +34,7 @@ const bundle = await build({
     }],
 });
 fs.mkdirSync(path.join(folder, 'js'));
-fs.writeFileSync(path.join(folder, 'js/containers_3d.js'), 'export const openContainers = () => globalThis.stand.scene;\n');
+fs.writeFileSync(path.join(folder, 'js/containers_3d.js'), 'export const openContainers = (_base, _seated, _landed, pick) => (globalThis.stand.picks.push(pick), globalThis.stand.scene);\n');
 let pages = 0;
 
 const element = () => {
@@ -49,9 +49,9 @@ const later = () => {
 };
 const rest = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// the page with the Containers screen just opened. ready: what the 3D waits for. look: the saved one, hue: the game colour's (null: blue),
-// kind: the one the game opens on.
-async function open(t, { ready = Promise.resolve(), look = null, hue = null, kind = 'common', on = true } = {}) {
+// the page with the Containers screen just opened. ready: what the 3D waits for. look: the saved one, light: the switch for slow PCs,
+// hue: the game colour's (null: blue), kind: the one the game opens on.
+async function open(t, { ready = Promise.resolve(), look = null, light = false, hue = null, kind = 'common', on = true } = {}) {
     const marks = new Map([['data-kasp-lobby-ui', ''], ['data-kasp-containers-base', pathToFileURL(path.join(folder, 'containers/')).href]]);
     const calls = [];
     const planets = later();
@@ -59,6 +59,7 @@ async function open(t, { ready = Promise.resolve(), look = null, hue = null, kin
     let frames = [];
     const nothing = () => {};
     const stand = {
+        picks: [], // how the room was asked for
         scene: {
             canvas: element(),
             ready,
@@ -68,6 +69,7 @@ async function open(t, { ready = Promise.resolve(), look = null, hue = null, kin
             drop: (kind) => calls.push(`drop ${kind}`),
             showKeys: () => calls.push('keys'),
             loaded: (done) => calls.push(`loaded ${done}`),
+            due: () => true,
             draw: () => calls.push('draw'),
             keyBusy: () => false,
             standing: () => false,
@@ -95,7 +97,7 @@ async function open(t, { ready = Promise.resolve(), look = null, hue = null, kin
     const tile = element();
     const made = [];
     const make = () => (made.push(element()), made.at(-1));
-    const own = { stand, __kaspPage: { isOn: () => on, choice: () => look, language: () => 'EN' }, window: globalThis, document: { documentElement: root, createElement: make, querySelector: () => null, querySelectorAll: () => [tile] }, getComputedStyle: () => ({ backgroundImage: 'none' }) };
+    const own = { stand, __kaspPage: { isOn: (key) => (key === 'kasp_containerslight' ? light : on), choice: () => look, language: () => 'EN' }, window: globalThis, document: { documentElement: root, createElement: make, querySelector: () => null, querySelectorAll: () => [tile] }, getComputedStyle: () => ({ backgroundImage: 'none' }) };
     for (const [name, value] of Object.entries(own)) {
         const was = Object.getOwnPropertyDescriptor(globalThis, name);
         Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
@@ -183,7 +185,16 @@ test('the first view is that of the picked look and game colour, and the first c
         [{ look: 'fluid', kind: 'epic', hue: 275 }, 'view-fluid-common-275.webp'],
         [{ look: 'fluid', kind: 'rare' }, 'view-fluid-common-208.webp'],
         [{ kind: 'rare' }, 'view-eclipse-common.webp'],
-    ]) assert.deepEqual((await open(t, pick)).atOnce, [file]);
+    ]) for (const light of [false, true]) assert.deepEqual((await open(t, { ...pick, light })).atOnce, [file]);
+});
+
+test('the switch for slow PCs goes with every look, and only it makes the containers light', async (t) => {
+    for (const look of [null, 'fluid', 'space', 'light']) {
+        for (const light of [false, true]) {
+            await open(t, { look, light });
+            assert.deepEqual(globalThis.stand.picks, [{ hue: null, look: look === null || look === 'light' ? 'eclipse' : look, light }]);
+        }
+    }
 });
 
 test('with the 3D off, or failed, no first view stands there', async (t) => {
@@ -205,4 +216,25 @@ test('a screen drawn anew while the 3D starts gets the first view too', async (t
     link.show(box);
     assert.match(inside, /view-space-common\.webp$/);
     assert.deepEqual(views(), []);
+});
+
+test('a frame the scene leaves out is not drawn, and the next one is asked for all the same; while loading it is told to hurry', async (t) => {
+    const { calls, models, planets, run, shown } = await open(t, { light: true });
+    const asked = [];
+    let due = true;
+    globalThis.stand.scene.due = (time, front, busy) => (asked.push([front, busy]), due);
+    run(3);
+    assert.deepEqual(asked.at(-1), ['common', true]);
+    models.resolve();
+    planets.resolve([]);
+    await shown;
+    run(2);
+    assert.deepEqual(asked.at(-1), ['common', false]);
+    due = false;
+    calls.length = asked.length = 0;
+    run(5);
+    assert.deepEqual([calls, asked.length], [[], 5]);
+    due = true;
+    run(1);
+    assert.ok(calls.includes('draw'));
 });

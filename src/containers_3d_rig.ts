@@ -151,6 +151,8 @@ export interface Rig {
     readonly jolt: (strength: number) => void;
     // the lid is down, at rest and locked
     readonly isShut: () => boolean;
+    // the lid, open or shut, its latches and its handles are still
+    readonly resting: () => boolean;
     // how long after open() the lid starts to swing (s): its latches turn first
     readonly unlockS: number;
     // one step of dt seconds
@@ -305,6 +307,7 @@ export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
             if (wanted === 0 && latches.length === 0) speed += LID_JUMP * strength;
             for (const h of handles) h.speed += HANDLE_JUMP * strength * h.feel;
         },
+        resting: () => Math.abs(opened - wanted) < 0.002 && Math.abs(speed) < 0.02 && latches.every((l) => l.open === wanted) && handles.every((h) => h.angle < 0.01),
         isShut: () => wanted === 0 && lidDown() && latches.every((l) => l.open === 0),
         unlockS: latches.length === 0 ? 0 : LATCH_S + LATCH_DELAY_S * (latches.length - 1),
         move(dt) {

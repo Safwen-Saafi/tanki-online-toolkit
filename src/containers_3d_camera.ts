@@ -87,6 +87,8 @@ export interface Flyer extends Omit<View, 'under'> {
     readonly done: () => number;
     // how far the view is turned and tilted from the usual one (radians); nothing on the way to another container
     readonly away: () => { readonly turn: number; readonly tilt: number };
+    // no flight, no hand on it, and what was turned or zoomed has come to rest
+    readonly resting: () => boolean;
 }
 
 // spots: where the containers stand in this look (the room has its own)
@@ -195,6 +197,7 @@ export function buildFlyer(first: ContainerKind, spots: Spots = SPOTS): Flyer {
         },
         done: () => (flight === null || flight.back ? 1 : flight.time / flight.long),
         away,
+        resting: () => flight === null && !held && [turn, tilt, zoom].every((part) => Math.abs(part.to - part.at) < 0.0005 && Math.abs(part.speed) < 0.005),
         hold() {
             held = true;
             spin.turn = spin.tilt = 0;

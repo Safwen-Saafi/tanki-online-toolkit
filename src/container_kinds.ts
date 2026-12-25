@@ -20,6 +20,11 @@ export const ROOM_HUES = [BLUE_HUE, 330, 275, 345, 170, 30] as const;
 export const viewFile = (look: ContainersLook, hue: number | null): string => `view-${look}-${OPENS_ON}${look === 'fluid' ? `-${hue ?? BLUE_HUE}` : ''}.webp`;
 export const containersLookOf = (saved: string | null): ContainersLook => CONTAINERS_LOOKS.find((look) => look === saved) ?? CONTAINERS_LOOK_FALLBACK;
 
+// The switch for slow PCs (build-plan 50, owner 2026-12-24, off by default), read each time the screen opens; it goes with any look:
+// smaller files for the containers and their keys, a painted shadow, no mirror in the floor, a smaller drawing and fewer frames
+// (containers_3d.ts), before the look's own background. Only the player turns it on, nothing checks his PC (owner's rule).
+export const LIGHT_CONTAINERS_KEY = 'kasp_containerslight';
+
 // The switch that joins the same rewards on one card at the end of an opening (owner 2026-12-22, on by default; container_show.ts).
 export const JOIN_CARDS_KEY = 'kasp_joincards';
 

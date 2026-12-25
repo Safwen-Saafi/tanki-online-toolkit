@@ -29,10 +29,12 @@ const FRAME = 1 / 60;
 const rad = (degrees) => (degrees * Math.PI) / 180;
 
 // built: what compileAsync gives back. broken: a material whose program the graphics card refused.
-function room(look, { built = async () => {}, broken = () => false } = {}) {
+function room(look, { light = false, built = async () => {}, broken = () => false } = {}) {
     const drawn = [];
     const given = [];
     let target = null;
+    let cut = null;
+    let cutting = false;
     const renderer = {
         capabilities: { getMaxAnisotropy: () => 1 },
         shadowMap: { autoUpdate: true },
@@ -44,16 +46,18 @@ function room(look, { built = async () => {}, broken = () => false } = {}) {
         xr: {},
         coordinateSystem: 2000, // WebGL's
         clear() {},
+        setScissor: (...box) => (cut = box),
+        setScissorTest: (on) => (cutting = on),
         compile() {},
         compileAsync: (scene) => built(scene),
         initTexture: (texture) => given.push(texture),
         getContext: () => ({ LINK_STATUS: 'linked', getProgramParameter: (program, name) => name === 'linked' && !program.broken }),
         properties: { get: (material) => ({ currentProgram: { program: { broken: broken(material) } } }) },
-        render: (scene, camera) => drawn.push({ scene, shadows: renderer.shadowMap.autoUpdate, at: camera.position.clone(), onScreen: target === null }),
+        render: (scene, camera) => drawn.push({ scene, shadows: renderer.shadowMap.autoUpdate, at: camera.position.clone(), onScreen: target === null, seen: !cutting || cut[2] * cut[3] > 0 }),
     };
-    const stage = buildRoom(renderer, 'base/', { hue: null, look });
+    const stage = buildRoom(renderer, 'base/', { hue: null, look, light });
     stage.size(1920, 1080);
-    const nameOf = (scene) => CONTAINER_KINDS.find((kind) => stage.scene(kind) === scene) ?? (scene === stage.scenes[0] ? 'sky' : scene === stage.scenes[1] ? 'floor' : 'other');
+    const nameOf = (scene) => CONTAINER_KINDS.find((kind) => stage.scene(kind) === scene) ?? (scene === stage.scenes.at(-5) ? 'floor' : scene === stage.scenes.at(-6) ? 'sky' : 'other');
     return { stage, drawn, given, nameOf };
 }
 
@@ -118,6 +122,176 @@ test('only the container in front is drawn, once it fell, over the sky and the f
         assert.ok(!solid.material.alphaHash && solid.material.opacity === 1, 'it does not fade');
     }
     assert.deepEqual(CONTAINER_KINDS.filter((kind) => stage.slots[kind].visible), ['epic']);
+});
+
+// The switch for slow PCs (build-plan 50), which goes with every look: both rooms of a look, with the light containers and without.
+const LOOKS = ['eclipse', 'fluid', 'space'];
+const SKIES = { eclipse: ['clouds'], fluid: [], space: ['milky', 'nebulae'] };
+const both = (look) => [room(look, { light: true }).stage, room(look).stage];
+for (const look of LOOKS) test(`a frame of the ${look} look with the light containers is what is behind them and the one in front, with no mirror and no shadow`, async () => {
+    read.length = 0;
+    let built = 0;
+    const { stage, drawn, given, nameOf } = room(look, { light: true, built: async () => built++ });
+    await stage.ready;
+    const [skies, behind] = [SKIES[look], look === 'fluid' ? ['floor'] : ['sky', 'floor']];
+    assert.deepEqual([read, given.length, drawn, built, inRam.size], [skies.flatMap((name) => [0, 1, 2, 3, 4, 5].map((side) => `base/sky-${name}-${side}.webp`)), skies.length, [], behind.length + 1, 0], "the look's own sky, out of RAM; the programs of what is behind and of the painted shadow");
+    assert.deepEqual(await stage.planets(), []);
+    built = drawn.length = 0;
+    assert.deepEqual(stage.scenes.map(nameOf), [...behind, ...CONTAINER_KINDS]);
+    for (const scene of stage.scenes) {
+        scene.traverse((part) => assert.ok(!(part.isLight && part.castShadow) && !part.material?.isShadowMaterial, `${part.type} has to do with a shadow`));
+    }
+    stage.arrive('rare');
+    stage.move(FRAME, 'rare');
+    await stage.warm('rare', stage.slots.rare, false);
+    assert.ok(drawn.splice(0).every(({ scene }) => scene.children.length === 0), 'only an empty drawing ahead of it');
+    assert.equal(built, 1, 'one program a material, as there is no mirror');
+    stage.first('rare');
+    assert.deepEqual(drawn.splice(0).map(({ scene, seen }) => [nameOf(scene), seen]), [['rare', false]], 'handed to the graphics card without a pixel of it');
+    const seen = () => drawn.splice(0).map(({ scene, onScreen, seen: there }) => `${onScreen && there ? '' : 'not on the screen '}${nameOf(scene)}`);
+    stage.render(FRAME, new Map(), () => false);
+    assert.deepEqual(seen(), behind, 'nothing fell yet');
+    stage.render(FRAME, new Map(CONTAINER_KINDS.map((kind) => [kind, 5])), () => false);
+    assert.deepEqual(seen(), [...behind, 'rare']);
+    let gone = 0;
+    for (const texture of given) texture.addEventListener('dispose', () => gone++);
+    stage.free();
+    assert.equal(gone, skies.length, 'the sky leaves the graphics card');
+});
+
+for (const look of LOOKS) test(`behind the light containers the ${look} look shows what it does behind the full ones, moving too, but for their mirror in the floor`, async () => {
+    const [light, full] = both(look);
+    for (const stage of [light, full]) await stage.planets();
+    const parts = (stage) => stage.scenes.slice(0, -4).flatMap((scene) => scene.children);
+    const mirrors = parts(full).filter(({ material }) => material.uniforms.strength !== undefined && material.uniforms.seen !== undefined);
+    assert.equal(mirrors.length, 1);
+    const [here, there] = [parts(light), parts(full).filter((part) => !mirrors.includes(part))];
+    const drawing = (all) => all.map(({ material, geometry, renderOrder }) => [material.vertexShader + material.fragmentShader, geometry.type, renderOrder]);
+    assert.deepEqual(drawing(here), drawing(there));
+    assert.equal(here.length, { eclipse: 4, fluid: 1, space: here.length }[look]);
+    assert.equal(here.filter((part) => planetsIn(codeOf(part)).length > 0).length, look === 'space' ? 4 : 0);
+    // the numbers the shaders get, but the pictures
+    const numbers = (all) => all.map(({ visible, material: { uniforms } }) => Object.fromEntries([['visible', visible], ...Object.entries(uniforms).filter(([, { value }]) => value?.isTexture !== true).map(([name, { value }]) => [name, JSON.stringify(value)])]));
+    const since = new Map(CONTAINER_KINDS.map((kind) => [kind, 5]));
+    const moments = [];
+    for (const stage of [light, full]) {
+        stage.arrive('common');
+        stage.loaded(true);
+    }
+    for (let i = 0; i < 240; i++) {
+        for (const stage of [light, full]) {
+            stage.move(FRAME, i < 60 ? 'common' : 'epic', i > 200);
+            stage.render(FRAME, since, (kind) => i > 180 && kind === 'epic');
+        }
+        // at4: where the mirror is, which only the full ones have
+        const [mine, theirs] = [numbers(here), numbers(there)].map((all) => all.map(({ at4, ...rest }) => rest));
+        assert.deepEqual(mine, theirs, `frame ${i}`);
+        moments.push(JSON.stringify(mine));
+    }
+    assert.equal(new Set(moments.slice(120, 180)).size, 60, 'it moves, at rest too');
+});
+
+// the dark spot under a container
+const spotOf = (stage, kind) => {
+    const spots = stage.scene(kind).children.filter((part) => part.isMesh);
+    assert.equal(spots.length, 1);
+    return spots[0];
+};
+for (const look of LOOKS) test(`the ${look} look: the painted shadow of a light container comes as it comes down, with the soft shadow of the floor, and goes with it`, () => {
+    const [light, full] = both(look);
+    const shadow = (stage, kind) => spotOf(stage, kind).material.uniforms.much.value;
+    // of all four, as the floor has them (pools: x, z, floor, shadow; the room's state: lit, shadow)
+    const { pools, state } = full.scenes.at(-5).children[0].material.uniforms;
+    const floorsOwn = () => (look === 'fluid' ? state.value.map((one) => one.y) : pools.value.map((pool) => pool.w));
+    const since = new Map();
+    const frame = (kind) => {
+        for (const stage of [light, full]) {
+            stage.move(FRAME, kind);
+            stage.render(FRAME, since, () => false);
+        }
+        const now = CONTAINER_KINDS.map((one) => shadow(light, one));
+        assert.deepEqual(now, floorsOwn());
+        return Object.fromEntries(CONTAINER_KINDS.map((one, i) => [one, now[i]]));
+    };
+    for (const stage of [light, full]) stage.arrive('common');
+    assert.equal(frame('common').common, 0, 'nothing fell yet');
+    since.set('common', 0.1);
+    assert.equal(frame('common').common, 0, 'still high above the floor');
+    since.set('common', 0.3);
+    const falling = frame('common').common;
+    assert.ok(falling > 0 && falling < 1, `${falling}`);
+    since.set('common', 5);
+    assert.equal(frame('common').common, 1);
+    since.set('rare', 0);
+    assert.equal(frame('rare').common, 1, 'it stays with the container the camera leaves');
+    for (let i = 0; i < 90; i++) frame('rare');
+    since.set('rare', 5);
+    assert.deepEqual(frame('rare'), { common: 0, rare: 1, epic: 0, legendary: 0 });
+});
+
+test('the painted shadow of a light container lies flat on the floor under the lights that are added, and holds nothing up', () => {
+    const { stage } = room('eclipse', { light: true });
+    for (const kind of CONTAINER_KINDS) {
+        const spot = spotOf(stage, kind);
+        const { array } = spot.geometry.getAttribute('position');
+        assert.ok(array.every((value, i) => i % 3 !== 1 || Math.abs(value) < 1e-9), 'at the height of the floor');
+        assert.ok(spot.position.length() === 0 && spot.material.transparent && spot.material.depthTest && !spot.material.depthWrite);
+        const others = [];
+        stage.scene(kind).traverse((part) => part.material !== undefined && part !== spot && others.push(part.renderOrder));
+        assert.ok(others.every((order) => order > spot.renderOrder));
+    }
+});
+
+for (const look of LOOKS) test(`the ${look} look with the light containers: the camera does not drift with the mouse, and says when it moves`, () => {
+    const [light, full] = both(look);
+    const seen = [light, full].map((stage) => {
+        stage.arrive('common');
+        stage.move(FRAME, 'common', false);
+        const before = stage.camera('common').position.clone();
+        stage.mouse(0.5, 0.5);
+        for (let i = 0; i < 60; i++) stage.move(FRAME, 'common', false);
+        return stage.camera('common').position.distanceTo(before);
+    });
+    assert.ok(seen[0] === 0 && seen[1] > 0.1, `${seen}`);
+    assert.equal(light.moving(), false);
+    const until = (what, kind = 'common', opening = false) => {
+        assert.equal(light.moving(), true, `${what}: at once`);
+        let frames = 0;
+        for (; light.moving() && frames < 300; frames++) light.move(FRAME, kind, opening);
+        const before = light.camera(kind).position.clone();
+        light.move(FRAME, kind, opening);
+        assert.ok(frames < 300 && light.camera(kind).position.distanceTo(before) < 0.002, `${what}: ${frames} frames, then ${light.camera(kind).position.distanceTo(before)} m`);
+    };
+    light.move(FRAME, 'epic', false);
+    until('a flight', 'epic');
+    light.view.zoom(-300);
+    until('the wheel', 'epic');
+    light.view.hold();
+    assert.equal(light.moving(), true, 'a hand on it');
+    light.view.turn(300, 0, FRAME);
+    light.view.letGo(false);
+    until('let go, it runs on', 'epic');
+    light.view.back();
+    until('back', 'epic');
+    for (let i = 0; i < 120; i++) light.move(FRAME, 'epic', true);
+    assert.equal(light.moving(), true, 'the container faces the player');
+    until('and turns back', 'epic');
+});
+
+for (const look of LOOKS) test(`the ${look} look has the same camera with the light containers, at rest, on a flight, turned and as the container faces the player`, () => {
+    const [light, full] = both(look);
+    const same = (what) => {
+        for (const kind of CONTAINER_KINDS) assert.deepEqual(light.camera(kind).matrixWorld.toArray(), full.camera(kind).matrixWorld.toArray(), `${what}: ${kind}`);
+    };
+    const each = (work) => [light, full].forEach(work);
+    each((stage) => stage.arrive('common'));
+    for (const [what, kind, opening] of [['at rest', 'common', false], ['on a flight', 'epic', false], ['facing', 'epic', true]]) {
+        for (let i = 0; i < 40; i++) each((stage) => stage.move(FRAME, kind, opening));
+        same(what);
+    }
+    each((stage) => stage.view.turn(-200, 60, FRAME));
+    for (let i = 0; i < 40; i++) each((stage) => stage.move(FRAME, 'epic', false));
+    same('turned');
 });
 
 test('on a usual screen the container left behind is out of sight before it is put away', () => {

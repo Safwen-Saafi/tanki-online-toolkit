@@ -54,7 +54,7 @@ export async function firstViews(root) {
                     eye = { projection: camera.projectionMatrix.toArray(), view: camera.matrixWorld.clone().invert().toArray() };
                 },
             };
-            stage = buildRoom(renderer, '', { hue, look });
+            stage = buildRoom(renderer, '', { hue, look, light: false });
             await stage.ready;
             stage.size(WIDE, HIGH);
             stage.arrive(OPENS_ON);

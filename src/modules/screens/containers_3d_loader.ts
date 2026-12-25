@@ -32,7 +32,7 @@
 // src/container_show.ts shows the server's rewards.
 import { containerShow, openAmount } from '../../container_show';
 import { containerSounds } from '../../container_sounds';
-import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, nearFirst, OPENS_ON, tabKeyCount, viewFile } from '../../container_kinds';
+import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, LIGHT_CONTAINERS_KEY, nearFirst, OPENS_ON, tabKeyCount, viewFile } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
@@ -208,6 +208,7 @@ startBox('containers-3d', (feature) => {
         }
         // asked for before the drawing: a drawing that keeps failing then switches this box off, and the game's pictures come back
         nextFrame = feature.frame(frame);
+        if (!scene.due(time, picked, loadingAll() || rewardShow.on() || hold.busy())) return;
         standView(false); // the room was on the page with the last picture
         const dt = Math.min((time - lastFrame) / 1000, 0.05);
         lastFrame = time;
@@ -584,12 +585,13 @@ startBox('containers-3d', (feature) => {
         source.start(0, THUD_HIT_S);
     }
 
-    // The room in the game colour (the two variables the injector writes once at start), in the look picked in the settings.
+    // The room in the game colour (the two variables the injector writes once at start), in the look picked in the settings, and whether the containers are the light ones.
     function roomPick(): RoomPick {
         const hue = Number.parseFloat(root.style.getPropertyValue('--kasp-theme-hue'));
         return {
             hue: root.style.getPropertyValue('--kasp-theme-strength').trim() === '1' && Number.isFinite(hue) ? hue : null,
             look: containersLookOf(window.__kaspPage?.choice(CONTAINERS_LOOK_KEY) ?? null),
+            light: window.__kaspPage?.isOn(LIGHT_CONTAINERS_KEY) ?? false,
         };
     }
 
