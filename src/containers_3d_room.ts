@@ -12,6 +12,9 @@
 // stands in the middle of a side of the room of its own (ROOM_SPOTS, his ask). The floor mirrors that light. Its falls, keys and lids are
 // the others'. (A fluid wall, a void painted on the wall and a void gate came between; the fluid wall and the void gate are parked in
 // blueprint/history/research.)
+// With the light containers (build-plan 50, a switch for slow PCs) every look keeps its background and its floor (owner 2026-12-24: the 3D
+// background, not a still picture), but there is no mirror in the floor and there are no shadow maps: each container in sight is drawn once
+// a frame, over a painted shadow (containers_3d_spot.ts). The camera, the falls, the keys and the lids are the same.
 // How it is drawn (owner's speed review 2026-12-20: the first page kept an RTX 5060 at 95%): the universe and the floor have scenes of their
 // own, and so has each container, in its own place's frame, with only its own two lamps and its shadow on the floor. Only the containers in
 // sight are drawn; the floor's faint mirror of them is a pass of its own; a container's shadow is drawn again only while something of it
@@ -32,6 +35,7 @@ import {
     Mesh,
     NearestFilter,
     PerspectiveCamera,
+    Plane,
     PlaneGeometry,
     Raycaster,
     Scene,
@@ -44,7 +48,7 @@ import {
     Vector4,
     WebGLRenderTarget,
 } from 'three';
-import type { WebGLRenderer } from 'three';
+import type { Object3D, WebGLRenderer } from 'three';
 import { BLUE_HUE, CONTAINER_KINDS } from './container_kinds';
 import type { ContainerKind, ContainersLook } from './container_kinds';
 import { buildFlyer, LENS, NEAR, ROOM_SPOTS, shortWay, SPOTS, UP } from './containers_3d_camera';
@@ -54,6 +58,7 @@ import { buildSpace, ECLIPSES, NOISE } from './containers_3d_space';
 import type { Sun } from './containers_3d_space';
 import { AIM, atScreen, buildFacing, CAM_YAW, facing, KEY_AT, KEY_DOWN, KEY_RIGHT, MIDDLE, RIM_AT } from './containers_3d_stage';
 import type { Stage } from './containers_3d_stage';
+import { buildSpot } from './containers_3d_spot';
 
 const rad = MathUtils.degToRad;
 const UP_AXIS = new Vector3(0, 1, 0);
@@ -88,10 +93,12 @@ const FLOOR = 14; // m: the floor reaches this far across
 // m: the floor round a container is whole this far from its spot, and gone into the stars this far
 const POOL = { whole: 0.9, gone: 3.3 };
 
-// The room's colour: the game colour's hue (degrees), null for the game's own blue. look: the eclipse, the room with its fluid doorways or the space look.
+// The room's colour: the game colour's hue (degrees), null for the game's own blue. look: the eclipse, the room with its fluid doorways or
+// the space look. light: the light containers, for slow PCs.
 export interface RoomPick {
     readonly hue: number | null;
     readonly look: ContainersLook;
+    readonly light: boolean;
 }
 // the fire of each container's sun, as the screen shows it
 const FIRES: Readonly<Record<ContainerKind, readonly [number, number, number]>> = { common: [0.46, 1, 0.2], rare: [0, 0.83, 1], epic: [1, 0.42, 0.06], legendary: [1, 0.8, 0] };
@@ -361,6 +368,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
     const tone = new Color().setHSL((pick.hue ?? BLUE_HUE) / 360, 0.95, 0.62);
     const room = pick.look === 'fluid';
     const planets = pick.look === 'space';
+    const { light } = pick;
     // where the containers stand: in the room each on a side of its own
     const spots = room ? ROOM_SPOTS : SPOTS;
     const suns: Readonly<Record<ContainerKind, Sun>> = { common: sunOf(spots, 'common'), rare: sunOf(spots, 'rare'), epic: sunOf(spots, 'epic'), legendary: sunOf(spots, 'legendary') };
@@ -387,7 +395,8 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
 
     const pools = CONTAINER_KINDS.map((kind) => new Vector4(...spots[kind].at, 0, 0));
     const ground = new PlaneGeometry(FLOOR, FLOOR).rotateX(-Math.PI / 2);
-    const mirrored = new WebGLRenderTarget(1280, 720, { type: HalfFloatType, samples: 2 });
+    // the containers' mirror in the floor, which draws each of them a second time: not the light ones
+    const mirrored = light ? null : new WebGLRenderTarget(1280, 720, { type: HalfFloatType, samples: 2 });
     const mirrorCamera = new PerspectiveCamera();
     const inMirror = new Matrix4();
     const onFloor = { at4: { value: inMirror }, pools: { value: pools } };
@@ -431,7 +440,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
             fragmentShader: floorFragment(space.planets.length === 0),
         }),
     );
-    const mirror = new Mesh(
+    const mirror = mirrored === null ? null : new Mesh(
         ground,
         new ShaderMaterial({
             transparent: true,
@@ -442,7 +451,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
         }),
     );
     const floor = new Scene();
-    [floorTop, mirror].forEach((part, i) => {
+    [floorTop, ...(mirror === null ? [] : [mirror])].forEach((part, i) => {
         part.renderOrder = i;
         part.frustumCulled = false;
         part.position.y = 0.001;
@@ -450,7 +459,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
     });
 
     // The four shadows are drawn one after another and each clears it first, so one depth buffer does for all (16 MB, not 64).
-    const shadowDepth = new DepthTexture(SHADOW_DETAIL, SHADOW_DETAIL);
+    const shadowDepth = light ? null : new DepthTexture(SHADOW_DETAIL, SHADOW_DETAIL);
 
     // A container's own scene, in the frame of its own place, where the camera at rest stands the same way for each: so its key, its
     // keyhole and its rewards need to know nothing of the room. into: from the room into that frame.
@@ -466,21 +475,26 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
         rim.position.copy(RIM_AT);
         // the eclipse behind it lights its edges in its colour
         rim.color.setRGB(...FIRES[kind]).lerp(new Color(0xffffff), 0.35);
-        key.castShadow = true;
-        key.shadow.bias = -0.0004;
-        key.shadow.mapSize.set(SHADOW_DETAIL, SHADOW_DETAIL);
-        // as three.js makes it, but for the depth buffer
-        key.shadow.map = new WebGLRenderTarget(SHADOW_DETAIL, SHADOW_DETAIL, { minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: shadowDepth });
-        Object.assign(key.shadow.camera, { near: 1, far: 9 });
-        key.shadow.autoUpdate = false;
-        key.shadow.needsUpdate = true;
         const ground = new Mesh(new PlaneGeometry(5, 5), new ShadowMaterial({ opacity: SHADOW, depthWrite: false }));
-        ground.rotation.x = -Math.PI / 2;
-        ground.receiveShadow = true;
+        if (shadowDepth !== null) {
+            key.castShadow = true;
+            key.shadow.bias = -0.0004;
+            key.shadow.mapSize.set(SHADOW_DETAIL, SHADOW_DETAIL);
+            // as three.js makes it, but for the depth buffer
+            key.shadow.map = new WebGLRenderTarget(SHADOW_DETAIL, SHADOW_DETAIL, { minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: shadowDepth });
+            Object.assign(key.shadow.camera, { near: 1, far: 9 });
+            key.shadow.autoUpdate = false;
+            key.shadow.needsUpdate = true;
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            own.add(ground);
+        }
+        const painted = light ? buildSpot() : null;
+        if (painted !== null) own.add(painted.mesh);
         const show = buildShow();
         const lamps = new Group();
         lamps.add(key, key.target, rim, rim.target);
-        own.add(new HemisphereLight(0xdfe6ff, 0x2a1f35, 0.1), lamps, ground, slot, show.group);
+        own.add(new HemisphereLight(0xdfe6ff, 0x2a1f35, 0.1), lamps, slot, show.group);
         return {
             kind,
             at: new Vector3(spot.at[0], 0, spot.at[1]),
@@ -493,6 +507,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
             key,
             rim,
             ground,
+            painted,
             show,
             camera: new PerspectiveCamera(),
             box: new Box3(new Vector3(spot.at[0] - BOX.half, 0, spot.at[1] - BOX.half), new Vector3(spot.at[0] + BOX.half, BOX.high, spot.at[1] + BOX.half)),
@@ -591,6 +606,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
     }
 
     function drawMirror(seen: readonly Place[]): void {
+        if (mirror === null) return;
         mirror.visible = seen.length > 0;
         if (!mirror.visible) return;
         const at = camera.position;
@@ -618,7 +634,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
 
     // The space look's planets, over the floor and under the containers' mirror. Their programs take the longest by far, so nothing but the
     // first container's fall waits for them (owner 2026-12-23). Then each is drawn once: its first drawing would hold up that fall, and the
-    // next frame clears it before it is seen.
+    // next frame, never left out (containers_3d.ts), clears it before it is seen.
     async function buildPlanets(): Promise<readonly ContainerKind[]> {
         const ones = space?.planets ?? [];
         if (ones.length === 0) return [];
@@ -645,6 +661,21 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
     }
 
     const here = (kind: ContainerKind): boolean => kind === front && flyer.done() >= FALL_FROM;
+
+    // three.js learns that a plane cuts a material only as it draws it, and builds programs ahead for what it drew last: the key's were never
+    // the right ones, and the page stood still while its first drawing built them (126 ms for a light one, 2026-12-24). So before it is
+    // asked it draws nothing, with a plane over everything or with none.
+    const nothing = new Scene();
+    function buildAhead(cut: boolean, model: Object3D, from: PerspectiveCamera, own: Scene): Promise<unknown> {
+        const draw = (planes: Plane[]): void => {
+            renderer.clippingPlanes = planes;
+            renderer.render(nothing, camera);
+        };
+        draw(cut ? [new Plane()] : []);
+        const built = renderer.compileAsync(model, from, own);
+        if (cut) draw([]);
+        return built;
+    }
 
     return {
         slots: { common: places.common.slot, rare: places.rare.slot, epic: places.epic.slot, legendary: places.legendary.slot },
@@ -675,8 +706,12 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
         },
         close: (kind) => kind === front && (flyer.zoomed() || flyer.pose.far < 0.85 * NEAR),
         fine: (kind) => Math.hypot(places[kind].at.x - camera.position.x, AIM - camera.position.y, places[kind].at.z - camera.position.z) < FINE,
-        // the universe's and the floor's own programs, built beside the page's work
-        ready: Promise.all([space?.ready, renderer.compileAsync(floor, camera)]),
+        // the universe's and the floor's own programs, built beside the page's work, and the light containers' shadow (one for all four)
+        ready: Promise.all([
+            space?.ready,
+            renderer.compileAsync(floor, camera),
+            places.common.painted === null ? null : renderer.compileAsync(places.common.painted.mesh, camera, places.common.scene),
+        ]),
         planets: buildPlanets,
         surround(light) {
             for (const one of all) one.scene.environment = light;
@@ -702,6 +737,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
             aim(0);
         },
         mouse(right, below) {
+            if (light) return; // it would move the camera all the time, and at rest only 30 frames a second are drawn (containers_3d_pace.ts)
             mouse.x = right;
             mouse.y = below;
         },
@@ -720,24 +756,36 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
             aim(dt);
         },
         away: (kind) => (kind === front ? 0 : 1),
+        moving: () => !flyer.resting() || straight.done() > 0.001,
         here,
         home: (kind) => places[kind].home.clone(),
         // a material has one program for the screen and another for the mirror's picture
-        async warm(kind, model) {
+        async warm(kind, model, cut) {
             const { scene: own, camera: from } = places[kind];
-            renderer.setRenderTarget(mirrored);
-            const reflected = renderer.compileAsync(model, from, own);
-            renderer.setRenderTarget(null);
-            await reflected;
-            await renderer.compileAsync(model, from, own);
+            if (mirrored !== null) {
+                renderer.setRenderTarget(mirrored);
+                const reflected = buildAhead(cut, model, from, own);
+                renderer.setRenderTarget(null);
+                await reflected;
+            }
+            await buildAhead(cut, model, from, own);
         },
         first(kind) {
             const one = places[kind];
-            // drawn into the mirror's picture, which the next drawing clears
             one.slot.visible = true;
-            renderer.setRenderTarget(mirrored);
-            renderer.render(one.scene, one.camera);
-            renderer.setRenderTarget(null);
+            if (mirrored === null) {
+                // drawn with not one pixel of the screen to draw on; it empties the canvas all the same, so the next frame is never left out
+                // (containers_3d.ts)
+                renderer.setScissor(0, 0, 0, 0);
+                renderer.setScissorTest(true);
+                renderer.render(one.scene, one.camera);
+                renderer.setScissorTest(false);
+            } else {
+                // drawn into the mirror's picture, which the next drawing clears
+                renderer.setRenderTarget(mirrored);
+                renderer.render(one.scene, one.camera);
+                renderer.setRenderTarget(null);
+            }
             one.slot.visible = one.shown;
         },
         render(dt, since, open) {
@@ -754,6 +802,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
                 // its floor softly comes and goes; its soft shadow closes as it comes down
                 one.pool.z += ((one.shown ? 1 : 0) - one.pool.z) * near(5);
                 one.pool.w = !one.shown ? 0 : Math.min(1, Math.max(0, ((fallen ?? 0) - 0.2) / 0.21)) ** 2;
+                one.painted?.show(one.pool.w);
                 // its key and its lid come to rest a little after the camera has left
                 one.lively = one.kind === front || (fallen !== undefined && fallen < 2) ? 2.5 : Math.max(0, one.lively - dt);
                 if (one.lively > 0) one.key.shadow.needsUpdate = true;
@@ -786,7 +835,7 @@ export function buildRoom(renderer: WebGLRenderer, base: string, pick: RoomPick)
         },
         free() {
             space?.free();
-            mirrored.dispose();
+            mirrored?.dispose();
             for (const one of all) one.key.dispose();
         },
     };

@@ -15,6 +15,7 @@ import { buildKey } from './containers_3d_key';
 import type { ContainerKey } from './containers_3d_key';
 import { takeLevels } from './containers_3d_levels';
 import type { Levels } from './containers_3d_levels';
+import { buildPace } from './containers_3d_pace';
 import { keepOnCardOnly, release } from './containers_3d_release';
 import { buildRig, KINDS } from './containers_3d_rig';
 import type { Rig } from './containers_3d_rig';
@@ -30,6 +31,8 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 // the picture's jolt when a container lands in front: of its height, how fast it swings (1/s) and dies away (1/s); a neighbour's is
 // weaker, and so is the second knock as the container comes down flat
 const JOLT = { far: 0.011, beat: 62, fade: 15, neighbour: 0.3, flat: 0.4 };
+// with the light containers the picture is drawn at this much of the page's width and height, and the browser makes it bigger
+const LIGHT_SIZE = 0.75;
 
 export interface Containers3d {
     readonly canvas: HTMLCanvasElement;
@@ -60,6 +63,9 @@ export interface Containers3d {
     readonly under: (x: number, y: number) => ContainerKind | null;
     // takes the canvas's size on the page
     readonly fit: () => void;
+    // Is the browser's frame at this time (ms) drawn: every one, but with the light containers (containers_3d_pace.ts). front: the kind the drawing
+    // would have in front, busy: something moves that the scene does not know of
+    readonly due: (time: number, front: ContainerKind, busy: boolean) => boolean;
     // draws the containers and the key of the kind in front, at this time (s), dt seconds after the last drawing
     readonly draw: (time: number, dt: number, front: ContainerKind) => void;
     // the rewards rising out of the container in front: what the next drawing shows of them, null for nothing
@@ -104,14 +110,19 @@ export function openContainers(
     const canvas = document.createElement('canvas');
     // the injector notes the game's own drawing context as the game makes it, and leaves a canvas with this mark out
     canvas.setAttribute('data-kasp-our-canvas', '');
-    const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
+    // the light containers, for slow PCs: smaller files, no shadow maps, no smoothed edges
+    const { light } = pick;
+    const renderer = new WebGLRenderer({ canvas, antialias: !light, alpha: true });
     renderer.toneMapping = NeutralToneMapping;
     renderer.toneMappingExposure = 1;
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = !light;
     renderer.localClippingEnabled = true; // the part of a key inside the box is not drawn
     renderer.shadowMap.type = PCFSoftShadowMap;
     const pictures = new KTX2Loader().setTranscoderPath(`${base}basis/`).detectSupport(renderer);
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(pictures);
+    const fileOf = (name: string): string => (light ? `light-${name}` : name);
+    // how sharp a slanted picture stays
+    const sharpness = light ? 1 : renderer.capabilities.getMaxAnisotropy();
 
     const stage = buildRoom(renderer, base, pick);
     // what shines in the metal parts, made with the first container: the empty room stands there before
@@ -211,6 +222,29 @@ export function openContainers(
         return new Ray(camera.position, way).intersectsBox(new Box3().setFromObject(key.holder).expandByScalar(0.02));
     }
 
+    // Something moves but a key that turns in its place. front: the kind the next drawing has in front
+    const moving = (front: ContainerKind): boolean =>
+        front !== inFront ||
+        stage.moving() ||
+        rewardStep !== null ||
+        waiting.has(front) ||
+        [...since.values()].some((time) => time < CONTAINER_FALL_S) ||
+        jolt.strength !== 0 ||
+        [...rigs.values()].some((rig) => !rig.resting()) ||
+        [...keys.values()].some((key) => !key.resting());
+    const pace = buildPace();
+    // Something was drawn on the canvas between two frames: the browser has emptied it by then, so the very next frame must be a whole one
+    let emptied = false;
+    function firstDrawing(kind: ContainerKind): void {
+        stage.first(kind);
+        emptied = true;
+    }
+    async function planets(): Promise<readonly ContainerKind[]> {
+        const failed = await stage.planets();
+        emptied = true;
+        return failed;
+    }
+
     let freed = false;
     // the loads on their way, so freeing waits for them: the library still asks the graphics card about a model it is getting ready
     let busy: Promise<void> = Promise.resolve();
@@ -245,10 +279,10 @@ export function openContainers(
         pictures.dispose();
     }
 
-    // Puts a model in its place; false when everything was freed meanwhile.
-    async function put(model: Object3D, kind: ContainerKind): Promise<boolean> {
+    // Puts a model in its place; false when everything was freed meanwhile. cut: it is a key, cut by a plane in its keyhole
+    async function put(model: Object3D, kind: ContainerKind, cut: boolean): Promise<boolean> {
         // its graphics programs are built beside the page's work, before the first drawing needs them
-        await stage.warm(kind, model);
+        await stage.warm(kind, model, cut);
         if (freed) return false;
         model.traverse((o) => {
             if (!(o instanceof Mesh)) return;
@@ -256,22 +290,22 @@ export function openContainers(
             fresh.push(o);
         });
         slots[kind].add(model);
-        stage.first(kind);
+        firstDrawing(kind);
         return true;
     }
 
     async function add(kind: ContainerKind): Promise<void> {
-        const model = await read(kind);
+        const model = await read(fileOf(kind));
         if (freed) return;
         lightRoom();
         const shapes = takeLevels(model);
         levels.set(kind, shapes);
-        const rig = buildRig(KINDS[kind], model, renderer.capabilities.getMaxAnisotropy());
+        const rig = buildRig(KINDS[kind], model, sharpness);
         const fall = buildFall(rig.root, CONTAINER_KINDS.indexOf(kind) % 2 === 0 ? 1 : -1);
-        if (!(await put(fall.group, kind))) return;
+        if (!(await put(fall.group, kind, false))) return;
         // the fine shapes go to the graphics card too, before the first look from close up
         shapes.show(true);
-        stage.first(kind);
+        firstDrawing(kind);
         shapes.show(false);
         rigs.set(kind, rig);
         falls.set(kind, fall);
@@ -280,14 +314,14 @@ export function openContainers(
     async function addKey(kind: ContainerKind, entered: () => void): Promise<void> {
         const rig = rigs.get(kind);
         if (rig === undefined) throw new Error('its container is not there');
-        const model = await read(`${kind}-key`);
+        const model = await read(fileOf(`${kind}-key`));
         if (freed) return;
-        const key = buildKey(kind, model, slots[kind], rig, renderer.capabilities.getMaxAnisotropy(), () => seated(kind), entered, (moment, inS) => heard(kind, moment, inS));
+        const key = buildKey(kind, model, slots[kind], rig, sharpness, () => seated(kind), entered, (moment, inS) => heard(kind, moment, inS));
         // the entrance's own programs too, so its first frames do not wait for them, and those of its see-through fade (Open more)
-        await stage.warm(kind, slots[kind]);
+        await stage.warm(kind, slots[kind], false);
         key.ghosts(true);
         try {
-            await stage.warm(kind, slots[kind]);
+            await stage.warm(kind, key.holder, true);
         } finally {
             key.ghosts(false);
         }
@@ -295,7 +329,7 @@ export function openContainers(
             key.free();
             return;
         }
-        if (await put(key.holder, kind)) keys.set(kind, key);
+        if (await put(key.holder, kind, true)) keys.set(kind, key);
     }
 
     // freeing waits for every load still on its way
@@ -339,7 +373,7 @@ export function openContainers(
     return {
         canvas,
         ready: stage.ready,
-        planets: () => waited(stage.planets()),
+        planets: () => waited(planets()),
         load: (kind) => waited(add(kind)),
         drop(kind) {
             if (falls.has(kind) && !since.has(kind)) waiting.add(kind);
@@ -363,12 +397,14 @@ export function openContainers(
             width = canvas.clientWidth;
             height = canvas.clientHeight;
             if (width === 0 || height === 0) return;
-            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            renderer.setPixelRatio(light ? Math.min(window.devicePixelRatio, 1) * LIGHT_SIZE : Math.min(window.devicePixelRatio, 2));
             renderer.setSize(width, height, false);
             stage.size(width, height);
         },
+        due: (time, front, busy) => !light || pace(time, busy || moving(front)) || emptied,
         draw(time, dt, front) {
             if (width === 0 || height === 0) return;
+            emptied = false;
             inFront = front;
             moveFalls(dt);
             for (const rig of rigs.values()) rig.move(dt);

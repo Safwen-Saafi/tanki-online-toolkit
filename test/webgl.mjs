@@ -27,10 +27,15 @@ function fakeContext(canvas, extra) {
     });
 }
 
+// asked: what the drawing context was asked for
 function fakeCanvas(extra) {
     const canvas = new EventTarget();
     let context = null;
-    return Object.assign(canvas, { width: 100, height: 100, clientWidth: 100, clientHeight: 100, style: {}, setAttribute() {}, getContext: () => (context ??= fakeContext(canvas, extra)) });
+    const getContext = (_name, asked) => {
+        canvas.asked ??= asked;
+        return (context ??= fakeContext(canvas, extra));
+    };
+    return Object.assign(canvas, { width: 100, height: 100, clientWidth: 100, clientHeight: 100, style: {}, setAttribute() {}, getContext });
 }
 
 // Puts the browser parts three.js asks for on the global object, for one test. own: more of them, or others.

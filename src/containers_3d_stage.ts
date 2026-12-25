@@ -113,12 +113,14 @@ export interface Stage {
     readonly move: (dt: number, front: ContainerKind, opening: boolean) => void;
     // how many places from the front a kind is
     readonly away: (kind: ContainerKind) => number;
+    // the camera moves, by itself or by the player's hand (not its drift with the mouse)
+    readonly moving: () => boolean;
     // the camera is close enough to this kind: its container may fall, its key may come
     readonly here: (kind: ContainerKind) => boolean;
     // where its key floats, in its scene
     readonly home: (kind: ContainerKind) => Vector3;
-    // builds a model's graphics programs beside the page's work, before it is put in its place
-    readonly warm: (kind: ContainerKind, model: Object3D) => Promise<unknown>;
+    // builds a model's graphics programs beside the page's work, before it is put in its place. cut: its materials are cut by a plane (a key)
+    readonly warm: (kind: ContainerKind, model: Object3D, cut: boolean) => Promise<unknown>;
     // a model has just been put there: its shapes and pictures go to the graphics card before it shows
     readonly first: (kind: ContainerKind) => void;
     // since: how long ago each container was let fall (s); one that still waits is not in it. open: its lid is up

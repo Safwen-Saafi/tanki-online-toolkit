@@ -168,6 +168,8 @@ export interface ContainerKey {
     readonly state: () => State;
     // it stands at its full size, so it can be taken
     readonly ready: () => boolean;
+    // it only turns in its floating place, or is not there at all
+    readonly resting: () => boolean;
     readonly middle: () => Vector3;
     // the light its entrance throws on the container: where it is, in the container's place; null with no entrance on
     readonly light: () => { readonly at: Vector3; readonly colour: string; readonly strength: number } | null;
@@ -474,6 +476,7 @@ export function buildKey(
         // while it grows back for Open more it is already on its way in: busy, not to be taken
         state: () => (regrowing ? 'in' : state),
         ready: () => state === 'home' && !regrowing && (magic === null ? shown > 0.9 : magicAt(magicTime).stands),
+        resting: () => state === 'home' && !regrowing && (magic === null ? shown < 0.01 || shown > 0.99 : magicTime === 0) && !light.visible,
         middle,
         light: () => (magic === null || magicTime === 0 ? null : { at: middle().sub(slot.position), colour: seat.colour, strength: magicAt(magicTime).light }),
         take(mouse) {
