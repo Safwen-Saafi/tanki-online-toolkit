@@ -2583,6 +2583,70 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuCompone
     border-color: rgb(255 255 255 / 0.25) !important;
 }
 
+/* no requests (owner 2026-12-25): the game keeps DECLINE ALL, faded and with no click, in a class of its own, and the table's titles
+   over nothing. Instead an icon, a title and one line in the middle of the panel, straight on its glass (a dashed card with a badge was
+   ugly, he said): the dead button is the icon, the two texts are the bar's own. Keyed to that button, never to an empty table: a
+   search with no match still has requests. The game's bold style sets capitals, so the line under the title clears them. */
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendRequestComponentStyle-blockInformationCommunityNoSearch:has(> .FriendRequestComponentStyle-buttonDeclineAllInvisible) {
+    flex: 1 1 auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 1.5em 4em !important;
+    box-sizing: border-box !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    gap: 0 !important;
+    text-align: center !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendRequestComponentStyle-blockInformationCommunityNoSearch:has(> .FriendRequestComponentStyle-buttonDeclineAllInvisible)::before {
+    content: 'No requests';
+    order: 1;
+    margin-top: 0.7em;
+    font: normal 1.15em/1.2 BaseFontBold, FallbackFontBold, sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #fff;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendRequestComponentStyle-blockInformationCommunityNoSearch:has(> .FriendRequestComponentStyle-buttonDeclineAllInvisible)::after {
+    content: 'New friend requests show up here.';
+    order: 2;
+    margin-top: 0.5em;
+    font: normal 0.95em/1.4 BaseFontRegular, FallbackFontRegular, sans-serif;
+    text-transform: none;
+    color: var(--kasp-lu-muted);
+}
+
+html:lang(ru)[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendRequestComponentStyle-blockInformationCommunityNoSearch:has(> .FriendRequestComponentStyle-buttonDeclineAllInvisible)::before {
+    content: 'Заявок пока нет';
+}
+
+html:lang(ru)[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendRequestComponentStyle-blockInformationCommunityNoSearch:has(> .FriendRequestComponentStyle-buttonDeclineAllInvisible)::after {
+    content: 'Новые заявки в друзья появятся здесь.';
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendRequestComponentStyle-buttonDeclineAllInvisible {
+    flex: none !important;
+    width: 3.6em !important;
+    min-width: 0 !important;
+    height: 3.6em !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    opacity: 1 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: var(--kasp-lu-muted) !important;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12.5' cy='10' r='5.5'/%3E%3Cpath d='M2 27.5C2 21.5 6.5 18 12.5 18S23 21.5 23 27.5Z'/%3E%3Cpath d='M26 6V16M21 11H31' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat !important;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='12.5' cy='10' r='5.5'/%3E%3Cpath d='M2 27.5C2 21.5 6.5 18 12.5 18S23 21.5 23 27.5Z'/%3E%3Cpath d='M26 6V16M21 11H31' stroke='black' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat !important;
+    pointer-events: none !important;
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendRequestComponentStyle-buttonDeclineAllInvisible > *,
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .FriendRequestComponentStyle-blockInformationCommunityNoSearch:has(> .FriendRequestComponentStyle-buttonDeclineAllInvisible) + [class*="TableComponentStyle-table"] {
+    display: none !important;
+}
+
 /* The two scrolling lists (the friends' rows box and the requests' table body) end 0.9em over the dock's bottom (owner 2026-11-25:
    the rows were glued to it) and fade out at their top and bottom edges instead of being cut by a straight line, as the garage's
    lists and the battle modes' row do. The fade is fixed and the list's own padding is its size, so a row at rest is never in it: the
@@ -2833,6 +2897,11 @@ html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuCompone
     padding: 0 !important;
     background: none !important;
     border: 0 !important;
+}
+
+/* ACTION goes (owner 2026-12-25): a title only, with no click, and the buttons under it say it themselves; NAME stays, it sorts */
+html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .TableComponentStyle-thead .FriendRequestComponentStyle-cellActions {
+    display: none !important;
 }
 
 html[data-kasp-lobby-ui][data-kasp-at-play] .-container:has(> .GarageMenuComponentStyle-garageMenuContainer) .TableComponentStyle-tBody {
