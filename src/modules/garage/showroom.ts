@@ -27,6 +27,7 @@
 // calm copy and the garage's mark come off and Paints ends, so the game's own background, camera and drone show.
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
+import { linkGarageFloor } from '../core/page_marks';
 import { kaspComboAnim } from './combo_anim';
 
 startBox('showroom', (feature) => {
@@ -648,6 +649,16 @@ startBox('showroom', (feature) => {
 
     let floor: Floor | null = null;
     let floorFailed = false;
+    // Hidden by a battle (page_marks.ts tells it). A hidden canvas keeps all its video memory, about 80 MB at 1920x1080 with its depth
+    // buffer (worked out from Chrome's code, 2026-12-26), so a battle leaves it one pixel. Its program and its picture stay on the
+    // card, so it is drawn again in the very frame it comes back.
+    let floorAway = false;
+    linkGarageFloor(
+        feature.guard((away: boolean) => {
+            floorAway = away;
+            floor?.draw(true, false);
+        }),
+    );
 
     function floorFails(why: string): void {
         if (floorFailed) return;
@@ -718,7 +729,8 @@ startBox('showroom', (feature) => {
         // picture), and while the game is still loading nothing would cover it.
         canvas.style.cssText = 'position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;display:none';
         // Kept between draws: the floor is drawn rarely and must still be there after a battle hid it.
-        const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: true });
+        // No depth buffer: the room is drawn without one (drawer() switches the depth test off).
+        const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true, depth: false, preserveDrawingBuffer: true });
         if (gl === null) {
             floorFails('no WebGL');
             return null;
@@ -743,6 +755,11 @@ startBox('showroom', (feature) => {
             hue: themeHue(),
             draw(force: boolean, live: boolean): void {
                 if (!ready) return;
+                if (floorAway) {
+                    if (canvas.width !== 1) canvas.width = canvas.height = 1;
+                    drawn.view = null;
+                    return;
+                }
                 const [width, height] = pixelSize();
                 const still = drawn.view !== null && sameView(floorView, drawn.view) && !(live && roomLights.sweep);
                 const same = width === drawn.width && height === drawn.height && made.hue === drawn.hue && roomLights === drawn.lights && reveal === drawn.reveal;

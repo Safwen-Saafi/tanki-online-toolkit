@@ -52,6 +52,13 @@ export function linkContainers(link: ContainersLink): void {
     containers3d = link;
 }
 
+// The garage's floor (showroom.ts, battle performance 2026-12-26), handed over the same way: told true when a battle hides it, and
+// false when the battle ends or the garage opens over it, in the very frame styles/showroom.css hides or shows it by the same marks.
+let garageFloor: ((away: boolean) => void) | undefined;
+export function linkGarageFloor(seen: (away: boolean) => void): void {
+    garageFloor = seen;
+}
+
 (function () {
     'use strict';
 
@@ -260,6 +267,7 @@ export function linkContainers(link: ContainersLink): void {
     let cnPicturesSeen: Element | undefined;
     let cnHome: Element | null = null;
     let kindSeen: ContainerKind | null = null;
+    let floorAway = false;
 
     function frame(): void {
         if (footers[0] !== footerSeen) {
@@ -270,7 +278,8 @@ export function linkContainers(link: ContainersLink): void {
         const atSearch = on(search);
         mark('data-kasp-at-play', atPlay);
         mark('data-kasp-at-search', atSearch);
-        mark('data-kasp-at-battle', on(battle));
+        const atBattle = on(battle);
+        mark('data-kasp-at-battle', atBattle);
         mark('data-kasp-at-containers', on(containers));
         const kind = containerKinds();
         note('data-kasp-container-kind', kind);
@@ -307,6 +316,10 @@ export function linkContainers(link: ContainersLink): void {
         const atGarage = box !== undefined;
         // showroom.css keeps the studio room shown in a battle while the garage is open over it (owner 2026-11-27)
         mark('data-kasp-at-garage', atGarage);
+        if ((atBattle && !atGarage) !== floorAway) {
+            floorAway = !floorAway;
+            garageFloor?.(floorAway);
+        }
         const atPaints = atGarage && on(paints);
         const atGrenades = atGarage && on(grenades);
         const atProtection = atGarage && on(protection);
