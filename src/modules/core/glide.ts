@@ -63,6 +63,13 @@ export const kaspGlide: KaspGlide = (function () {
 
         function stop(): void {
             if (frame) feature.clear(frame);
+            rest();
+        }
+
+        // Still again: the list is let go, since a remembered list keeps the whole screen it was on alive after the game has taken it
+        // away, through the next battle too (battle lag, 2026-12-26). by() takes it anew at the next notch.
+        function rest(): void {
+            box = null;
             frame = 0;
             lastTime = 0;
         }
@@ -70,7 +77,7 @@ export const kaspGlide: KaspGlide = (function () {
         function step(time: number): void {
             frame = 0;
             if (box === null || !box.isConnected || (yields && Math.abs(scrolled(box) - set) > 1)) {
-                lastTime = 0;
+                rest();
                 return;
             }
             const elapsed = lastTime ? Math.min(time - lastTime, MAX_STEP_MS) : FRAME_MS;
@@ -81,7 +88,7 @@ export const kaspGlide: KaspGlide = (function () {
             else box.scrollLeft = position;
             set = scrolled(box);
             if (position !== goal) frame = feature.frame(step);
-            else lastTime = 0;
+            else rest();
         }
 
         function by(target: Element, vertical: boolean, pixels: number): void {

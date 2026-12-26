@@ -56,7 +56,9 @@ html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer div:has(> .Mou
     position: static !important;
 }
 
-html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer div:has(> .MountedItemsStyle-resistanceContainer) .MountedItemsStyle-improvementArrow {
+/* :where() before the :has(): the rule climbs from the arrow up to the game's root, which outlives the garage; an element a :has() was
+   tried on restyles everything under it at each change for as long as it lives, a battle's too (2026-12-26) */
+html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer div:where(.GarageCommonStyle-garageContainer *):has(> .MountedItemsStyle-resistanceContainer) .MountedItemsStyle-improvementArrow {
     position: absolute !important;
     right: 0.9em !important;
     left: auto !important;

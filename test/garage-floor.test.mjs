@@ -1,0 +1,134 @@
+// The garage's floor in a battle (src/modules/garage/showroom.ts, battle performance 2026-12-26): a hidden canvas keeps all its video
+// memory, so while a battle hides the floor its canvas is one pixel, and it is drawn again at the screen's size in the very frame the
+// garage opens over the battle or the battle ends. The two files are bundled here with esbuild (nothing written) and run on a small
+// stand-in page. How the floor looks, and the memory itself, are checked by hand.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { build } from 'esbuild';
+import { ROOT } from './page.mjs';
+import { fakeCanvas, standInBrowser } from './webgl.mjs';
+
+const PICTURE = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/showroom/floor.png';
+const BATTLE = 'BattleComponentStyle-canvasContainer';
+const GARAGE = 'GarageCommonStyle-garageContainer';
+const bundle = build({
+    stdin: { contents: "import './src/modules/core/page_marks'; import './src/modules/garage/showroom';", resolveDir: ROOT, loader: 'ts' },
+    bundle: true,
+    format: 'esm',
+    write: false,
+});
+let opened = 0;
+
+// The page with the showroom on. on: the screens' class names on the page now; frame(): one frame of the page; load(): the floor's
+// picture comes in; drawn: the canvas size of each drawing.
+async function openGarage(t) {
+    const drawn = [];
+    const on = new Set();
+    const attributes = new Map([['data-kasp-showroom-picture', PICTURE], ['data-kasp-showroom-floor', '']]);
+    const box = { classList: { contains: () => false }, style: {}, children: [], parentElement: null, isConnected: true, getElementsByClassName: () => [], querySelector: () => null };
+    const canvas = fakeCanvas({ drawElements: () => drawn.push([canvas.width, canvas.height]) });
+    Object.assign(canvas, { isConnected: false, toDataURL: () => 'data:,', remove() {} });
+    let queue = [];
+    let picture;
+    const documentElement = {
+        style: { getPropertyValue: () => '', setProperty() {}, removeProperty() {} },
+        getAttribute: (name) => attributes.get(name) ?? null,
+        hasAttribute: (name) => attributes.has(name),
+        setAttribute: (name, value) => void attributes.set(name, value),
+        removeAttribute: (name) => void attributes.delete(name),
+    };
+    const page = Object.assign(new EventTarget(), {
+        documentElement,
+        readyState: 'complete',
+        createElement: () => canvas,
+        getElementById: (id) => (id === 'root' ? { firstChild: null, insertBefore: () => (canvas.isConnected = true) } : null),
+        // live, as the browser's lists are
+        getElementsByClassName: (name) => new Proxy([], { get: (list, key) => (key === '0' ? (on.has(name) ? box : undefined) : key === 'length' ? Number(on.has(name)) : list[key]) }),
+        querySelector: () => null,
+        querySelectorAll: () => [],
+    });
+    standInBrowser(t, {}, {
+        document: page,
+        innerWidth: 1920,
+        innerHeight: 1080,
+        requestAnimationFrame: (action) => queue.push(action),
+        addEventListener() {},
+        removeEventListener() {},
+        Image: class {
+            constructor() {
+                picture = this;
+            }
+        },
+    });
+    const code = (await bundle).outputFiles[0].text;
+    await import(`data:text/javascript;base64,${Buffer.from(`${code}\n// ${++opened}`).toString('base64')}`);
+    assert.ok(picture !== undefined, 'the showroom made no floor');
+    return {
+        attributes,
+        canvas,
+        drawn,
+        on,
+        load: () => picture.onload(),
+        frame() {
+            const now = queue;
+            queue = [];
+            for (const action of now) action(performance.now());
+        },
+    };
+}
+const size = (canvas) => [canvas.width, canvas.height];
+const FULL = [1920, 1080];
+
+test('a battle leaves the floor one pixel, and it is whole again in the frame it comes back', async (t) => {
+    const page = await openGarage(t);
+    page.load();
+    page.frame();
+    assert.deepEqual(size(page.canvas), FULL, 'whole in the lobby');
+
+    page.on.add(BATTLE);
+    page.frame();
+    assert.ok(page.attributes.has('data-kasp-at-battle'), 'the mark the stylesheet hides it by is on in the same frame');
+    assert.deepEqual(size(page.canvas), [1, 1], 'one pixel in the battle');
+    const before = page.drawn.length;
+    for (let i = 0; i < 5; i++) page.frame();
+    window.__kaspShowroom.start();
+    assert.equal(page.drawn.length, before, 'nothing is drawn in the battle');
+    assert.deepEqual(size(page.canvas), [1, 1]);
+
+    page.on.add(GARAGE);
+    page.frame();
+    assert.ok(page.attributes.has('data-kasp-at-garage'));
+    assert.deepEqual(page.drawn.slice(before), [FULL], 'the garage over the battle: drawn whole in that very frame');
+
+    page.on.delete(GARAGE);
+    page.frame();
+    assert.deepEqual(size(page.canvas), [1, 1], 'the garage closed, back in the battle');
+
+    page.on.delete(BATTLE);
+    page.frame();
+    assert.ok(!page.attributes.has('data-kasp-at-battle'));
+    assert.deepEqual(page.drawn.slice(before), [FULL, FULL], 'the battle over: drawn whole in that very frame');
+    assert.deepEqual(size(page.canvas), FULL);
+});
+
+test('a page that loads straight into a battle keeps no floor either, whenever its picture comes', async (t) => {
+    const page = await openGarage(t);
+    page.on.add(BATTLE);
+    page.frame();
+    page.load();
+    assert.deepEqual(size(page.canvas), [1, 1]);
+    page.on.add(GARAGE);
+    page.frame();
+    assert.deepEqual(size(page.canvas), FULL);
+    assert.deepEqual(page.drawn.at(-1), FULL);
+});
+
+test('the floor asks for no depth buffer, and draws without one', async (t) => {
+    const page = await openGarage(t);
+    assert.equal(page.canvas.asked.depth, false);
+    const source = fs.readFileSync(path.join(ROOT, 'src/modules/garage/showroom.ts'), 'utf8');
+    assert.match(source, /gl\.disable\(gl\.DEPTH_TEST\)/);
+    assert.doesNotMatch(source, /gl\.enable\(gl\.DEPTH_TEST\)/);
+});

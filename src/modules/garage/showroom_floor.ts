@@ -2,8 +2,8 @@
 // only this world can ask Chrome for its address, so while the switch is on this puts that address on the page's root element,
 // where src/modules/garage/showroom.ts (MAIN world) reads it. It does not turn the showroom's stylesheets on: the injector does that
 // (data-kasp-showroom-floor) only once its garage edits went in, so a game build they miss keeps the game's own garage. In a
-// battle the floor is hidden (styles/showroom.css, by page_marks.ts's data-kasp-at-battle), so it costs nothing there. The switch
-// applies after a reload.
+// battle the floor is hidden (styles/showroom.css, by page_marks.ts's data-kasp-at-battle) and showroom.ts lets its memory go. The
+// switch applies after a reload.
 import { kaspSwitches } from '../core/switches';
 
 (function () {

@@ -28,7 +28,7 @@ function fakeContext(canvas, extra) {
 }
 
 // asked: what the drawing context was asked for
-function fakeCanvas(extra) {
+export function fakeCanvas(extra) {
     const canvas = new EventTarget();
     let context = null;
     const getContext = (_name, asked) => {

@@ -15,7 +15,11 @@
 // The screen is never empty while its video is ready (owner 2026-12-25: the game's colour, which is behind it, flashed through): the
 // open event is handled inside the game's own drawing work, before the browser shows the screen, and a still picture of the video
 // lies under it for the moments the video itself draws nothing (just put in, or starting again after its end).
+// The big loading screen's video and the start screen's are let go while a battle runs (owner 2026-12-26: two ready videos held 60 to
+// 70 MB of video memory through every battle) and loaded again when the battle ends. The small screen's stays: the garage opens it in
+// a battle too.
 import { GAME_CLASS, dot } from '../../game_classes';
+import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspLoadingScreens } from './loading_screens';
 import { getLoadingVideo } from './loading_videos_store';
@@ -51,11 +55,19 @@ startBox('loading-videos', (box) => {
 
     // Read once, like the pictures: which screens show their video.
     const first = new Set(KEYS.filter((key) => kaspLoadingScreens.videoFirst(key)));
-    // A video with its first frame ready, the still picture that lies under it, and the video's time the still was drawn at.
+    // The screens that never show in a battle, and how long after one closes its video is let go there (our number: the game may
+    // open its big loading screen once more right away).
+    const NOT_IN_BATTLE: readonly KaspLoadingVideoKey[] = ['battle', 'start'];
+    const LET_GO_MS = 3000;
+
+    // A video with its first frame ready, the address of its file, the still picture that lies under it, the video's time the still
+    // was drawn at, and whether the video is let go now (its file taken off it; the still stays).
     interface ReadyVideo {
         readonly video: HTMLVideoElement;
+        readonly address: string;
         readonly still: HTMLCanvasElement;
         stillAt: number;
+        gone: boolean;
     }
     // The ready videos, and the screens open now.
     const ready = new Map<KaspLoadingVideoKey, ReadyVideo>();
@@ -95,17 +107,45 @@ startBox('loading-videos', (box) => {
     function show(key: KaspLoadingVideoKey): void {
         const one = ready.get(key);
         if (one === undefined) return;
+        // let go in a battle: it loads now, over its still
+        loadAgain(one);
         const layer = document.querySelector(SCREENS[key].layer);
         if (layer instanceof HTMLElement) put(key, one, layer);
         else warn(`the ${key} screen's picture layer was not found, its video does not play`);
     }
 
+    function loadAgain(one: ReadyVideo): void {
+        if (!one.gone) return;
+        one.gone = false;
+        one.video.src = one.address;
+        one.video.load();
+    }
+
+    // A video without its file keeps no decoded picture, so its memory is free. Its rule stays written: the still is still there.
+    let letGoSoon: number | undefined;
+    function letGoLater(): void {
+        if (letGoSoon !== undefined) box.clear(letGoSoon);
+        letGoSoon = !kaspBattle.isOn() ? undefined : box.timeout(() => {
+            letGoSoon = undefined;
+            for (const key of NOT_IN_BATTLE) {
+                const one = ready.get(key);
+                if (one === undefined || one.gone || one.video.isConnected || open.has(key)) continue;
+                one.gone = true;
+                one.video.removeAttribute('src');
+                one.video.load();
+            }
+        }, LET_GO_MS);
+    }
+    kaspBattle.onChange(box.guard((on: boolean) => {
+        letGoLater();
+        if (!on) for (const one of ready.values()) loadAgain(one);
+    }));
+
     function drop(key: KaspLoadingVideoKey): void {
         const one = ready.get(key);
         if (one === undefined) return;
         ready.delete(key);
-        const { video, still } = one;
-        const address = video.src;
+        const { video, still, address } = one;
         video.pause();
         video.remove();
         still.remove();
@@ -139,16 +179,21 @@ startBox('loading-videos', (box) => {
             still.style.cssText = FILL;
             still.width = video.videoWidth;
             still.height = video.videoHeight;
-            const one: ReadyVideo = { video, still, stillAt: -1 };
+            // kept in the page's own memory, not the graphics card's: it stays through every battle
+            if (NOT_IN_BATTLE.includes(key)) still.getContext('2d', { willReadFrequently: true });
+            const one: ReadyVideo = { video, address, still, stillAt: -1, gone: false };
             drawStill(one);
             ready.set(key, one);
             writeCovers();
             if (open.has(key)) show(key);
+            if (NOT_IN_BATTLE.includes(key)) letGoLater();
         }, { once: true });
         box.onElement(video, 'error', () => {
             if (makings.get(key) !== making) return;
             warn(`the ${key} video could not be loaded, the screen keeps the game's own picture`);
-            URL.revokeObjectURL(address);
+            // one that was ready before (it failed when loaded again) gives its screen back to the game's picture
+            if (ready.has(key)) drop(key);
+            else URL.revokeObjectURL(address);
         }, { once: true });
         // taken out with its screen (the browser pauses a video that leaves the page); one already put back on a screen goes on
         box.onElement(video, 'pause', () => {
@@ -171,6 +216,7 @@ startBox('loading-videos', (box) => {
         if (state !== 'open') {
             // the game takes the video out with its screen (the small one only after its fade)
             open.delete(screen);
+            if (NOT_IN_BATTLE.includes(screen)) letGoLater();
             return;
         }
         open.add(screen);

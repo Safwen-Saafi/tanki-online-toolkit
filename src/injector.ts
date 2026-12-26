@@ -1644,7 +1644,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // Null until chat_translation.ts says its settings; nothing is posted before that.
     let chatSettings: ChatSettings | null = null;
     // The game's latest chat display and its redraw function (a new display is made when the battle's screen is built again).
-    let chatDisplay: object | null = null;
+    // Remembered weakly, so the last battle's chat is not kept alive in the lobby and into the next battle.
+    let chatDisplay: WeakRef<object> | null = null;
     let chatRedrawFn: ((display: object) => void) | null = null;
     let chatRedrawTimer = 0;
 
@@ -1683,9 +1684,9 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (chatRedrawTimer !== 0) return;
         chatRedrawTimer = window.setTimeout(() => {
             chatRedrawTimer = 0;
-            const display = chatDisplay;
+            const display = chatDisplay?.deref();
             const redraw = chatRedrawFn;
-            if (display === null || redraw === null || document.querySelector(CHAT_BATTLE) === null) return;
+            if (display === undefined || redraw === null || document.querySelector(CHAT_BATTLE) === null) return;
             try {
                 redraw(display);
             } catch {
@@ -1732,7 +1733,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // Called from the end of the game's chat display constructor, so it must never throw into it.
     window.__kaspChatView = function (display: unknown, redraw: unknown): void {
         if (!isObject(display) || typeof redraw !== 'function') return;
-        chatDisplay = display;
+        chatDisplay = new WeakRef(display);
         chatRedrawFn = redraw as (display: object) => void;
     };
 
@@ -5596,13 +5597,17 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (typeof HTMLCanvasElement === 'undefined' || typeof WebGL2RenderingContext === 'undefined') return;
         const original = HTMLCanvasElement.prototype.getContext;
         const graphics: KaspGraphics = { gl: null, made: null };
+        const seen = new WeakSet<WebGL2RenderingContext>();
         window.__kaspGraphics = graphics;
         HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]): unknown {
             const context: unknown = Reflect.apply(original, this, args);
             try {
-                if (args[0] === 'webgl2' && typeof args[1] === 'object' && args[1] !== null && context instanceof WebGL2RenderingContext && graphics.gl !== context && !this.hasAttribute('data-kasp-our-canvas')) {
-                    graphics.gl = context;
-                    graphics.made?.(context);
+                if (args[0] === 'webgl2' && typeof args[1] === 'object' && args[1] !== null && context instanceof WebGL2RenderingContext && !seen.has(context) && !this.hasAttribute('data-kasp-our-canvas')) {
+                    seen.add(context);
+                    // kept only until lobby.ts takes them over: a kept context keeps its canvas, and with it the whole screen that canvas
+                    // was on, alive through the next battle (battle lag, 2026-12-26)
+                    if (graphics.made === null) graphics.gl = context;
+                    else graphics.made(context);
                 }
             } catch {
                 // the page gets its context all the same

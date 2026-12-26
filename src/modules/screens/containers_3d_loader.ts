@@ -159,6 +159,9 @@ startBox('containers-3d', (feature) => {
         audio?.close().catch(() => {});
         audio = null;
         sounds.free();
+        // a remembered part would keep the whole screen alive through the next battle (battle lag, 2026-12-26)
+        mouseOn = null;
+        failNote = null;
         if (scene === null) return;
         drop([]);
         state = 'freed, the Containers screen was left';
