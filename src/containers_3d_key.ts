@@ -147,7 +147,8 @@ interface Pose {
     size: number;
 }
 
-// home: it floats beside its container. held: in the player's hand. in: it goes into the hole. seated: it is in, the lid opens. shutting:
+// home: it floats beside its container. held: in the player's hand. in: it goes into the hole. seated: it is in, the lid opens once it may
+// (openLid). shutting:
 // the lid goes down on it. out: it comes out again.
 type State = 'home' | 'held' | 'in' | 'seated' | 'shutting' | 'out';
 
@@ -179,6 +180,10 @@ export interface ContainerKey {
     // wears its see-through twins (on) or its own materials (off): only to build their graphics programs while it loads
     readonly ghosts: (on: boolean) => void;
     readonly free: () => void;
+    // the lid may open: at once when the key is in, else as soon as it is
+    readonly openLid: () => void;
+    // a soft knock from inside, while the seated key waits for that
+    readonly knock: () => void;
     // shuts the lid, then the key comes out and flies home; more: and from there into its hole again by itself (Open more)
     readonly takeBack: (more: boolean) => void;
     // at once back to floating, wherever it is
@@ -207,7 +212,7 @@ function holeLight(colour: string): Sprite {
     return sprite;
 }
 
-// The key in a holder that stands at its "stop" height, in its container's place (slot). seated: called once when it is in. entered:
+// The key in a holder that stands at its "stop" height, in its container's place (slot). opens: called once as the lid starts to open. entered:
 // the key has its magic entrance (containers_3d_magic.ts) the first time its container stands in front, and this is called once it is
 // whole; null: it is simply there. heard: the moments the opening sounds follow, with the seconds until each really happens.
 export function buildKey(
@@ -216,7 +221,7 @@ export function buildKey(
     slot: Group,
     rig: Rig,
     sharpness: number,
-    seated: () => void,
+    opens: () => void,
     entered: (() => void) | null = null,
     heard: (moment: KeyMoment, inS: number) => void = () => undefined,
 ): ContainerKey {
@@ -278,6 +283,8 @@ export function buildKey(
     let facedOnce = false;
     let since = 0;
     let inHole = false;
+    let mayOpen = false; // the lid, for this time in the hole
+    let lifted = false; // and it does
     let lidWhenShut: Matrix4 | null = null;
     // Open more: the key is gone from the hole at once and the lid shuts empty; then it fades in in its floating place and goes in by
     // itself (owner 2026-12-21: never pulled out and flown home first)
@@ -339,10 +346,15 @@ export function buildKey(
         if (since < all) return;
         state = 'seated';
         if (seat.onLid) rig.lid.attach(holder);
-        rig.open();
         heard('seat', 0);
+        if (mayOpen) lift();
+    }
+
+    function lift(): void {
+        lifted = true;
+        rig.open();
         heard('lid', rig.unlockS);
-        seated();
+        opens();
     }
 
     // where it floats beside its container at this step
@@ -393,6 +405,7 @@ export function buildKey(
     // into the hole by itself, from where it is, as a hand would put it
     function flyIn(): void {
         state = 'in';
+        mayOpen = false;
         since = 0;
         lineUp = GLIDE_S;
         arc = GLIDE_LIFT;
@@ -491,11 +504,21 @@ export function buildKey(
                 return;
             }
             state = 'in';
+            mayOpen = false;
             since = 0;
             lineUp = LINE_UP_S;
             arc = 0;
             from = { at: now.at.clone(), turn: now.turn.clone(), size: now.size };
             heard('in', lineUp + GO_IN_S);
+        },
+        openLid() {
+            mayOpen = true;
+            if (state === 'seated' && !lifted) lift();
+        },
+        knock() {
+            if (state !== 'seated' || lifted) return;
+            const down = rig.knock();
+            if (down !== null) heard('knock', down);
         },
         takeBack(more) {
             if (state !== 'seated') return;
@@ -503,11 +526,13 @@ export function buildKey(
             // Open more: gone from the hole at once, so the lid shuts empty
             if (more) shown = 0;
             state = 'shutting';
-            heard('shut', rig.shut());
+            // a lid that never opened (the opening failed) shuts without a sound
+            if (lifted) heard('shut', rig.shut());
+            lifted = false;
         },
         reset() {
             if (again || regrowing) seeThrough(1);
-            again = regrowing = false;
+            again = regrowing = lifted = false;
             if (state === 'home') return;
             state = 'home';
             inHole = false;

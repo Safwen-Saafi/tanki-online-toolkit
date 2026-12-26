@@ -30,7 +30,7 @@ export const JOIN_CARDS_KEY = 'kasp_joincards';
 
 // The key's moments the opening sounds follow (container_sounds.ts): it comes back for Open more, starts its way into the hole, is in
 // (the lock), the lid starts to swing, and the lid lands shut. Each comes with the seconds until it really happens.
-export type KeyMoment = 'back' | 'in' | 'seat' | 'lid' | 'shut';
+export type KeyMoment = 'back' | 'in' | 'seat' | 'knock' | 'lid' | 'shut';
 
 // The keys of a kind, as the number in its tab says (the game's own count, always drawn, "0" too; 1000 and more as "1k", "1.2k", read
 // as 1); null when the tab or its number cannot be read. The one reader of it: page_marks.ts dims a kind at 0, containers_3d_loader.ts

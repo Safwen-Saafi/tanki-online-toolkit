@@ -136,6 +136,8 @@ const HANDLE = { fall: 30, drag: 0.8, kick: 4.2, bounce: 0.5 };
 // What a hard landing gives the lid (its whole way a second) and the handles (radians a second).
 const LID_JUMP = 0.55;
 const HANDLE_JUMP = 2.6;
+// A soft knock from inside, a part of a hard landing: on the lid, or on the handles alone where latches hold the lid. My numbers.
+const KNOCK = { lid: 0.5, latched: 1 };
 // A latch takes this long to turn (s), and the second one starts this much later.
 const LATCH_S = 0.3;
 const LATCH_DELAY_S = 0.07;
@@ -149,6 +151,8 @@ export interface Rig {
     readonly shut: () => number;
     // a knock from below (a landing, 1 a hard one): the handles jump, and the lid too unless latches hold it
     readonly jolt: (strength: number) => void;
+    // a soft knock from inside the shut container: how long until the lid is down again (s), for its sound; null while the last one still moves it
+    readonly knock: () => number | null;
     // the lid is down, at rest and locked
     readonly isShut: () => boolean;
     // the lid, open or shut, its latches and its handles are still
@@ -283,6 +287,24 @@ export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
         }
     }
 
+    // how long until the shutting lid lands (s): its spring played ahead, in fine steps, from where the lid is now
+    function landsIn(): number {
+        const step = 1 / 240;
+        let at = opened;
+        let fast = speed;
+        for (let t = 0; t < 3; t += step) {
+            fast += -at * SHUTTING.pull * step - fast * SHUTTING.drag * step;
+            at += fast * step;
+            if (at <= 0) return t + step;
+        }
+        return 0;
+    }
+
+    function jolt(strength: number): void {
+        if (wanted === 0 && latches.length === 0) speed += LID_JUMP * strength;
+        for (const h of handles) h.speed += HANDLE_JUMP * strength * h.feel;
+    }
+
     pose();
     return {
         root,
@@ -292,20 +314,13 @@ export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
         },
         shut() {
             wanted = 0;
-            // the shutting spring played ahead, in fine steps, from where the lid is now
-            const step = 1 / 240;
-            let at = opened;
-            let fast = speed;
-            for (let t = 0; t < 3; t += step) {
-                fast += -at * SHUTTING.pull * step - fast * SHUTTING.drag * step;
-                at += fast * step;
-                if (at <= 0) return t + step;
-            }
-            return 0;
+            return landsIn();
         },
-        jolt(strength) {
-            if (wanted === 0 && latches.length === 0) speed += LID_JUMP * strength;
-            for (const h of handles) h.speed += HANDLE_JUMP * strength * h.feel;
+        jolt,
+        knock() {
+            if (wanted !== 0 || !lidDown()) return null;
+            jolt(latches.length === 0 ? KNOCK.lid : KNOCK.latched);
+            return landsIn();
         },
         resting: () => Math.abs(opened - wanted) < 0.002 && Math.abs(speed) < 0.02 && latches.every((l) => l.open === wanted) && handles.every((h) => h.angle < 0.01),
         isShut: () => wanted === 0 && lidDown() && latches.every((l) => l.open === 0),

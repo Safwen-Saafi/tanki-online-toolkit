@@ -61,6 +61,8 @@ const CUTS: Readonly<Record<ContainerKind, Readonly<Partial<Record<Piece, Cut>>>
 };
 const SWING_AFTER_S = 0.15;
 const LOCK_AFTER_S = 0.16;
+// While the shut container waits for the server it knocks softly from inside (owner 2026-12-26): the lid's knock, this loud. My number.
+const KNOCK_LEVEL = 0.4;
 const FADE_IN_S = 0.015;
 const FADE_OUT_S = 0.12;
 
@@ -120,9 +122,9 @@ export function containerSounds(): ContainerSounds {
         return volume > 0 ? Math.min(1, volume) : 0;
     };
 
-    function play(file: string, offset: number, wait: number, to: number | null): AudioBufferSourceNode | null {
+    function play(file: string, offset: number, wait: number, to: number | null, level = 1): AudioBufferSourceNode | null {
         const buffer = buffers.get(file);
-        const volume = loudness();
+        const volume = loudness() * level;
         if (audio === null || buffer === undefined || volume <= 0) return null;
         const source = audio.createBufferSource();
         source.buffer = buffer;
@@ -162,7 +164,7 @@ export function containerSounds(): ContainerSounds {
             rate = 1;
             for (const { cut, hitIn } of piecesOf(kind, moment, inS)) {
                 const { wait, offset } = pieceStart(cut, hitIn);
-                play(FILES[kind], offset, wait, cut.to);
+                play(FILES[kind], offset, wait, cut.to, moment === 'knock' ? KNOCK_LEVEL : 1);
             }
         },
         reward(rank) {

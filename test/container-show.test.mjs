@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { openPage, ROOT } from './page.mjs';
 
 const bundle = await build({ stdin: { contents: "export * from './src/container_show.ts'; export { CARD_EFFECT_IDS, cardEffectOf } from './src/card_effects.ts'; export { pieceStart, piecesOf } from './src/container_sounds.ts';", resolveDir: ROOT }, bundle: true, format: 'esm', write: false });
-const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, joinRewards, openAmount, pieceStart, piecesOf, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { CARD_EFFECT_IDS, cardDelays, drawnBox, cardEffectOf, cardRows, joinRewards, loadRewards, openAmount, pieceStart, piecesOf, RANKS, showClock } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const FRAME = 1 / 60;
 const reward = (rank, name = rank, chance = 1) => ({ name, count: 1, rank, picture: `https://s.eu.tankionline.com/${name}/image.webp`, chance, type: 'paint' });
@@ -101,6 +101,8 @@ test("the game's opening sound is cut so each piece's hit falls on the key's own
         const shut = piecesOf(kind, 'shut', 0.22);
         assert.deepEqual(shut.map(({ hitIn }) => Math.round(hitIn * 100) / 100), [0.22, 0.38], kind);
         for (const { cut: c } of shut) assert.ok(c.from <= c.hit && c.hit < c.to, `${kind}: ${JSON.stringify(c)}`);
+        // the knock of a container that waits: the lid's own, alone
+        assert.deepEqual(piecesOf(kind, 'knock', 0.33), [{ cut: shut[0].cut, hitIn: 0.33 }], kind);
     }
 });
 
@@ -160,4 +162,22 @@ test("a reward's picture is cut to what is drawn of it, so every reward fills th
     pixels[(3 * width + 0) * 4 + 3] = 10;
     assert.deepEqual({ ...drawnBox(pixels, width, 4) }, { x: 3, y: 1, width: 2, height: 2 });
     assert.equal(drawnBox(new Uint8ClampedArray(16), 2, 2), null);
+});
+
+test("the rewards are ready once every picture is there or has failed, and the same picture is loaded once", async (t) => {
+    const images = [];
+    globalThis.Image = class { constructor() { images.push(this); } };
+    t.after(() => delete globalThis.Image);
+    const loaded = loadRewards([reward('EPIC', 'b'), reward('COMMON', 'a'), reward('COMMON', 'a'), reward('NONE', 'c')]);
+    assert.deepEqual(loaded.rewards.map(({ rank }) => rank), ['COMMON', 'COMMON', 'EPIC'], 'in the order of the show');
+    assert.equal(images.length, 2);
+    let ready = false;
+    loaded.ready.then(() => (ready = true));
+    const rest = () => new Promise((resolve) => setTimeout(resolve, 1));
+    images[0].onerror();
+    await rest();
+    assert.deepEqual([loaded.pictures, ready], [[null, null, undefined], false]);
+    images[1].onerror();
+    await rest();
+    assert.deepEqual([loaded.pictures, ready], [[null, null, null], true]);
 });

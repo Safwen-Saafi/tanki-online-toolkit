@@ -31,7 +31,7 @@ async function stand(t, look = 'eclipse', { light = false, screen = 1 } = {}) {
     const skies = { read: 0, closed: 0 };
     const asked = []; // the files, by their names
     const shaders = []; // the code of every shader it built
-    const seated = []; // the kinds whose key went in
+    const opened = []; // the kinds whose lid opened for its key
     const told = []; // what the page heard of: landings, keys in, the moments of the sounds
     const alive = { Buffer: new Set(), Framebuffer: new Set(), Program: new Set(), Renderbuffer: new Set(), Texture: new Set(), VertexArray: new Set() }; // on the graphics card now
     const lives = Object.entries(alive).flatMap(([what, all]) => [
@@ -113,15 +113,15 @@ async function stand(t, look = 'eclipse', { light = false, screen = 1 } = {}) {
     const scene = openContainers(
         BASE,
         (kind) => {
-            seated.push(kind);
-            told.push(`${kind} is in`);
+            opened.push(kind);
+            told.push(`${kind} opens`);
         },
         (inFront) => told.push(`landed ${inFront}`),
         { hue: null, look, light },
         (kind, moment, inS) => told.push(`${kind} ${moment} in ${inS.toFixed(3)} s`),
     );
     await scene.ready;
-    return { alive, asked, blocks, card, scene, seated, shaders, skies, told, workers };
+    return { alive, asked, blocks, card, opened, scene, shaders, skies, told, workers };
 }
 const kept = (blocks) => blocks.filter((block) => !block.detached).reduce((sum, block) => sum + block.byteLength, 0);
 
@@ -194,7 +194,7 @@ for (const look of LOOKS) test(`leaving the light containers in the ${look} look
 // that cuts it, so they were never the right ones, and those of its see-through fade were built in the middle of the show.
 for (const light of [true, false]) {
     test(`${light ? 'light' : 'full'} containers: a key's programs are built while it loads, the right ones, and none as it is used or on Open more`, async (t) => {
-        const { scene, seated, shaders } = await stand(t, 'eclipse', { light });
+        const { opened, scene, shaders } = await stand(t, 'eclipse', { light });
         // of the models' materials: is each cut by a plane
         const built = () => shaders.splice(0).filter((code) => code.includes('#define STANDARD') && code.includes('gl_FragColor')).map((code) => code.includes('clippingPlanes[ 1 ]'));
         scene.canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100 });
@@ -223,10 +223,16 @@ for (const light of [true, false]) {
             frames(1);
         }
         frames(200);
-        assert.deepEqual(seated, ['common']);
+        assert.deepEqual(opened, [], 'the lid waits for the rewards');
+        scene.knock('common');
+        frames(60);
+        scene.openLid('common');
+        frames(100);
+        assert.deepEqual(opened, ['common']);
         scene.returnKey(true);
         frames(400);
-        assert.deepEqual(seated, ['common', 'common'], 'Open more puts it in again');
+        scene.openLid('common');
+        assert.deepEqual(opened, ['common', 'common'], 'Open more puts it in again');
         assert.deepEqual(built(), []);
         scene.free();
     });
@@ -313,6 +319,10 @@ test('with a light container the key, the lid and the rewards do the same as wit
         frames(200);
         assert.equal(drag(52, 55, true), true, 'into the keyhole');
         frames(120);
+        scene.knock('epic');
+        frames(60);
+        scene.openLid('epic');
+        frames(60);
         scene.opening(true);
         for (let i = 0; i < 60; i++) {
             scene.showReward({ picture: null, rank: 'EPIC', charge: Math.min(1, i / 20), rise: Math.max(0, (i - 20) / 40), away: 0 });
@@ -320,8 +330,10 @@ test('with a light container the key, the lid and the rewards do the same as wit
         }
         scene.showReward(null);
         scene.opening(false);
-        scene.returnKey(true); // Open more
-        frames(330);
+        scene.returnKey(true); // Open more, and the rewards are there before the key is in
+        frames(150);
+        scene.openLid('epic');
+        frames(180);
         scene.returnKey();
         frames(260);
         scene.peek('epic');
@@ -340,8 +352,8 @@ test('with a light container the key, the lid and the rewards do the same as wit
     const other = lighter.findIndex((one, i) => one !== full[i]);
     assert.equal(other, -1, `frame ${other}: ${lighter[other]} but with the full one ${full[other]}`);
     const all = lighter.join();
-    for (const moment of ['landed true', 'its key is whole', 'epic in in', 'epic lid in', 'epic shut in', 'epic back in']) assert.ok(all.includes(moment), moment);
-    assert.equal(all.split('epic is in').length - 1, 2, 'in by the hand, and by itself on Open more');
+    for (const moment of ['landed true', 'its key is whole', 'epic in in', 'epic knock in', 'epic lid in', 'epic shut in', 'epic back in']) assert.ok(all.includes(moment), moment);
+    assert.equal(all.split('epic opens').length - 1, 2, 'once for the hand, and once for Open more');
 });
 
 for (const look of LOOKS) test(`the ${look} look with the light containers is drawn often while something moves and seldom while only the key turns, without them at every frame`, async (t) => {

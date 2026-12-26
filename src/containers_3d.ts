@@ -87,6 +87,10 @@ export interface Containers3d {
     readonly canPeek: (kind: ContainerKind) => boolean;
     readonly peeked: (kind: ContainerKind) => boolean;
     readonly peek: (kind: ContainerKind) => void;
+    // this kind's lid may open: as soon as its key is in the keyhole
+    readonly openLid: (kind: ContainerKind) => void;
+    // a soft knock from inside this kind, while its seated key waits for that
+    readonly knock: (kind: ContainerKind) => void;
     // the seated key comes out again, after the lid has shut; more: then it goes in again by itself and the lid opens anew (Open more)
     readonly returnKey: (more?: boolean) => void;
     // a key is in use: in the hand, on its way in or out, or in its keyhole
@@ -98,11 +102,11 @@ export interface Containers3d {
 }
 
 // The empty room. base: the address of the extension's containers/ folder. Throws when the browser gives no drawing
-// context. seated: called when a key is in its keyhole and the lid starts to open. landed: called as a falling container hits the floor or is caught,
+// context. opens: called when a lid starts to open for its key. landed: called as a falling container hits the floor or is caught,
 // with true for the one in front. pick: how the room looks. heard: a key's moments the opening sounds follow (container_sounds.ts).
 export function openContainers(
     base: string,
-    seated: (kind: ContainerKind) => void,
+    opens: (kind: ContainerKind) => void,
     landed: (inFront: boolean) => void,
     pick: RoomPick,
     heard: (kind: ContainerKind, moment: KeyMoment, inS: number) => void,
@@ -316,7 +320,7 @@ export function openContainers(
         if (rig === undefined) throw new Error('its container is not there');
         const model = await read(fileOf(`${kind}-key`));
         if (freed) return;
-        const key = buildKey(kind, model, slots[kind], rig, sharpness, () => seated(kind), entered, (moment, inS) => heard(kind, moment, inS));
+        const key = buildKey(kind, model, slots[kind], rig, sharpness, () => opens(kind), entered, (moment, inS) => heard(kind, moment, inS));
         // the entrance's own programs too, so its first frames do not wait for them, and those of its see-through fade (Open more)
         await stage.warm(kind, slots[kind], false);
         key.ghosts(true);
@@ -457,6 +461,8 @@ export function openContainers(
                 rigs.get(kind)?.open();
             }
         },
+        openLid: (kind) => keys.get(kind)?.openLid(),
+        knock: (kind) => keys.get(kind)?.knock(),
         returnKey(more = false) {
             for (const key of keys.values()) key.takeBack(more);
         },

@@ -137,6 +137,30 @@ export function cardDelays(ranks: readonly Rank[]): number[] {
 
 type Picture = HTMLCanvasElement;
 
+// One opening's rewards in the show's order, the lowest rarity first, each with its picture (undefined: still loading, null: none).
+// ready: every picture is there or has failed; the lid waits for it (containers_3d_loader.ts).
+export interface LoadedRewards {
+    readonly rewards: readonly { readonly reward: KaspReward; readonly rank: Rank }[];
+    readonly pictures: readonly (Picture | null | undefined)[];
+    readonly ready: Promise<unknown>;
+}
+export function loadRewards(given: readonly KaspReward[]): LoadedRewards {
+    const rewards = given
+        .flatMap((reward) => (isRank(reward.rank) ? [{ reward, rank: reward.rank }] : []))
+        .sort((a, b) => RANKS.indexOf(a.rank) - RANKS.indexOf(b.rank));
+    const pictures: (Picture | null | undefined)[] = rewards.map(() => undefined);
+    // the same picture once, however many rewards have it
+    const loading = new Map<string, Promise<Picture | null>>();
+    const ready = Promise.all(
+        rewards.map(async ({ reward }, i) => {
+            const one = loading.get(reward.picture) ?? loadPicture(reward.picture);
+            loading.set(reward.picture, one);
+            pictures[i] = await one;
+        }),
+    );
+    return { rewards, pictures, ready };
+}
+
 const SEEN_ALPHA = 16; // a pixel less covered than this (of 255) is the picture's empty border
 // What is drawn of a picture: the smallest box round its pixels that are not see-through (alpha of width x height pixels, 4 values
 // each); null when nothing is.
@@ -214,7 +238,7 @@ export interface ShowEnds {
 export interface ContainerShow {
     readonly on: () => boolean;
     // host: the box the text and the buttons go in
-    readonly start: (host: Element, rewards: readonly KaspReward[], ends: ShowEnds) => void;
+    readonly start: (host: Element, loaded: LoadedRewards, ends: ShowEnds) => void;
     // the game's keys of its show: Space is its one button (Skip, Continue, Continue), Enter (and the numpad's) Open more; true when used
     readonly key: (code: string) => boolean;
     readonly stop: () => void;
@@ -226,8 +250,8 @@ export interface ContainerShow {
 // sounds: the reward sound as each reward starts to rise, and Skip's speed (container_sounds.ts)
 export function containerShow(feature: KaspBox, sounds: Pick<ContainerSounds, 'reward' | 'speed'>): ContainerShow {
     interface Running {
-        readonly rewards: readonly { readonly reward: KaspReward; readonly rank: Rank }[];
-        readonly pictures: (Picture | null | undefined)[]; // undefined: still loading
+        readonly rewards: LoadedRewards['rewards'];
+        readonly pictures: LoadedRewards['pictures'];
         readonly clock: ReturnType<typeof showClock>;
         readonly layer: HTMLElement;
         readonly label: HTMLElement;
@@ -323,11 +347,8 @@ export function containerShow(feature: KaspBox, sounds: Pick<ContainerSounds, 'r
             else return false;
             return true;
         },
-        start(host, given, ends) {
+        start(host, { rewards, pictures }, ends) {
             stop();
-            const rewards = given
-                .flatMap((reward) => (isRank(reward.rank) ? [{ reward, rank: reward.rank }] : []))
-                .sort((a, b) => RANKS.indexOf(a.rank) - RANKS.indexOf(b.rank));
             const layer = element('div', 'kasp-cn-show');
             const label = element('div', 'kasp-cns-label');
             const { button, words } = keyButton(texts().skip, texts().space, press);
@@ -337,10 +358,8 @@ export function containerShow(feature: KaspBox, sounds: Pick<ContainerSounds, 'r
             buttons.append(button);
             layer.append(label, buttons);
             host.append(layer);
-            const pictures: (Picture | null | undefined)[] = rewards.map(() => undefined);
             const effects = rewards.some(({ rank }) => isValuable(rank)) ? cardEffects(cardEffectOf(window.__kaspPage?.choice(CARD_EFFECT_KEY) ?? null)) : null;
             running = { rewards, pictures, clock: showClock(rewards.map(({ rank }) => rank)), layer, label, buttons, button, words, effects, ends, more: null, speed: 1, shown: -1, risen: -1, summary: false };
-            rewards.forEach(({ reward }, i) => void loadPicture(reward.picture).then((picture) => (pictures[i] = picture)));
         },
         stop,
         place(down) {

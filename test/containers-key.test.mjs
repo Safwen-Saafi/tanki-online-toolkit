@@ -34,8 +34,9 @@ function stage(kind) {
     slot.position.set(3, 0, -2);
     const rig = buildRig(setup, model, 1);
     slot.add(rig.root);
-    let seated = 0;
-    const key = buildKey(kind, new Object3D(), slot, rig, 1, () => seated++);
+    let opened = 0;
+    const heard = [];
+    const key = buildKey(kind, new Object3D(), slot, rig, 1, () => opened++, null, (moment, inS) => heard.push([moment, inS]));
     slot.add(key.holder);
     const mouse = new Vector3(4, 0.5, -1);
     const home = new Vector3(4, 0.5, -1);
@@ -50,7 +51,7 @@ function stage(kind) {
         }
     };
     run(1);
-    return { key, rig, slot, mouse, home, run, seated: () => seated };
+    return { key, rig, slot, mouse, home, run, heard, opened: () => opened };
 }
 
 const near = (a, b, far, what) => assert.ok(a.distanceTo(b) < far, `${what}: ${a.distanceTo(b).toFixed(3)} m away`);
@@ -65,11 +66,14 @@ for (const kind of Object.keys(HOLES)) {
         s.run(2);
         // over the hole it waits: only letting go puts it in
         assert.equal(s.key.state(), 'held');
-        assert.equal(s.seated(), 0);
         s.key.letGo(true);
-        s.run(1.2);
+        s.run(3);
         assert.equal(s.key.state(), 'seated');
-        assert.equal(s.seated(), 1);
+        assert.ok(s.rig.isShut(), 'the lid waits');
+        assert.equal(s.opened(), 0);
+        s.key.openLid();
+        s.key.openLid();
+        assert.equal(s.opened(), 1);
         s.run(2);
         assert.ok(!s.rig.isShut(), 'the lid is open');
         s.key.takeBack();
@@ -78,7 +82,8 @@ for (const kind of Object.keys(HOLES)) {
         assert.equal(s.key.state(), 'home');
         assert.ok(s.rig.isShut());
         near(s.key.middle(), s.home, 0.05, 'the key from its place');
-        assert.equal(s.seated(), 1);
+        assert.equal(s.opened(), 1);
+        assert.deepEqual(s.heard.map(([moment]) => moment), ['in', 'seat', 'lid', 'shut']);
     });
 }
 
@@ -95,6 +100,55 @@ test('the seated key stands at the hole of the shut container, also in the lid',
     }
 });
 
+// The server's rewards may come before the key is in, or long after (owner 2026-12-26).
+const putIn = (s, kind) => {
+    s.key.take(s.mouse);
+    s.mouse.copy(new Vector3(...HOLES[kind]).add(s.slot.position));
+    s.run(2);
+    s.key.letGo(true);
+};
+
+test('a lid that may open before the key is in opens as soon as it is, and only that time', () => {
+    const s = stage('rare');
+    putIn(s, 'rare');
+    s.key.openLid();
+    assert.equal(s.opened(), 0);
+    s.run(1.2);
+    assert.equal(s.opened(), 1);
+    s.run(1);
+    s.key.takeBack(true); // Open more: the key goes in again by itself
+    s.run(8);
+    assert.equal(s.key.state(), 'seated');
+    assert.equal(s.opened(), 1, 'the second time it waits again');
+    assert.ok(s.rig.isShut());
+    s.key.openLid();
+    assert.equal(s.opened(), 2);
+});
+
+test('while it waits the container knocks softly, comes to rest, and the key comes out of the lid that never opened without its sound', () => {
+    for (const kind of Object.keys(HOLES)) {
+        const s = stage(kind);
+        s.key.knock();
+        putIn(s, kind);
+        s.key.knock();
+        s.run(1.5);
+        assert.deepEqual(s.heard.map(([moment]) => moment), ['in', 'seat'], `${kind}: only a seated key`);
+        s.key.knock();
+        s.run(FRAME);
+        assert.ok(!s.rig.resting(), `${kind}: something moves`);
+        const [moment, down] = s.heard.at(-1);
+        assert.equal(moment, 'knock');
+        assert.ok(down < 0.5, `${kind}: ${down}`);
+        s.run(0.9);
+        assert.ok(s.rig.isShut(), `${kind}: shut again before the next one`);
+        s.key.takeBack(false);
+        s.run(4);
+        assert.equal(s.key.state(), 'home');
+        assert.equal(s.opened(), 0);
+        assert.ok(!s.heard.some(([m]) => m === 'shut' || m === 'lid'), kind);
+    }
+});
+
 test('let go anywhere else, or broken off over the keyhole, the key flies back and the lid stays shut', () => {
     for (const [overHole, place] of [[true, new Vector3(4.2, 0.9, -1)], [false, new Vector3(...HOLES.rare).add(new Vector3(3, 0, -2))]]) {
         const s = stage('rare');
@@ -106,7 +160,7 @@ test('let go anywhere else, or broken off over the keyhole, the key flies back a
         s.run(3);
         near(s.key.middle(), s.home, 0.05, 'the key from its place');
         assert.ok(s.rig.isShut());
-        assert.equal(s.seated(), 0);
+        assert.equal(s.opened(), 0);
     }
 });
 
@@ -116,7 +170,9 @@ test('another container picked while the lid is open: the key is home again and 
     s.mouse.copy(new Vector3(...HOLES.epic).add(s.slot.position));
     s.run(2);
     s.key.letGo(true);
+    s.key.openLid();
     s.run(3);
+    assert.ok(!s.rig.isShut());
     s.key.reset();
     assert.equal(s.key.state(), 'home');
     assert.equal(s.key.holder.parent, s.slot);
