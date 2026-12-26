@@ -15,8 +15,9 @@
 // The screen is never empty while its video is ready (owner 2026-12-25: the game's colour, which is behind it, flashed through): the
 // open event is handled inside the game's own drawing work, before the browser shows the screen, and a still picture of the video
 // lies under it for the moments the video itself draws nothing (just put in, or starting again after its end).
-// The big loading screen's video is let go while a battle runs (owner 2026-12-26: the two ready videos held 60 to 70 MB of video
-// memory through every battle) and loaded again when the battle ends. The small screen's stays: the garage opens it in a battle too.
+// The big loading screen's video and the start screen's are let go while a battle runs (owner 2026-12-26: two ready videos held 60 to
+// 70 MB of video memory through every battle) and loaded again when the battle ends. The small screen's stays: the garage opens it in
+// a battle too.
 import { GAME_CLASS, dot } from '../../game_classes';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
@@ -54,9 +55,9 @@ startBox('loading-videos', (box) => {
 
     // Read once, like the pictures: which screens show their video.
     const first = new Set(KEYS.filter((key) => kaspLoadingScreens.videoFirst(key)));
-    // The screen that never shows in a battle, and how long after its closing its video is let go there (our number: the game may
-    // open the screen once more right away).
-    const BIG: KaspLoadingVideoKey = 'battle';
+    // The screens that never show in a battle, and how long after one closes its video is let go there (our number: the game may
+    // open its big loading screen once more right away).
+    const NOT_IN_BATTLE: readonly KaspLoadingVideoKey[] = ['battle', 'start'];
     const LET_GO_MS = 3000;
 
     // A video with its first frame ready, the address of its file, the still picture that lies under it, the video's time the still
@@ -122,22 +123,22 @@ startBox('loading-videos', (box) => {
 
     // A video without its file keeps no decoded picture, so its memory is free. Its rule stays written: the still is still there.
     let letGoSoon: number | undefined;
-    const mayLetGo = (): boolean => kaspBattle.isOn() && !open.has(BIG);
     function letGoLater(): void {
         if (letGoSoon !== undefined) box.clear(letGoSoon);
-        letGoSoon = !mayLetGo() ? undefined : box.timeout(() => {
+        letGoSoon = !kaspBattle.isOn() ? undefined : box.timeout(() => {
             letGoSoon = undefined;
-            const one = ready.get(BIG);
-            if (one === undefined || one.gone || one.video.isConnected || !mayLetGo()) return;
-            one.gone = true;
-            one.video.removeAttribute('src');
-            one.video.load();
+            for (const key of NOT_IN_BATTLE) {
+                const one = ready.get(key);
+                if (one === undefined || one.gone || one.video.isConnected || open.has(key)) continue;
+                one.gone = true;
+                one.video.removeAttribute('src');
+                one.video.load();
+            }
         }, LET_GO_MS);
     }
     kaspBattle.onChange(box.guard((on: boolean) => {
         letGoLater();
-        const one = ready.get(BIG);
-        if (!on && one !== undefined) loadAgain(one);
+        if (!on) for (const one of ready.values()) loadAgain(one);
     }));
 
     function drop(key: KaspLoadingVideoKey): void {
@@ -179,13 +180,13 @@ startBox('loading-videos', (box) => {
             still.width = video.videoWidth;
             still.height = video.videoHeight;
             // kept in the page's own memory, not the graphics card's: it stays through every battle
-            if (key === BIG) still.getContext('2d', { willReadFrequently: true });
+            if (NOT_IN_BATTLE.includes(key)) still.getContext('2d', { willReadFrequently: true });
             const one: ReadyVideo = { video, address, still, stillAt: -1, gone: false };
             drawStill(one);
             ready.set(key, one);
             writeCovers();
             if (open.has(key)) show(key);
-            if (key === BIG) letGoLater();
+            if (NOT_IN_BATTLE.includes(key)) letGoLater();
         }, { once: true });
         box.onElement(video, 'error', () => {
             if (makings.get(key) !== making) return;
@@ -215,7 +216,7 @@ startBox('loading-videos', (box) => {
         if (state !== 'open') {
             // the game takes the video out with its screen (the small one only after its fade)
             open.delete(screen);
-            if (screen === BIG) letGoLater();
+            if (NOT_IN_BATTLE.includes(screen)) letGoLater();
             return;
         }
         open.add(screen);

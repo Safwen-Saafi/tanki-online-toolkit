@@ -72,8 +72,8 @@ const openScreen = () => {
     document.documentElement.appendChild(screen);
 };
 // as the game does it: the screen says closed, then leaves the page with all that is in it
-const closeScreen = () => {
-    say('battle closed');
+const closeScreen = (name = 'battle') => {
+    say(`${name} closed`);
     screen.remove();
     screen = null;
 };
@@ -221,6 +221,23 @@ test('a screen that opens again right away in a battle keeps its video, and a lo
     mock.timers.tick(60_000);
     assert.equal(video.src, 'blob:mine');
     assert.equal(video.loads.length, 1, 'never loaded again');
+});
+
+// Audit 2026-12-26, F-108: it shows once, when the page starts, and was kept through every battle.
+test("the start screen's video is let go in a battle too, and is there again after it", async () => {
+    globalThis.videoKey = 'start';
+    await start();
+    openScreen();
+    say('start open');
+    assert.deepEqual([screen.children, video.playing], [[still, video], true]);
+    closeScreen('start');
+    mock.timers.tick(60_000);
+    assert.equal(video.src, 'blob:mine', 'kept outside a battle');
+    inBattle(true);
+    mock.timers.tick(5000);
+    assert.deepEqual([video.src, video.loads.at(-1)], [undefined, undefined]);
+    inBattle(false);
+    assert.deepEqual([video.src, video.loads.at(-1)], ['blob:mine', 'blob:mine']);
 });
 
 test("the small screen's video stays ready in a battle: the garage opens it there", async () => {
