@@ -319,7 +319,7 @@ html[data-kasp-lobby-ui][data-kasp-cn-space]:not([data-kasp-cn-pictures~="common
     visibility: visible;
 }
 
-/* the rewards are showing: away with the rest of the screen */
+/* an opening is on: away with the rest of the screen */
 html[data-kasp-cn-show] .kasp-cn-view {
     opacity: 0;
 }
@@ -944,10 +944,11 @@ html[data-kasp-lobby-ui][data-kasp-showroom-floor] #app-root > div[class="-conta
 }
 
 /* ---------- the rewards out of the 3D container (src/container_show.ts) ----------
-   While they show, the screen's own parts step back (data-kasp-cn-show on <html>): the rewards strip, the kinds bar and OPEN (clicks on the
-   scene are kept from the game by containers_3d_loader.ts). What is over the scene is ours: the reward's number, one button, and the cards at the end. No reward has its name written (owner
+   From the key going into its hole to the last Continue (data-kasp-cn-show on <html>, containers_3d_loader.ts) only the opening stands on
+   the screen, as in the game's own, which draws no top bar (owner 2026-12-26): the top bar, the rewards strip, the kinds bar and OPEN are
+   hidden (clicks on the scene are kept from the game by the same file). What is over the scene is ours: the reward's number, one button, and the cards at the end. No reward has its name written (owner
    2026-12-20). */
-html[data-kasp-cn-show] :is(.ContainersComponentStyle-infoPanel, .ContainersComponentStyle-navigationBlock, .ContainersComponentStyle-bottomBlock) {
+html[data-kasp-cn-show] :is(.BreadcrumbsComponentStyle-headerContainer, .ContainersComponentStyle-infoPanel, .ContainersComponentStyle-navigationBlock, .ContainersComponentStyle-bottomBlock) {
     visibility: hidden !important;
 }
 

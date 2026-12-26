@@ -28,9 +28,27 @@ export const LIGHT_CONTAINERS_KEY = 'kasp_containerslight';
 // The switch that joins the same rewards on one card at the end of an opening (owner 2026-12-22, on by default; container_show.ts).
 export const JOIN_CARDS_KEY = 'kasp_joincards';
 
-// The key's moments the opening sounds follow (container_sounds.ts): it comes back for Open more, starts its way into the hole, is in
-// (the lock), the lid starts to swing, and the lid lands shut. Each comes with the seconds until it really happens.
-export type KeyMoment = 'back' | 'in' | 'seat' | 'lid' | 'shut';
+// The key's moments the opening sounds follow (container_sounds.ts): it comes back for Open more, glides to its hole by itself and is pressed
+// in there (Open more) or starts its way in from the hand, is in (the lock), a knock while it waits, the lid starts its way open (LID_MOVES),
+// and the lid lands shut. Each comes with the seconds until it really happens.
+export type KeyMoment = 'back' | 'glide' | 'press' | 'in' | 'seat' | 'knock' | 'lid' | 'shut';
+
+// How a lid opens for its key, as in the game's own opening videos (measured in them, approved by the owner on a test page, 2026-12-26):
+// after pop seconds it jumps loose, high degrees, hangs there, and swings open for as long as the game's. The lid (containers_3d_rig.ts),
+// its sounds (container_sounds.ts) and the first reward (container_show.ts) all follow these.
+export const LID_MOVES: Readonly<Record<ContainerKind, { readonly pop: number; readonly high: number; readonly hang: number; readonly swing: number }>> = {
+    common: { pop: 0.45, high: 3, hang: 0.4, swing: 0.37 },
+    rare: { pop: 0.33, high: 5, hang: 0.4, swing: 0.8 },
+    epic: { pop: 0.4, high: 4, hang: 0.4, swing: 0.8 },
+    legendary: { pop: 0.48, high: 4, hang: 0.4, swing: 1.17 },
+};
+// open, it knocks back a little off its stop for this long (s)
+export const LID_SETTLE_S = 0.35;
+// from the start of its way until it stands open and still (s)
+export function lidOpenS(kind: ContainerKind): number {
+    const { pop, hang, swing } = LID_MOVES[kind];
+    return pop + hang + swing + LID_SETTLE_S;
+}
 
 // The keys of a kind, as the number in its tab says (the game's own count, always drawn, "0" too; 1000 and more as "1k", "1.2k", read
 // as 1); null when the tab or its number cannot be read. The one reader of it: page_marks.ts dims a kind at 0, containers_3d_loader.ts
