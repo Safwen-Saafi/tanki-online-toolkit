@@ -33,7 +33,7 @@
 import { containerShow, openAmount } from '../../container_show';
 import { containerSounds } from '../../container_sounds';
 import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, LIGHT_CONTAINERS_KEY, nearFirst, OPENS_ON, tabKeyCount, viewFile } from '../../container_kinds';
-import type { ContainerKind } from '../../container_kinds';
+import type { ContainerKind, KeyMoment } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
 import type { Containers3d } from '../../containers_3d';
@@ -405,11 +405,27 @@ startBox('containers-3d', (feature) => {
     let returning = 0;
     let asking = 0;
     let failNote: HTMLElement | null = null;
-    function endShow(): void {
+    // The opening, from the key going into its hole to the last Continue, Open more included, or until it fails: only the container, its
+    // rewards and the show's buttons stand on the screen, as in the game's own opening (owner 2026-12-26). glass_containers.css hides the
+    // rest by the mark: the game's top bar, the left block, the kinds bar.
+    let openingOn = false;
+    function markOpening(on: boolean): void {
+        openingOn = on;
+        if (on) root.setAttribute(SHOW_MARK, '');
+        else root.removeAttribute(SHOW_MARK);
+    }
+    const keyHeard = feature.guard((kind: ContainerKind, moment: KeyMoment, inS: number) => {
+        if (moment === 'in') markOpening(true);
+        sounds.key(kind, moment, inS);
+    });
+    function clearShow(): void {
         feature.clear(asking);
         rewardShow.stop();
         scene?.showReward(null);
-        root.removeAttribute(SHOW_MARK);
+    }
+    function endShow(): void {
+        clearShow();
+        markOpening(false);
     }
     // the keys of a kind, as its tab says (tabKeyCount, container_kinds.ts); null when it cannot be read
     const tabKeys = (tabs: HTMLCollectionOf<Element> | undefined, kind: ContainerKind): number | null => tabKeyCount(tabs?.[CONTAINER_KINDS.indexOf(kind)]);
@@ -427,6 +443,7 @@ startBox('containers-3d', (feature) => {
     }
     function failed(host: Element | null, why: string): void {
         lastShow = why;
+        markOpening(false);
         failNote?.remove();
         failNote = document.createElement('div');
         failNote.className = 'kasp-cns-failed';
@@ -463,10 +480,10 @@ startBox('containers-3d', (feature) => {
             }
             lastShow = `${kind}: ${amount} opened, ${rewards.length} rewards in ${Math.round(performance.now() - from)} ms`;
             if (host === null) {
+                markOpening(false);
                 returning = feature.timeout(() => scene?.returnKey(), OPEN_MS);
                 return;
             }
-            root.setAttribute(SHOW_MARK, '');
             rewardShow.start(host, rewards, {
                 over: () => {
                     endShow();
@@ -476,7 +493,7 @@ startBox('containers-3d', (feature) => {
                 more: () =>
                     openAmount(kind, keysOf(kind)) > 0
                         ? () => {
-                              endShow();
+                              clearShow();
                               scene?.returnKey(true);
                           }
                         : null,
@@ -485,20 +502,22 @@ startBox('containers-3d', (feature) => {
         };
         ask();
     });
-    // While the rewards show, the game's own keys of this screen (open, the next kind, the rewards window) rest: one of them opens real
-    // containers. Z and X, the keys of the game's OPEN, rest whenever the 3D container stands there (owner 2026-12-20): only the 3D key
-    // opens, and the game's OPEN is hidden, not gone. A kind whose 3D failed keeps its OPEN and its keys.
-    const SCREEN_KEYS = new Set(['KeyZ', 'KeyX', 'KeyQ', 'KeyE', 'KeyF', 'Enter', 'NumpadEnter', 'Space', 'ArrowLeft', 'ArrowRight']);
+    // During an opening the game's own keys of this screen rest (open, the next kind, the rewards window: one of them opens real
+    // containers), and those of its hidden top bar: Escape and Z leave the screen, T opens the friends list. The game's own opening has no top
+    // bar, so they do nothing there either (owner 2026-12-26). Z and X, the keys of the game's OPEN, rest whenever the 3D container stands
+    // there (owner 2026-12-20): only the 3D key opens, and the game's OPEN is hidden, not gone. A kind whose 3D failed keeps its OPEN and
+    // its keys.
+    const SCREEN_KEYS = new Set(['KeyZ', 'KeyX', 'KeyQ', 'KeyE', 'KeyF', 'KeyT', 'Escape', 'Enter', 'NumpadEnter', 'Space', 'ArrowLeft', 'ArrowRight']);
     const OPEN_KEYS = new Set(['KeyZ', 'KeyX']);
     const SWITCH_KEYS = new Set(['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight']);
     // Z is also the game's second key to go back, beside Escape (its close keys, read in main.3c2ed6ee.js): resting, it stopped leaving the
-    // screen (owner 2026-12-22). So out of the show a resting Z hands the game an Escape, and it leaves as before; X only opens.
+    // screen (owner 2026-12-22). So out of an opening a resting Z hands the game an Escape, and it leaves as before; X only opens.
     const BACK_KEYS = new Set(['KeyZ']);
     // No switching while a key is in use (owner 2026-12-22): between the key going in and the show, the server has already opened the
     // containers, and another kind would throw their show away (the rewards are still given).
     const keyInUse = (): boolean => showing() && scene?.keyBusy() === true;
     const resting = (code: string): boolean =>
-        (rewardShow.on() && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing()) || (SWITCH_KEYS.has(code) && (loadingAll() || keyInUse()));
+        (openingOn && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing()) || (SWITCH_KEYS.has(code) && (loadingAll() || keyInUse()));
     for (const type of ['keydown', 'keyup'] as const) {
         feature.listen(
             window,
@@ -506,7 +525,7 @@ startBox('containers-3d', (feature) => {
             (event) => {
                 if (!(event instanceof KeyboardEvent) || !resting(event.code)) return;
                 event.stopImmediatePropagation();
-                if (BACK_KEYS.has(event.code) && !rewardShow.on() && !event.repeat) {
+                if (BACK_KEYS.has(event.code) && !openingOn && !event.repeat) {
                     const escape = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true, composed: true };
                     (event.target ?? window).dispatchEvent(new KeyboardEvent(type, escape));
                     return;
@@ -603,7 +622,7 @@ startBox('containers-3d', (feature) => {
         if (base === null) throw new Error('the address of the containers folder is missing');
         const address = new URL('../js/containers_3d.js', base).href;
         const module = (await import(address)) as typeof import('../../containers_3d');
-        const made = module.openContainers(base, seated, feature.guard(thud), roomPick(), feature.guard(sounds.key));
+        const made = module.openContainers(base, seated, feature.guard(thud), roomPick(), keyHeard);
         made.canvas.classList.add('kasp-cn3d');
         // the graphics card took our drawing context away: the game's pictures come back (freeing it ends in the same event)
         feature.onElement(made.canvas, 'webglcontextlost', () => {
@@ -710,7 +729,15 @@ startBox('containers-3d', (feature) => {
         pictureBox = box;
         stand();
         if (box !== null) left = false;
-        if (box === null) return;
+        if (box === null) {
+            // the screen went in the middle of an opening: never left hidden, or without its Escape
+            if (openingOn) {
+                feature.clear(returning);
+                endShow();
+                scene?.resetKeys();
+            }
+            return;
+        }
         if (!root.hasAttribute('data-kasp-lobby-ui') || !switchedOn()) {
             drop(CONTAINER_KINDS);
             state = 'off (the switch "3D containers" or "Lobby buttons")';

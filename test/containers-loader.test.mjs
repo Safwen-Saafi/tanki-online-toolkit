@@ -14,7 +14,7 @@ const STANDS = {
     page_marks: 'export const linkContainers = (link) => { globalThis.stand.link = link; };',
     status: 'export const addStatusLine = (line) => { globalThis.stand.status = line; };',
     container_sounds: 'export const containerSounds = () => ({ load: async () => {}, free() {}, key() {} });',
-    container_show: 'export const openAmount = () => 0; export const containerShow = () => ({ step: () => null, on: () => false, stop() {}, place() {}, key: () => false });',
+    container_show: 'export const openAmount = (_kind, keys) => keys; export const containerShow = () => globalThis.stand.show;',
     container_view: 'export const holdToOpen = () => ({ cancel() {}, press() {}, letGo() {}, busy: () => false, move: () => 0 }); export const viewHand = () => ({ held: () => false }); export const viewSigns = () => ({ remove() {}, stand() {}, show() {}, hold() {} });',
 };
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'containers-loader-'));
@@ -34,7 +34,7 @@ const bundle = await build({
     }],
 });
 fs.mkdirSync(path.join(folder, 'js'));
-fs.writeFileSync(path.join(folder, 'js/containers_3d.js'), 'export const openContainers = (_base, _seated, _landed, pick) => (globalThis.stand.picks.push(pick), globalThis.stand.scene);\n');
+fs.writeFileSync(path.join(folder, 'js/containers_3d.js'), 'export const openContainers = (_base, seated, _landed, pick, heard) => (globalThis.stand.picks.push(pick), Object.assign(globalThis.stand, { seated, heard }), globalThis.stand.scene);\n');
 let pages = 0;
 
 const element = () => {
@@ -58,7 +58,10 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     const models = later();
     let frames = [];
     const nothing = () => {};
+    const heard = []; // the page's listeners: [type, action]
     const stand = {
+        // the rewards' show: started with its ends, on until it is stopped
+        show: { ends: null, step: () => null, on: () => stand.show.ends !== null, stop: () => (stand.show.ends = null), place() {}, key: () => false, start: (_host, _rewards, ends) => (stand.show.ends = ends) },
         picks: [], // how the room was asked for
         scene: {
             canvas: element(),
@@ -83,7 +86,8 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
             guard: (work) => work,
             frame: (work) => frames.push(work),
             sleep: () => rest(1),
-            ...Object.fromEntries(['clear', 'listen', 'onElement', 'onOff', 'timeout'].map((name) => [name, nothing])),
+            listen: (_on, type, action) => heard.push([type, action]),
+            ...Object.fromEntries(['clear', 'onElement', 'onOff', 'timeout'].map((name) => [name, nothing])),
         },
     };
     const root = {
@@ -97,7 +101,8 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     const tile = element();
     const made = [];
     const make = () => (made.push(element()), made.at(-1));
-    const own = { stand, __kaspPage: { isOn: (key) => (key === 'kasp_containerslight' ? light : on), choice: () => look, language: () => 'EN' }, window: globalThis, document: { documentElement: root, createElement: make, querySelector: () => null, querySelectorAll: () => [tile] }, getComputedStyle: () => ({ backgroundImage: 'none' }) };
+    class KeyboardEvent { constructor(type) { this.type = type; } }
+    const own = { stand, KeyboardEvent, __kaspPage: { isOn: (key) => (key === 'kasp_containerslight' ? light : on), choice: () => look, language: () => 'EN' }, window: globalThis, document: { documentElement: root, createElement: make, querySelector: () => null, querySelectorAll: () => [tile] }, getComputedStyle: () => ({ backgroundImage: 'none' }) };
     for (const [name, value] of Object.entries(own)) {
         const was = Object.getOwnPropertyDescriptor(globalThis, name);
         Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
@@ -121,7 +126,14 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
         }
     };
     await rest();
-    return { atOnce, calls, link: stand.link, marks, models, planets, run, shown, status: () => stand.status(), views };
+    // true: the page's own listeners kept this key from the game
+    const press = (code) => {
+        let kept = false;
+        const event = Object.assign(new KeyboardEvent('keydown'), { code, repeat: false, target: { dispatchEvent: nothing }, preventDefault: nothing, stopImmediatePropagation: () => (kept = true) });
+        for (const [type, action] of heard) if (type === 'keydown') action(event);
+        return kept;
+    };
+    return { atOnce, box, calls, link: stand.link, marks, press, stand, models, planets, run, shown, status: () => stand.status(), views };
 }
 
 test('the background is drawn before the containers and the planets, which then come together', async (t) => {
@@ -237,4 +249,61 @@ test('a frame the scene leaves out is not drawn, and the next one is asked for a
     due = true;
     run(1);
     assert.ok(calls.includes('draw'));
+});
+
+// The game's own opening stands alone on the screen: no top bar, no Escape (owner 2026-12-26).
+test('an opening hides the rest of the screen and rests Escape, from the key going in to the last Continue, Open more included', async (t) => {
+    const { box, marks, models, planets, press, shown, stand } = await open(t);
+    models.resolve();
+    planets.resolve([]);
+    await shown;
+    box.closest = () => ({ querySelector: () => null, append() {} });
+    const back = [];
+    stand.scene.returnKey = (more = false) => back.push(more);
+    Object.assign(globalThis, { __kaspContainerOpen: () => 2, __kaspContainerOpened: () => ({ failed: false, rewards: [{}] }) });
+    t.after(() => ['__kaspContainerOpen', '__kaspContainerOpened'].forEach((name) => delete globalThis[name]));
+    const alone = () => [marks.has('data-kasp-cn-show'), press('Escape'), press('KeyT')];
+    const [ON, OFF] = [[true, true, true], [false, false, false]];
+
+    assert.deepEqual(alone(), OFF);
+    stand.heard('common', 'in', 0.6);
+    assert.deepEqual(alone(), ON, 'as soon as the key goes in, before the server answers');
+    stand.seated('common');
+    assert.notEqual(stand.show.ends, null);
+    assert.deepEqual(alone(), ON);
+
+    // Open more: the show stops, the lid shuts and the key goes in again
+    const tab = { querySelector: () => ({ textContent: '3' }) }; // 3 keys left
+    document.querySelector = () => ({ getElementsByClassName: () => [tab, tab, tab, tab] });
+    const more = stand.show.ends.more;
+    stand.show.stop();
+    more()();
+    assert.deepEqual(back, [true]);
+    assert.deepEqual(alone(), ON, 'nothing comes back between two openings');
+    stand.heard('common', 'in', 1.5);
+    stand.seated('common');
+
+    stand.show.ends.over();
+    assert.deepEqual(alone(), OFF);
+    assert.equal(back.at(-1), false);
+});
+
+test('an opening that fails, or whose screen goes, gives the screen and Escape back', async (t) => {
+    const { box, link, marks, models, planets, press, shown, stand } = await open(t);
+    models.resolve();
+    planets.resolve([]);
+    await shown;
+    box.closest = () => ({ querySelector: () => null, append() {} });
+    stand.heard('common', 'in', 0.6);
+    stand.seated('common'); // the game's open cannot be reached
+    assert.deepEqual([marks.has('data-kasp-cn-show'), press('Escape')], [false, false]);
+
+    let reset = 0;
+    stand.scene.resetKeys = () => reset++;
+    link.show(null);
+    assert.equal(reset, 0, 'outside an opening the keys are left alone');
+    link.show(box);
+    stand.heard('common', 'in', 0.6);
+    link.show(null);
+    assert.deepEqual([marks.has('data-kasp-cn-show'), press('Escape'), reset], [false, false, 1]);
 });
