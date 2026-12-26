@@ -28,11 +28,18 @@ const SEASONAL = ['halloween', 'christmas'];
 const isSquare = (look) => look.startsWith('new-year-2027');
 
 class Card {}
+// a canvas of the game's, on the screen whose box has this class name
+class Canvas {
+    constructor(screen) {
+        this.closest = (selector) => (selector.includes(screen) ? {} : null);
+    }
+}
 // a graphics context that takes every call: `drawn` counts the draws, `linked` the programs built, `used` holds the ones drawn with;
-// done = whether the card has finished them
-function card() {
+// done = whether the card has finished them; screen = the game's screen its canvas is on
+function card(screen) {
     const seen = { drawn: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0 };
     const answers = {
+        canvas: screen === undefined ? undefined : new Canvas(screen),
         drawingBufferWidth: 100,
         drawingBufferHeight: 100,
         isContextLost: () => false,
@@ -108,6 +115,7 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
     const stand = {
         window: globalThis,
         WebGL2RenderingContext: Card,
+        Element: Canvas,
         innerWidth: 1600,
         innerHeight: 900,
         addEventListener: (kind, listener) => void heard.set(kind, listener),
@@ -173,6 +181,7 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
     lobby.start({ ...NAMES, shadowFields: [], pass: PASS, ...(drone ? { drone: { home: 'dronePlace', place: 'place', pressed: 'pressed', grabbed: 'grabbed', mesh: 'mesh' } } : {}) });
     return {
         lobby,
+        gl,
         system,
         mouse: (clientX, clientY) => heard.get('mousemove')({ clientX, clientY }),
         // to another tab, and back
@@ -286,6 +295,38 @@ test('our programs are built on our own context first, and the game gets them on
     assert.equal(own.seen.lost, 1, 'our own context is thrown away');
     assert.equal(page.seen.linked, 12);
     assert.ok(page.picture().ours > 0, 'the look');
+});
+
+// Battle lag, 2026-12-26: a page opened straight into a battle had our lobby programs and our notes on nine calls on the battle's own
+// context, and the lobby a battle was started from stayed in memory through it, held by us alone.
+test("a battle's and the garage tank's context get nothing of ours, a lobby's does", async () => {
+    await openLobby('christmas');
+    for (const [screen, programs] of [['BattleComponentStyle-canvasContainer', 0], ['#tankPreviewCanvas', 0], ['MainMenu', 12]]) {
+        const { gl, seen } = card(screen);
+        const before = Reflect.ownKeys(gl).length;
+        globalThis.__kaspGraphics.made(gl);
+        assert.equal(seen.linked, programs, screen);
+        assert.equal(Reflect.ownKeys(gl).length > before, programs > 0, `${screen}: our notes on its calls`);
+    }
+});
+
+test('a battle lets the lobby go, and the next lobby has the look in its first picture', async () => {
+    const page = await openLobby('christmas', { quick: true });
+    page.picture();
+    await settle();
+    assert.ok(page.picture(page.load).ours > 0);
+    globalThis.__kaspGraphics.made(card('BattleComponentStyle-canvasContainer').gl);
+    assert.equal(page.lobby.state.bound, true, 'the lobby is still ticking');
+    ahead += 2000;
+    await settle();
+    assert.deepEqual([page.lobby.state.bound, page.lobby.state.passParts, page.lobby.state.sirenPass], [false, 0, 'no pass']);
+    assert.equal(globalThis.__kaspGraphics.gl, null);
+    // the programs of the new lobby still being built when its first picture is drawn: waited for, as before
+    page.seen.done = false;
+    globalThis.__kaspGraphics.made(page.gl);
+    const first = page.picture();
+    assert.ok(first.ours > 0);
+    assert.equal(first.game.includes('bg0'), false, "the game's town is not seen");
 });
 
 test('our programs known to the browser already: the look is in the first picture, as before', async () => {

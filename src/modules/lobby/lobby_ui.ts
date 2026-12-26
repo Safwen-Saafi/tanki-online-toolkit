@@ -361,11 +361,14 @@ export const kaspDock: KaspDock | undefined = (function () {
     // is drawn, every new row read first and all marked after, so the styles are worked out once.
     const CHAT_ROW = GAME_CLASS.chatRow;
     const CHAT_LABEL = GAME_CLASS.chatName;
-    // one watcher, pointed at the open chat's list each time it is drawn
-    let chatList: HTMLElement | null = null;
+    // one watcher, pointed at the open chat's list each time it is drawn. The list (as the private bar and the friends list below) is
+    // remembered weakly: a plain reference kept the whole lobby it was on alive after the game had taken it away, through the next
+    // battle too (battle lag, 2026-12-26).
+    let chatList: WeakRef<HTMLElement> | null = null;
     const chatWatch = feature.observer(() => {
-        if (chatList === null) return;
-        if (chatList.isConnected) markChat(chatList);
+        const list = chatList?.deref();
+        if (list === undefined) return;
+        if (list.isConnected) markChat(list);
         else {
             chatWatch.disconnect();
             chatList = null;
@@ -519,7 +522,7 @@ export const kaspDock: KaspDock | undefined = (function () {
 
     function watchChat(list: HTMLElement): void {
         chatWatch.disconnect();
-        chatList = list;
+        chatList = new WeakRef(list);
         chatWatch.observe(list, { childList: true });
         markChat(list);
         // the window itself: the game holds the list in a box of its own (its messages part), which has no message box in it
@@ -540,10 +543,10 @@ export const kaspDock: KaspDock | undefined = (function () {
     };
     const pmSay = (key: PmWord): string => PM_WORDS[window.__kaspPage?.language() === 'RU' ? 'RU' : 'EN'][key];
     const ENVELOPE = '<svg viewBox="0 0 18 14" aria-hidden="true"><rect x="1" y="1" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M2 2l7 6 7-6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
-    let privateBar: HTMLElement | null = null;
+    let privateBar: WeakRef<HTMLElement> | null = null;
     // PRIVATE with no talk yet (owner 2026-12-17: a lone line in the chips row was ugly): no chips row, and in the middle of the empty
     // list a round envelope badge, a title and a hint, in the private tint
-    let privateEmpty: HTMLElement | null = null;
+    let privateEmpty: WeakRef<HTMLElement> | null = null;
     // Step 6: the chat box sends to the picked player, and stays clean (owner 2026-12-17: no "name: " in it). The game reads a
     // message's address from the start of its text ("name: text" private, "name; text" addressed); the injector's patchChatAddress
     // makes a text with none go privately to the picked talk, and keeps the game from writing that player's "name: " back into the box
@@ -637,8 +640,8 @@ export const kaspDock: KaspDock | undefined = (function () {
         const hint = document.createElement('span');
         empty.append(badge, title, hint);
         chatWindow.append(bar, empty);
-        privateBar = bar;
-        privateEmpty = empty;
+        privateBar = new WeakRef(bar);
+        privateEmpty = new WeakRef(empty);
         // a new chat window has a new box: the picked talk's address is written in it again, and the picked chip is put in sight
         addressed = null;
         drawnView = undefined;
@@ -660,8 +663,8 @@ export const kaspDock: KaspDock | undefined = (function () {
         if (!switching) return;
         switching = false;
         drawPrivateBar();
-        const list = chatList;
-        if (list !== null && list.isConnected) list.scrollTop = list.scrollHeight;
+        const list = chatList?.deref();
+        if (list?.isConnected === true) list.scrollTop = list.scrollHeight;
     }
 
     function onPrivateChange(): void {
@@ -694,8 +697,8 @@ export const kaspDock: KaspDock | undefined = (function () {
 
     function drawPrivateBar(): void {
         const api = window.__kaspPrivateChat;
-        const bar = privateBar;
-        if (api === undefined || bar === null) return;
+        const bar = privateBar?.deref();
+        if (api === undefined || bar === undefined) return;
         if (!bar.isConnected) {
             privateBar = null;
             return;
@@ -718,8 +721,8 @@ export const kaspDock: KaspDock | undefined = (function () {
         chips.replaceChildren();
         const none = view !== null && talks.length === 0;
         bar.toggleAttribute('data-empty', none);
-        const empty = privateEmpty;
-        if (empty !== null) {
+        const empty = privateEmpty?.deref();
+        if (empty !== undefined) {
             empty.hidden = !none || bar.hidden;
             const [title, hint] = empty.querySelectorAll<HTMLElement>(':scope > b, :scope > span:last-child');
             if (title !== undefined) title.textContent = pmSay('none');
@@ -766,10 +769,11 @@ export const kaspDock: KaspDock | undefined = (function () {
     // 1 ms animation, lobby_ui.css) and again whenever the game changes the list or a row's words (a friend joins a group), only
     // while the list is on the page; our own attribute is not watched, so marking never wakes the watcher.
     // one watcher, pointed at the friends list each time it is drawn
-    let friendsList: HTMLElement | null = null;
+    let friendsList: WeakRef<HTMLElement> | null = null;
     const friendsWatch = feature.observer(() => {
-        if (friendsList === null) return;
-        if (friendsList.isConnected) markFriends(friendsList);
+        const list = friendsList?.deref();
+        if (list === undefined) return;
+        if (list.isConnected) markFriends(list);
         else {
             friendsWatch.disconnect();
             friendsList = null;
@@ -789,7 +793,7 @@ export const kaspDock: KaspDock | undefined = (function () {
 
     function watchFriends(list: HTMLElement): void {
         friendsWatch.disconnect();
-        friendsList = list;
+        friendsList = new WeakRef(list);
         friendsWatch.observe(list, { childList: true, subtree: true, characterData: true });
         markFriends(list);
     }

@@ -3648,9 +3648,10 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             ctx[name] = wrapper;
             wrapped.push({ name, own, hadOwn, wrapper });
         };
-        // the game's own setters back on the context (only where ours is still the one there)
+        // the game's own setters back on the context (only where ours is still the one there). The last one put in goes first: a property
+        // taken off in any other order leaves the browser a context object it finds everything on more slowly.
         const unwrap = (): void => {
-            for (const w of wrapped) {
+            for (const w of wrapped.reverse()) {
                 if (ctx[w.name] !== w.wrapper) continue;
                 if (w.hadOwn) ctx[w.name] = w.own;
                 else delete ctx[w.name];

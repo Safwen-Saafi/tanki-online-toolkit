@@ -873,6 +873,7 @@ export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
         restore: restoreDrone,
         reset: (): void => {
             flight = null;
+            lastDrone = null;
         },
         position: (): KaspLobbyVector | null => (flight === null ? null : flight.pos),
         debug: () => ({

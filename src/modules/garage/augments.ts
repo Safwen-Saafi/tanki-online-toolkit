@@ -9,7 +9,7 @@
 // and the garage's drawings (hidden cards, the side panel and its spec, the Containers tiles' answers) go, since nothing would
 // follow the game's screens any more.
 import { GAME_CLASS, dot } from '../../game_classes';
-import { kaspGarage } from '../core/battle';
+import { kaspBattle, kaspGarage } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspGarageTab } from '../core/garage_tab';
 import { kaspLanguage } from '../core/language';
@@ -613,6 +613,12 @@ startBox('augments', (feature) => {
         if (oldest !== undefined) heldPictures.delete(oldest);
     }
 
+    // In a battle nothing shows them, and the browser looks after every one of these drawings in every frame it draws (battle lag,
+    // 2026-12-26). So they are let go there while the garage is closed; the next visit reads and keeps its cards' pictures anew.
+    function letPicturesGo(): void {
+        if (kaspBattle.isOn() && !kaspGarage.isOn()) heldPictures.clear();
+    }
+
     // The picture is shown on the game's own page, so only an https address on the game's server is taken.
     const GAME_PICTURE_HOST = /(^|\.)tankionline\.com$/;
 
@@ -841,7 +847,9 @@ startBox('augments', (feature) => {
     // picture and the name we add next to it (measured 2026-10-31; a panel of an owned item has no such wrapper). A skin's or a
     // colour's panel switches that filter off, and the wrapper's own inline value is kept here to put it back.
     const WRAPPER_FILTER_KEY = 'kaspSideFilter';
-    let clickedCard: HTMLElement | null = null;
+    // Remembered weakly, as clickedReward below: a plain reference kept the whole garage screen the card was on alive after the game had
+    // taken it away, through the next battle too (battle lag, 2026-12-26).
+    let clickedCard: WeakRef<HTMLElement> | null = null;
     // The item the clicked card showed when clicked (its game key): the game puts another item on the same element after a tab or
     // item switch, and the card then no longer stands for the panel's item.
     let clickedItem: string | undefined;
@@ -862,8 +870,9 @@ startBox('augments', (feature) => {
             // screen) picks nothing: the game keeps its selected card, so ours stays too (blueprint/reference/garage-reveal-probe.js,
             // 2026-11-15: forgetting it there put the game's "?" back in the panel).
             if (card.parentElement !== row) return;
-            clickedCard = card instanceof HTMLElement && card.dataset[HIDDEN_KEY] !== undefined ? card : null;
-            clickedItem = clickedCard?.dataset[GAME_KEY];
+            const hidden = card instanceof HTMLElement && card.dataset[HIDDEN_KEY] !== undefined ? card : null;
+            clickedCard = hidden === null ? null : new WeakRef(hidden);
+            clickedItem = hidden?.dataset[GAME_KEY];
         },
         true,
     );
@@ -931,7 +940,7 @@ startBox('augments', (feature) => {
     }
 
     function sideTick(): void {
-        const card = clickedCard;
+        const card = clickedCard?.deref();
         const stillClicked = card?.isConnected === true && clickedItem !== undefined && card.dataset[GAME_KEY] === clickedItem;
         const connected = stillClicked ? card : selectedHiddenCard();
         const name = connected?.dataset[HIDDEN_KEY];
@@ -1337,7 +1346,7 @@ startBox('augments', (feature) => {
     // Excelsior per turret), so the tile itself is remembered at the click, and its turret is the one worked out above. A click on the
     // card's probability label lands on the card around the tile, so the tile is found from there too.
     const REWARD_NAME_SELECTOR = dot(GAME_CLASS.rewardName);
-    let clickedReward: Element | null = null;
+    let clickedReward: WeakRef<Element> | null = null;
 
     feature.listen<MouseEvent>(
         document,
@@ -1353,7 +1362,7 @@ startBox('augments', (feature) => {
             // A click that lands on no tile (the left panel, the space between tiles) picks nothing: the game keeps showing its
             // reward, so ours stays too, as in the garage's list (owner 2026-12-12: the spec went away on such a click).
             if (tile === null) return;
-            clickedReward = tile;
+            clickedReward = new WeakRef(tile);
             // The game keeps the panel's elements and only writes the new name and picture into them, which the page watcher (added and
             // removed nodes only) does not see, so the spec stayed the old reward's until the timer's next pass. The game has drawn the
             // click by the next frame, so both change in the same picture.
@@ -1370,7 +1379,8 @@ startBox('augments', (feature) => {
 
     // Drawn only while the panel shows the clicked tile's name (the game may have moved on, by keyboard for one).
     function rewardSpecTick(root: Element): void {
-        const tile = clickedReward !== null && root.contains(clickedReward) ? clickedReward : null;
+        const clicked = clickedReward?.deref();
+        const tile = clicked !== undefined && root.contains(clicked) ? clicked : null;
         const nameBox = root.querySelector<HTMLElement>(REWARD_NAME_SELECTOR);
         const key = tile === null ? null : tilePicture(tile);
         const name = key === null ? undefined : rewardNames.get(key);
@@ -1641,6 +1651,8 @@ startBox('augments', (feature) => {
         // without the service (its file did not run), always watched
         setWatching(kaspGarage.isOn());
         kaspGarage.onChange(feature.guard(setWatching));
+        kaspGarage.onChange(feature.guard(letPicturesGo));
+        kaspBattle.onChange(feature.guard(letPicturesGo));
     }
 
     // Switched off by its box: the battle box hides, and the garage's drawings go, since nothing would follow the screens any more.

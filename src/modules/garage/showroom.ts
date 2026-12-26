@@ -917,8 +917,10 @@ startBox('showroom', (feature) => {
     const viewZoom = { goal: 1, shown: 1 };
     let dragX: number | null = null;
     let dragY = 0;
-    let turnIcon: HTMLElement | null = null;
-    let turnBackButton: HTMLButtonElement | null = null;
+    // Remembered weakly: they stand in the game's Paints screen, and a plain reference kept that whole screen alive after it was gone,
+    // through the next battle too (battle lag, 2026-12-26).
+    let turnIcon: WeakRef<HTMLElement> | null = null;
+    let turnBackButton: WeakRef<HTMLButtonElement> | null = null;
 
     // Back to the nearest whole turn (the same view, so nothing shows), then eased to the start.
     function unturn(): void {
@@ -977,7 +979,7 @@ startBox('showroom', (feature) => {
 
     function endDrag(): void {
         dragX = null;
-        turnIcon?.removeAttribute(DRAGGING_ATTRIBUTE);
+        turnIcon?.deref()?.removeAttribute(DRAGGING_ATTRIBUTE);
     }
 
     function setPaints(on: boolean): void {
@@ -1004,7 +1006,7 @@ startBox('showroom', (feature) => {
         if (event.button !== 0 || !dragAllowed(event)) return;
         dragX = event.clientX;
         dragY = event.clientY;
-        turnIcon?.setAttribute(DRAGGING_ATTRIBUTE, '');
+        turnIcon?.deref()?.setAttribute(DRAGGING_ATTRIBUTE, '');
         event.preventDefault();
     }
 
@@ -1034,22 +1036,28 @@ startBox('showroom', (feature) => {
     // The 360 icon (the extension's showroom/turn-360.svg, beside the floor picture) and the round arrow button, made once and kept in
     // the garage's own box, so they go with the garage; styles/showroom_paints.css places them and shows them only on Paints.
     function keepPaintsParts(box: Element): void {
-        if (turnBackButton === null) {
+        let back = turnBackButton?.deref();
+        if (back?.parentElement === box) return;
+        let icon = turnIcon?.deref();
+        if (icon === undefined) {
             const floorAddress = document.documentElement.getAttribute(PICTURE_ATTRIBUTE);
             if (floorAddress !== null && FLOOR_ADDRESS.test(floorAddress)) {
-                turnIcon = document.createElement('div');
-                turnIcon.id = TURN_ICON_ID;
-                turnIcon.style.setProperty(ICON_VARIABLE, `url("${floorAddress.replace(/floor\.png$/, 'turn-360.svg')}")`);
+                icon = document.createElement('div');
+                icon.id = TURN_ICON_ID;
+                icon.style.setProperty(ICON_VARIABLE, `url("${floorAddress.replace(/floor\.png$/, 'turn-360.svg')}")`);
+                turnIcon = new WeakRef(icon);
             }
-            turnBackButton = document.createElement('button');
-            turnBackButton.type = 'button';
-            turnBackButton.id = TURN_BACK_ID;
-            turnBackButton.setAttribute('aria-label', 'Turn the view back');
-            feature.onElement(turnBackButton, 'click', onTurnBack);
         }
-        if (turnBackButton.parentElement === box) return;
-        if (turnIcon !== null) box.append(turnIcon);
-        box.append(turnBackButton);
+        if (back === undefined) {
+            back = document.createElement('button');
+            back.type = 'button';
+            back.id = TURN_BACK_ID;
+            back.setAttribute('aria-label', 'Turn the view back');
+            feature.onElement(back, 'click', onTurnBack);
+            turnBackButton = new WeakRef(back);
+        }
+        if (icon !== undefined) box.append(icon);
+        box.append(back);
     }
 
     // The main screen: no swing. The 7-tab bar: the turret pose on Turrets and Hulls, the hull close-up on Hulls, the rear on

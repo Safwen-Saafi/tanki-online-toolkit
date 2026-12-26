@@ -790,7 +790,12 @@ startBox('lobby-combos', (feature) => {
     // page_marks.ts calls this each time the game draws the bottom bar anew (null: no bar): our item goes back into its list
     function footer(bar: Element | null): void {
         const list = bar?.querySelector('ul') ?? null;
-        if (list === null || (item !== null && item.parentElement === list)) return;
+        if (list === null) {
+            // the lobby has gone: a remembered button would keep it all alive through the battle (battle lag, 2026-12-26)
+            item = null;
+            return;
+        }
+        if (item !== null && item.parentElement === list) return;
         // the game's items: each a child of the list, holding (or being) a menu cell; ours is built the same way
         const clan = list.querySelector(dot(GAME_CLASS.clanButton));
         const sample = (clan?.closest('ul > *') ?? list.firstElementChild) as HTMLElement | null;

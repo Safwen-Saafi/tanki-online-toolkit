@@ -294,6 +294,10 @@ export function linkContainers(link: ContainersLink): void {
         mark('data-kasp-at-loader', atPlay && on(loader));
         mark('data-kasp-at-news', atPlay && on(news));
         mark('data-kasp-at-chat', atPlay && on(chat));
+        // Off the screens they are looked for on, the parts found are let go: a remembered part keeps the whole lobby it was on alive
+        // through the battle (battle lag, 2026-12-26).
+        if (!atPlay) friends.el = null;
+        if (!atPlay && !atSearch) group.el = null;
         mark('data-kasp-at-friends', atPlay && on(tabBars) && keep(friends, findFriends));
         mark('data-kasp-at-group', (atPlay || atSearch) && keep(group, findGroup));
         // PLAY greyed by the game: it greys it for a group member who is not the leader (only the leader starts a battle), in a

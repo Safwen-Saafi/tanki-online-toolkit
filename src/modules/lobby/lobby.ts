@@ -16,6 +16,7 @@
 // moment sends its equip at once and ends, the lobby's sounds stop and the frames go silent: the looks drawn over the game's picture
 // go, and the hangar keeps what the game holds. removesPart and removedTag stay plain answers: they are read once per hangar load and
 // must agree with each other, and hangar_files.ts already falls back to the game's own model, unsaved, if either throws.
+import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
 import { kaspHangarPictures } from './hangar_files';
 import { kaspLobbyDroneMaker } from './lobby_drone';
@@ -1580,7 +1581,18 @@ startBox('lobby', (feature) => {
         }
         feature.timeout(check, AHEAD_LOOK_MS);
     }
+    // A battle's or the garage tank's context, not a lobby's (each has a canvas of its own, on the page by the time the game asks for the
+    // context; the garage's is known by the game's id for it). Until 2026-12-26 a page opened straight into a battle had our lobby programs, and our notes on nine of the
+    // context's calls, on the battle's own context for the whole battle.
+    function notLobby(gl: WebGL2RenderingContext): boolean {
+        const canvas = gl.canvas;
+        return canvas instanceof Element && canvas.closest(`${having(GAME_CLASS.battleCanvas)}, #tankPreviewCanvas`) !== null;
+    }
     function warmGpu(gl: WebGL2RenderingContext | null): void {
+        if (gl !== null && notLobby(gl)) {
+            if (gl.canvas instanceof Element && gl.canvas.closest(having(GAME_CLASS.battleCanvas)) !== null) letLobbyGo();
+            return;
+        }
         if (gl !== null && ahead) {
             waitingForAhead.add(gl);
             return;
@@ -1607,9 +1619,47 @@ startBox('lobby', (feature) => {
             dropWarmed(gl);
             gpu = early ?? kaspLobbyPass.make(gl, lookPrograms);
             gpuGl = gl;
-            gpuEarly = early !== undefined;
+            // back from a battle the look is on the lobby's first picture: the programs, started early, are waited for there
+            gpuEarly = early !== undefined && !cameBack;
         }
         return gpu.ready(!gpuEarly) ? gpu : null;
+    }
+    // A battle has begun: everything remembered of the lobby it was started from is let go. The game throws its lobby away then, but one
+    // reference of ours kept all of it alive through the battle: its scene, its graphics context, its canvas and the page parts round it
+    // (battle lag, 2026-12-26). What a new lobby needs at once (the hangar's files, the skies, the made pictures) stays. The game may
+    // still draw the lobby for a moment, so it is asked again until its ticks have stopped.
+    const GONE_AFTER_MS = 1500;
+    let cameBack = false;
+    let going = false;
+    function letLobbyGo(): void {
+        if (going) return;
+        if (performance.now() - lobbyTickAt < GONE_AFTER_MS) {
+            going = true;
+            feature.timeout(() => {
+                going = false;
+                letLobbyGo();
+            }, GONE_AFTER_MS);
+            return;
+        }
+        if (scene === null && gpu === null && warmed.size === 0) return;
+        cameBack = true;
+        unwrapFrame();
+        scene = null;
+        passScene = null;
+        liftOff = [];
+        lampMoved.clear();
+        sizeParts.clear();
+        if (show !== null) dropShow(show);
+        droneApi?.reset();
+        try {
+            gpu?.dispose();
+        } catch {
+            // the context may be gone
+        }
+        gpu = null;
+        gpuGl = null;
+        soonFor = null;
+        dropWarmed(null);
     }
     // The look's later programs (the search's, the combo show's, the lightning), one small step at a time once the lobby has stood for
     // a moment, so none of them holds up a picture when it is first needed. 3 s and 0.25 s are our numbers: past the stops of the
@@ -1643,7 +1693,9 @@ startBox('lobby', (feature) => {
         const graphics = window.__kaspGraphics;
         if (graphics !== undefined) {
             graphics.made = feature.guard(warmGpu);
-            warmGpu(graphics.gl);
+            const gl = graphics.gl;
+            graphics.gl = null;
+            warmGpu(gl);
         }
         ensureStandard();
         ensureSky();
@@ -4568,7 +4620,7 @@ startBox('lobby', (feature) => {
         }
         sound.ctx?.suspend().catch(() => {});
         const graphics = window.__kaspGraphics;
-        if (graphics !== undefined) graphics.made = null;
+        if (graphics !== undefined) graphics.made = () => {};
         dropWarmed(null);
     });
 
