@@ -127,6 +127,8 @@ const FADE_S = 1;
 const BACK_HIT_S = 0.3;
 const FADE_FROM = 0.55; // of its size
 const GLIDE_S = 1.1;
+// the glide slows down softly: from here on the key is nearly there, and the game's sound of its key arriving falls on it (s)
+const ARRIVE_S = 0.8;
 const GLIDE_LIFT = 0.06; // m over the straight way, in the middle of the glide
 // Coming out (owner 2026-12-21: no more the going in played backwards): a key turned in its hole turns back first, then it is pulled
 // out along the hole, slowly at first and faster as it frees itself, and it carries that speed on into one smooth arc to its floating
@@ -352,8 +354,8 @@ export function buildKey(
 
     function lift(): void {
         lifted = true;
-        rig.open();
-        heard('lid', rig.unlockS);
+        rig.openWide();
+        heard('lid', 0);
         opens();
     }
 
@@ -410,7 +412,8 @@ export function buildKey(
         lineUp = GLIDE_S;
         arc = GLIDE_LIFT;
         from = { at: now.at.clone(), turn: now.turn.clone(), size: now.size };
-        heard('in', lineUp + GO_IN_S);
+        heard('glide', ARRIVE_S);
+        heard('press', lineUp + GO_IN_S + SETTLE_S);
     }
 
     // The camera was turned round the container: the key goes round with it, so it keeps its place on the screen.

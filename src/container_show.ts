@@ -17,7 +17,6 @@ const isRank = (word: string): word is Rank => (RANKS as readonly string[]).incl
 
 // the game's wait before the reward of each rarity (s)
 const WAIT_S: Readonly<Record<Rank, number>> = { COMMON: 0, UNCOMMON: 0, RARE: 0.5, EPIC: 2, LEGENDARY: 3, EXOTIC: 4 };
-const LID_S = 0.7; // the lid opens first
 const GLOW_S = 0.3;
 const RISE_S = 0.55;
 const HOLD_S = 1;
@@ -86,12 +85,13 @@ export function joinRewards<T extends { readonly reward: KaspReward; readonly ra
     return [...joined.values()];
 }
 
-// The show's clock: which reward is on, and where it stands. ready: its picture is there (the glow waits for it).
-export function showClock(ranks: readonly Rank[]): {
+// The show's clock: which reward is on, and where it stands. lidS: the lid opens first, for this long. ready: its picture is there (the glow
+// waits for it).
+export function showClock(ranks: readonly Rank[], lidS: number): {
     readonly step: (dt: number, ready: (index: number) => boolean) => { readonly index: number; readonly charge: number; readonly rise: number; readonly away: number } | 'lid' | 'summary';
 } {
     let index = 0;
-    let time = -LID_S;
+    let time = -lidS;
     const part = (from: number, long: number): number => Math.max(0, Math.min(1, (time - from) / long));
     return {
         step(dt, ready) {
@@ -230,6 +230,8 @@ function numberOf({ count, type }: KaspReward): HTMLElement {
 // What the show's buttons do. over: the player leaves the summary. more: asked when the summary comes, Open more or null when no keys of
 // the kind are left (the server lowers the count with its answer). skip: false for Legendary, which the game plays without a Skip button.
 export interface ShowEnds {
+    // how long the lid takes to open (s): the first reward waits for it
+    readonly lidS: number;
     readonly over: () => void;
     readonly more: () => (() => void) | null;
     readonly skip: boolean;
@@ -247,7 +249,7 @@ export interface ContainerShow {
     readonly place: (down: number) => void;
 }
 
-// sounds: the reward sound as each reward starts to rise, and Skip's speed (container_sounds.ts)
+// sounds: the reward sound as each reward starts to rise, and Skip's speed (container_sounds.ts; the lid's too, containers_3d_loader.ts)
 export function containerShow(feature: KaspBox, sounds: Pick<ContainerSounds, 'reward' | 'speed'>): ContainerShow {
     interface Running {
         readonly rewards: LoadedRewards['rewards'];
@@ -359,7 +361,7 @@ export function containerShow(feature: KaspBox, sounds: Pick<ContainerSounds, 'r
             layer.append(label, buttons);
             host.append(layer);
             const effects = rewards.some(({ rank }) => isValuable(rank)) ? cardEffects(cardEffectOf(window.__kaspPage?.choice(CARD_EFFECT_KEY) ?? null)) : null;
-            running = { rewards, pictures, clock: showClock(rewards.map(({ rank }) => rank)), layer, label, buttons, button, words, effects, ends, more: null, speed: 1, shown: -1, risen: -1, summary: false };
+            running = { rewards, pictures, clock: showClock(rewards.map(({ rank }) => rank), ends.lidS), layer, label, buttons, button, words, effects, ends, more: null, speed: 1, shown: -1, risen: -1, summary: false };
         },
         stop,
         place(down) {

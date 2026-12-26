@@ -296,7 +296,8 @@ test('an opening hides the rest of the screen and rests Escape, from the key goi
     more()();
     assert.deepEqual(game.back, [true]);
     assert.deepEqual(alone(), ON, 'nothing comes back between two openings');
-    stand.heard('common', 'in', 1.5);
+    stand.heard('common', 'glide', 0.8);
+    stand.heard('common', 'press', 1.65);
     await rest();
 
     assert.deepEqual(game.asked, [0, 0]);

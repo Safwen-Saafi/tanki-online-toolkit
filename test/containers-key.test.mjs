@@ -8,7 +8,7 @@ import { ROOT } from './page.mjs';
 // one bundle with three.js in it, so the test and the code share the same three.js
 const bundle = await build({
     stdin: {
-        contents: "export * from './src/containers_3d_key.ts'; export * from './src/containers_3d_rig.ts'; export { CONTAINER_FALL_S, KEY_MAGIC_S } from './src/container_kinds.ts'; export * from './src/containers_3d_magic.ts'; export * from './src/containers_3d_fall.ts'; export * from './src/containers_3d_levels.ts'; export { BufferGeometry, Group, Mesh, Object3D, Quaternion, ShaderLib, Vector3 } from 'three';",
+        contents: "export * from './src/containers_3d_key.ts'; export * from './src/containers_3d_rig.ts'; export { CONTAINER_FALL_S, KEY_MAGIC_S, LID_MOVES, lidOpenS } from './src/container_kinds.ts'; export * from './src/containers_3d_magic.ts'; export * from './src/containers_3d_fall.ts'; export * from './src/containers_3d_levels.ts'; export { BufferGeometry, Group, Mesh, Object3D, Quaternion, ShaderLib, Vector3 } from 'three';",
         resolveDir: ROOT,
     },
     bundle: true,
@@ -16,7 +16,7 @@ const bundle = await build({
     write: false,
 });
 globalThis.document = { createElement: () => ({ getContext: () => null }) };
-const { BufferGeometry, buildFall, buildKey, buildRig, CONTAINER_FALL_S, fallAt, FORGE_FRAGMENT, FORGE_VERTEX, Group, KEY_MAGIC_S, KINDS, Mesh, Object3D, Quaternion, ShaderLib, swapLines, takeLevels, Vector3 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
+const { BufferGeometry, buildFall, buildKey, buildRig, CONTAINER_FALL_S, fallAt, FORGE_FRAGMENT, FORGE_VERTEX, Group, KEY_MAGIC_S, KINDS, LID_MOVES, LID_WAYS, lidOpenS, Mesh, Object3D, Quaternion, ShaderLib, swapLines, takeLevels, Vector3 } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString('base64')}`);
 
 const HOLES = { common: [-0.0017, 0.483, 0.218], rare: [0.0937, 0.1729, 0.3563], epic: [0.0004, 0.5602, 0.2088], legendary: [0, 0.379, 0.3522] };
 const FRAME = 1 / 60;
@@ -32,7 +32,7 @@ function stage(kind) {
     }
     const slot = new Group();
     slot.position.set(3, 0, -2);
-    const rig = buildRig(setup, model, 1);
+    const rig = buildRig(setup, model, 1, LID_WAYS[kind]);
     slot.add(rig.root);
     let opened = 0;
     const heard = [];
@@ -120,6 +120,10 @@ test('a lid that may open before the key is in opens as soon as it is, and only 
     s.run(8);
     assert.equal(s.key.state(), 'seated');
     assert.equal(s.opened(), 1, 'the second time it waits again');
+    // the key flew by itself: its own two sounds, the press ending as it is in
+    const again = s.heard.slice(-4);
+    assert.deepEqual(again.map(([moment]) => moment), ['back', 'glide', 'press', 'seat']);
+    assert.ok(Math.abs(again[2][1] - 1.65) < 1e-9 && again[1][1] < again[2][1]);
     assert.ok(s.rig.isShut());
     s.key.openLid();
     assert.equal(s.opened(), 2);
@@ -147,6 +151,48 @@ test('while it waits the container knocks softly, comes to rest, and the key com
         assert.equal(s.opened(), 0);
         assert.ok(!s.heard.some(([m]) => m === 'shut' || m === 'lid'), kind);
     }
+});
+
+// The lid was open before its sound came (owner 2026-12-26): it moves as long as the game's.
+const degrees = (s, kind) => {
+    const { angle, more } = { ...KINDS[kind].shut, more: KINDS[kind].more };
+    const turned = -s.rig.root.children.at(-1).rotation.x * (180 / Math.PI);
+    const second = s.rig.lid.parent.rotation.x * (180 / Math.PI);
+    return (angle - turned + second) / (angle + more);
+};
+for (const kind of Object.keys(HOLES)) {
+    test(`${kind}: the lid jumps loose, hangs, and swings open as long as the game's, and four times faster with Skip`, () => {
+        const { pop, high, hang, swing } = LID_MOVES[kind];
+        const whole = KINDS[kind].shut.angle + KINDS[kind].more;
+        for (const times of [1, 4]) {
+            const s = stage(kind);
+            s.rig.openWide();
+            s.rig.hurry(times);
+            const at = [];
+            for (let t = FRAME; t < lidOpenS(kind) / times + 0.2; t += FRAME) {
+                s.run(FRAME / 2);
+                at.push([t * times, degrees(s, kind)]);
+            }
+            const open = (time) => at.findLast(([t]) => t <= time)[1];
+            assert.ok(open(pop - 0.02) < 1e-6, 'still shut');
+            assert.ok(Math.abs(open(pop + hang) * whole - high) < 1.5, `${open(pop + hang) * whole} degrees while it hangs`);
+            assert.ok(open(pop + hang + swing / 2) < 0.7, 'half its swing is not open yet');
+            assert.ok(open(pop + hang + swing + 0.1) > 0.94);
+            assert.equal(at.at(-1)[1].toFixed(6), '1.000000');
+            s.run(3);
+            assert.ok(s.rig.resting());
+            s.rig.shut();
+            s.run(3);
+            assert.ok(s.rig.isShut());
+        }
+    });
+}
+
+test('to look inside, the lid still opens at once', () => {
+    const s = stage('rare');
+    s.rig.open();
+    s.run(0.35);
+    assert.ok(degrees(s, 'rare') > 0.9);
 });
 
 test('let go anywhere else, or broken off over the keyhole, the key flies back and the lid stays shut', () => {
@@ -182,7 +228,7 @@ test('another container picked while the lid is open: the key is home again and 
 
 test('the magic entrance: the key is made once, and only counts when it was seen whole', () => {
     const slot = new Group();
-    const rig = buildRig(KINDS.rare, stage('rare').rig.root, 1);
+    const rig = buildRig(KINDS.rare, stage('rare').rig.root, 1, LID_WAYS.rare);
     let entered = 0;
     const key = buildKey('rare', new Object3D(), slot, rig, 1, () => {}, () => entered++);
     slot.add(key.holder);

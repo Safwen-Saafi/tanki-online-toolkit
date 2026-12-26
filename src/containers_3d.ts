@@ -17,7 +17,7 @@ import { takeLevels } from './containers_3d_levels';
 import type { Levels } from './containers_3d_levels';
 import { buildPace } from './containers_3d_pace';
 import { keepOnCardOnly, release } from './containers_3d_release';
-import { buildRig, KINDS } from './containers_3d_rig';
+import { buildRig, KINDS, LID_WAYS } from './containers_3d_rig';
 import type { Rig } from './containers_3d_rig';
 import { buildRoom } from './containers_3d_room';
 import type { RoomPick } from './containers_3d_room';
@@ -89,6 +89,8 @@ export interface Containers3d {
     readonly peek: (kind: ContainerKind) => void;
     // this kind's lid may open: as soon as its key is in the keyhole
     readonly openLid: (kind: ContainerKind) => void;
+    // Skip: this kind's lid opens this many times faster, until its next opening
+    readonly hurryLid: (kind: ContainerKind, times: number) => void;
     // a soft knock from inside this kind, while its seated key waits for that
     readonly knock: (kind: ContainerKind) => void;
     // the seated key comes out again, after the lid has shut; more: then it goes in again by itself and the lid opens anew (Open more)
@@ -304,7 +306,7 @@ export function openContainers(
         lightRoom();
         const shapes = takeLevels(model);
         levels.set(kind, shapes);
-        const rig = buildRig(KINDS[kind], model, sharpness);
+        const rig = buildRig(KINDS[kind], model, sharpness, LID_WAYS[kind]);
         const fall = buildFall(rig.root, CONTAINER_KINDS.indexOf(kind) % 2 === 0 ? 1 : -1);
         if (!(await put(fall.group, kind, false))) return;
         // the fine shapes go to the graphics card too, before the first look from close up
@@ -462,6 +464,7 @@ export function openContainers(
             }
         },
         openLid: (kind) => keys.get(kind)?.openLid(),
+        hurryLid: (kind, times) => rigs.get(kind)?.hurry(times),
         knock: (kind) => keys.get(kind)?.knock(),
         returnKey(more = false) {
             for (const key of keys.values()) key.takeBack(more);

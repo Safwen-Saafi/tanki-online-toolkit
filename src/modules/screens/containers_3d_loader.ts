@@ -33,7 +33,7 @@
 import { containerShow, loadRewards, openAmount } from '../../container_show';
 import type { LoadedRewards } from '../../container_show';
 import { containerSounds } from '../../container_sounds';
-import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, LIGHT_CONTAINERS_KEY, nearFirst, OPENS_ON, tabKeyCount, viewFile } from '../../container_kinds';
+import { CONTAINER_KINDS, CONTAINERS_LOOK_KEY, containersLookOf, kindBeside, lidOpenS, LIGHT_CONTAINERS_KEY, nearFirst, OPENS_ON, tabKeyCount, viewFile } from '../../container_kinds';
 import type { ContainerKind, KeyMoment } from '../../container_kinds';
 import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
@@ -407,7 +407,15 @@ startBox('containers-3d', (feature) => {
     const KNOCK_MS = 1000;
     const FAILED_MS = 3500;
     const FAILED = { EN: 'The containers could not be opened', RU: 'Не удалось открыть контейнеры' } as const;
-    const rewardShow = containerShow(feature, sounds);
+    let opening: ContainerKind | null = null; // whose lid opened last
+    const rewardShow = containerShow(feature, {
+        reward: sounds.reward,
+        // Skip: the lid keeps pace with its sounds and the show, or a reward would rise through a shut one
+        speed(times) {
+            sounds.speed(times);
+            if (opening !== null) scene?.hurryLid(opening, times);
+        },
+    });
     let returning = 0;
     let knocking = 0;
     let turn = 0; // the opening's number: what one that is over still waits for is dropped
@@ -424,7 +432,7 @@ startBox('containers-3d', (feature) => {
     }
     const keyHeard = feature.guard((kind: ContainerKind, moment: KeyMoment, inS: number) => {
         sounds.key(kind, moment, inS);
-        if (moment === 'in') {
+        if (moment === 'in' || moment === 'glide') {
             markOpening(true);
             return openReal(kind);
         }
@@ -525,7 +533,9 @@ startBox('containers-3d', (feature) => {
         if (prepared === null) return;
         const { host, loaded } = prepared;
         prepared = null;
+        opening = kind;
         rewardShow.start(host, loaded, {
+            lidS: lidOpenS(kind),
             over: () => {
                 endShow();
                 scene?.returnKey();

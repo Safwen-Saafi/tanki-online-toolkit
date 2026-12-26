@@ -3,6 +3,7 @@
 // moved, never changed.
 import { DoubleSide, Group, MathUtils, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import type { Object3D } from 'three';
+import { CONTAINER_KINDS, LID_MOVES, LID_SETTLE_S } from './container_kinds';
 import type { ContainerKind } from './container_kinds';
 
 type Point = readonly [number, number, number];
@@ -127,7 +128,36 @@ export function dress(model: Object3D, sharpness: number, bothSides: boolean): v
     });
 }
 
-// The lid's spring, opening and shutting, and the part of its speed it keeps when it stops hard.
+// How the lid opens for its key: how far it is open (1 the whole way of so many degrees) this long after it began (LID_MOVES). It jumps loose
+// on a stiff spring, hangs, swings open slowly at first and then faster (Legendary softly at both ends), as in the game's videos, and
+// knocks back a little off its stop.
+type LidWay = (time: number, whole: number) => number;
+const JUMP = { fast: 22, damp: 0.35 };
+const OFF_STOP = 0.05;
+const SWINGS: Readonly<Record<ContainerKind, (x: number) => number>> = {
+    common: (x) => x ** 1.3,
+    rare: (x) => x ** 1.5,
+    epic: (x) => x ** 1.6,
+    legendary: (x) => x * x * (3 - 2 * x),
+};
+function lidWay(kind: ContainerKind): LidWay {
+    const { pop, high, hang, swing } = LID_MOVES[kind];
+    const slow = JUMP.fast * JUMP.damp;
+    const turns = JUMP.fast * Math.sqrt(1 - JUMP.damp * JUMP.damp);
+    return (time, whole) => {
+        const t = time - pop;
+        if (t <= 0) return 0;
+        const jump = (high / whole) * (1 - Math.exp(-slow * t) * (Math.cos(turns * t) + (slow / turns) * Math.sin(turns * t)));
+        const x = (t - hang) / swing;
+        if (x <= 0) return Math.max(0, jump);
+        if (x < 1) return jump + (1 - jump) * SWINGS[kind](x);
+        const y = (t - hang - swing) / LID_SETTLE_S;
+        return y < 1 ? 1 - OFF_STOP * Math.sin(Math.PI * y) : 1;
+    };
+}
+export const LID_WAYS = Object.fromEntries(CONTAINER_KINDS.map((kind) => [kind, lidWay(kind)])) as Readonly<Record<ContainerKind, LidWay>>;
+
+// The lid's spring, opening (only to look inside) and shutting, and the part of its speed it keeps when it stops hard.
 const OPENING = { pull: 70, drag: 9 };
 const SHUTTING = { pull: 120, drag: 11 };
 const LID_BOUNCE = 0.25;
@@ -146,7 +176,12 @@ export interface Rig {
     readonly root: Group;
     // turns with the lid: what is attached to it rides the lid
     readonly lid: Group;
+    // to look inside: at once, on its spring
     readonly open: () => void;
+    // for the key: the game's way (LID_MOVES)
+    readonly openWide: () => void;
+    // Skip: the way of openWide this many times faster, until the next one
+    readonly hurry: (times: number) => void;
     // the lid starts to shut: how long until it lands (s), for its sound
     readonly shut: () => number;
     // a knock from below (a landing, 1 a hard one): the handles jump, and the lid too unless latches hold it
@@ -157,14 +192,12 @@ export interface Rig {
     readonly isShut: () => boolean;
     // the lid, open or shut, its latches and its handles are still
     readonly resting: () => boolean;
-    // how long after open() the lid starts to swing (s): its latches turn first
-    readonly unlockS: number;
     // one step of dt seconds
     readonly move: (dt: number) => void;
 }
 
-// The container with its lid shut.
-export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
+// The container with its lid shut. way: how its lid opens for the key.
+export function buildRig(kind: Kind, model: Object3D, sharpness: number, way: LidWay): Rig {
     dress(model, sharpness, true);
     const root = new Group();
     root.rotation.y = Math.PI;
@@ -223,6 +256,8 @@ export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
     let opened = 0;
     let speed = 0;
     let lastTurn = 0;
+    let onWay: number | null = null; // s since openWide(), null: the lid is on its springs
+    let hurried = 1;
 
     function pose(): void {
         const angle = opened * whole;
@@ -243,8 +278,18 @@ export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
     const lidDown = (): boolean => opened < 0.002 && Math.abs(speed) < 0.05;
 
     function moveLid(dt: number): void {
+        if (onWay !== null) {
+            onWay += dt * hurried;
+            const next = way(onWay, whole);
+            // until it jumps loose the shutting spring still holds it: a knock may not be over
+            if (next > 0) {
+                speed = (next - opened) / dt;
+                opened = next;
+                return;
+            }
+        }
         // the latches let go first
-        const goal = wanted === 1 && latches.every((l) => l.open === 1) ? 1 : 0;
+        const goal = onWay === null && wanted === 1 && latches.every((l) => l.open === 1) ? 1 : 0;
         const spring = goal === 1 ? OPENING : SHUTTING;
         speed += (goal - opened) * spring.pull * dt - speed * spring.drag * dt;
         opened += speed * dt;
@@ -312,8 +357,17 @@ export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
         open() {
             wanted = 1;
         },
+        openWide() {
+            wanted = 1;
+            onWay = 0;
+            hurried = 1;
+        },
+        hurry(times) {
+            hurried = times;
+        },
         shut() {
             wanted = 0;
+            onWay = null;
             return landsIn();
         },
         jolt,
@@ -324,11 +378,10 @@ export function buildRig(kind: Kind, model: Object3D, sharpness: number): Rig {
         },
         resting: () => Math.abs(opened - wanted) < 0.002 && Math.abs(speed) < 0.02 && latches.every((l) => l.open === wanted) && handles.every((h) => h.angle < 0.01),
         isShut: () => wanted === 0 && lidDown() && latches.every((l) => l.open === 0),
-        unlockS: latches.length === 0 ? 0 : LATCH_S + LATCH_DELAY_S * (latches.length - 1),
         move(dt) {
             if (dt === 0) return;
             moveLid(dt);
-            moveLatches(dt);
+            moveLatches(onWay === null ? dt : dt * hurried);
             rattle(dt);
             pose();
         },
