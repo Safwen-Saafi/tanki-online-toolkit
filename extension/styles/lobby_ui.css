@@ -3597,8 +3597,10 @@ html[data-kasp-lobby-ui] .ContextMenuStyle-menu > :not(.ContextMenuStyle-menuIte
     background: none !important;
 }
 
-html[data-kasp-lobby-ui] .ContextMenuStyle-menu > :not(.ContextMenuStyle-menuItemRank) + :not(.ContextMenuStyle-menuItemRank) {
-    margin-top: 0.3em !important;
+/* the gap between two rows, under each row but the last. Never ":not(...) + :not(...)" (2026-12-26): a "+" whose left side names nothing
+   counts for every element of the page, so a row that moved in the battle's Tab screen restyled the whole table */
+html[data-kasp-lobby-ui] .ContextMenuStyle-menu > :not(.ContextMenuStyle-menuItemRank, :last-child) {
+    margin-bottom: 0.3em !important;
 }
 
 html[data-kasp-lobby-ui] .ContextMenuStyle-menu > :not(.ContextMenuStyle-menuItemRank, .ContextMenuStyle-disabledMenuItem):hover {

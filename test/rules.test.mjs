@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import esbuild from 'esbuild';
 import ts from 'typescript';
 import { classNameUsers } from '../scripts/game-update-check/lib.mjs';
 
@@ -301,6 +302,61 @@ test('the version is the same in the manifest, package.json and the lockfile', (
     };
     const differ = Object.entries(versions).filter(([, version]) => version !== manifest.version);
     assert.deepEqual(differ, [], `versions differ: ${Object.entries(versions).map(([file, version]) => `${file} ${version}`).join(', ')}`);
+});
+
+// Three ways a stylesheet rule makes each change in a battle's Tab screen restyle the whole table or page (2026-12-26). Chrome keeps a
+// mark on every element a :has() above the last part, or a + or ~, was tried on, and a marked element restyles everything under it at
+// each change, for as long as it lives. It skips a rule at once only by a class, id or attribute above the last part, outside an :is()
+// of several choices, and it reads a part from left to right, so a class before the :has() keeps the mark off other elements.
+test('no stylesheet rule makes a change in a battle restyle the whole page', async () => {
+    const split = (text, marks) => {
+        const parts = [{ text: '', then: '' }];
+        let depth = 0;
+        for (const char of text) {
+            if (char === '(' || char === '[') depth++;
+            if (char === ')' || char === ']') depth--;
+            if (depth === 0 && marks.includes(char)) {
+                parts.at(-1).then = char;
+                parts.push({ text: '', then: '' });
+            } else {
+                parts.at(-1).text += char;
+            }
+        }
+        return parts;
+    };
+    // a part without its brackets, but for an :is() or :where() of one choice, which counts as written out
+    const outside = (part) => {
+        let text = part;
+        for (let before = ''; before !== text; ) {
+            before = text;
+            text = text.replace(/(:[\w-]+)?\(([^()]*)\)/g, (_, name, inner) => ((name === ':is' || name === ':where') && !inner.includes(',') ? inner : ''));
+        }
+        return text;
+    };
+    // names something a battle's page does not have on every element (a mark on <html> only counts when it names the screen)
+    const named = (part) => /[.#][\w-]|\[data-kasp-at-/.test(outside(part));
+    // what stands before a :has() keeps it off <html>, <body> and the game's own root, a plain <div>
+    const keepsOff = (part) => /[.#][\w-]|^(?!html|body|div)[a-z]/.test(part.replace(/:not\(.*$/, ''));
+    const namesNothing = (part) => !/^[a-z]|[.#[]/.test(outside(part));
+    const wide = [];
+    for (const file of filesUnder(path.join(EXTENSION, 'styles'))) {
+        // esbuild writes nested rules out in full and drops the comments
+        const { code } = await esbuild.transform(readText(`extension/styles/${file}`), { loader: 'css', minify: true, target: 'chrome100' });
+        for (const [, list] of code.matchAll(/([^{}]+)\{/g)) {
+            for (const { text: selector } of split(list, ',')) {
+                const parts = split(selector, ' >+~');
+                const sibling = (part) => part.then === '+' || part.then === '~';
+                parts.forEach((part, place) => {
+                    if (place === parts.length - 1) return;
+                    const skipped = parts.slice(0, place).some((above) => !sibling(above) && named(above.text));
+                    const has = /:not\(:has\(|:has\(/.exec(part.text);
+                    if (has && !keepsOff(part.text.slice(0, has.index)) && (part.then === ' ' || !skipped)) wide.push(`${file}: ${selector}`);
+                    if (sibling(part) && namesNothing(parts[place + 1].text) && (!skipped || namesNothing(part.text))) wide.push(`${file}: ${selector}`);
+                });
+            }
+        }
+    }
+    assert.deepEqual(wide, [], `write a class before the :has(), or one above the last part outside the :is(): ${wide.join(' | ')}`);
 });
 
 test('no any type in src', () => {

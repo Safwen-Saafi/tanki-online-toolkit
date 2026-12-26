@@ -35,14 +35,19 @@ html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .GarageMenuCom
     }
 }
 
-/* the bar's line, and the two arrows beside the tabs */
-:is(html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .GarageMenuComponentStyle-garageMenuContainer:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem)), html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer:not(:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem))):has(.MenuComponentStyle-blockButtonsQECommunity) .GarageMenuComponentStyle-garageMenuContainer) .MenuComponentStyle-decorLineMenu,
-:is(html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .GarageMenuComponentStyle-garageMenuContainer:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem)), html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer:not(:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem))):has(.MenuComponentStyle-blockButtonsQECommunity) .GarageMenuComponentStyle-garageMenuContainer) :has(> .MenuComponentStyle-blockButtonsQECommunity) > :not(.MenuComponentStyle-blockButtonsQECommunity) {
+/* the bar's line, and the two arrows beside the tabs.
+   The bar box's own class is written once more, before the :is() (2026-12-26). Both choices end in it, so the rules match the same
+   boxes; :where() adds no weight. Chrome skips a rule at once only by a class outside an :is() of several choices: without it the
+   arrows' rule, whose last part fits any element, ran its :has() on every element of the page, a battle's too, and an element a
+   :has() was once tried on restyles everything under it at each change (the Tab screen: the whole page at every update). */
+:where(.GarageMenuComponentStyle-garageMenuContainer):is(html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .GarageMenuComponentStyle-garageMenuContainer:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem)), html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer:not(:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem))):has(.MenuComponentStyle-blockButtonsQECommunity) .GarageMenuComponentStyle-garageMenuContainer) .MenuComponentStyle-decorLineMenu,
+:where(.GarageMenuComponentStyle-garageMenuContainer):is(html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .GarageMenuComponentStyle-garageMenuContainer:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem)), html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer:not(:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem))):has(.MenuComponentStyle-blockButtonsQECommunity) .GarageMenuComponentStyle-garageMenuContainer) :has(> .MenuComponentStyle-blockButtonsQECommunity) > :not(.MenuComponentStyle-blockButtonsQECommunity) {
     display: none !important;
 }
 
-/* the column: the garage's own bar (with a 7th tab), or a sub-screen's bar (a garage box with a bar but no 7th tab) */
-:is(html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .MenuComponentStyle-blockButtonsQECommunity:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem)), html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer:not(:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem))):has(.MenuComponentStyle-blockButtonsQECommunity) .MenuComponentStyle-blockButtonsQECommunity) {
+/* the column: the garage's own bar (with a 7th tab), or a sub-screen's bar (a garage box with a bar but no 7th tab). The bar's class
+   stands before the :is() for the same reason as above (2026-12-26), here for every rule of the block. */
+:where(.MenuComponentStyle-blockButtonsQECommunity):is(html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .MenuComponentStyle-blockButtonsQECommunity:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem)), html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer:not(:has(.MenuComponentStyle-mainMenuItem:nth-child(7 of .MenuComponentStyle-mainMenuItem))):has(.MenuComponentStyle-blockButtonsQECommunity) .MenuComponentStyle-blockButtonsQECommunity) {
     /* the bar's own class is written next to & in the rules whose right-most part has no class (audit F-86, 2026-11-26): the parent is
        always that bar, so nothing changes in what they match, but the browser can now skip them at once for any element outside the
        bar; before, every element of the page (a battle's too) ran their :has() searches at each full restyle */
@@ -148,8 +153,11 @@ html[data-kasp-showroom-floor] .GarageCommonStyle-garageContainer .GarageMenuCom
         transition: background 0.2s ease, color 0.2s ease, opacity 0.2s ease !important;
     }
 
-    /* the letter (the game may hold it in an inner box with a look of its own): bigger, in the column's colour, no box round it */
-    &.MenuComponentStyle-blockButtonsQECommunity > :not(:has(.MenuComponentStyle-mainMenuItem)) * {
+    /* the letter (the game may hold it in an inner box with a look of its own): bigger, in the column's colour, no box round it. The
+       :where() before the :has() keeps it to the bar's own children: this rule climbs from each element of the bar up to <html>, and
+       <html> and the game's root outlive the garage, so in a battle after a garage visit each change restyled the whole page
+       (2026-12-26) */
+    &.MenuComponentStyle-blockButtonsQECommunity > :where(.MenuComponentStyle-blockButtonsQECommunity > *):not(:has(.MenuComponentStyle-mainMenuItem)) * {
         font-size: 1.35em !important;
         font-weight: 700 !important;
         line-height: 1 !important;

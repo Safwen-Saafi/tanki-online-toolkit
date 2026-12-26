@@ -464,8 +464,11 @@
 
 /* DM: one table, centred, as wide as one team table (half of the teams' 96em), so the change column fits after kills/deaths;
    its rows and headers take the team tables' spots above. Until 2026-11-27 its cells stayed in the game's own flow, which left
-   the rows in the game's look and the change column outside them (owner 2026-11-27, festive and pro battles). */
-.BattleTabStatisticComponentStyle-tablesContainer:has(.BattleTabStatisticComponentStyle-dmTableContainer) {
+   the rows in the game's look and the change column outside them (owner 2026-11-27, festive and pro battles).
+   DM is told by the panel's own class: the game's Tab render gives the panel containerInsideTeams in a team battle and
+   containerInsideResults in any other, by the same flag that picks the table. Never by a :has() on the panel (2026-12-26): each change
+   in the table then restyles the whole panel. */
+.BattleTabStatisticComponentStyle-containerInsideResults .BattleTabStatisticComponentStyle-tablesContainer {
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
@@ -482,7 +485,7 @@
 
 /* The panel keeps the game's 90em in DM, which left a wide empty band on both sides of the 48em table; it fits the table
    instead, so only the game's own padding is left round it, as round the team tables (owner 2026-11-27). */
-.BattleTabStatisticComponentStyle-containerInsideResults:has(.BattleTabStatisticComponentStyle-dmTableContainer) {
+.BattleTabStatisticComponentStyle-containerInsideResults {
     width: fit-content !important;
     max-width: 98vw !important;
 }
@@ -494,7 +497,7 @@
    48em table. Here the same line may break: as wide as the table, the items keep the game's own sizes and gaps and flow onto as
    many centred lines as they need, so the panel keeps the table's width (option A; a grid of 9 equal slots a line was tried first
    and the owner found it ugly, 2026-12-17). A team panel has room for one line, so it keeps the game's. */
-.BattleTabStatisticComponentStyle-containerInsideResults:has(.BattleTabStatisticComponentStyle-dmTableContainer) > .BattleTabStatisticComponentStyle-commonBlockScroll + .-flexCenterAlignCenter {
+.BattleTabStatisticComponentStyle-containerInsideResults > .BattleTabStatisticComponentStyle-commonBlockScroll + .-flexCenterAlignCenter {
     flex-wrap: wrap !important;
     justify-content: center !important;
     row-gap: 0.6em !important;
@@ -507,7 +510,7 @@
     box-sizing: border-box !important;
 }
 
-:root[data-kasp-protection-compact] .BattleTabStatisticComponentStyle-containerInsideResults:has(.BattleTabStatisticComponentStyle-dmTableContainer) > .BattleTabStatisticComponentStyle-commonBlockScroll + .-flexCenterAlignCenter {
+:root[data-kasp-protection-compact] .BattleTabStatisticComponentStyle-containerInsideResults > .BattleTabStatisticComponentStyle-commonBlockScroll + .-flexCenterAlignCenter {
     width: 44em !important;
 }
 
