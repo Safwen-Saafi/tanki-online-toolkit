@@ -112,6 +112,7 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
     const attributes = new Map([['data-kasp-hangar-base', BASE], ['data-kasp-hangar-folder', FOLDER]]);
     const asked = { season };
     const heard = new Map();
+    let inBattle = true;
     const stand = {
         window: globalThis,
         WebGL2RenderingContext: Card,
@@ -133,7 +134,7 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
             },
             hasFocus: () => true,
             hidden: false,
-            getElementsByClassName: () => ({ length: 1 }),
+            getElementsByClassName: (name) => ({ length: name === 'BattleComponentStyle-canvasContainer' && !inBattle ? 0 : 1 }),
             addEventListener: (kind, listener) => void heard.set(kind, listener),
             removeEventListener() {},
         },
@@ -189,6 +190,9 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
             stand.document.hidden = hidden;
             heard.get('visibilitychange')?.();
         },
+        // the battle's screen off the page, and on it
+        battleGone: () => void (inBattle = false),
+        battleComes: () => void (inBattle = true),
         searching: (on) => heard.get('animationstart')({ animationName: on ? 'kasp-search-on' : 'kasp-search-off' }),
         // the game's own tick, `step` seconds after its last one: our part, then its breathing as its own code works it out, from the clock
         // it adds the whole step to. Gives where the camera and the drone are then.
@@ -327,6 +331,29 @@ test('a battle lets the lobby go, and the next lobby has the look in its first p
     const first = page.picture();
     assert.ok(first.ours > 0);
     assert.equal(first.game.includes('bg0'), false, "the game's town is not seen");
+});
+
+// Audit 2026-12-26, F-107: the wait for the lobby's end had no end of its own, so a later pause of a lobby that went on (another browser
+// tab) made us forget it.
+test('a battle that does not start leaves the lobby as it is, also after a pause', async () => {
+    const page = await openLobby('christmas', { quick: true });
+    page.picture();
+    await settle();
+    assert.ok(page.picture(page.load).ours > 0);
+    const before = page.lobby.state.passParts;
+    globalThis.__kaspGraphics.made(card('BattleComponentStyle-canvasContainer').gl);
+    page.battleGone();
+    await settle();
+    ahead += 2000;
+    await settle();
+    assert.deepEqual([page.lobby.state.bound, page.lobby.state.passParts], [true, before]);
+    assert.ok(page.picture().ours > 0);
+    // the next battle that does start lets it go
+    page.battleComes();
+    globalThis.__kaspGraphics.made(card('BattleComponentStyle-canvasContainer').gl);
+    ahead += 2000;
+    await settle();
+    assert.equal(page.lobby.state.bound, false);
 });
 
 test('our programs known to the browser already: the look is in the first picture, as before', async () => {

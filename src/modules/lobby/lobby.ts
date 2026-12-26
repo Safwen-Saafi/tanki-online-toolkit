@@ -1627,7 +1627,8 @@ startBox('lobby', (feature) => {
     // A battle has begun: everything remembered of the lobby it was started from is let go. The game throws its lobby away then, but one
     // reference of ours kept all of it alive through the battle: its scene, its graphics context, its canvas and the page parts round it
     // (battle lag, 2026-12-26). What a new lobby needs at once (the hangar's files, the skies, the made pictures) stays. The game may
-    // still draw the lobby for a moment, so it is asked again until its ticks have stopped.
+    // still draw the lobby for a moment, so it is asked again until its ticks have stopped, or until no battle is on the page any more
+    // (it did not start: the same lobby may go on). The page itself is asked: page_marks.ts's mark stands still in a hidden tab.
     const GONE_AFTER_MS = 1500;
     let cameBack = false;
     let going = false;
@@ -1637,7 +1638,7 @@ startBox('lobby', (feature) => {
             going = true;
             feature.timeout(() => {
                 going = false;
-                letLobbyGo();
+                if (document.getElementsByClassName(GAME_CLASS.battleCanvas).length > 0) letLobbyGo();
             }, GONE_AFTER_MS);
             return;
         }
