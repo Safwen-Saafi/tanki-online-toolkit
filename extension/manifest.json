@@ -22,8 +22,8 @@
   "content_scripts": [
     {
       "matches": [
-        "*://*.tankionline.com/*",
-        "*://tankionline.com/*"
+        "*://*.tankionline.com/play/*",
+        "*://*.tankionline.com/browser-public/*"
       ],
       "js": [
         "js/injector.js",
@@ -34,7 +34,8 @@
     },
     {
       "matches": [
-        "*://*.tankionline.com/*"
+        "*://*.tankionline.com/play/*",
+        "*://*.tankionline.com/browser-public/*"
       ],
       "js": [
         "js/content.js"
