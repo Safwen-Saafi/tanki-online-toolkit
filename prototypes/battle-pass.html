@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battle pass in glass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+/* PICKED BY THE OWNER, 2026-12-27: design A (same places, in glass). B, C and D are not used.
+   For the build, from the game's code (build ee3e6f05):
+   - the screen's style groups: QuestsChallengesComponentStyle (the rows' names, the last level's block), ChallengeInfoComponentStyle,
+     ChallengeBarInfoComponentStyle and ChallengeProgressBarComponentStyle (level, stars, bar), ChallengeTimerComponentStyle (time left),
+     ChallengeTierComponentStyle, TierItemComponentStyle, PremiumTierItemComponentStyle, CommonTierItemComponentStyle and TierIconComponentStyle
+     (the rewards), TierHeaderComponentStyle (the level line), ChallengePurchaseComponentStyle (Claim all, Buy and the text);
+   - the Elite pass (35c) is drawn by the same screen code with one row of rewards, so a rule written here touches it too;
+   - a season picture, when the game sends one, fills the bottom half and fades upwards (seen on the Elite pass), so it sits behind the pass
+     row; the owner's Battle pass showed none on 2026-12-27;
+   - not proven on the real screen yet: only the owner's screenshot (a finished pass) was seen, never locked or ready rewards. */
+/* Throwaway mockup for item 35b, the Battle pass screen. Four layouts (A to D) of the same parts, read in the game's code (build
+   ee3e6f05): level, stars, time left, the two row names, the rewards by level, the level line, the last level, Claim all, Buy and its text.
+   Pictures come from the game's server. The two buttons keep the game's own look and key letters, as OPEN does on the Containers screen.
+   Sample values: every reward past level 7, the stars of the two middle states, the texts beside Buy, and the Ares (stock, not DK). */
+:root { --hue: 275; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #0b0614; color: #fff; font-family: "Rubik", system-ui, sans-serif; }
+button { font: inherit; color: inherit; padding: 0; margin: 0; border: 0; background: none; }
+.abs { position: absolute; }
+
+/* ---------- the mockup's own bar ---------- */
+.bar { position: sticky; top: 0; z-index: 10; display: flex; gap: 10px 22px; align-items: center; flex-wrap: wrap; padding: 10px 16px; background: #120b1e; border-bottom: 1px solid #ffffff22; font-size: 14px; }
+.bar > span { display: flex; align-items: center; gap: 6px; }
+.bar b { color: #cbb8ff; margin-right: 4px; }
+.bar button:not(.hue) { padding: 7px 13px; border-radius: 8px; border: 1px solid #ffffff33; background: #ffffff10; cursor: pointer; }
+.bar button:not(.hue):hover { border-color: #ffffff88; }
+.bar button.on:not(.hue) { background: #76ff33; border-color: #76ff33; color: #0b1a05; font-weight: 700; }
+.hue { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #ffffff55; cursor: pointer; }
+.hue.on { border-color: #fff; box-shadow: 0 0 0 2px #ffffff55; }
+#stage { padding: 12px 16px 24px; }
+.frame-wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 10px; border: 1px solid #ffffff22; }
+
+/* ---------- the screen, 1920 x 1080, on the owner's dark backdrop ---------- */
+.frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden;
+  --shade: hsl(var(--hue) 60% 5% / 0.62);
+  --fill: hsl(var(--hue) 70% 75% / 0.09);
+  --fill-top: hsl(var(--hue) 70% 80% / 0.15);
+  --fill-hover: hsl(var(--hue) 70% 80% / 0.22);
+  --cell: hsl(var(--hue) 70% 80% / 0.07);
+  --cell-hover: hsl(var(--hue) 70% 85% / 0.16);
+  --solid: hsl(var(--hue) 42% 17%);
+  --edge: rgb(255 255 255 / 0.16);
+  --edge-hover: rgb(255 255 255 / 0.5);
+  --inner: rgb(255 255 255 / 0.12);
+  --muted: rgb(205 222 245 / 0.75);
+  --icon: #d3dbf7;
+  --green: #76ff33;
+  --gold: #ffcc00;
+  --ink: #001926;
+  --glass: linear-gradient(180deg, var(--fill-top), var(--fill) 45%), var(--shade);
+  background:
+    radial-gradient(260px 560px at 1330px 330px, hsl(var(--hue) 60% 48% / 0.30), transparent),
+    radial-gradient(900px 700px at 1250px 620px, hsl(var(--hue) 55% 34% / 0.45), transparent),
+    linear-gradient(180deg, hsl(var(--hue) 60% 6%), hsl(var(--hue) 62% 12%)); }
+.glass { background: var(--glass); border: 2px solid var(--edge); border-radius: 18px; box-shadow: inset 0 1px 0 var(--inner); }
+
+/* the top bar: ours already, unchanged */
+.sq { position: absolute; top: 22px; width: 67px; height: 67px; display: grid; place-items: center; color: var(--icon); }
+.sq svg { width: 30px; height: 30px; }
+.money { position: absolute; top: 24px; right: 570px; font-size: 19px; font-weight: 700; line-height: 35px; text-align: right; }
+.money img { width: 17px; height: 17px; vertical-align: -2px; margin-right: 10px; }
+.plus { position: absolute; left: 1381px; width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; font-size: 20px; font-weight: 700; }
+.who { position: absolute; top: 37px; right: 290px; text-align: right; font-size: 16px; line-height: 22px; }
+.who span { font-weight: 700; color: var(--green); }
+.who i { font-style: normal; color: #6f9d4e; }
+.rank { position: absolute; left: 1641px; top: 23px; width: 66px; height: 66px; border-radius: 50%; display: grid; place-items: center;
+  background: radial-gradient(closest-side, #0d0716 88%, transparent 89%), conic-gradient(var(--green) 0 46%, #ffffff22 46%); }
+.rank img { width: 42px; }
+
+/* ---------- level, stars, time left ---------- */
+.lab { font-size: 17px; color: var(--muted); }
+.stars { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stars svg { width: 1.05em; height: 1.05em; flex: none; }
+.stars small { font-size: 0.8em; font-weight: 500; opacity: 0.75; }
+.pbar { height: 6px; border-radius: 3px; background: rgb(255 204 0 / 0.22); overflow: hidden; }
+.pbar i { display: block; height: 100%; border-radius: 3px; background: var(--gold); }
+.badge { flex: none; width: 56px; height: 56px; border-radius: 15px; display: grid; place-items: center; font-size: 25px; font-weight: 500; color: var(--gold); background: rgb(255 204 0 / 0.14); box-shadow: inset 0 0 0 2px rgb(255 204 0 / 0.35); }
+.time { display: inline-flex; align-items: center; gap: 12px; }
+.time b { padding: 4px 11px; border-radius: 8px; background: var(--gold); color: var(--ink); font-size: 19px; font-weight: 700; white-space: nowrap; }
+.ring { position: relative; flex: none; display: grid; place-items: center; }
+.ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ring b { position: relative; font-weight: 500; color: var(--gold); }
+
+/* ---------- one reward ---------- */
+.tile, .fin { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: default;
+  --tbg: var(--glass); --tbd: var(--edge); --num: #dfe7ff;
+  background: var(--tbg); border: 2px solid var(--tbd); border-radius: 16px; box-shadow: inset 0 1px 0 var(--inner); transition: border-color 0.2s, box-shadow 0.2s; }
+.tile img, .fin img { object-fit: contain; filter: drop-shadow(0 10px 12px rgb(0 0 0 / 0.45)); }
+.tile img { width: 78%; height: var(--pic); margin-bottom: 26px; }
+.tile .num { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 20px; font-weight: 700; color: var(--num); font-variant-numeric: tabular-nums; }
+.pass { --tbg: linear-gradient(0deg, rgb(255 204 0 / 0.13), rgb(255 204 0 / 0.02) 70%), var(--shade); --tbd: rgb(255 204 0 / 0.2); --num: #ffe27a; }
+.taken { --num: rgb(118 255 51 / 0.6); }
+.pass.taken { --num: rgb(255 204 0 / 0.6); }
+.taken img { opacity: 0.42; }
+.locked img { opacity: 0.55; filter: saturate(0.5); }
+.ready { cursor: pointer; }
+.free.ready { --tbg: linear-gradient(0deg, rgb(118 255 51 / 0.32), rgb(118 255 51 / 0.12)), var(--shade); --tbd: var(--green); --num: var(--green); box-shadow: 0 0 20px rgb(118 255 51 / 0.28); }
+.pass.ready { --tbg: linear-gradient(0deg, rgb(255 204 0 / 0.34), rgb(255 204 0 / 0.12)), var(--shade); --tbd: var(--gold); --num: var(--gold); box-shadow: 0 0 20px rgb(255 204 0 / 0.28); }
+.free.ready:hover { box-shadow: 0 0 30px rgb(118 255 51 / 0.6); }
+.pass.ready:hover { box-shadow: 0 0 30px rgb(255 204 0 / 0.6); }
+.mark { position: absolute; right: 10px; top: 10px; width: 30px; height: 30px; }
+.mark svg { display: block; width: 100%; height: 100%; }
+.mark.lock { width: 24px; height: 24px; right: 13px; top: 12px; }
+
+/* the last level's two rewards */
+.fin .nm { font-size: 21px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; }
+.fin .ct { font-size: 19px; color: var(--muted); }
+.fin .t { display: flex; flex-direction: column; align-items: center; gap: 3px; margin-top: 12px; text-align: center; }
+.fin.row { flex-direction: row; justify-content: flex-start; gap: 18px; padding: 0 22px; }
+.fin.row .t { align-items: flex-start; text-align: left; margin: 0; }
+
+/* ---------- the levels: one column each, sideways scroll ---------- */
+.rail-box { position: absolute; }
+.rail { position: absolute; inset: -24px 0; padding: 24px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; --l: 60px; --r: 60px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--l), #000 calc(100% - var(--r)), transparent); }
+.rail::-webkit-scrollbar { display: none; }
+.rail.at-start { --l: 0px; }
+.rail.at-end { --r: 0px; }
+.cols { display: flex; gap: var(--g); width: max-content; height: 100%; }
+.lv { position: relative; flex: none; width: var(--w); display: flex; flex-direction: column; }
+.lv .tile { flex: none; width: 100%; height: var(--h); }
+.node { position: relative; flex: none; height: var(--nh); display: grid; place-items: center; }
+.seg { position: absolute; z-index: 0; left: calc(-50% - var(--g)); width: calc(100% + var(--g)); top: 50%; height: 4px; margin-top: -2px; background: hsl(var(--hue) 30% 45% / 0.55); }
+.seg i { display: block; height: 100%; background: var(--gold); }
+.node b { position: relative; z-index: 1; min-width: 54px; height: 32px; padding: 0 12px; border-radius: 16px; display: grid; place-items: center; font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums;
+  background: var(--solid); color: var(--muted); box-shadow: inset 0 0 0 2px var(--edge); }
+.past .node b { background: var(--gold); color: var(--ink); box-shadow: none; }
+.cur .node b { color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold), 0 0 16px rgb(255 204 0 / 0.4); }
+.chev { position: absolute; z-index: 3; width: 44px; height: 60px; margin-top: -30px; border-radius: 13px; display: grid; place-items: center; cursor: pointer; color: #fff;
+  background: linear-gradient(180deg, var(--fill-top), var(--fill)), hsl(var(--hue) 55% 9% / 0.92); border: 2px solid var(--edge); transition: border-color 0.2s, opacity 0.2s; }
+.chev:hover { border-color: var(--edge-hover); }
+.chev svg { width: 20px; height: 20px; }
+.chev.off { opacity: 0; pointer-events: none; }
+.chev.prev { left: 2px; }
+.chev.next { right: 2px; }
+
+/* ---------- the two rows' names ---------- */
+.label { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; font-size: 18px; font-weight: 700; text-transform: uppercase; text-align: center; }
+.label img { width: 104px; height: 104px; object-fit: contain; }
+.label.gold { color: var(--gold); border-color: rgb(255 204 0 / 0.28); background: linear-gradient(0deg, rgb(255 204 0 / 0.16), rgb(255 90 40 / 0.07) 80%), var(--shade); }
+
+/* ---------- the two buttons: the game's own look, its colours and key letters ---------- */
+.btn { height: 54px; padding: 0 24px 0 11px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 13px; font-size: 19px; font-weight: 700; text-transform: uppercase; white-space: nowrap; color: var(--ink); cursor: pointer; }
+.btn .key { padding: 5px 8px; border-radius: 6px; background: #fff; color: var(--ink); font-size: 17px; font-weight: 700; line-height: 1; }
+.btn.claim { background: var(--green); }
+.btn.buy { background: var(--gold); }
+.btn:not(.off):hover { filter: brightness(1.12); }
+.btn.off { background: #888; color: rgb(255 255 255 / 0.72); cursor: default; }
+.say { font-size: 18px; line-height: 1.35; color: #e8edff; }
+.foot { display: flex; align-items: center; gap: 16px; }
+.foot .say { margin-left: 6px; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.stack .btn { width: 100%; }
+.stack .say { text-align: center; margin-bottom: 4px; }
+
+/* ---------- A: the game's places, in glass ---------- */
+.A .info { display: flex; align-items: center; gap: 18px; padding: 0 22px 0 12px; }
+.A .info > div:last-child, .C .info .top > div:last-child { flex: 1; }
+.line { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+.line .stars { font-size: 22px; }
+.A .time { justify-content: center; }
+.A .last { overflow: hidden; }
+.A .last .fin { position: absolute; left: 0; width: 100%; height: 50%; border: 0; border-radius: 0; box-shadow: none; }
+.A .last .fin.free { top: 0; --tbg: transparent; }
+.A .last .fin.pass { bottom: 0; --tbg: radial-gradient(130% 100% at 50% 0, rgb(255 204 0 / 0.32), rgb(255 80 50 / 0.16) 55%, transparent); }
+.A .last .fin.free.ready { --tbg: linear-gradient(0deg, rgb(118 255 51 / 0.3), transparent); }
+.A .last .fin.pass.ready { --tbg: radial-gradient(130% 100% at 50% 0, rgb(255 204 0 / 0.6), rgb(255 120 40 / 0.3) 55%, rgb(255 204 0 / 0.12)); }
+.A .last .mark { right: 22px; top: 22px; width: 36px; height: 36px; }
+.A .last .pass .mark { top: 52px; }
+.A .last .mark.lock { width: 28px; height: 28px; }
+.A .last .fin img { width: 220px; height: 170px; }
+.A .last > .ring { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; border-radius: 50%; background: hsl(var(--hue) 60% 7%); box-shadow: 0 0 0 7px hsl(var(--hue) 60% 7%); }
+
+/* ---------- B: one column on the right, like the lobby and the garage ---------- */
+.B .col { display: flex; flex-direction: column; gap: 18px; padding: 22px; }
+.B .head { display: flex; align-items: center; gap: 24px; }
+.B .head .stars { font-size: 31px; margin: 4px 0 10px; }
+.lasthead { display: flex; align-items: center; gap: 14px; font-size: 20px; font-weight: 700; }
+.B .fin.pass { height: 286px; }
+.B .fin.pass img { width: 300px; height: 190px; }
+.B .fin.row { height: 126px; }
+.B .fin.row img { width: 130px; height: 96px; }
+.B .stack { margin-top: auto; }
+.B .lv .tile.pass { margin-top: 52px; }
+.B .tile .num { font-size: 23px; bottom: 18px; }
+.B .tile .mark { width: 34px; height: 34px; }
+.B .tile .mark.lock { width: 26px; height: 26px; }
+.rowname { position: absolute; display: flex; align-items: center; gap: 12px; height: 44px; font-size: 20px; font-weight: 700; }
+.rowname img { width: 40px; height: 40px; }
+.rowname.gold { color: var(--gold); }
+.rowname svg { width: 20px; height: 20px; }
+
+/* ---------- C: the last reward large, the levels in one strip at the bottom ---------- */
+.C .halo { left: 660px; top: 60px; width: 800px; height: 560px; background: radial-gradient(closest-side, rgb(255 204 0 / 0.26), rgb(255 110 40 / 0.10) 55%, transparent); }
+.C .shadow { left: 760px; top: 455px; width: 600px; height: 90px; background: radial-gradient(closest-side, rgb(0 0 0 / 0.6), transparent); }
+.C .fin.hero { position: absolute; left: 720px; top: 108px; width: 680px; height: 460px; --tbg: none; border-color: transparent; box-shadow: none; }
+.C .fin.hero img { width: 640px; height: 430px; opacity: 1; filter: drop-shadow(0 26px 30px rgb(0 0 0 / 0.5)); }
+.C .fin.hero.locked img { opacity: 0.8; }
+.C .fin.hero .t { display: none; }
+.C .fin.hero .mark { width: 46px; height: 46px; right: 40px; top: 34px; }
+.C .fin.hero.ready img { filter: drop-shadow(0 0 26px rgb(255 204 0 / 0.75)); }
+.C .big { font-size: 62px; font-weight: 700; line-height: 1; text-transform: uppercase; margin: 16px 0 22px; white-space: nowrap; }
+.C .lasthead { color: var(--gold); font-size: 21px; }
+.C .fin.row { width: 390px; height: 104px; }
+.C .fin.row img { width: 112px; height: 82px; }
+.C .foot { margin-top: 24px; }
+.C .left .say { margin-top: 14px; }
+.C .info { padding: 18px 22px; display: flex; flex-direction: column; justify-content: space-between; }
+.C .info .top { display: flex; align-items: center; gap: 16px; }
+.C .info .time { justify-content: space-between; }
+.C .label { font-size: 15px; gap: 10px; border-radius: 14px; background: var(--cell); }
+.C .label.gold { background: linear-gradient(0deg, rgb(255 204 0 / 0.16), rgb(255 90 40 / 0.07) 80%); }
+.C .label img { width: 78px; height: 78px; }
+.C .lv .tile { --tbg: var(--cell); border-radius: 13px; }
+.C .lv .tile.pass { --tbg: linear-gradient(0deg, rgb(255 204 0 / 0.13), rgb(255 204 0 / 0.02) 80%); }
+.C .lv .tile.free.ready { --tbg: linear-gradient(0deg, rgb(118 255 51 / 0.32), rgb(118 255 51 / 0.12)); }
+.C .lv .tile.pass.ready { --tbg: linear-gradient(0deg, rgb(255 204 0 / 0.34), rgb(255 204 0 / 0.12)); }
+.C .tile .num { font-size: 18px; bottom: 10px; }
+.C .tile .mark { width: 26px; height: 26px; right: 8px; top: 8px; }
+.C .tile .mark.lock { width: 20px; height: 20px; }
+
+/* ---------- D: one tall card per level ---------- */
+.D .me { display: flex; flex-direction: column; align-items: center; padding: 34px 26px 26px; }
+.D .me .lab { margin-top: 22px; font-size: 19px; }
+.D .me .stars { font-size: 38px; margin: 6px 0 24px; }
+.D .me .stack { margin-top: auto; width: 100%; }
+.D .lv { padding: 10px; background: var(--glass); border: 2px solid var(--edge); border-radius: 18px; box-shadow: inset 0 1px 0 var(--inner); }
+.D .lv.cur { border-color: var(--gold); box-shadow: 0 0 20px rgb(255 204 0 / 0.25); }
+.D .node { order: -1; }
+.D .node b, .D .past .node b, .D .cur .node b { min-width: 0; height: auto; padding: 0; margin-bottom: 16px; background: none; box-shadow: none; font-size: 32px; font-weight: 500; color: #fff; }
+.D .past .node b, .D .cur .node b { color: var(--gold); }
+.D .seg { left: 14px; width: calc(100% - 28px); top: auto; bottom: 14px; margin: 0; height: 5px; border-radius: 3px; background: rgb(255 255 255 / 0.13); overflow: hidden; }
+.D .lv .tile, .D .last .fin { --tbg: var(--cell); --tbd: transparent; border-radius: 12px; box-shadow: none; }
+.D .lv .tile.pass, .D .last .fin.pass { margin-top: 12px; --tbg: linear-gradient(0deg, rgb(255 204 0 / 0.18), rgb(255 204 0 / 0.05)); }
+.D .lv .tile.free.ready, .D .last .fin.free.ready { --tbg: linear-gradient(0deg, rgb(118 255 51 / 0.32), rgb(118 255 51 / 0.12)); --tbd: var(--green); }
+.D .lv .tile.pass.ready, .D .last .fin.pass.ready { --tbg: linear-gradient(0deg, rgb(255 204 0 / 0.38), rgb(255 204 0 / 0.14)); --tbd: var(--gold); }
+.D .label { width: 72px; justify-content: flex-start; padding-top: 14px; gap: 22px; }
+.D .label img { width: 52px; height: 52px; }
+.D .label span { writing-mode: vertical-rl; transform: rotate(180deg); letter-spacing: 0.06em; }
+.D .label .mark.lock { top: auto; bottom: 16px; right: 22px; }
+.D .last { padding: 10px; border-color: rgb(255 204 0 / 0.45); }
+.D .last .lasthead { height: 84px; padding: 0 8px 8px; }
+.D .last .fin { width: 100%; height: 408px; }
+.D .last .fin img { width: 250px; height: 200px; }
+.D .last .mark { right: 14px; top: 14px; width: 36px; height: 36px; }
+.D .last .mark.lock { width: 28px; height: 28px; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <span id="designs"><b>Design</b>
+    <button data-d="A">A · Same places, in glass</button>
+    <button data-d="B">B · Column on the right</button>
+    <button data-d="C">C · Last reward large</button>
+    <button data-d="D">D · One card per level</button></span>
+  <span id="states"><b>Show</b>
+    <button data-s="done">Your pass now</button>
+    <button data-s="mid">Level 23, rewards to take</button>
+    <button data-s="nopass">Without the pass</button></span>
+  <span id="hues"><b>Game colour</b>
+    <button class="hue" data-h="205" style="background:hsl(205 80% 50%)" title="Blue"></button>
+    <button class="hue" data-h="330" style="background:hsl(330 80% 55%)" title="Pink"></button>
+    <button class="hue" data-h="275" style="background:hsl(275 70% 55%)" title="Purple"></button>
+    <button class="hue" data-h="345" style="background:hsl(345 80% 45%)" title="Crimson"></button>
+    <button class="hue" data-h="170" style="background:hsl(170 70% 40%)" title="Teal"></button>
+    <button class="hue" data-h="30" style="background:hsl(30 70% 45%)" title="Bronze"></button></span>
+</div>
+<div id="stage"><div class="frame-wrap"><div class="frame" id="frame"></div></div></div>
+
+<script>
+const HOST = 'https://s.eu.tankionline.com/';
+const IMG = HOST + 'static/images/';
+const PIC = {
+  crystals: IMG + 'crystals.7f583fd7.webp',
+  rubies: HOST + '621/173037/201/267/31076607701753/image.webp',
+  common: IMG + 'standard_key_active.94214105.png',
+  epic: IMG + 'epic_key_active.b7887b8b.png',
+  ares: HOST + '576/154316/224/223/27733063513342/image.webp',
+  passFree: IMG + 'passFree.cb9d3072.svg',
+  passGold: IMG + 'passGold.1d59c50d.svg',
+};
+const LAST = 60;   // levels in the season
+const STEP = 5;    // stars a level needs (the owner's screen: 300 stars for level 60)
+
+// levels 1 to 7 as on the owner's screen, the rest repeats them
+const REWARD = {
+  free: (n) => n === LAST ? { pic: 'rubies', name: 'Rubies', num: '100', size: 1 }
+    : n % 7 === 0 ? { pic: 'crystals', num: '3 000', size: 0.85 } : { pic: 'crystals', num: '1 000', size: 0.62 },
+  pass: (n) => n === LAST ? { pic: 'ares', name: 'Ares DK skin', num: '', size: 1 }
+    : n % 2 === 0 ? { pic: 'crystals', num: '9 000', size: 1 }
+    : n % 8 > 4 ? { pic: 'epic', num: '1', size: 0.8 } : { pic: 'common', num: '1', size: 0.8 },
+};
+
+const STATES = {
+  done: { stars: 606, pass: true, free: 60, gold: 60, say: 'You have reached the final level of the Challenge' },
+  mid: { stars: 113, pass: true, free: 20, gold: 19, buy: 'Buy stars', say: 'Buy stars to reach the next levels faster' },
+  nopass: { stars: 113, pass: false, free: 21, gold: 0, buy: 'Buy Battle Pass', say: 'Buy the Battle Pass to open the second row' },
+};
+const range = (n) => new Set(Array.from({ length: n }, (_, i) => i + 1));
+
+let design = 'A', state = 'done', hue = '275', S;
+function load(key) {
+  const s = STATES[key];
+  state = key;
+  S = { ...s, taken: { free: range(s.free), pass: range(s.gold) } };
+}
+const level = () => Math.min(LAST, Math.floor(S.stars / STEP) + 1);
+const part = () => S.stars >= LAST * STEP ? 100 : (S.stars % STEP) / STEP * 100;
+function status(row, n) {
+  if (S.taken[row].has(n)) return 'taken';
+  if (row === 'pass' && !S.pass) return 'locked';
+  return S.stars >= n * STEP ? 'ready' : 'soon';
+}
+const anyReady = () => { for (let n = 1; n <= LAST; n++) if (status('free', n) === 'ready' || status('pass', n) === 'ready') return true; return false; };
+
+/* ---------- the parts, shared by the four designs ---------- */
+const STAR = '<svg viewBox="0 0 32 32"><path fill="#ffcc00" d="M16 1.455l5.219 8.816 9.998 2.239-6.772 7.688.96 10.2-9.405-4.065-9.405 4.065.96-10.2-6.772-7.688 9.998-2.239z"/></svg>';
+const LOCK = '<svg viewBox="0 0 32 32"><path fill="#ffcc00" fill-rule="evenodd" d="M24 12h3.4L30 14.6v14.8L27.4 32H4.6L2 29.4V14.6L4.6 12H8V8a8 8 0 0 1 16 0zm-3 0V8A5 5 0 0 0 11 8v4zm-9 10 4-4 4 4-4 4z"/></svg>';
+const TICK = (c) => `<svg viewBox="0 0 40 40"><rect width="40" height="40" rx="20" fill="${c}"/><path d="M17 27.5 8 18.5h4.5L17 23l10.5-10.5H32z" fill="#001926"/></svg>`;
+const ARROW = (d) => `<svg viewBox="0 0 16 16"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
+const mark = (row, st) => st === 'taken' ? `<span class="mark">${TICK(row === 'free' ? '#76ff33' : '#ffcc00')}</span>` : st === 'locked' ? `<span class="mark lock">${LOCK}</span>` : '';
+function tile(row, n) {
+  const r = REWARD[row](n), st = status(row, n);
+  return `<button class="tile ${row} ${st}" data-r="${row}" data-n="${n}"><img src="${PIC[r.pic]}" alt="" style="transform:scale(${r.size})"><span class="num">${r.num}</span>${mark(row, st)}</button>`;
+}
+function fin(row, extra = '') {
+  const r = REWARD[row](LAST), st = status(row, LAST);
+  return `<button class="fin ${row} ${st} ${extra}" data-r="${row}" data-n="${LAST}"><img src="${PIC[r.pic]}" alt=""><span class="t"><span class="nm">${r.name}</span>${r.num ? `<span class="ct">${r.num}</span>` : ''}</span>${mark(row, st)}</button>`;
+}
+function ring(size, width, percent, text, font) {
+  const r = (size - width) / 2, c = 2 * Math.PI * r, m = size / 2;
+  return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 ${size} ${size}"><circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="rgb(255 204 0 / 0.2)" stroke-width="${width}"/>`
+    + `<circle cx="${m}" cy="${m}" r="${r}" fill="none" stroke="#ffcc00" stroke-width="${width}" stroke-dasharray="${c * percent / 100} ${c}" transform="rotate(-90 ${m} ${m})"/></svg><b style="font-size:${font}px">${text}</b></div>`;
+}
+const badge = () => `<div class="badge">${level()}</div>`;
+const stars = () => `<span class="stars">${STAR}<span>${S.stars} <small>/ ${level() * STEP}</small></span></span>`;
+const pbar = () => `<div class="pbar"><i style="width:${part()}%"></i></div>`;
+const time = (extra = '', css = '') => `<div class="time ${extra}" style="${css}"><span class="lab">Time left</span><b>4d 13h</b></div>`;
+const lastRing = (size) => ring(size, size > 70 ? 6 : 4, S.stars >= LAST * STEP ? 100 : 0, LAST, size > 70 ? 26 : 20);
+const claim = () => `<button class="btn claim ${anyReady() ? '' : 'off'}" id="claim"><span class="key">SPACE</span>Claim all</button>`;
+const buy = () => S.buy ? `<button class="btn buy" id="buy"><span class="key">B</span>${S.buy}</button>` : '';
+const say = () => `<div class="say">${S.say}</div>`;
+const label = (row, css) => `<div class="label glass ${row === 'pass' ? 'gold' : ''}" style="${css}"><img src="${row === 'pass' ? PIC.passGold : PIC.passFree}" alt=""><span>${row === 'pass' ? 'Battle Pass' : 'Free tier'}</span>${row === 'pass' && !S.pass ? `<i class="mark lock">${LOCK}</i>` : ''}</div>`;
+const rowname = (row, css) => `<div class="rowname ${row === 'pass' ? 'gold' : ''}" style="${css}"><img src="${row === 'pass' ? PIC.passGold : PIC.passFree}" alt="">${row === 'pass' ? 'Battle Pass' : 'Free tier'}${row === 'pass' && !S.pass ? LOCK : ''}</div>`;
+
+// the levels before the last one, sideways: x, y, width, height, the card sizes, and the middle of the arrows
+function rail({ x, y, w, h, card, gap, tall, node, pic, mid }) {
+  const now = level();
+  let cols = '';
+  for (let n = 1; n < LAST; n++) {
+    const where = n < now ? 'past' : n === now ? 'cur' : 'next';
+    const fill = n < now ? 100 : n === now ? part() : 0;
+    cols += `<div class="lv ${where}">${tile('free', n)}<div class="node"><span class="seg"><i style="width:${fill}%"></i></span><b>${n}</b></div>${tile('pass', n)}</div>`;
+  }
+  return `<div class="rail-box" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px;--w:${card}px;--g:${gap}px;--h:${tall}px;--nh:${node}px;--pic:${pic}px">`
+    + `<div class="rail" id="rail" data-step="${card + gap}"><div class="cols">${cols}</div></div>`
+    + `<button class="chev prev" data-go="-1" style="top:${mid}px" aria-label="Earlier levels">${ARROW('M10.5 3 5.5 8l5 5')}</button><button class="chev next" data-go="1" style="top:${mid}px" aria-label="Later levels">${ARROW('M5.5 3l5 5-5 5')}</button></div>`;
+}
+
+const TOP = `
+  <div class="sq glass" style="left:40px"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M29 16H4M15 5 4 16l11 11"/></svg></div>
+  <div class="money"><span style="color:#ff5b6b"><img src="${IMG}ruby.ce62efbc.svg" alt="">15 571</span><br><span style="color:#22c8ff"><img src="${IMG}crystalSmall.242e6c15.svg" alt="">573 320</span></div>
+  <div class="plus glass" style="top:22px;color:#ff5b6b">+</div>
+  <div class="plus glass" style="top:58px;color:#22c8ff">+</div>
+  <div class="who">[TAG] Player<br><span>4 678 356 <i>/ 4 800 000</i></span></div>
+  <div class="rank"><img src="${IMG}31.5edb7cd9.webp" alt=""></div>
+  <div class="sq glass" style="left:1733px"><svg viewBox="0 0 32 32" fill="currentColor" opacity="0.7"><circle cx="8" cy="11" r="4.5"/><path d="M0 26c0-6 4-9 8-9s7 3 7 9z"/><circle cx="24" cy="11" r="4.5"/><path d="M17 26c0-6 3-9 7-9s8 3 8 9z"/></svg></div>
+  <div class="sq glass" style="left:1813px"><svg viewBox="0 0 32 32" fill="currentColor"><path d="M16 3 3 14v14h9v-9h8v9h9V14z"/></svg></div>`;
+
+const DESIGN = {
+  A: () => `
+    <div class="abs glass info" style="left:40px;top:118px;width:556px;height:80px">${badge()}<div><div class="line"><span class="lab">Current level</span>${stars()}</div>${pbar()}</div></div>
+    ${time('abs glass', 'left:612px;top:118px;width:228px;height:80px')}
+    ${label('free', 'left:40px;top:218px;width:180px;height:330px')}
+    ${label('pass', 'left:40px;top:624px;width:180px;height:330px')}
+    ${rail({ x: 236, y: 218, w: 1324, h: 736, card: 190, gap: 14, tall: 330, node: 76, pic: 150, mid: 368 })}
+    <div class="abs glass last" style="left:1584px;top:118px;width:296px;height:936px">${fin('free')}${fin('pass')}${lastRing(80)}</div>
+    <div class="abs foot" style="left:40px;top:994px;height:60px">${claim()}${buy()}${say()}</div>`,
+
+  B: () => `
+    ${rowname('free', 'left:44px;top:118px')}
+    ${rail({ x: 40, y: 170, w: 1376, h: 884, card: 232, gap: 16, tall: 384, node: 64, pic: 190, mid: 416 })}
+    ${rowname('pass', 'left:44px;top:621px')}
+    <div class="abs glass col" style="left:1440px;top:118px;width:440px;height:936px">
+      <div class="head">${ring(128, 9, part(), level(), 48)}<div><div class="lab">Current level</div><div>${stars()}</div>${time()}</div></div>
+      <div class="lasthead">${lastRing(56)}Last level</div>
+      ${fin('pass')}${fin('free', 'row')}
+      <div class="stack">${say()}${claim()}${buy()}</div>
+    </div>`,
+
+  C: () => `
+    <div class="abs halo"></div><div class="abs shadow"></div>
+    ${fin('pass', 'hero')}
+    <div class="abs left" style="left:80px;top:128px;width:660px">
+      <div class="lasthead">${lastRing(56)}Last level</div>
+      <div class="big">${REWARD.pass(LAST).name}</div>
+      ${fin('free', 'row')}
+      <div class="foot">${claim()}${buy()}</div>${say()}
+    </div>
+    <div class="abs glass info" style="left:1464px;top:118px;width:416px;height:172px">
+      <div class="top">${badge()}<div><div class="line"><span class="lab">Current level</span>${stars()}</div>${pbar()}</div></div>${time()}
+    </div>
+    <div class="abs glass" style="left:40px;top:590px;width:1840px;height:464px"></div>
+    ${label('free', 'left:60px;top:610px;width:140px;height:186px')}
+    ${label('pass', 'left:60px;top:848px;width:140px;height:186px')}
+    ${rail({ x: 216, y: 610, w: 1648, h: 424, card: 152, gap: 12, tall: 186, node: 52, pic: 88, mid: 212 })}`,
+
+  D: () => `
+    <div class="abs glass me" style="left:40px;top:118px;width:380px;height:936px">
+      ${ring(216, 14, part(), level(), 82)}<div class="lab">Current level</div>${stars()}${time()}
+      <div class="stack">${say()}${claim()}${buy()}</div>
+    </div>
+    ${label('free', 'left:444px;top:214px;height:408px')}
+    ${label('pass', 'left:444px;top:634px;height:408px')}
+    ${rail({ x: 532, y: 118, w: 1008, h: 936, card: 176, gap: 12, tall: 408, node: 84, pic: 140, mid: 510 })}
+    <div class="abs glass last" style="left:1564px;top:118px;width:316px;height:936px"><div class="lasthead">${lastRing(60)}Last level</div>${fin('free')}${fin('pass')}</div>`,
+};
+
+/* ---------- drawing and moving ---------- */
+const frame = document.getElementById('frame');
+let goal = 0, at = 0, moving = 0;
+
+function arrows() {
+  const el = document.getElementById('rail'), end = el.scrollWidth - el.clientWidth;
+  const first = el.scrollLeft < 2, last = el.scrollLeft > end - 2;
+  el.classList.toggle('at-start', first);
+  el.classList.toggle('at-end', last);
+  frame.querySelector('.chev.prev').classList.toggle('off', first);
+  frame.querySelector('.chev.next').classList.toggle('off', last);
+}
+function glide(by) {
+  const el = document.getElementById('rail'), end = el.scrollWidth - el.clientWidth;
+  if (!moving) goal = at = el.scrollLeft;
+  goal = Math.max(0, Math.min(end, goal + by));
+  const step = () => {
+    at += (goal - at) * 0.16;
+    if (Math.abs(goal - at) < 0.5) { el.scrollLeft = goal; moving = 0; return; }
+    el.scrollLeft = at;
+    moving = requestAnimationFrame(step);
+  };
+  if (!moving) moving = requestAnimationFrame(step);
+}
+function draw(keep) {
+  const old = document.getElementById('rail');
+  const was = keep && old ? old.scrollLeft : null;
+  cancelAnimationFrame(moving); moving = 0;
+  frame.className = 'frame ' + design;
+  frame.innerHTML = TOP + DESIGN[design]();
+  const el = document.getElementById('rail'), step = Number(el.dataset.step);
+  // it opens at the player's level, as the game does
+  el.scrollLeft = was ?? (level() - 1) * step - el.clientWidth / 2 + step / 2;
+  el.addEventListener('scroll', arrows, { passive: true });
+  el.addEventListener('wheel', (e) => { e.preventDefault(); glide((e.deltaY || e.deltaX) * 1.6); }, { passive: false });
+  arrows();
+  document.documentElement.style.setProperty('--hue', hue);
+  for (const b of document.querySelectorAll('.bar button')) b.classList.toggle('on', b.dataset.d === design || b.dataset.s === state || b.dataset.h === hue);
+  history.replaceState(null, '', `#${design}-${state}-${hue}`);
+}
+
+frame.addEventListener('click', (e) => {
+  const go = e.target.closest('[data-go]');
+  if (go) return glide(Number(go.dataset.go) * document.getElementById('rail').clientWidth * 0.8);
+  const one = e.target.closest('.ready[data-r]');
+  if (one) S.taken[one.dataset.r].add(Number(one.dataset.n));
+  else if (e.target.closest('#claim:not(.off)')) for (const row of ['free', 'pass']) for (let n = 1; n <= LAST; n++) { if (status(row, n) === 'ready') S.taken[row].add(n); }
+  else if (e.target.closest('#buy') && !S.pass) Object.assign(S, { pass: true, buy: STATES.mid.buy, say: STATES.mid.say });
+  else return;
+  draw(true);
+});
+document.querySelector('.bar').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if (b.dataset.d) design = b.dataset.d;
+  if (b.dataset.s) load(b.dataset.s);
+  if (b.dataset.h) hue = b.dataset.h;
+  draw(Boolean(b.dataset.h));
+});
+function fit() { frame.style.transform = `scale(${document.querySelector('.frame-wrap').clientWidth / 1920})`; }
+addEventListener('resize', fit);
+
+const [d, s, h] = location.hash.slice(1).split('-');
+if (DESIGN[d]) design = d;
+if (document.querySelector(`[data-h="${Number(h)}"]`)) hue = h;
+load(STATES[s] ? s : 'done');
+draw(); fit();
+</script>
+</body>
+</html>

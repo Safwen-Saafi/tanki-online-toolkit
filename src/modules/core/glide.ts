@@ -5,7 +5,7 @@
 // way (EASE at 60 fps, eased the same at any frame rate). Nothing runs while a list is still. It exports kaspGlide for
 // the scripts of this world that load after it:
 // - glider(yields): one glide, one list at a time. notch(box, down, event) adds a wheel notch (the larger of its two moves, in
-//   pixels), by(box, down, pixels) an arrow's step, stop() ends it. down: the box scrolls up and down (scrollTop), else sideways
+//   pixels; times: that many times as far), by(box, down, pixels) an arrow's step, stop() ends it. down: the box scrolls up and down (scrollTop), else sideways
 //   (scrollLeft). yields: any other move of the list meanwhile (the game's own jump, the scroll bar) ends the glide, so that move
 //   wins.
 // - hookLists(selector, glider): lists the browser scrolls by itself, up and down. The browser's own step is stopped, which needs a
@@ -25,7 +25,7 @@ import { startBox } from './box';
 // up-and-down lists the browser scrolls, hooked as the mouse comes over them; stopOnPress(selector, glider): a press on such a box
 // stops its glide.
 interface KaspGlider {
-    readonly notch: (box: Element, down: boolean, event: WheelEvent) => void;
+    readonly notch: (box: Element, down: boolean, event: WheelEvent, times?: number) => void;
     readonly by: (box: Element, down: boolean, pixels: number) => void;
     readonly stop: () => void;
     readonly moving: () => boolean;
@@ -103,9 +103,9 @@ export const kaspGlide: KaspGlide = (function () {
             if (!frame) frame = feature.frame(step);
         }
 
-        function notch(target: Element, vertical: boolean, event: WheelEvent): void {
+        function notch(target: Element, vertical: boolean, event: WheelEvent, times = 1): void {
             const unit = event.deltaMode === 1 ? LINE : event.deltaMode === 2 ? (vertical ? target.clientHeight : target.clientWidth) : 1;
-            by(target, vertical, (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * unit);
+            by(target, vertical, (Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY) * unit * times);
         }
 
         return { notch, by, stop, moving: () => frame !== 0 };

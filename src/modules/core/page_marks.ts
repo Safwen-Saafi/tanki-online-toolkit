@@ -40,6 +40,8 @@ interface ScreenParts {
     // the player left the containers. The game draws the Containers screen, the possible rewards window and the opening of a container
     // in turn in one box of its own (read in its code, build main.3c2ed6ee), so only that box going off the page is leaving.
     'containers-left': [];
+    // the Battle pass's strip of levels, told again when the game draws it anew; null when that screen is not on the page
+    'battle-pass-levels': [strip: Element | null];
     // the garage's floor: true when a battle hides it, false when the battle ends or the garage opens over it, in the very frame
     // styles/showroom.css hides or shows it by the same marks
     'floor-hidden': [hidden: boolean];
@@ -54,6 +56,7 @@ const followers: { readonly [P in keyof ScreenParts]: Follower<P>[] } = {
     'containers-box': [],
     'containers-kind': [],
     'containers-left': [],
+    'battle-pass-levels': [],
     'floor-hidden': [],
 };
 // The features start after this file, so they ask here. Two that follow the same part are told in the order they asked: the order of
@@ -203,6 +206,62 @@ function tell<P extends keyof ScreenParts>(part: P, ...now: ScreenParts[P]): voi
         }
     }
 
+    // The Battle pass and the Elite pass (build-plan 35b and 35c, glass_passes.css), which the game draws with one screen code: which of the
+    // two is on the page (the title is the Elite pass's own), whether the pass is finished, and where the player is. His level's column (the
+    // last level's block when he is on that one) gets his stars as text and how much of the level he has, which the stylesheet draws; the
+    // game writes both in the block on the left only (read in its code, build main.ee3e6f05). The number there is the player's level, so
+    // its column is one place before it. A finished pass shows more stars than its last level needs and no column is the player's.
+    // Only while the screen is on; a value is written only when it changes, and the column is let go with the screen.
+    const passScreens = live(GAME_CLASS.passScreen);
+    const PASS_NOW = 'data-kasp-now';
+    const PASS_PART = '--kasp-ps-part';
+    let passCard: HTMLElement | null = null;
+    function markPassCard(card: HTMLElement | null, stars: string, part: string): void {
+        if (card !== passCard) {
+            passCard?.removeAttribute(PASS_NOW);
+            passCard?.style.removeProperty(PASS_PART);
+            passCard = card;
+        }
+        if (card === null) return;
+        if (card.getAttribute(PASS_NOW) !== stars) card.setAttribute(PASS_NOW, stars);
+        if (card.style.getPropertyValue(PASS_PART) !== part) card.style.setProperty(PASS_PART, part);
+    }
+    let passStrip: Element | undefined;
+    function tellPassStrip(strip: Element | undefined): void {
+        if (strip === passStrip) return;
+        passStrip = strip;
+        tell('battle-pass-levels', strip ?? null);
+    }
+    function markPass(): void {
+        const screen = passScreens[0];
+        if (screen === undefined) {
+            note('data-kasp-at-pass', null);
+            mark('data-kasp-pass-done', false);
+            markPassCard(null, '', '');
+            tellPassStrip(undefined);
+            return;
+        }
+        const first = (name: string): Element | undefined => screen.getElementsByClassName(name)[0];
+        // the texts are numbers the game may group ("1 004")
+        const whole = (text: string | null | undefined): number => Number((text ?? '').replace(/\D/g, ''));
+        const stars = first(GAME_CLASS.passStars)?.children;
+        const have = stars?.[0]?.textContent ?? '';
+        const need = stars?.[1]?.textContent ?? '';
+        const done = whole(need) > 0 && whole(have) >= whole(need);
+        const elite = first(GAME_CLASS.passEliteTitle) !== undefined;
+        note('data-kasp-at-pass', elite ? 'elite' : 'battle');
+        mark('data-kasp-pass-done', done);
+        tellPassStrip(elite ? undefined : first(GAME_CLASS.scrollStrip));
+        const level = whole(first(GAME_CLASS.passLevelNumber)?.textContent);
+        if (done || level < 1) {
+            markPassCard(null, '', '');
+            return;
+        }
+        const last = first(GAME_CLASS.passLastLevel) ?? first(GAME_CLASS.passEliteLastLayer)?.parentElement;
+        const card = screen.getElementsByClassName(GAME_CLASS.passLevel)[level - 1] ?? last ?? null;
+        markPassCard(card as HTMLElement | null, `${have.trim()} ${need.trim()}`, `${first(GAME_CLASS.passBar)?.getAttribute('value') ?? '0'}%`);
+    }
+
     // The boxes round PLAY that do not hold the main menu (the ones that slide in with a transform, which would carry the fixed PLAY
     // with them): marked again only when PLAY or the menu is a new element, so a frame with neither changed costs two comparisons.
     const PLAY_BOX = 'data-kasp-play-box';
@@ -305,6 +364,7 @@ function tell<P extends keyof ScreenParts>(part: P, ...now: ScreenParts[P]): voi
             window.__kaspRewardsForget?.();
         }
         rewardFilters();
+        markPass();
         markPlayBoxes();
         mark('data-kasp-at-loader', atPlay && on(loader));
         mark('data-kasp-at-news', atPlay && on(news));

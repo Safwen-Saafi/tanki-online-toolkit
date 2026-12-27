@@ -67,7 +67,8 @@
         "styles/combos_screen.css",
         "styles/battle_tiles.css",
         "styles/lobby_combos.css",
-        "styles/glass_containers.css"
+        "styles/glass_containers.css",
+        "styles/glass_passes.css"
       ],
       "run_at": "document_start"
     }
