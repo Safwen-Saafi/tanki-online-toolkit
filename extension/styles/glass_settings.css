@@ -1,0 +1,346 @@
+/* The game's settings screen in our glass (build-plan 35d, owner 2026-12-27), and the headings of our own tab under it in the list on
+   the left (src/modules/screens/settings_headings.ts). Every rule waits for the "Lobby buttons" switch's mark (data-kasp-lobby-ui), like
+   the glass of every screen but the garage's; without it the screen is the game's own and the headings are not made. The colours are
+   lobby_ui.css's (--kasp-lu-*), which follow the game colour.
+
+   The sizes are measured (a probe on all nine tabs, 2026-12-27; blueprint/context/settings-tab.md). In em of the game's text: the screen
+   is 72.25 wide, the list 18, the settings box 50.625 by 54.875, 4.5 under the top bar. The inside of the box keeps its exact width (the
+   edge is taken from the padding), so no text of the game's breaks to a new line.
+
+   The game's yellow bar is the last item of the list and stands in its flow, pulled up by a margin of a fixed size: with smaller tabs, or
+   with our headings among them, it would stand at a wrong tab. It is hidden here; the open tab is lit instead.
+
+   The game's buttons, switches, sliders and dividing lines keep their look. No box between a dropdown's list and the settings box cuts
+   what goes past it, so an open list still covers the rows under it. */
+
+/* ---------- the list of tabs ----------
+   No panel round it (owner 2026-12-27: "simple, no big block, clean"), and each tab in our own look, not the game's (owner, the same day:
+   "make it match ours, the borders, margins, colors"): a light row with a thin edge and round corners like the friends list's, a small
+   gap between them, our spaced letters, and the open one in the green of our chosen buttons (combos, lobby chat). */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions > ul {
+    flex: none !important;
+    flex-wrap: nowrap !important;
+    gap: 0 !important;
+    box-sizing: border-box !important;
+    width: 18em !important;
+    /* level with the settings box, whose padding adds 1.875em to the screen's height */
+    height: calc(100% + 1.875em) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden auto !important;
+}
+
+/* a tab: nine of them and our sixteen headings fit the box's height (9 x 2.55em + 16 x 1.71em + 10 gaps of 0.35em) */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions {
+    flex: none !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: 2.55em !important;
+    margin: 0 0 0.35em !important;
+    background: var(--kasp-lu-cell) !important;
+    border: 2px solid rgb(255 255 255 / 0.1) !important;
+    border-radius: 0.8em !important;
+    transition: background 0.2s, border-color 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions > span {
+    margin: 0 0 0 1.1em !important;
+    color: var(--kasp-lu-muted) !important;
+    font-size: 0.95em !important;
+    font-weight: normal !important;
+    letter-spacing: 0.06em !important;
+    transition: color 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+    border-color: var(--kasp-lu-edge-hover) !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions:hover > span {
+    color: #fff !important;
+}
+
+/* the open tab; with both of its classes, so the mouse over it changes nothing */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions.SettingsMenuComponentStyle-activeItemOptions {
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05)) !important;
+    border-color: rgb(118 255 51 / 0.55) !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions.SettingsMenuComponentStyle-activeItemOptions > span {
+    color: #76ff33 !important;
+}
+
+/* the red dot of a tab with something to see: a box of its own, placed for a tab 5em tall */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions > div {
+    top: calc(50% - 5px) !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-slideMenuOptions {
+    display: none !important;
+}
+
+/* ---------- our tab's arrow and its headings ---------- */
+/* the arrow says the tab opens a list: to the right while closed or folded, down while open */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions[data-kasp-own-tab]::after {
+    content: '';
+    flex: none;
+    width: 0.8em;
+    height: 0.75em;
+    margin: 0 0.9em 0 auto;
+    background: var(--kasp-lu-muted);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 12'%3E%3Cpath d='M1 3.5l5.5 5.5 5.5-5.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 12'%3E%3Cpath d='M1 3.5l5.5 5.5 5.5-5.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    transform: rotate(-90deg);
+    transition: transform 0.2s;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-menuItemOptions[data-kasp-own-tab='open']::after {
+    transform: none;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsMenuComponentStyle-activeItemOptions[data-kasp-own-tab]::after {
+    background: #76ff33;
+}
+
+/* folded, the headings take no height and no Tab key stops on them */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-heads {
+    display: grid;
+    flex: none;
+    grid-template-rows: 1fr;
+    width: 100%;
+    margin-bottom: 0.35em;
+    transition: grid-template-rows 0.2s, margin-bottom 0.2s, visibility 0.2s;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-heads.kasp-heads-folded {
+    grid-template-rows: 0fr;
+    margin-bottom: 0;
+    visibility: hidden;
+}
+
+/* a thin line down from the tab's name, the headings right of it */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-heads-rows {
+    min-height: 0;
+    margin-left: 1.1em;
+    padding-left: 0.45em;
+    overflow: hidden;
+    border-left: 2px solid var(--kasp-lu-edge);
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-head {
+    box-sizing: border-box;
+    height: 1.9em;
+    padding: 0 0.75em;
+    overflow: hidden;
+    border-radius: 0.6em;
+    color: var(--kasp-lu-muted);
+    font-family: BaseFontRegular, FallbackFontRegular;
+    font-size: 0.9em;
+    line-height: 1.9em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.2s, color 0.2s;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-head:hover {
+    background: var(--kasp-lu-cell-hover);
+    color: #fff;
+}
+
+/* the heading on screen */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-head.kasp-head-lit {
+    background: rgb(118 255 51 / 0.1);
+    color: #76ff33;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-head:focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.6);
+    outline-offset: -2px;
+}
+
+/* ---------- the settings box, the same on every tab ---------- */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu {
+    box-sizing: border-box !important;
+    width: 50.625em !important;
+    height: calc(100% + 1.875em) !important;
+    /* right: the bar's place is 1.1em, the game's was 10 pixels; the rest is taken from the padding, so the text keeps its width */
+    padding: calc(1.875em - 2px) calc(0.775em + 8px) 0 calc(1.875em - 2px) !important;
+    /* a bar only on a tab that is longer than the box (owner 2026-12-27; the game shows one on every tab). Its place stays free on the
+       others, so nothing moves from tab to tab, or when an open dropdown makes a short tab longer */
+    overflow: hidden auto !important;
+    scrollbar-gutter: stable !important;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+}
+
+/* ---------- the game's dropdowns, and ours, which are drawn like them ---------- */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-dropdownControl,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-control {
+    background: var(--kasp-lu-cell) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 0.625em !important;
+    transition: background 0.15s, border-color 0.15s !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-dropdownControl:hover,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-control:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+    border-color: var(--kasp-lu-edge-hover) !important;
+}
+
+/* the open list lies over the rows under it, so it is solid */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-dropdownMenu,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-menu {
+    box-sizing: border-box !important;
+    margin-top: 0.3em !important;
+    background: --kasp-tint(hsl(205 45% 11%)) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 0.625em !important;
+    box-shadow: 0 0.6em 1.4em rgb(0 0 0 / 0.45) !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-innerContainerStyle > div > .-flexStartAlignCenter,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-item {
+    background: transparent !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-innerContainerStyle > div > .-flexStartAlignCenter:hover,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-item:hover,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-item:focus-visible {
+    background: var(--kasp-lu-cell-hover) !important;
+}
+
+/* ---------- the scroll bars: the lobby chat's own (owner 2026-12-27) ----------
+   0.5em wide, a 15 % white handle with 5 pixel round ends, no track. The game's two standard properties are cleared, as Chrome skips the
+   ::-webkit-scrollbar rules while either is set; display block, as the game hides custom scroll bars page-wide (lobby_ui.css). */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions > ul,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-dropdownMenu,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-menu,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-randpics-strip {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu::-webkit-scrollbar,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions > ul::-webkit-scrollbar,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-dropdownMenu::-webkit-scrollbar,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-menu::-webkit-scrollbar,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-randpics-strip::-webkit-scrollbar {
+    display: block !important;
+    width: 0.5em !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu::-webkit-scrollbar-track,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions > ul::-webkit-scrollbar-track,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-dropdownMenu::-webkit-scrollbar-track,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-menu::-webkit-scrollbar-track,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-randpics-strip::-webkit-scrollbar-track {
+    background: none !important;
+    border: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu::-webkit-scrollbar-thumb,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions > ul::-webkit-scrollbar-thumb,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-dropdownMenu::-webkit-scrollbar-thumb,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-menu::-webkit-scrollbar-thumb,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-randpics-strip::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.15) !important;
+    border: 0 !important;
+    border-radius: 5px !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu::-webkit-scrollbar-button,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions > ul::-webkit-scrollbar-button,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .DropDownStyle-dropdownMenu::-webkit-scrollbar-button,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-dropdown-menu::-webkit-scrollbar-button,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .kasp-randpics-strip::-webkit-scrollbar-button {
+    display: none !important;
+}
+
+/* the settings box's bar stands 0.6em in from the edge, as the chat's does, and clear of the round corners: its place is that much
+   wider, and the handle's right side is an empty border (its right corners are wider by the same, so all four ends look round) */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu::-webkit-scrollbar {
+    width: 1.1em !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu::-webkit-scrollbar-track {
+    margin: 1.1em 0 !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .SettingsComponentStyle-scrollingMenu::-webkit-scrollbar-thumb {
+    border-right: 0.6em solid transparent !important;
+    border-radius: 5px calc(5px + 0.6em) calc(5px + 0.6em) 5px / 5px !important;
+    background-clip: padding-box !important;
+}
+
+/* ---------- the game's text boxes and its key boxes ---------- */
+/* the edge keeps the game's own colour, which it may change to show a wrong value */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .InputComponentStyle-input {
+    background: var(--kasp-lu-cell) !important;
+    border-width: 2px !important;
+    border-radius: 0.5em !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .InputComponentStyle-input:hover,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .InputComponentStyle-input:focus {
+    background: var(--kasp-lu-cell-hover) !important;
+}
+
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .InputComponentStyle-blurBackground {
+    backdrop-filter: none !important;
+}
+
+/* rounder only: the game writes a key box's own colours (one waiting for a key, one already taken) */
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .KeyboardSettingsComponentStyle-keyInput,
+html[data-kasp-lobby-ui] .SettingsComponentStyle-blockContentOptions .KeyMappingWithIconComponentStyle-squareCellWithLabel {
+    border-radius: 0.5em !important;
+}
+
+/* ---------- our own tab's parts (their places and sizes are settings_tab.css's) ---------- */
+html[data-kasp-lobby-ui] .kasp-panel .kasp-pick-default,
+html[data-kasp-lobby-ui] .kasp-panel .kasp-loadpic-pick {
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 0.625em;
+}
+
+html[data-kasp-lobby-ui] .kasp-panel .kasp-pick-default:not(.kasp-at-default) {
+    background: var(--kasp-lu-cell);
+}
+
+html[data-kasp-lobby-ui] .kasp-panel .kasp-pick-default:not(.kasp-at-default):hover {
+    background: var(--kasp-lu-cell-hover);
+    border-color: var(--kasp-lu-edge-hover);
+}
+
+html[data-kasp-lobby-ui] .kasp-panel .kasp-loadpic-pick-option + .kasp-loadpic-pick-option {
+    border-left: 2px solid var(--kasp-lu-edge);
+}
+
+html[data-kasp-lobby-ui] .kasp-panel .kasp-loadpic-preview,
+html[data-kasp-lobby-ui] .kasp-panel .kasp-randpics-item {
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 0.625em;
+}
+
+html[data-kasp-lobby-ui] .kasp-panel .kasp-loadpic-preview {
+    background: var(--kasp-lu-cell);
+}
+
+/* the hint beside the box is in the page's body */
+html[data-kasp-lobby-ui] .kasp-preview .kasp-preview-card {
+    background: var(--kasp-lu-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner);
+}
+
+html[data-kasp-lobby-ui] .kasp-preview .kasp-track {
+    background: var(--kasp-lu-cell);
+    border: 2px solid var(--kasp-lu-edge);
+}

@@ -1,6 +1,6 @@
 // The custom aim marks (build-plan 39): the nine marks the owner picked from an examples page (now gone), their six colours and the hit
 // flash, each built as an SVG data address. Plain data: the injector imports it by name (it hands the game the pictures at start) and
-// so does settings_tab.ts (the dropdown's pictures), so each built script that needs it carries its own copy.
+// so does settings_lists.ts (the dropdown's pictures), so each built script that needs it carries its own copy.
 // The game loads its HUD pictures with no error handler: a picture that does not decode would leave the game loading for ever. Only
 // the pictures made here go to the game, from a known id and colour (test/aim-marks.test.mjs draws every one of them).
 

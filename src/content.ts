@@ -27,5 +27,7 @@ import './modules/sounds/weapon_sounds';
 import './modules/screens/battle_tab_editor';
 import './modules/screens/loading_videos_store';
 import './modules/screens/loading_videos';
+import './modules/screens/settings_headings';
+import './modules/screens/settings_lists';
 import './modules/screens/settings_tab';
 import './modules/battle/chat_translation';

@@ -39,7 +39,7 @@ startBox('chat-translation', (box) => {
     const LANGUAGE_KEY = 'kasp_chatlanguage';
     // "1" while the ` key shows the original texts; no key for the translations.
     const ORIGINAL_KEY = 'kasp_chatoriginal';
-    // The default languages (this one and BUTTON_DEFAULTS) are also each dropdown's fallback in CHOICES in settings_tab.ts:
+    // The default languages (this one and BUTTON_DEFAULTS) are also each dropdown's fallback in CHOICES in settings_lists.ts:
     // choosing a default saves no key, so this copy decides what happens. Change both together.
     const DEFAULT_TARGET = 'en';
     // A Google language code, such as en or zh-CN; a saved value of another shape is ignored.
