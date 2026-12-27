@@ -136,6 +136,17 @@ export const GAME_CLASS = {
     passStars: 'ChallengeBarInfoComponentStyle-parametersStars',
     passBar: 'ChallengeProgressBarComponentStyle-progressBar',
 
+    // ---- the Missions screen ----
+    // the box under its tabs (the Battle pass is drawn in it too)
+    missionsContent: 'QuestsComponentStyle-content',
+    // the missions as cards, a strip that scrolls sideways, and as rows, a list that scrolls down (a name with no group)
+    missionCards: 'MainQuestComponentStyle-scrollContainer',
+    missionRows: '-mainQuestBlock',
+    // a sideways strip of big cards: the first page, the contracts, and the battle modes page. On the first page only it is right in the
+    // screen's own box (a name with no group, on many screens)
+    bigCards: 'ScrollingCardsComponentStyle-scrollCardPick',
+    screenBox: '-container',
+
     // ---- the settings screen ----
     settingsWindow: 'SettingsComponentStyle-containerBlock',
     settingsContent: 'SettingsComponentStyle-blockContentOptions',

@@ -1,0 +1,395 @@
+/* The game's Missions screen in our glass (build-plan 35e, owner 2026-12-27): its first page, its tabs, the cards / rows switch, the
+   missions as cards and as rows in every state, the big mission beside them (the invite banner is drawn with its boxes), the contracts
+   and an empty tab. A click on a mission opens no window (src/missions_screen.ts), so the window has no look here. Every rule waits for
+   the "Lobby buttons" switch's mark (data-kasp-lobby-ui); without it the screen is the game's own. The colours are lobby_ui.css's
+   (--kasp-lu-*), which follow the game colour.
+   The server sends the tabs, the missions, their pictures, rewards and times, and the big mission's colour: new ones come with each
+   season. The game draws them all with the boxes named here, so no rule may name a mission, a tab, a place in the list or a count
+   (the first page's shared column is the one exception).
+   Sizes and places are the game's, except: the first page (its Daily and Weekly share a column, its cards say less), the tabs are lower
+   (each keeps its place), the switch is as tall as them, and the big mission stands clear of the edges with the list closer to it. A
+   card's and a row's edge is a ring round it, as the game's: nothing inside moves.
+   Shared with other screens, so reached from this one: the tabs' bar (garage, friends, clan), the switch (the battle list) and the
+   scrolling lists.
+   Measured on 2026-12-27 (blueprint/reference/missions-shop-probe.json); the rows in every state but "in progress", a mission above the
+   player's rank and the invite banner were not on the screen that day: read in the game's code (build main.ee3e6f05) and only painted. The first
+   page was missed by the measuring: built from the game's code and the owner's screenshot.
+   More: blueprint/context/missions-screen-research.md. */
+
+/* ---------- the first page ----------
+   One card for each section, as tall as the page: the season's events, then the sections that are always there. The first two of those
+   (Daily, Weekly) share one column (owner, 2026-12-27); a single one stays tall. Which card is which: src/missions_screen.ts gives every
+   section with no end date the class kasp-regular-section. Without that class (the hook not in) every card is tall, as in the game.
+   The Contracts tab and the battle modes page use the same card list, but only here is it a direct child of the screen's own box. A
+   card's edge is the game's ring in the section's colour. A column is a little narrower than the game's (22.5em) when it helps all of
+   them fit: five do in a 1920 x 1080 window, more scroll sideways. */
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick {
+    display: grid !important;
+    grid-auto-columns: minmax(22em, 22.5em) !important;
+    grid-auto-flow: column !important;
+    grid-template-rows: repeat(2, minmax(0, 1fr)) !important;
+    gap: 1em !important;
+    width: calc(100% - 4em) !important;
+    padding-right: 2em !important;
+    padding-left: 2em !important;
+    scrollbar-width: none !important;
+}
+
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick > .ScrollingCardsComponentStyle-scrollCard {
+    grid-row: span 2 !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    border-radius: var(--kasp-lu-radius) !important;
+}
+
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick > .kasp-regular-section {
+    order: 1 !important;
+}
+
+/* the first one with another after it, and the second */
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick > :is(.kasp-regular-section:nth-child(1 of .kasp-regular-section):nth-last-child(n + 2 of .kasp-regular-section), .kasp-regular-section:nth-child(2 of .kasp-regular-section)) {
+    grid-row: span 1 !important;
+}
+
+/* What a card says (owner, 2026-12-28, design A of prototypes/missions/index.html): the name and the time left at its bottom left, the count
+   at its bottom right, on the picture itself. The section's long text is gone, and so is the line over the time. The game's box of the
+   name (it holds the count too) and its box of the time are laid over the whole card and over its foot, and their parts are pinned from
+   there; the light of the section's colour stays at the top, as tall as before (11.25em). */
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick .ScrollingCardsComponentStyle-cardDescription {
+    display: none !important;
+}
+
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick .ScrollingCardsComponentStyle-cardName {
+    top: 0 !important;
+    left: 0 !important;
+    height: 100% !important;
+    padding: 0 !important;
+    background-size: 100% 11.25em !important;
+    background-repeat: no-repeat !important;
+}
+
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick .ScrollingCardsComponentStyle-cardName > :first-child {
+    position: absolute !important;
+    inset: auto 3em 1.95em 0.95em !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: 1.15 !important;
+    text-align: left !important;
+}
+
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick .ScrollingCardsComponentStyle-cardCount {
+    position: absolute !important;
+    inset: auto 1.35em 1.35em auto !important;
+    margin: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick .ScrollingCardsComponentStyle-selectCard {
+    background: none !important;
+    border-top: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick .ScrollingCardsComponentStyle-selectCard > :first-child {
+    position: absolute !important;
+    inset: auto auto 1.35em 1.425em !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: 1.2 !important;
+}
+
+/* (the countdown's own element inside it) */
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick .ScrollingCardsComponentStyle-selectCard > :first-child * {
+    margin: 0 !important;
+    line-height: inherit !important;
+}
+
+/* the yellow dot of a section with something to take: on the count's upper right corner */
+html[data-kasp-lobby-ui] .-container > .ScrollingCardsComponentStyle-scrollCardPick .ScrollingCardsComponentStyle-selectCard > [class*="ItemNotificationMarkerStyle-"] {
+    inset: auto 1.2em 2.6em auto !important;
+    width: 0.625em !important;
+    height: 0.625em !important;
+    box-shadow: 0 0 0 0.125em --kasp-tint(hsl(205 60% 5%)) !important;
+}
+
+/* ---------- the tabs ----------
+   The clan screen's (glass_clan.css): light rows with a thin edge and round corners, the open one green. The margin, edge and padding of a
+   tab add up to the game's own margin (1.25em a side), so no tab moves. */
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) :is(.MenuComponentStyle-decorLineMenu, .-menuItemActive) {
+    display: none !important;
+}
+
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) .MenuComponentStyle-battleTitleCommunity > .-displayFlex {
+    align-items: center !important;
+}
+
+/* the yellow dot of a tab with something to take: in the tab's upper right corner, clear of its edge and of its word (owner, 2026-12-27;
+   the game's own place, 1em and -0.8em, is on our round corner) */
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) .MenuComponentStyle-battleTitleCommunity > .-displayFlex > span {
+    align-self: flex-start !important;
+    top: 1.15em !important;
+    left: -1.05em !important;
+}
+
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) .MenuComponentStyle-mainMenuItem {
+    box-sizing: border-box !important;
+    height: 2.55em !important;
+    margin: 0 0.2em !important;
+    padding: 0 calc(1.05em - 2px) !important;
+    background: var(--kasp-lu-cell) !important;
+    border: 2px solid rgb(255 255 255 / 0.1) !important;
+    border-radius: 0.8em !important;
+    color: var(--kasp-lu-muted) !important;
+    transition: background 0.2s, border-color 0.2s, color 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) .MenuComponentStyle-mainMenuItem:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+    border-color: var(--kasp-lu-edge-hover) !important;
+    color: #fff !important;
+}
+
+/* the open tab; with both of its classes, so the mouse over it changes nothing */
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) .MenuComponentStyle-mainMenuItem.-activeMenu {
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05)) !important;
+    border-color: rgb(118 255 51 / 0.55) !important;
+    color: #76ff33 !important;
+}
+
+/* ---------- the cards / rows switch ----------
+   A button as tall as the tabs, in line with the list's left edge: the V key, then the picture of the view it goes to. */
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) > .ProBattlesComponentStyle-commonBlockHotkeyV {
+    left: 2.1em !important;
+    box-sizing: border-box !important;
+    width: 5.2em !important;
+    height: 2.55em !important;
+    margin-top: 0.725em !important;
+    background: var(--kasp-lu-cell) !important;
+    border: 2px solid rgb(255 255 255 / 0.1) !important;
+    border-radius: 0.8em !important;
+    transition: background 0.2s, border-color 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) > .ProBattlesComponentStyle-commonBlockHotkeyV:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+    border-color: var(--kasp-lu-edge-hover) !important;
+}
+
+/* the part that takes the click fills the button, and the picture stands right of the key */
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) > .ProBattlesComponentStyle-commonBlockHotkeyV > .-flexCenterAlignCenterColumn {
+    inset: 0 !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: 100% !important;
+    padding-left: 1.8em !important;
+    background: none !important;
+    border: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .-flexStartAlignStart:has(+ .QuestsComponentStyle-content) > .ProBattlesComponentStyle-commonBlockHotkeyV > .-commonBlockForHotKey {
+    inset: calc(50% - 0.75em) auto auto 0.55em !important;
+}
+
+/* ---------- a mission, as a card and as a row ----------
+   The cards: cardPlay (in progress), cardRewardCompleted (ready), cardRewardGiven (taken), commonCard (locked, or above the player's rank;
+   with colorCardPlay too when it is open after all). The rows: commonTableMainQuest with the state's class beside it, cardNeedRank and
+   cardRewardGivenTable alone. */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-cardPlay, .MainQuestComponentStyle-commonCard, .MainQuestComponentStyle-cardRewardCompleted, .MainQuestComponentStyle-cardRewardGiven) {
+    background: var(--kasp-lu-glass) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: 0 0 0 2px var(--kasp-lu-edge), inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+    transition: background 0.2s, box-shadow 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-cardPlay, .MainQuestComponentStyle-commonCard):hover {
+    background: var(--kasp-lu-glass-hover) !important;
+    box-shadow: 0 0 0 2px var(--kasp-lu-edge-hover), inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.TableMainQuestComponentStyle-commonTableMainQuest, .TableMainQuestComponentStyle-cardRewardGivenTable, .MainQuestComponentStyle-cardNeedRank) {
+    background: var(--kasp-lu-cell) !important;
+    border-radius: 0.8em !important;
+    box-shadow: 0 0 0 2px rgb(255 255 255 / 0.1) !important;
+    transition: background 0.2s, box-shadow 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.TableMainQuestComponentStyle-commonTableMainQuest, .MainQuestComponentStyle-cardNeedRank):hover {
+    background: var(--kasp-lu-cell-hover) !important;
+    box-shadow: 0 0 0 2px var(--kasp-lu-edge-hover) !important;
+}
+
+/* a click does something on a ready one only: no hand on the others */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-cardPlay, .MainQuestComponentStyle-commonCard, .MainQuestComponentStyle-cardNeedRank, .TableMainQuestComponentStyle-commonTableMainQuest:not(.TableMainQuestComponentStyle-cardRewardCompletedTable)) {
+    cursor: default !important;
+}
+
+/* ready to collect: green */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .MainQuestComponentStyle-cardRewardCompleted {
+    background: linear-gradient(180deg, rgb(118 255 51 / 0.24), rgb(118 255 51 / 0.08) 60%), var(--kasp-lu-shade) !important;
+    box-shadow: 0 0 0 2px rgb(118 255 51 / 0.6), inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .TableMainQuestComponentStyle-cardRewardCompletedTable {
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.2), rgb(118 255 51 / 0.07)) !important;
+    box-shadow: 0 0 0 2px rgb(118 255 51 / 0.6) !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-cardRewardCompleted, .TableMainQuestComponentStyle-cardRewardCompletedTable):hover {
+    box-shadow: 0 0 0 2px #76ff33, 0 0 1em rgb(118 255 51 / 0.25) !important;
+}
+
+/* a row carries two names, and the plain one's hover would take its green away */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .TableMainQuestComponentStyle-cardRewardCompletedTable:hover {
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.28), rgb(118 255 51 / 0.12)) !important;
+}
+
+/* taken: it steps back */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-cardRewardGiven, .TableMainQuestComponentStyle-cardRewardGivenTable) {
+    background: var(--kasp-lu-cell) !important;
+    box-shadow: 0 0 0 2px rgb(255 255 255 / 0.08) !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-cardRewardGiven, .TableMainQuestComponentStyle-cardRewardGivenTable) img {
+    opacity: 0.6 !important;
+}
+
+/* locked, or above the player's rank: the game's red and yellow go, the picture and the bar step back, the sign that says why stays bright */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-colorLockedGradient, .TableMainQuestComponentStyle-colorLockedGradientTable) {
+    background: none !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .MainQuestComponentStyle-commonCard:not(.MainQuestComponentStyle-colorCardPlay) :is(.MainQuestComponentStyle-imageContainer, .MainQuestComponentStyle-progress),
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.TableMainQuestComponentStyle-cardLockedTable, .MainQuestComponentStyle-cardCommonLocked, .MainQuestComponentStyle-cardNeedRank) :is(.TableMainQuestComponentStyle-imageContainerTable, .TableMainQuestComponentStyle-progressTableMission) {
+    opacity: 0.55 !important;
+}
+
+/* how much of it is done */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-progress, .TableMainQuestComponentStyle-progressTableMission) {
+    height: 0.375em !important;
+    background: rgb(255 255 255 / 0.12) !important;
+    border-radius: 1em !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-progress, .TableMainQuestComponentStyle-progressTableMission)::-webkit-progress-bar {
+    background: none !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-progress, .TableMainQuestComponentStyle-progressTableMission)::-webkit-progress-value {
+    background: #76ff33 !important;
+    border-radius: 1em !important;
+}
+
+/* the time left */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .MainQuestComponentStyle-timer {
+    padding: 0.125em 0.35em !important;
+    background: rgb(255 200 61 / 0.14) !important;
+    border-radius: 1em !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .MainQuestComponentStyle-timer span {
+    color: var(--kasp-lu-gold) !important;
+}
+
+/* a reward: a cell of its own, here and in the big mission */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-rewardsContainer, .TableMainQuestComponentStyle-rewardsContainerTable, .SuperMissionComponentStyle-rewardsContainer) > div {
+    background-color: rgb(255 255 255 / 0.08) !important;
+    border-radius: 0.7em !important;
+}
+
+/* ---------- the big mission ----------
+   A panel as tall as the two rows of cards. Its own colour, sent by the server, is the light at its top left: it stays. */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .SuperMissionComponentStyle-descriptionSuperMission {
+    box-sizing: border-box !important;
+    height: calc(100vh - 14.1em) !important;
+    margin: 2.25em 0 0 2.1em !important;
+    overflow: hidden !important;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .SuperMissionComponentStyle-gradientBackground {
+    background: none !important;
+}
+
+/* what it asks for: lines as thin as the edges */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .SuperMissionComponentStyle-conditionContextItems {
+    border-top-color: rgb(255 255 255 / 0.1) !important;
+}
+
+/* its Collect button, or the place of it, fills the panel's foot; the green one keeps the game's look */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.SuperMissionComponentStyle-buttonCollect, .SuperMissionComponentStyle-buttonDisable) {
+    bottom: 0 !important;
+    left: 0 !important;
+    width: 100% !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .SuperMissionComponentStyle-buttonDisable {
+    background: var(--kasp-lu-cell) !important;
+    box-shadow: 0 -2px 0 rgb(255 255 255 / 0.1) !important;
+}
+
+/* the list beside it stands as far from it as a card from the next one */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .SuperMissionComponentStyle-descriptionSuperMission ~ .MainQuestComponentStyle-scrollContainer {
+    padding-left: 1em !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .SuperMissionComponentStyle-descriptionSuperMission ~ .-mainQuestBlock :is(.TableMainQuestComponentStyle-commonTableMainQuest, .TableMainQuestComponentStyle-cardRewardGivenTable, .MainQuestComponentStyle-cardNeedRank) {
+    width: calc(100% - 3.5em) !important;
+    margin-left: 1em !important;
+}
+
+/* ---------- the contracts ----------
+   The colour of a contract says its state and the light in its corner how rare it is: both are the game's and stay, under our light. */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .ContractCardComponentStyle-card {
+    background-image: linear-gradient(180deg, var(--kasp-lu-fill-top), var(--kasp-lu-fill) 45%) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: 0 0 0 2px var(--kasp-lu-edge) !important;
+    transition: box-shadow 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .ContractCardComponentStyle-card:hover {
+    box-shadow: 0 0 0 2px var(--kasp-lu-edge-hover) !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .ContractCardComponentStyle-timer {
+    border-radius: 1em !important;
+}
+
+/* ---------- a tab with no mission: two plain lines ---------- */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .-emptyList h2 {
+    background: none !important;
+    color: #fff !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content .-emptyList p {
+    color: var(--kasp-lu-muted) !important;
+}
+
+/* ---------- the scroll bars: the lobby chat's own ----------
+   As in glass_clan.css: 0.5em, a 15 % white handle with 5 pixel round ends, no track, and only when there is more to see; the first page has
+   none (owner, 2026-12-28: the wheel glides it, src/modules/screens/missions_glide.ts). The game's two
+   standard properties are cleared, as Chrome skips the ::-webkit-scrollbar rules while either is set. */
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-scrollContainer, .ScrollingCardsComponentStyle-scrollCardPick, .-overflowScrollFriends) {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-scrollContainer, .ScrollingCardsComponentStyle-scrollCardPick, .-overflowScrollFriends)::-webkit-scrollbar {
+    display: block !important;
+    width: 0.5em !important;
+    height: 0.5em !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-scrollContainer, .ScrollingCardsComponentStyle-scrollCardPick, .-overflowScrollFriends)::-webkit-scrollbar-track {
+    background: none !important;
+    border: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-scrollContainer, .ScrollingCardsComponentStyle-scrollCardPick, .-overflowScrollFriends)::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.15) !important;
+    border: 0 !important;
+    border-radius: 5px !important;
+}
+
+html[data-kasp-lobby-ui] .QuestsComponentStyle-content :is(.MainQuestComponentStyle-scrollContainer, .ScrollingCardsComponentStyle-scrollCardPick, .-overflowScrollFriends)::-webkit-scrollbar-button {
+    display: none !important;
+}
