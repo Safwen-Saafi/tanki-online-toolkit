@@ -19,27 +19,31 @@
    containerInsideTeams) is a flex column capped at 52.5em; this box is a flex item (0 1 auto) that shrinks to the room left, with the
    game's margin 2.5em 0 0.5em; the game's thead is absolute, 2.5em high, pinned on the panel just above this box, outside its
    scrolling. Four changes, plain CSS, nothing runs in a battle:
-   - The headers' strip. The box gets a clear top border, 2.5em high, and the headers lie on it (the thead rule below). A box cuts its
-     rows inside its border, so no row can pass behind the headers, which have no background of their own (they were sticky inside the
-     box until 2026-12-27, and the row above always stopped right behind them). The mask below covers the border too, so it does not
-     hide the headers. The box's top margin is cut from 2.5em to 0.3em, so the headers stay about where the game has them.
+   - The headers' strip, 2.5em high: a clear top border of 1.9em and 0.6em of padding, with the headers lying on it (the thead rule
+     below). A box cuts its rows inside its border, and the headers' icons and text end at 1.82em (measured), so no row can pass
+     behind them; they have no background of their own (they were sticky inside the box until 2026-12-27, and the row above always
+     stopped right behind them). The mask below covers the border too, so it does not hide the headers. The box's top margin is cut from 2.5em to 0.3em, so the headers stay about where the game has them.
    - The bottom fade. One mask on the box: whole, then transparent over its last 1.5em. A long list's cut row melts away instead of
      ending on a straight line. The tables end with the game's own 1.5em bottom padding, so at the end of the list (or in a list too
      short to scroll) the fade covers only that empty padding and every row is whole. One mask for the box, not one per row: a fade
      on every row (also tried) made scrolling lag.
+   - The top fade (owner 2026-12-27), in the same mask: from nothing at 1.9em, under the headers' icons, to whole at the first row's
+     place. The row above melts away there. All of it lies above the first row, so a list at rest never has a dimmed first row; that
+     is why it is 0.9em high and not the bottom's 1.5em.
    - Row snapping. The box stops on whole rows (scroll-snap, mandatory), each row's top 0.313em under the headers (the row's own top
      margin). The end of the list is always reachable (a snap point past the end counts as the end).
    - The scroll bar. The game's is a solid grey handle (188, 188, 188) on a 20 % white track; here it is the lobby chat's and the
      Paints list's: a 15 % white handle with round ends, no track. The bar keeps the game's 0.5em width, so the columns keep their
-     places; the handle's transparent side borders leave 0.3em of it to see. It has none at its ends, and its track starts 0.313em
-     down, so at the top of the list the handle starts level with the first row. */
+     places; the handle's transparent side borders leave 0.3em of it to see. It has none at its ends, and its track starts at the
+     first row's place, so at the top of the list the handle starts level with the first row. */
 .BattleTabStatisticComponentStyle-commonBlockScroll {
     margin-top: 0.3em !important;
-    border-top: 2.5em solid transparent !important;
-    -webkit-mask: linear-gradient(180deg, #000 calc(100% - 1.5em), transparent);
-    mask: linear-gradient(180deg, #000 calc(100% - 1.5em), transparent);
+    border-top: 1.9em solid transparent !important;
+    padding-top: 0.6em !important;
+    -webkit-mask: linear-gradient(180deg, #000 1.9em, transparent 1.9em, #000 calc(2.5em + 0.313em), #000 calc(100% - 1.5em), transparent);
+    mask: linear-gradient(180deg, #000 1.9em, transparent 1.9em, #000 calc(2.5em + 0.313em), #000 calc(100% - 1.5em), transparent);
     scroll-snap-type: y mandatory;
-    scroll-padding-top: 0.313em;
+    scroll-padding-top: calc(0.6em + 0.313em);
 }
 
 /* The game's table keeps a border-spacing of 0.5em over and under its header part, about 1em in all, so the first row started
@@ -67,7 +71,7 @@
 }
 
 .BattleTabStatisticComponentStyle-commonBlockScroll::-webkit-scrollbar-track {
-    margin: 0.313em 0 0 !important;
+    margin: calc(0.6em + 0.313em) 0 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
