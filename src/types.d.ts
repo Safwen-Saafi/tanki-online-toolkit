@@ -512,6 +512,10 @@ interface Window {
     // defined by the aim dot element when it is made.
     __kaspAimTextures?: unknown[];
     __kaspAimHit?: (kind: 0 | 1 | 2) => void;
+    // The damage total (39, src/damage_total.ts), made by patchDamageTotal and called by the game's edited number code; and whether the
+    // battle is a team one, written by the game's edited scoreboard updates (for the assist mark).
+    __kaspDamage?: import('./damage_total').DamageTotal;
+    __kaspTeam?: boolean;
     // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
     // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows.
     __kaspCombosTab?: {

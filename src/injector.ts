@@ -23,7 +23,8 @@
 // The showroom part edits the garage's 3D code at start so it calls window.__kaspShowroom (src/modules/garage/showroom.ts) every frame.
 // The aim mark part puts the picked mark (src/aim_marks.ts) in place of the game's aim helper dot at start, and its hit flash
 // pictures load with the game's HUD pictures (window.__kaspAimTextures), for the flash the game will draw in the dot (in steps).
-// The damage total part makes the game's own damage number show one running total per enemy (kasp_dmgtotal), in the game's code.
+// The damage total part makes the game's own damage number show one running total per enemy (kasp_dmgtotal): short calls in the game's
+// code to window.__kaspDamage (src/damage_total.ts), which gets the game's names from here.
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
@@ -32,6 +33,8 @@ import { GAME_CLASS, dot } from './game_classes';
 import { colouredKeys } from './container_kinds';
 import { hidesAddress, inClan, keep as keepPrivate, sendTo, listFor, onChange as onPrivateChange, setListMaker, setView, talksByLast, viewOf, type ChatFields } from './private_chat';
 import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, damageHeatId } from './aim_marks';
+import { damageTotal, type DamageNames } from './damage_total';
+import { panelPicture } from './panel_picture';
 
 (function () {
     'use strict';
@@ -3986,63 +3989,10 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // f11y_1, colour g11y_1, size h11y_1). The number object's start method r11z copies the spot, sets its text (d69) and colour
     // (a68_1) on its text object (h11z_1, "damageText") and its times: fast rise until o11z_1 (.33), full until p11z_1 (1.7),
     // gone at q11z_1 (2), all times 1.6 for a kill; its per-frame method adds age l11z_1 times a random drift (m11z_1, n11z_1).
-    // Damage and heals (kinds 0 and 1; other kinds stay the game's own): a hit within 1 s of the last one on that tank adds to its live number and moves its fade to 1 s
-    // after this hit (1.3 s after a kill); otherwise a new number starts from the size 20 pool. Our numbers (kaspT, their
-    // tank's handler) stop drifting after the fast rise, roll up to each new total, take a heat colour (red on a kill),
-    // follow their tank's turret and pop on each hit; a kill's number stays where the tank died and floats up as it fades.
+    // The edits ask window.__kaspDamage (src/damage_total.ts, where the rules, the numbers and the looks are) before the game takes a
+    // number, hand it each number the game starts, and call it each frame while one of ours counts up or pops. Our numbers follow
+    // their tank's turret and stop drifting after the fast rise; a kill's number stays where the tank died and floats up as it fades.
     // Every spot is found by its shape; one missing skips the group and the game keeps its own numbers.
-    const DAMAGE_RESET_MS = 1000;
-    const DAMAGE_ROLL_MS = 200;
-    const DAMAGE_HEAT_FULL = 2000;
-    const DAMAGE_POP = 0.3;
-    const DAMAGE_POP_MS = 170;
-    const DAMAGE_POP_KILL = 0.7;
-    const DAMAGE_POP_KILL_MS = 380;
-    // part 3a: a crit flashes the game's crit orange and pops bigger; each 1000 passed pops bigger still with a white flash;
-    // the number grows with the total, up to 1.4 times from 2000 on
-    const DAMAGE_POP_CRIT = 0.5;
-    const DAMAGE_POP_CRIT_MS = 220;
-    const DAMAGE_CRIT_FLASH_MS = 150;
-    const DAMAGE_MILESTONE = 1000;
-    const DAMAGE_POP_MILESTONE = 0.6;
-    const DAMAGE_POP_MILESTONE_MS = 320;
-    const DAMAGE_MILESTONE_FLASH_MS = 120;
-    const DAMAGE_GROW = 0.4;
-    const DAMAGE_GROW_FULL = 2000;
-    // part 3c: heals add up the same way, in the game's heal green (0x05D118, TMn's d120_1) with no heat, growth or milestones;
-    // a heal crit flashes the game's heal crit blue (0x5BB5F6, a120_1)
-    const HEAL = [0.0196, 0.8196, 0.0941] as const;
-    const HEAL_CRIT = [0.3569, 0.7098, 0.9647] as const;
-    // part 3d: a damage total that beats the best total of this battle turns gold (#ffc83d), pops like a milestone and shows
-    // BEST after the number. The best is kept on the battle's World (the handler's own world getter), which the game makes new
-    // for each battle (the battle model's load method builds it), so it starts again with every battle and needs no timer.
-    const GOLD = [1, 0.7843, 0.2392] as const;
-    const DAMAGE_BEST_TEXT = '  BEST';
-    // part 3e: kills that come within DAMAGE_SHOT_MS of the first are one shot (a splash, or a cone's tick); the game's event has
-    // no shot number, and the kills of one shot arrive together. Only the last kill's number gets x2 (x3...) after the total: the
-    // times sign if the number's font has it, else a plain x, else nothing (owner 2026-12-08: one tag per shot). All the shot's
-    // numbers pop together, the kill pop plus DAMAGE_POP_MULTI_STEP for each extra kill, with a short white flash.
-    const DAMAGE_SHOT_MS = 50;
-    const DAMAGE_POP_MULTI_STEP = 0.3;
-    const DAMAGE_POP_MULTI_MS = 420;
-    const DAMAGE_MULTI_FLASH_MS = 120;
-    // The assist mark (part 3f), on the game's own rule (the wiki's "Participation in destruction", and the hint in its reward
-    // table): in team modes, an enemy destroyed by a teammate within a set time after the player's last damage on it is his
-    // assist, not when it self-destructs. The time depends on the weapon (the wiki's table, below, by the plain turret name).
-    // The player's own kill flag comes after the enemy's death (1 to 120 ms in the owner's battles of 2026-12-08), so the mark
-    // waits ASSIST_WAIT_MS (my margin) for it. The look is my choice, approved by the owner: the number comes back purple
-    // (#b77bff) with ASSIST, pops, stays 1.3 s and floats up where the tank died.
-    const ASSIST_TIMES: Readonly<Record<string, number>> = {
-        firebird: 5000, freeze: 1000, isida: 3000, tesla: 2000, hammer: 1000, twins: 3000,
-        ricochet: 3000, vulcan: 500, smoky: 3000, striker: 3000, thunder: 3000, tsunami: 3000,
-        scorpion: 3000, magnum: 5000, railgun: 3000, gauss: 5000, shaft: 5000, terminator: 3000,
-    };
-    const ASSIST_WAIT_MS = 300;
-    const DAMAGE_POP_ASSIST = 0.5;
-    const DAMAGE_POP_ASSIST_MS = 300;
-    const ASSIST = [0.7176, 0.4824, 1] as const;
-    const DAMAGE_ASSIST_TEXT = '  ASSIST';
-
     function patchDamageTotal(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
             warn(`${LOG} could not find the damage number's ${what} in this bundle, damage-total hook skipped`);
@@ -4102,7 +4052,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
                 : {
                       at: named + 'callableName="showEffect"'.length + registered[0].length - 1,
                       length: 0,
-                      text: `,${registered[1]}.${registered[2]}(${registered[3]}(${died[3]}),0,!1,function(T,H){return function(E){return kaspDmgDied(T,H,E),${unit}}}(this,${registered[4]}))`,
+                      text: `,${registered[1]}.${registered[2]}(${registered[3]}(${died[3]}),0,!1,function(T,H){return function(E){return window.__kaspDamage.died(T,H,E),${unit}}}(this,${registered[4]}))`,
                   };
         if (extras && assist === null) warn(`${LOG} could not find the tank's death event or the scoreboard updates in this bundle, the assist mark is left out`);
         const at = from + handler.index;
@@ -4182,104 +4132,33 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (drawn === undefined || channels.length !== 1) return skip('colour');
         const [, red, green, blue] = drawn;
 
-        // kaspDmgHit: a damage hit (or a heal) within DAMAGE_RESET_MS of the last one of the same kind on this tank adds to its live number and gives it back
-        // (the game then makes none); otherwise it starts the total and asks for a size 20 number. kaspDmgNew marks a new number
-        // as ours (or not), keeps it as the tank's live one, keeps its turret's position to follow and its text's own scale, and
-        // starts its roll from 0. kaspDmgKeep moves the fade start to 1 s after now (1.3 s for a kill). kaspDmgSet starts a roll
-        // to the new total over DAMAGE_ROLL_MS and a pop, and colours the number: the game's red for a kill (which also stops
-        // following, so the number floats up from where the tank died), otherwise heat (the picked palette's first colour at
-        // 0, its second at half of DAMAGE_HEAT_FULL, its third from it on), on the number's own copy of the game's colour, so the game's shared colours never
-        // change. The pop is the biggest of this hit's: DAMAGE_POP, DAMAGE_POP_CRIT for a crit, DAMAGE_POP_MILESTONE when the
-        // total passes a multiple of DAMAGE_MILESTONE (once per multiple), DAMAGE_POP_KILL for a kill, each with its own time. A
-        // crit flashes the game's crit orange for DAMAGE_CRIT_FLASH_MS, a milestone white for DAMAGE_MILESTONE_FLASH_MS, on a
-        // second copy of the colour (kaspF); a flash always ends before its pop. The number grows with the total, by DAMAGE_GROW
-        // at DAMAGE_GROW_FULL and on. kaspDmgFrame, in the per-frame method while a roll or a pop is on, writes the text when its
-        // whole number or its scale changes (the grow times the pop, which eases back over the pop's time), and puts the heat
-        // or kill colour back when a flash ends. A number of ours the game reuses for its own (one left in the middle of a pop,
-        // at a battle's end) gets its own scale back. kaspDmgTail builds the text after the number (the game's extra text, the
-        // shot's x2 and BEST, each only when the font has all its letters); kaspDmgShot groups the kills of one shot, tags the
-        // last one and pops and flashes them all. The assist: kaspDmgHit counts the player's damage on an enemy in its present
-        // life and notes his kill flag; kaspDmgDied, on its death in a team battle, within his turret's time (ASSIST_TIMES) of his
-        // last hit and by a weapon (no self-destruct), waits ASSIST_WAIT_MS for his kill flag, and with none kaspDmgAssist turns
-        // its number (kaspDmgTurn): the live one, or a new one asked of the game's own number handler with a stand-in event when
-        // it already faded. kaspDmgBy reads the killing weapon from the death event ("" when it names none).
-        const amountOf = `+(""+N.${amount})`;
-        // The heat colours the player picked (kasp_dmgheat, read at start): each channel goes in a straight line from the first
-        // colour to the second over the first half of the heat, then to the third.
-        const [cold, warm, hot] = DAMAGE_HEATS[damageHeatId(choice('kasp_dmgheat'))];
-        const part = (hex: string, channel: number): number => parseInt(hex.slice(1 + 2 * channel, 3 + 2 * channel), 16) / 255;
-        const n = (x: number): number => Math.round(x * 10000) / 10000;
-        const ramp = (channel: number): string => {
-            const [c0, c1, c2] = [cold, warm, hot].map((hex) => part(hex, channel)) as [number, number, number];
-            return `H<.5?${n(c0)}+${n(2 * (c1 - c0))}*H:${n(2 * c1 - c2)}+${n(2 * (c2 - c1))}*H`;
+        // every name damage_total.ts works with; the patterns above give each of them, or none
+        const names: { readonly [name in keyof DamageNames]: string | undefined } = {
+            amount, kind, ordinal, crit, kill,
+            lookText: text, lookColour: colour, lookSize: size,
+            age, rise, fadeFrom, fadeTo, label,
+            setText, shownText: cached, colour: colourField, scale, font: fontField, metrics, letters: table,
+            red, green, blue,
+            world, skin: skinField, root, position,
         };
-        const heat =
-            `var H=Math.min(1,S/${DAMAGE_HEAT_FULL}),C=L.kaspC||(L.kaspC=Object.assign(Object.create(Object.getPrototypeOf(I.${colour})),I.${colour}));` +
-            `E?(C.${red}=${HEAL[0]},C.${green}=${HEAL[1]},C.${blue}=${HEAL[2]}):L.kaspGold?(C.${red}=${GOLD[0]},C.${green}=${GOLD[1]},C.${blue}=${GOLD[2]}):(C.${red}=${ramp(0)},C.${green}=${ramp(1)},C.${blue}=${ramp(2)}),L.kaspBase=C`;
-        const helpers =
-            `function kaspDmgKeep(L,K){L.${fadeFrom}=Math.max(L.${age},L.${rise})+(K?1.3:1),L.${fadeTo}=L.${fadeFrom}+.3,L.kaspKill=!!K}` +
-            `function kaspDmgValue(L){var D=(performance.now()-L.kaspRollAt)/${DAMAGE_ROLL_MS};return D>=1?L.kaspTo:L.kaspFrom+(L.kaspTo-L.kaspFrom)*D}` +
-            `function kaspDmgHas(J,X){var G=J.${fontField}.${metrics}.${table};for(var i=0;i<X.length;i++)if(!G[X.charCodeAt(i)])return!1;return!0}` +
-            `function kaspDmgClose(Z,W){var O=Z.kaspOpen;if(O)for(var i=O.length;i--;){var U=O[i];W-U.kaspAt>${DAMAGE_RESET_MS}&&(0===U.kaspKind&&(Z.kaspBest=Math.max(Z.kaspBest||0,U.kaspSum)),O.splice(i,1))}}` +
-            `function kaspDmgTail(L){var J=L.${label},X=L.kaspE,M=L.kaspMulti;` +
-            `if(L.kaspAssist)return L.kaspX=kaspDmgHas(J,${JSON.stringify(DAMAGE_ASSIST_TEXT)})?${JSON.stringify(DAMAGE_ASSIST_TEXT)}:"",void 0;` +
-            `M>1&&(kaspDmgHas(J,"  \u00d7"+M)?X+="  \u00d7"+M:kaspDmgHas(J,"  x"+M)&&(X+="  x"+M));` +
-            `L.kaspGold&&kaspDmgHas(J,${JSON.stringify(DAMAGE_BEST_TEXT)})&&(X+=${JSON.stringify(DAMAGE_BEST_TEXT)});L.kaspX=X}` +
-            `function kaspDmgShot(Z,L,W){var P=Z.kaspShot;null!=P&&W-Z.kaspShotAt<=${DAMAGE_SHOT_MS}?P.push(L):(Z.kaspShot=P=[L],Z.kaspShotAt=W);` +
-            `var K=P.length;if(K>1)for(var i=0;i<K;i++){var U=P[i],F=U.kaspF;U.kaspMulti=i===K-1?K:0,kaspDmgTail(U),U.kaspShown=null,` +
-            `U.kaspPopAt=W,U.kaspPop=!0,U.kaspAmp=${DAMAGE_POP_KILL}+${DAMAGE_POP_MULTI_STEP}*(K-1),U.kaspMs=${DAMAGE_POP_MULTI_MS},` +
-            `U.kaspFlashTo=W+${DAMAGE_MULTI_FLASH_MS},F.${red}=F.${green}=F.${blue}=1,U.${label}.${colourField}=F}}` +
-            `function kaspDmgSet(L,S,I,N){var W=performance.now(),E=1===N.${kind}.${ordinal},Q=${extras ? `E?0:Math.floor(S/${DAMAGE_MILESTONE})` : '0'},M=Q>L.kaspMile,` +
-            `Z=E?null:L.kaspT.${world}(),B=Z?Z.kaspBest||0:0,G=${extras ? '!E&&!L.kaspGold&&B>0&&S>B' : '!1'},` +
-            `F=L.kaspF||(L.kaspF=Object.assign(Object.create(Object.getPrototypeOf(I.${colour})),I.${colour}));` +
-            `L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,G&&(L.kaspGold=!0),L.kaspE=I.${text}.slice((""+N.${amount}).length),kaspDmgTail(L),` +
-            `L.kaspRollAt=L.kaspPopAt=W,L.kaspRoll=L.kaspPop=!0,L.kaspShown=null,L.kaspGrow=${extras ? `E?1:1+${DAMAGE_GROW}*Math.min(1,S/${DAMAGE_GROW_FULL})` : '1'},` +
-            `L.kaspAmp=N.${kill}?${DAMAGE_POP_KILL}:M||G?${DAMAGE_POP_MILESTONE}:${extras ? `N.${crit}?${DAMAGE_POP_CRIT}:` : ''}${DAMAGE_POP},` +
-            `L.kaspMs=N.${kill}?${DAMAGE_POP_KILL_MS}:M||G?${DAMAGE_POP_MILESTONE_MS}:${extras ? `N.${crit}?${DAMAGE_POP_CRIT_MS}:` : ''}${DAMAGE_POP_MS};` +
-            `M?(L.kaspMile=Q,L.kaspFlashTo=W+${DAMAGE_MILESTONE_FLASH_MS},F.${red}=F.${green}=F.${blue}=1):` +
-            (extras ? `N.${crit}&&(L.kaspFlashTo=W+${DAMAGE_CRIT_FLASH_MS},E?(F.${red}=${HEAL_CRIT[0]},F.${green}=${HEAL_CRIT[1]},F.${blue}=${HEAL_CRIT[2]}):(F.${red}=1,F.${green}=.471,F.${blue}=0));` : '0;') +
-            `if(N.${kill})L.kaspBase=I.${colour},L.kaspSrc=null;else{${heat}}L.${label}.${colourField}=W<L.kaspFlashTo?F:L.kaspBase;` +
-            `if(Z){var O=Z.kaspOpen||(Z.kaspOpen=[]),X=O.indexOf(L.kaspT);N.${kill}?(Z.kaspBest=Math.max(B,S),X>=0&&O.splice(X,1)${extras ? ',kaspDmgShot(Z,L,W)' : ''}):X<0&&O.push(L.kaspT)}}` +
-            `function kaspDmgFrame(L){var J=L.${label},W=performance.now(),V=L.kaspRoll?kaspDmgValue(L):L.kaspTo,S=Math.round(V),` +
-            `D=(W-L.kaspPopAt)/L.kaspMs,K=L.kaspGrow*(L.kaspPop&&D<1?1+L.kaspAmp*Math.pow(1-D,3):1);` +
-            `V===L.kaspTo&&(L.kaspRoll=!1),D>=1&&(L.kaspPop=!1),L.kaspFlashTo&&W>=L.kaspFlashTo&&(L.kaspFlashTo=0,J.${colourField}=L.kaspBase),K!==L.kaspScale&&(L.kaspScale=K,J.${scale}=L.kaspJ*K,J.${cached}=null),` +
-            `(S!==L.kaspShown||null===J.${cached})&&(L.kaspShown=S,J.${setText}(""+S+L.kaspX))}` +
-            `function kaspDmgTurn(L,S,W){var J=L.${label},C=L.kaspA||(L.kaspA=Object.assign(Object.create(Object.getPrototypeOf(J.${colourField})),J.${colourField}));` +
-            `L.kaspFrom=L.kaspRoll?kaspDmgValue(L):L.kaspTo,L.kaspTo=S,L.kaspRollAt=L.kaspPopAt=W,L.kaspRoll=L.kaspPop=!0,L.kaspShown=null,` +
-            `L.kaspAmp=${DAMAGE_POP_ASSIST},L.kaspMs=${DAMAGE_POP_ASSIST_MS},L.kaspGrow=1+${DAMAGE_GROW}*Math.min(1,S/${DAMAGE_GROW_FULL}),` +
-            `L.kaspGold=!1,L.kaspMulti=0,L.kaspE="",L.kaspAssist=!0,kaspDmgTail(L),C.${red}=${ASSIST[0]},C.${green}=${ASSIST[1]},C.${blue}=${ASSIST[2]},` +
-            `L.kaspBase=C,L.kaspFlashTo=0,J.${colourField}=C,L.kaspSrc=null,kaspDmgKeep(L,1),null!=L.kaspT&&L.kaspT.kaspL===L&&(L.kaspT.kaspL=null)}` +
-            `function kaspDmgAssist(T,S,H,W){var L=T.kaspL;if(null!=L&&L.kaspT===T&&W-T.kaspAt<=${DAMAGE_RESET_MS})return kaspDmgTurn(L,S,W),void 0;` +
-            `if(H&&null!=T.kaspKindObj)try{var N={kaspAssist:!0,kaspS:S};N.${amount}=0,N.${kind}=T.kaspKindObj,N.${crit}=!1,N.${kill}=!1,H(N)}catch(e){}}` +
-            `function kaspDmgBy(E){try{for(var k in E){var v=E[k];if(v&&"object"==typeof v&&/^[A-Z][A-Z0-9_]+$/.test(String(v)))return String(v)}}catch(e){}return""}` +
-            `function kaspDmgDied(T,H,E){var W=performance.now(),N=T.kaspLifeN,S=T.kaspLife,G=W-T.kaspLifeAt,P=window.__kaspTurret,Q=P?P.plain:"",B=kaspDmgBy(E),` +
-            `M=Object.prototype.hasOwnProperty.call(${JSON.stringify(ASSIST_TIMES)},Q)?${JSON.stringify(ASSIST_TIMES)}[Q]:0;T.kaspLifeN=0,T.kaspLife=0;` +
-            `if(!(N>0)||!window.__kaspTeam||!(G<=${Math.max(...Object.values(ASSIST_TIMES))}))return;` +
-            `if(!M||""===B||!(G<=M))return;setTimeout(function(){W-T.kaspKillAt<=${ASSIST_WAIT_MS}||kaspDmgAssist(T,S,H,performance.now())},${ASSIST_WAIT_MS})}` +
-            `function kaspDmgHit(T,N,I){if(N.kaspAssist)return I.${size}=20,null;var O=N.${kind}.${ordinal};if(0!==O${extras ? '&&1!==O' : ''})return null;var A=${amountOf};if(!(A>=0))return null;` +
-            `var W=performance.now(),L=T.kaspL;` +
-            `0===O&&(T.kaspKindObj=N.${kind},N.${kill}?T.kaspKillAt=W:(T.kaspLife=(T.kaspLife||0)+A,T.kaspLifeN=(T.kaspLifeN||0)+1,T.kaspLifeAt=W));0===O&&kaspDmgClose(T.${world}(),W);if(null!=L&&L.kaspT===T&&T.kaspKind===O&&W-T.kaspAt<=${DAMAGE_RESET_MS})return T.kaspSum+=A,T.kaspAt=W,` +
-            `kaspDmgKeep(L,N.${kill}),kaspDmgSet(L,T.kaspSum,I,N),N.${kill}&&(T.kaspL=null),L;return T.kaspSum=A,T.kaspAt=W,T.kaspKind=O,T.kaspL=null,I.${size}=20,null}` +
-            `function kaspDmgNew(T,N,R,I){R.kaspT=(0===N.${kind}.${ordinal}${extras ? `||1===N.${kind}.${ordinal}` : ''})&&${amountOf}>=0?T:null;if(null!=R.kaspT){var G=T.${skinField};` +
-            `T.kaspL=N.${kill}||N.kaspAssist?null:R,R.kaspSrc=null!=G?G.${root}().${position}:null,null==R.kaspJ&&(R.kaspJ=R.${label}.${scale}),R.kaspScale=1,` +
-            `R.kaspTo=0,R.kaspRoll=!1,R.kaspMile=0,R.kaspFlashTo=0,R.kaspGold=!1,R.kaspMulti=0,R.kaspAssist=!1,kaspDmgKeep(R,N.${kill}),` +
-            `N.kaspAssist?kaspDmgTurn(R,N.kaspS,performance.now()):kaspDmgSet(R,T.kaspSum,I,N)}` +
-            `else if(null!=R.kaspJ&&1!==R.kaspScale){var J=R.${label};J.${scale}=R.kaspJ,J.${cached}=null,J.${setText}(I.${text}),R.kaspScale=1}}`;
+        const complete = (found: typeof names): found is DamageNames => Object.values(found).every((name) => name !== undefined && name !== '');
+        if (!complete(names)) return skip('names');
+        // the heat colours have their own choice, so they apply with the extras off too
+        window.__kaspDamage = damageTotal(names, { extras, heat: DAMAGE_HEATS[damageHeatId(choice('kasp_dmgheat'))] });
         // our numbers stop drifting after the fast rise; a kill's number rises during its fade
-        const lift = `(this.kaspKill&&this.${age}>this.${fadeFrom}?2*(this.${age}-this.${fadeFrom}):0)`;
+        const lift = `(this.kaspRises&&this.${age}>this.${fadeFrom}?2*(this.${age}-this.${fadeFrom}):0)`;
         const freeze = (drift: string, up: boolean): string =>
-            `(null!=this.kaspT?Math.min(this.${age},this.${rise})${up ? `+${lift}` : ''}:this.${age})*this.${drift})`;
+            `(null!=this.kaspTank?Math.min(this.${age},this.${rise})${up ? `+${lift}` : ''}:this.${age})*this.${drift})`;
         return [
-            { at: lookMade.index, length: 0, text: helpers },
-            { at: declareAt + 1, length: 0, text: `kaspR=kaspDmgHit(${tank},${event},${look}),` },
+            { at: declareAt + 1, length: 0, text: `kaspR=window.__kaspDamage.hit(${tank},${event},${look}),` },
             { at: declareAt + declare.length, length: 0, text: `null!=kaspR?kaspR:` },
             { at: startAt, length: 0, text: 'null==kaspR&&(' },
-            { at: addAt, length: 0, text: `,kaspDmgNew(${tank},${event},${num},${look})` },
+            { at: addAt, length: 0, text: `,window.__kaspDamage.made(${tank},${event},${num},${look})` },
             { at: addAt + add.length, length: 0, text: ')' },
             {
                 at: frame.index + frame[0].indexOf('{') + 1,
                 length: 0,
-                text: `null!=this.kaspT&&(null!=this.kaspSrc&&this.${spot}.${copy}(this.kaspSrc),(this.kaspRoll||this.kaspPop)&&kaspDmgFrame(this)),`,
+                text: `null!=this.kaspTank&&(null!=this.kaspFollow&&this.${spot}.${copy}(this.kaspFollow),(this.kaspRolling||this.kaspPopping)&&window.__kaspDamage.frame(this)),`,
             },
             ...drifts.map((found, i) => ({ at: found?.index ?? 0, length: found?.[0].length ?? 0, text: freeze([driftX, driftY][i] ?? '', i === 1) })),
             ...(assist === null || !extras
@@ -4550,78 +4429,41 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         return key === undefined ? null : (element as unknown as Record<string, unknown>)[key];
     }
 
-    // The left panel shows a bigger picture of the selected skin or colour than the card does. The game keeps the selected item's
-    // model in the panel's components, and the model holds two picture objects of the same class: the card's picture and the big
-    // one. So the big one is the other .webp on the object that holds the card's picture, the first such object found looking
-    // outward from the panel. Only the selected card is asked, and nothing is remembered: a picture address alone does not say
-    // which item it belongs to (every turret's XT skin has the same badge), so an answer kept from one item is wrong for another.
-    // Only plain data fields are read, and the only method ever called is the picture method already found for the card's picture
-    // class, on objects of that class.
+    // The left panel shows a bigger picture of the selected skin or colour than the card does: src/panel_picture.ts finds it in what the
+    // panel's components hold. Only the selected card is asked. The only method ever called there is the picture method already found
+    // for the card's picture class, on objects of that class.
     const PANEL_SELECTOR = '[class~="-backgroundImageContain"]';
     const MAX_PANEL_FIBERS = 25;
-    const MAX_MODEL_DEPTH = 6;
-    const MAX_MODEL_OBJECTS = 20000;
-    const MAX_OWN_NAMES = 300;
-    const WEBP_PATH = /\.webp$/;
 
-    function pictureOf(value: unknown, proto: object, method: PictureMethod): string | null {
-        if (!isObject(value) || Object.getPrototypeOf(value) !== proto) return null;
-        try {
-            return asPictureUrl(Reflect.apply(method, value, []));
-        } catch {
-            return null;
-        }
-    }
-
-    // A breadth first look through what the panel's component holds, for the object that holds the card's picture.
-    function findPreviewIn(start: object, proto: object, method: PictureMethod, address: string, budget: { left: number }): string | null {
-        const seen = new Set<object>([start]);
-        let level: object[] = [start];
-        for (let depth = 0; level.length > 0 && depth <= MAX_MODEL_DEPTH; depth++) {
-            const next: object[] = [];
-            for (const holder of level) {
-                if (budget.left-- <= 0) return null;
-                const pictures: string[] = [];
-                for (const name of Object.getOwnPropertyNames(holder).slice(0, MAX_OWN_NAMES)) {
-                    const value = Object.getOwnPropertyDescriptor(holder, name)?.value as unknown;
-                    if (!isObject(value)) continue;
-                    const url = pictureOf(value, proto, method);
-                    if (url !== null) pictures.push(url);
-                    else if (!seen.has(value) && !(value instanceof Node) && !(value instanceof Window) && !ArrayBuffer.isView(value)) {
-                        seen.add(value);
-                        next.push(value);
-                    }
-                }
-                if (!pictures.includes(address)) continue;
-                const bigger = pictures.filter((url) => url !== address && WEBP_PATH.test(new URL(url).pathname));
-                if (bigger.length === 1 && bigger[0] !== undefined) return bigger[0];
-            }
-            level = next;
-        }
-        return null;
-    }
-
-    function readPreviewUrl(icon: unknown): string | null {
-        if (!isObject(icon)) return null;
-        const proto: unknown = Object.getPrototypeOf(icon);
-        if (!isObject(proto)) return null;
-        const method = pictureMethods.get(proto);
-        if (method === undefined) return null;
-        const address = pictureOf(icon, proto, method);
-        if (address === null) return null;
-        const budget = { left: MAX_MODEL_OBJECTS };
+    // the panel's components, from the panel's element outward
+    function panelComponents(): object[] {
+        const components: object[] = [];
         for (const panel of Array.from(document.querySelectorAll(PANEL_SELECTOR))) {
             let fiber = fiberOf(panel);
             for (let level = 0; level < MAX_PANEL_FIBERS && isObject(fiber); level++) {
-                const model = fiber['stateNode'];
-                if (isObject(model) && !(model instanceof Node)) {
-                    const found = findPreviewIn(model, proto, method, address, budget);
-                    if (found !== null) return found;
-                }
+                const component = fiber['stateNode'];
+                if (isObject(component) && !(component instanceof Node)) components.push(component);
                 fiber = fiber['return'];
             }
         }
-        return null;
+        return components;
+    }
+
+    function readPreviewUrl(card: object, icon: unknown): string | null {
+        if (!isObject(icon)) return null;
+        const proto: unknown = Object.getPrototypeOf(icon);
+        const method = isObject(proto) ? pictureMethods.get(proto) : undefined;
+        if (method === undefined) return null;
+        const addressOf = (value: object): string | null => {
+            if (Object.getPrototypeOf(value) !== proto) return null;
+            try {
+                return asPictureUrl(Reflect.apply(method, value, []));
+            } catch {
+                return null;
+            }
+        };
+        const badge = addressOf(icon);
+        return badge === null ? null : panelPicture(card, badge, panelComponents(), addressOf);
     }
 
     function isCardProps(props: unknown): props is Record<string, unknown> & { name: string; isUnknown: boolean } {
@@ -4663,7 +4505,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const word = props['category'] === undefined ? null : String(props['category']);
         const category = word !== null && RARITY_NAME.test(word) ? word : null;
         // An augment's panel shows the card's own picture, so only the selected skin or colour needs the bigger one.
-        const preview = picture !== null && props['isSelected'] === true && category !== AUGMENT_CATEGORY ? readPreviewUrl(props['icon']) : null;
+        const preview = picture !== null && props['isSelected'] === true && category !== AUGMENT_CATEGORY ? readPreviewUrl(props, props['icon']) : null;
         return {
             name: props.name.slice(0, MAX_CARD_NAME_LENGTH),
             category,
