@@ -1,9 +1,11 @@
 /* The game's clan screen in our glass (build-plan 35g, owner 2026-12-27): Info, Edit profile, Members, Requests, another clan's pages, the
    invite window, and the pages of a player with no clan. Every rule waits for the "Lobby buttons" switch's mark (data-kasp-lobby-ui);
    without it the screen is the game's own. The colours are lobby_ui.css's (--kasp-lu-*), which follow the game colour.
-   Nothing here changes a size or a place but the small box with the created date, the tag and the players: an edge is an inner shadow,
-   not a border. It matters most in the Members lists, which the game draws a part at a time and places by the rows' measured height, so
-   a row of another height makes the scrolling jump.
+   Few sizes and places are ours: the tabs are lower (each keeps its place), the column titles stand over their column's text, the small
+   box with the created date, the tag and the players is as big as its lines, Edit profile's open lists stand a little lower and the
+   scroll bars are thin. The rest keeps the game's: an edge is an inner shadow, or a border counted inside the box. It matters most in the
+   Members lists, which the game draws a part at a time and places by the rows' measured height, so a row of another height makes the
+   scrolling jump.
    The clan's own classes are used by no other screen (-containerMembers of the friends' group is the clan's too: Members and Requests).
    The tabs, tables, fields and dropdowns are shared with other screens, so they are reached from a clan box.
    The game's buttons, prices and menus keep their look. The pages with no clan were read in the game's code (build main.ee3e6f05), not

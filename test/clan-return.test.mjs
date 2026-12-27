@@ -1,4 +1,4 @@
-// The clan screen that blinks when it is opened again (patchClanReturn in src/injector.ts): the game opens it on the old loaded mark, the
+// The clan screen that blinks when it is opened again (src/clan_return.ts): the game opens it on the old loaded mark, the
 // server takes the old clan away and gives it again, and the screen goes empty in between. With the hook the game's loader waits for the
 // server's answer, for 3 seconds after its first question at most. Checked on a tiny made-up game file in the game's own shape (run for real in the
 // stand-in page) and on the saved game file (skipped without one).
