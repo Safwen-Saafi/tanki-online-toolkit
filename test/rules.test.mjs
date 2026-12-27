@@ -58,6 +58,42 @@ test('every file the manifest names exists', () => {
     assert.deepEqual(missing, [], `the manifest names files that are not in extension/: ${missing.join(', ')}`);
 });
 
+// The website is on the game's own address (tankionline.com) and shares its saved settings, so a script of ours that starts there
+// paints it in the game colour. Chrome's match pattern: "*" for the scheme is http or https, "*." before a host takes the host
+// itself too, and "*" in the path is any text (the query is part of it).
+function takesPage(pattern, address) {
+    const parts = /^\*:\/\/\*\.([^/*]+)(\/.*)$/.exec(pattern);
+    assert.ok(parts, `${pattern} is not written as *://*.host/path`);
+    const url = new URL(address);
+    const path = new RegExp(`^${parts[2].split('*').map((text) => text.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+    return /^https?:$/.test(url.protocol) && (url.hostname === parts[1] || url.hostname.endsWith(`.${parts[1]}`)) && path.test(url.pathname + url.search);
+}
+
+test("our scripts and styles start on the game's pages only, never on the website", () => {
+    for (const { js, matches } of manifest.content_scripts) {
+        const starts = (address) => matches.some((pattern) => takesPage(pattern, address));
+        for (const address of [
+            'https://tankionline.com/play/',
+            'https://tankionline.com/play/?lang=ru',
+            'https://ru.tankionline.com/play/',
+            'https://public-deploy2.test-eu.tankionline.com/browser-public/index.html',
+        ]) {
+            assert.ok(starts(address), `${js} should start on ${address}`);
+        }
+        for (const address of [
+            'https://tankionline.com/',
+            'https://tankionline.com/en/',
+            'https://tankionline.com/ru/',
+            'https://tankionline.com/en/2025/12/tanki-and-the-snow-trap-mini-game-2025/',
+            'https://tankionline.com/en/skins/preview/DC/dc-hammer-viking/',
+            'https://ratings.tankionline.com/en/',
+            'https://test-eu.tankionline.com/en/',
+        ]) {
+            assert.ok(!starts(address), `${js} should not start on ${address}`);
+        }
+    }
+});
+
 // The network rule (build-plan 34h): the game's main file, asked for by the page or its service worker, goes to js/game_file.js.
 // Chrome reads the pattern with RE2, case ignored; this pattern uses nothing RE2 and JavaScript read differently.
 const gameFileRules = () => {
