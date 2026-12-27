@@ -1,0 +1,1322 @@
+/* The Battle pass and the Elite pass screens in our glass (build-plan 35b and 35c), each in the design the owner picked on 2026-12-27:
+   prototypes/battle-pass.html, design A (the game's own places, in glass), and prototypes/elite-pass.html, design A (the season picture
+   across the top, a big title with the buttons under it, tall cards with their level in a gold strip). Claim all and Buy keep the game's
+   own look, colours and key letters (owner). Every rule waits for the "Lobby buttons" switch's mark (data-kasp-lobby-ui), like the glass
+   top bar of every screen, and for the pass's own mark.
+
+   The marks come from page_marks.ts: data-kasp-at-pass on <html> ("battle" or "elite"), data-kasp-pass-done (every level reached), and on
+   the player's level (its column, or the last level's block) data-kasp-now (his stars, "465 / 500") and --kasp-ps-part (how much of the
+   level he has, "30%"). The wheel over the levels, and the Battle pass's two buttons to their ends, are pass_levels.ts.
+
+   The game draws both with one screen code (read in its code, build main.ee3e6f05; nothing here was measured on the live screen):
+   - containerParametrsChallenge, the whole screen under the top bar, holds in this order: parametrsChallenges (level, stars, bar, time
+     left), containerTiers (the names of the rows, then the levels), blockPurchase (Claim all, Buy, their text; only when the game offers
+     something), the last level's block, and the season picture's box (empty with no class when the game sends no picture). All but
+     containerTiers are pinned to the whole window, so a place here is a place in the window.
+   - a level is a column, blockTier: the free reward, the level line, the pass reward; on the Elite pass one reward, then the line. A
+     reward is a box with no name of its own; in it a tick (-icons, taken) or a lock (-iconsLock), the picture, and the amount.
+   - the last level's block is maxTierBlock on the Battle pass (two halves, the level's ring between them); on the Elite pass it has no
+     name, only the game's shared -flexCenterAlignCenterColumn, so it is the one of those that holds blockGradientEvent.
+   - an element carries its own class name only, never the one its rule was built on: the Elite pass's title has -eventTier alone.
+   - the strip of levels is the game's ScrollBarStyle: its script writes z-index and opacity on the two arrows (0 at that end), moves two
+     cards for an arrow, and centres the player's level by measuring the boxes, so no box round the strip has a transform.
+
+   Sizes are in em. The game's em is the smaller of the window's height / 67.5 and its width / 100, so there are always at least 100 em
+   across and 67.5 em down, and often more one way: the levels take what is left across; down, the Battle pass's rows stay in the middle
+   and the Elite pass's cards stay at the bottom while its picture grows. The designs' pixels (1920 x 1080) are divided by 16.
+   A length that uses --kasp-ps-rail works only on a box with the page's own text size, so the big texts set theirs on the text alone.
+   Fonts: BaseFontRegular, BaseFontMedium and BaseFontBold, one face each, always at weight normal (lobby_ui.css). */
+
+/* ---------- both screens: the glass and the colours ---------- */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .QuestsChallengesComponentStyle-containerParametrsChallenge {
+    --kasp-ps-shade: --kasp-tint(hsl(205 60% 5% / 0.62));
+    --kasp-ps-fill: --kasp-tint(hsl(205 70% 75% / 0.09));
+    --kasp-ps-fill-top: --kasp-tint(hsl(205 70% 80% / 0.15));
+    --kasp-ps-solid: --kasp-tint(hsl(205 42% 17%));
+    --kasp-ps-deep: --kasp-tint(hsl(205 60% 7%));
+    --kasp-ps-line: --kasp-tint(hsl(205 30% 45% / 0.55));
+    --kasp-ps-edge: rgb(255 255 255 / 0.16);
+    --kasp-ps-edge-hover: rgb(255 255 255 / 0.5);
+    --kasp-ps-inner: inset 0 0.064em 0 rgb(255 255 255 / 0.12);
+    --kasp-ps-muted: rgb(205 222 245 / 0.75);
+    --kasp-ps-green: #76ff33;
+    --kasp-ps-gold: #ffcc00;
+    --kasp-ps-ink: #001926;
+    --kasp-ps-glass: linear-gradient(180deg, var(--kasp-ps-fill-top), var(--kasp-ps-fill) 45%), var(--kasp-ps-shade);
+    /* the places both designs share */
+    --kasp-ps-left: 2.5em;
+    --kasp-ps-last-w: 18.5em;
+    --kasp-ps-arrow-in: 0.125em;
+    /* the season picture lies behind the rest of the screen, never behind what the screen lies on */
+    isolation: isolate !important;
+}
+
+/* the levels' row: the names or the title on it, then the levels */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .QuestsChallengesComponentStyle-containerTiers {
+    position: absolute !important;
+    left: var(--kasp-ps-left) !important;
+    bottom: auto !important;
+    box-sizing: border-box !important;
+    width: auto !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+
+    & > div:last-child {
+        position: absolute !important;
+        inset: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+    }
+}
+
+/* the strip of levels, faded at an end that has more to show */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .QuestsChallengesComponentStyle-containerTiers .ScrollBarStyle-scrollBarWrapper {
+    --kasp-ps-fade-left: 0em;
+    --kasp-ps-fade-right: 0em;
+    position: absolute !important;
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    margin: 0 !important;
+    background: none !important;
+    overflow: visible !important;
+
+    &:has(> .ScrollBarStyle-arrowsWrapper > .ScrollBarStyle-leftScrollArrow[style*="opacity: 1"]) { --kasp-ps-fade-left: 3.75em; }
+    &:has(> .ScrollBarStyle-arrowsWrapper > .ScrollBarStyle-rightScrollArrow[style*="opacity: 1"]) { --kasp-ps-fade-right: 3.75em; }
+
+    /* taller than the cards by 1.5 em each way, so the glow of a reward to take is not cut */
+    & > .ScrollBarStyle-itemsWrapper {
+        position: absolute !important;
+        inset: -1.5em 0 !important;
+        box-sizing: border-box !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 1.5em 0 !important;
+        mask-image: linear-gradient(90deg, transparent, #000 var(--kasp-ps-fade-left), #000 calc(100% - var(--kasp-ps-fade-right)), transparent) !important;
+    }
+
+    & > .ScrollBarStyle-itemsWrapper > .ScrollBarStyle-itemsContainer {
+        display: flex !important;
+        flex: none !important;
+        align-items: stretch !important;
+        justify-content: flex-start !important;
+        gap: var(--kasp-ps-gap) !important;
+        width: max-content !important;
+        height: 100% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* the game's two arrows, as small glass buttons */
+    & > .ScrollBarStyle-arrowsWrapper > div {
+        top: calc(var(--kasp-ps-arrow) - 1.875em) !important;
+        bottom: auto !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+        width: 2.75em !important;
+        height: 3.75em !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        transform: none !important;
+        background: linear-gradient(180deg, var(--kasp-ps-fill-top), var(--kasp-ps-fill)), --kasp-tint(hsl(205 55% 9% / 0.92)) !important;
+        border: 2px solid var(--kasp-ps-edge) !important;
+        border-radius: 0.81em !important;
+        transition: opacity 0.2s, border-color 0.2s !important;
+    }
+
+    & > .ScrollBarStyle-arrowsWrapper > div:hover { border-color: var(--kasp-ps-edge-hover) !important; }
+    & > .ScrollBarStyle-arrowsWrapper > .ScrollBarStyle-leftScrollArrow { left: var(--kasp-ps-arrow-in) !important; right: auto !important; }
+    & > .ScrollBarStyle-arrowsWrapper > .ScrollBarStyle-rightScrollArrow { right: var(--kasp-ps-arrow-in) !important; left: auto !important; }
+
+    & > .ScrollBarStyle-arrowsWrapper img {
+        width: 1.25em !important;
+        height: 1.25em !important;
+        margin: 0 !important;
+    }
+
+    & > .ScrollBarStyle-arrowsWrapper > .ScrollBarStyle-leftScrollArrow img { rotate: 180deg; }
+}
+
+/* our two buttons to the first and the last level (pass_levels.ts), in the game's box of arrows, each outside its arrow and gone with it */
+.kasp-pass-jump { display: none; }
+
+html[data-kasp-lobby-ui][data-kasp-at-pass="battle"] .ScrollBarStyle-arrowsWrapper > .kasp-pass-jump {
+    position: absolute;
+    top: calc(var(--kasp-ps-arrow) - 1.875em);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.2em;
+    box-sizing: border-box;
+    width: 2.75em;
+    height: 3.75em;
+    margin: 0;
+    padding: 0;
+    /* a <button>: the browser gives it a text size of its own, and every em here is meant in the page's */
+    font: inherit;
+    background: linear-gradient(180deg, var(--kasp-ps-fill-top), var(--kasp-ps-fill)), --kasp-tint(hsl(205 55% 9% / 0.92));
+    border: 2px solid var(--kasp-ps-edge);
+    border-radius: 0.81em;
+    cursor: pointer;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, border-color 0.2s;
+
+    &:hover { border-color: var(--kasp-ps-edge-hover); }
+    &[data-way="-1"] { left: 0.125em; }
+
+    &[data-way="1"] {
+        right: 0.125em;
+        flex-direction: row-reverse;
+    }
+
+    /* the end, as a bar, and the way to it */
+    &::before {
+        content: '';
+        width: 2px;
+        height: 0.95em;
+        border-radius: 1px;
+        background: #fff;
+    }
+
+    &::after {
+        content: '';
+        box-sizing: border-box;
+        width: 0.65em;
+        height: 0.65em;
+        border-top: 2px solid #fff;
+        border-right: 2px solid #fff;
+        transform: translateX(0.12em) rotate(-135deg);
+    }
+
+    &[data-way="1"]::after { transform: translateX(-0.12em) rotate(45deg); }
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-pass="battle"] :is(.ScrollBarStyle-leftScrollArrow[style*="opacity: 1"] ~ .kasp-pass-jump[data-way="-1"], .ScrollBarStyle-rightScrollArrow[style*="opacity: 1"] ~ .kasp-pass-jump[data-way="1"]) {
+    opacity: 1;
+    pointer-events: auto;
+}
+
+/* a level's column, and what a reward's box is drawn with; the states below change these numbers only */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .ChallengeTierComponentStyle-blockTier {
+    --kasp-ps-tile: var(--kasp-ps-glass);
+    --kasp-ps-tile-edge: var(--kasp-ps-edge);
+    --kasp-ps-tile-glow: var(--kasp-ps-inner);
+    --kasp-ps-num: #dfe7ff;
+    --kasp-ps-pic: 1;
+    --kasp-ps-pic-colour: 1;
+    position: relative !important;
+    display: flex !important;
+    flex: none !important;
+    flex-direction: column !important;
+    justify-content: flex-start !important;
+    align-items: stretch !important;
+    box-sizing: border-box !important;
+    width: var(--kasp-ps-card) !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+/* a reward: every box of the column but the level line and the game's red dot */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .ChallengeTierComponentStyle-blockTier > div:not(.TierHeaderComponentStyle-descriptionTier, [class*="ItemNotificationMarkerStyle-"]) {
+    position: relative !important;
+    display: flex !important;
+    flex: none !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: var(--kasp-ps-tall) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: var(--kasp-ps-tile) !important;
+    border: 2px solid var(--kasp-ps-tile-edge) !important;
+    border-radius: var(--kasp-ps-tile-radius) !important;
+    box-shadow: var(--kasp-ps-tile-glow) !important;
+    transition: border-color 0.2s, box-shadow 0.2s !important;
+
+    /* the picture */
+    & > div:not(.PremiumTierItemComponentStyle-parametersTierCommon) {
+        flex: none !important;
+        width: var(--kasp-ps-pic-w) !important;
+        height: 9.375em !important;
+        margin: 0 0 var(--kasp-ps-pic-up) !important;
+        opacity: var(--kasp-ps-pic) !important;
+        filter: saturate(var(--kasp-ps-pic-colour)) drop-shadow(0 0.625em 0.75em rgb(0 0 0 / 0.45)) !important;
+    }
+
+    /* the amount */
+    & > .PremiumTierItemComponentStyle-parametersTierCommon {
+        position: absolute !important;
+        left: 0 !important;
+        right: 0 !important;
+        top: var(--kasp-ps-num-top) !important;
+        bottom: var(--kasp-ps-num-bottom) !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    & > .PremiumTierItemComponentStyle-parametersTierCommon > * {
+        margin: 0 !important;
+        font-family: BaseFontBold !important;
+        font-weight: normal !important;
+        font-size: var(--kasp-ps-num-size) !important;
+        line-height: 1.2 !important;
+        color: var(--kasp-ps-num) !important;
+    }
+
+    /* taken: the picture steps back behind its tick */
+    &:has(> .TierIconComponentStyle-icons) { --kasp-ps-pic: 0.42; }
+}
+
+/* the ticks and the locks, wherever the screen puts them */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .QuestsChallengesComponentStyle-containerParametrsChallenge :is(.TierIconComponentStyle-icons, .TierIconComponentStyle-iconsLock) {
+    left: auto !important;
+    margin: 0 !important;
+}
+
+/* the level line: only its place in the column is the same on both screens */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .TierHeaderComponentStyle-descriptionTier {
+    position: relative !important;
+    top: auto !important;
+    display: block !important;
+    flex: none !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+
+    & > div {
+        position: absolute !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* the piece of line the game adds after the number: ours is one line */
+    & > div:nth-child(3) { display: none !important; }
+
+    & progress {
+        appearance: none !important;
+        display: block !important;
+        width: 100% !important;
+        height: 100% !important;
+        margin: 0 !important;
+        border: none !important;
+        border-radius: 0 !important;
+        background: transparent !important;
+    }
+
+    & progress::-webkit-progress-value {
+        background: var(--kasp-ps-gold) !important;
+        border-radius: 0 !important;
+    }
+
+    /* the number, without the game's hexagon */
+    & > div:nth-child(2) {
+        inset: 0 !important;
+        z-index: 1 !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: auto !important;
+        height: auto !important;
+    }
+
+    & > div:nth-child(2) > img { display: none !important; }
+
+    & > div:nth-child(2) > :not(img) {
+        position: static !important;
+        box-sizing: border-box !important;
+        margin: 0 !important;
+        font-family: BaseFontBold !important;
+        font-weight: normal !important;
+        font-size: 1.125em !important;
+        line-height: 1 !important;
+        text-align: center !important;
+    }
+}
+
+/* the player's level, stars and time left: the boxes themselves are placed by each screen. The time is a gold label with its words after
+   it and no panel round it, on both (owner 2026-12-27: a panel of its own on the Battle pass was mostly empty room) */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .ChallengeInfoComponentStyle-parametrsChallenges {
+    & .ChallengeBarInfoComponentStyle-commonBlockTier {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+        margin: 0 !important;
+    }
+
+    /* no hexagon */
+    & .ChallengeBarInfoComponentStyle-commonBlockTier > img { display: none !important; }
+
+    & .ChallengeBarInfoComponentStyle-commonBlockTier > :not(img) {
+        position: static !important;
+        margin: 0 !important;
+        font-weight: normal !important;
+        line-height: 1 !important;
+        color: var(--kasp-ps-gold) !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-starCount {
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* "Current level" and "Time left" */
+    & .ChallengeBarInfoComponentStyle-spaceBetween > :first-child,
+    & .ChallengeTimerComponentStyle-timer > :not(.ChallengeTimerComponentStyle-textTime) {
+        width: auto !important;
+        margin: 0 !important;
+        font-family: BaseFontRegular !important;
+        font-weight: normal !important;
+        font-size: 1.0625em !important;
+        line-height: 1.2 !important;
+        white-space: nowrap !important;
+        color: var(--kasp-ps-label) !important;
+    }
+
+    & .ChallengeTimerComponentStyle-timer {
+        --kasp-ps-label: #fff;
+        display: flex !important;
+        flex-direction: row-reverse !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 0.75em !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* the box round it has no name of its own */
+    & div:has(> .ChallengeTimerComponentStyle-timer) {
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: none !important;
+    }
+
+    & .ChallengeTimerComponentStyle-textTime {
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0.22em 0.58em !important;
+        border-radius: 0.42em !important;
+        background: var(--kasp-ps-gold) !important;
+        font-family: BaseFontBold !important;
+        font-weight: normal !important;
+        font-size: 1.1875em !important;
+        line-height: 1.2 !important;
+        white-space: nowrap !important;
+        color: var(--kasp-ps-ink) !important;
+    }
+}
+
+/* Claim all and Buy: the game's own two buttons a quarter larger, then their text */
+html[data-kasp-lobby-ui][data-kasp-at-pass] .ChallengePurchaseComponentStyle-blockPurchase {
+    left: var(--kasp-ps-left) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 0.75em 1em !important;
+    box-sizing: border-box !important;
+    width: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+
+    & > div:not(.ChallengePurchaseComponentStyle-infoPurchase, .ChallengePurchaseComponentStyle-allLevel) {
+        flex: none !important;
+        zoom: 1.25;
+        margin: 0 !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    & > :is(.ChallengePurchaseComponentStyle-infoPurchase, .ChallengePurchaseComponentStyle-allLevel) {
+        min-width: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        text-align: left !important;
+    }
+
+    & > :is(.ChallengePurchaseComponentStyle-infoPurchase, .ChallengePurchaseComponentStyle-allLevel) > * {
+        margin: 0 !important;
+        font-family: BaseFontRegular !important;
+        font-weight: normal !important;
+        font-size: 1.125em !important;
+        line-height: 1.35 !important;
+        color: #e8edff !important;
+    }
+}
+
+/* the last level's block: its own glass, without the game's two pictures of light behind it */
+html[data-kasp-lobby-ui][data-kasp-at-pass] :is(.QuestsChallengesComponentStyle-maxTierBlock, .QuestsChallengesComponentStyle-containerParametrsChallenge > .-flexCenterAlignCenterColumn:has(> .QuestsChallengesComponentStyle-blockGradientEvent)) {
+    left: auto !important;
+    right: 2.5em !important;
+    box-sizing: border-box !important;
+    width: var(--kasp-ps-last-w) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+
+    & :is(.QuestsChallengesComponentStyle-blockImage, .QuestsChallengesComponentStyle-blockGradient, .QuestsChallengesComponentStyle-blockGradientEvent) { display: none !important; }
+
+    /* the reward's name (an h3), then how many of it (a span) */
+    & .EventBattlePassLobbyComponentStyle-commonBlockIconCheckerTier ~ :not(div) {
+        position: static !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        margin: 0 !important;
+        padding: 0 1em !important;
+        font-family: BaseFontBold !important;
+        font-weight: normal !important;
+        font-size: 1.3125em !important;
+        line-height: 1.2 !important;
+        text-align: center !important;
+        text-transform: uppercase !important;
+        color: #fff !important;
+    }
+
+    & .EventBattlePassLobbyComponentStyle-commonBlockIconCheckerTier ~ span {
+        margin-top: 0.15em !important;
+        font-family: BaseFontRegular !important;
+        font-size: 1.1875em !important;
+        color: var(--kasp-ps-muted) !important;
+    }
+}
+
+/* ---------- the Battle pass (35b, design A) ---------- */
+html[data-kasp-lobby-ui][data-kasp-at-pass="battle"] .QuestsChallengesComponentStyle-containerParametrsChallenge {
+    --kasp-ps-label: var(--kasp-ps-muted);
+    --kasp-ps-top: 7.375em;
+    --kasp-ps-bottom: 1.625em;
+    --kasp-ps-card: 11.875em;
+    --kasp-ps-gap: 0.875em;
+    --kasp-ps-tall: 20.625em;
+    --kasp-ps-node: 4.75em;
+    --kasp-ps-arrow: 23em;
+    --kasp-ps-arrow-in: 3.125em;
+    --kasp-ps-tile-radius: 1em;
+    --kasp-ps-pic-w: 78%;
+    --kasp-ps-pic-up: 1.625em;
+    --kasp-ps-num-top: auto;
+    --kasp-ps-num-bottom: 0.875em;
+    --kasp-ps-num-size: 1.25em;
+
+    /* the season picture, when the game sends one, stays in the bottom half, behind everything */
+    & > div:last-child {
+        z-index: -1 !important;
+        pointer-events: none !important;
+    }
+}
+
+/* the level's panel and the time after it, pinned to the window: the bar round them only passes them on */
+html[data-kasp-lobby-ui][data-kasp-at-pass="battle"] .ChallengeInfoComponentStyle-parametrsChallenges {
+    display: contents !important;
+
+    & > div {
+        position: absolute !important;
+        top: var(--kasp-ps-top) !important;
+        z-index: 2 !important;
+        box-sizing: border-box !important;
+        height: 5em !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    & > .ChallengeInfoComponentStyle-blockStarsCount {
+        left: var(--kasp-ps-left) !important;
+        display: block !important;
+        width: 34.75em !important;
+        background: var(--kasp-ps-glass) !important;
+        border: 2px solid var(--kasp-ps-edge) !important;
+        border-radius: 1.125em !important;
+        box-shadow: var(--kasp-ps-inner) !important;
+    }
+
+    & > div:last-child {
+        left: 38.875em !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        width: auto !important;
+    }
+
+    /* the level's number */
+    & .ChallengeBarInfoComponentStyle-commonBlockTier {
+        position: absolute !important;
+        left: 0.625em !important;
+        top: 0.625em !important;
+        width: 3.5em !important;
+        height: 3.5em !important;
+        border-radius: 0.94em !important;
+        background: rgb(255 204 0 / 0.14) !important;
+        box-shadow: inset 0 0 0 2px rgb(255 204 0 / 0.35) !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-commonBlockTier > :not(img) {
+        font-family: BaseFontMedium !important;
+        font-size: 1.5625em !important;
+    }
+
+    /* "Current level" and the stars on one line, the bar under them */
+    & .ChallengeBarInfoComponentStyle-starCount {
+        position: absolute !important;
+        left: 5.25em !important;
+        right: 1.25em !important;
+        top: 0.875em !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-spaceBetween {
+        width: auto !important;
+        margin: 0 !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-commonBlock {
+        display: flex !important;
+        align-items: center !important;
+        gap: 0.5em !important;
+        width: auto !important;
+        margin: 0 !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-commonBlock svg {
+        flex: none !important;
+        width: 1.44em !important;
+        height: 1.44em !important;
+        margin: 0 !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-parametersStars {
+        display: flex !important;
+        align-items: baseline !important;
+        gap: 0.4em !important;
+        width: auto !important;
+        margin: 0 !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-parametersStars > * {
+        margin: 0 !important;
+        font-family: BaseFontBold !important;
+        font-weight: normal !important;
+        font-size: 1.375em !important;
+        line-height: 1.2 !important;
+        white-space: nowrap !important;
+        color: var(--kasp-ps-gold) !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-parametersStars > :last-child {
+        font-family: BaseFontMedium !important;
+        font-size: 1.1em !important;
+        opacity: 0.75 !important;
+    }
+
+    & .ChallengeProgressBarComponentStyle-calcProgressChallenges {
+        position: absolute !important;
+        left: 5.25em !important;
+        right: 1.25em !important;
+        bottom: 0.875em !important;
+        display: block !important;
+        width: auto !important;
+        height: 0.375em !important;
+        margin: 0 !important;
+        background: none !important;
+    }
+
+    & .ChallengeProgressBarComponentStyle-progressBar {
+        appearance: none !important;
+        display: block !important;
+        width: 100% !important;
+        height: 100% !important;
+        margin: 0 !important;
+        border: none !important;
+        border-radius: 0.19em !important;
+        background: rgb(255 204 0 / 0.22) !important;
+        overflow: hidden !important;
+    }
+
+    & .ChallengeProgressBarComponentStyle-progressBar::-webkit-progress-bar { background: transparent !important; }
+
+    & .ChallengeProgressBarComponentStyle-progressBar::-webkit-progress-value {
+        background: var(--kasp-ps-gold) !important;
+        border-radius: 0.19em !important;
+    }
+}
+
+/* the rows: 46 em tall, in the middle of the room between the panels and the buttons */
+html[data-kasp-lobby-ui][data-kasp-at-pass="battle"] .QuestsChallengesComponentStyle-containerTiers {
+    right: 22.5em !important;
+    top: calc(50vh - 20.125em) !important;
+    height: 46em !important;
+
+    & > div:last-child { left: 12.25em !important; }
+
+    /* the two rows' names, each beside its own rewards: the boxes round them only pass them on */
+    & > .QuestsChallengesComponentStyle-blockTiers,
+    & > .QuestsChallengesComponentStyle-blockTiers > div { display: contents !important; }
+
+    & :is(.QuestsChallengesComponentStyle-blockGradientTiersCommon, .QuestsChallengesComponentStyle-blockGradientTiersPremium) { display: none !important; }
+
+    & > .QuestsChallengesComponentStyle-blockTiers > div > div:first-child {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        display: flex !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        gap: 1.125em !important;
+        box-sizing: border-box !important;
+        width: 11.25em !important;
+        min-width: 0 !important;
+        height: var(--kasp-ps-tall) !important;
+        margin: 0 !important;
+        padding: 0 0.5em !important;
+        background: var(--kasp-ps-glass) !important;
+        border: 2px solid var(--kasp-ps-edge) !important;
+        border-radius: 1.125em !important;
+        box-shadow: var(--kasp-ps-inner) !important;
+    }
+
+    & > .QuestsChallengesComponentStyle-blockTiers > div:last-child > div:first-child {
+        top: calc(var(--kasp-ps-tall) + var(--kasp-ps-node)) !important;
+        background: linear-gradient(0deg, rgb(255 204 0 / 0.16), rgb(255 90 40 / 0.07) 80%), var(--kasp-ps-shade) !important;
+        border-color: rgb(255 204 0 / 0.28) !important;
+    }
+
+    & > .QuestsChallengesComponentStyle-blockTiers > div > div:first-child > div {
+        flex: none !important;
+        width: 6.5em !important;
+        height: 6.5em !important;
+        margin: 0 !important;
+    }
+
+    & > .QuestsChallengesComponentStyle-blockTiers > div > div:first-child > :not(div, img) {
+        width: auto !important;
+        margin: 0 !important;
+        font-family: BaseFontBold !important;
+        font-weight: normal !important;
+        font-size: 1.125em !important;
+        line-height: 1.2 !important;
+        text-align: center !important;
+        text-transform: uppercase !important;
+        color: #fff !important;
+    }
+
+    & > .QuestsChallengesComponentStyle-blockTiers > div:last-child > div:first-child > :not(div, img) { color: var(--kasp-ps-gold) !important; }
+
+    & .TierIconComponentStyle-icons {
+        top: 0.5em !important;
+        right: 0.5em !important;
+        width: 1.875em !important;
+        height: 1.875em !important;
+    }
+
+    & .TierIconComponentStyle-iconsLock {
+        top: 0.625em !important;
+        right: 0.69em !important;
+        width: 1.5em !important;
+        height: 1.5em !important;
+    }
+
+    /* the free reward, then under the line the pass's own in gold */
+    & .TierHeaderComponentStyle-descriptionTier ~ div {
+        --kasp-ps-tile: linear-gradient(0deg, rgb(255 204 0 / 0.13), rgb(255 204 0 / 0.02) 70%), var(--kasp-ps-shade);
+        --kasp-ps-tile-edge: rgb(255 204 0 / 0.2);
+        --kasp-ps-num: #ffe27a;
+    }
+
+    & .ChallengeTierComponentStyle-blockTier > div:has(> .TierIconComponentStyle-icons) { --kasp-ps-num: rgb(118 255 51 / 0.6); }
+    & .TierHeaderComponentStyle-descriptionTier ~ div:has(> .TierIconComponentStyle-icons) { --kasp-ps-num: rgb(255 204 0 / 0.6); }
+
+    /* behind its lock, without the pass */
+    & .ChallengeTierComponentStyle-blockTier > div:has(> .TierIconComponentStyle-iconsLock) {
+        --kasp-ps-pic: 0.55;
+        --kasp-ps-pic-colour: 0.5;
+    }
+
+    /* to take now (the game gives the pass's box this name on a taken reward of the player's own level too: a tick wins) */
+    & .TierItemComponentStyle-getItemNow:not(:has(> .TierIconComponentStyle-icons)) {
+        --kasp-ps-tile: linear-gradient(0deg, rgb(118 255 51 / 0.32), rgb(118 255 51 / 0.12)), var(--kasp-ps-shade);
+        --kasp-ps-tile-edge: var(--kasp-ps-green);
+        --kasp-ps-tile-glow: 0 0 1.25em rgb(118 255 51 / 0.28);
+        --kasp-ps-num: var(--kasp-ps-green);
+    }
+
+    & .TierItemComponentStyle-getItemNow:not(:has(> .TierIconComponentStyle-icons)):hover { --kasp-ps-tile-glow: 0 0 1.875em rgb(118 255 51 / 0.6); }
+
+    & .TierHeaderComponentStyle-descriptionTier ~ .TierItemComponentStyle-getItemNowPremium:not(:has(> .TierIconComponentStyle-icons)) {
+        --kasp-ps-tile: linear-gradient(0deg, rgb(255 204 0 / 0.34), rgb(255 204 0 / 0.12)), var(--kasp-ps-shade);
+        --kasp-ps-tile-edge: var(--kasp-ps-gold);
+        --kasp-ps-tile-glow: 0 0 1.25em rgb(255 204 0 / 0.28);
+        --kasp-ps-num: var(--kasp-ps-gold);
+    }
+
+    & .TierHeaderComponentStyle-descriptionTier ~ .TierItemComponentStyle-getItemNowPremium:not(:has(> .TierIconComponentStyle-icons)):hover { --kasp-ps-tile-glow: 0 0 1.875em rgb(255 204 0 / 0.6); }
+
+    /* the level line between the two rows: each level draws the piece from the level before it up to its own number */
+    & .TierHeaderComponentStyle-descriptionTier { height: var(--kasp-ps-node) !important; }
+
+    & .TierHeaderComponentStyle-commonBlockForProgressBar {
+        left: calc(-50% - var(--kasp-ps-gap)) !important;
+        top: calc(50% - 0.125em) !important;
+        width: calc(100% + var(--kasp-ps-gap)) !important;
+        height: 0.25em !important;
+        background: var(--kasp-ps-line) !important;
+    }
+
+    & .TierHeaderComponentStyle-descriptionTier progress::-webkit-progress-bar { background: transparent !important; }
+
+    & .TierHeaderComponentStyle-descriptionTier > div:nth-child(2) > :not(img) {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: auto !important;
+        min-width: 3em !important;
+        height: 1.778em !important;
+        padding: 0 0.667em !important;
+        border-radius: 0.889em !important;
+        background: var(--kasp-ps-solid) !important;
+        box-shadow: inset 0 0 0 2px var(--kasp-ps-edge) !important;
+        color: var(--kasp-ps-muted) !important;
+    }
+
+    & .TierHeaderComponentStyle-commonBlockForProgressBar:has(> progress[value="100"]) + div > :not(img) {
+        background: var(--kasp-ps-gold) !important;
+        box-shadow: none !important;
+        color: var(--kasp-ps-ink) !important;
+    }
+
+    & .ChallengeTierComponentStyle-blockTier[data-kasp-now] .TierHeaderComponentStyle-descriptionTier > div:nth-child(2) > :not(img) {
+        background: var(--kasp-ps-solid) !important;
+        box-shadow: inset 0 0 0 2px var(--kasp-ps-gold), 0 0 0.89em rgb(255 204 0 / 0.4) !important;
+        color: var(--kasp-ps-gold) !important;
+    }
+}
+
+/* the last level: one block, the free reward over the pass's own, the game's ring with the level between them */
+html[data-kasp-lobby-ui][data-kasp-at-pass="battle"] .QuestsChallengesComponentStyle-maxTierBlock {
+    top: var(--kasp-ps-top) !important;
+    bottom: var(--kasp-ps-bottom) !important;
+    height: auto !important;
+    background: var(--kasp-ps-glass) !important;
+    border: 2px solid var(--kasp-ps-edge) !important;
+    border-radius: 1.125em !important;
+    box-shadow: var(--kasp-ps-inner) !important;
+    overflow: hidden !important;
+
+    & > div:not(.EventBattlePassLobbyComponentStyle-commonBlockProgressBarChallenge) {
+        --kasp-ps-half: transparent;
+        --kasp-ps-pic: 1;
+        --kasp-ps-pic-colour: 1;
+        position: relative !important;
+        display: flex !important;
+        flex: none !important;
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+        width: 100% !important;
+        height: 50% !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: var(--kasp-ps-half) !important;
+    }
+
+    & > div:last-child { --kasp-ps-half: radial-gradient(130% 100% at 50% 0, rgb(255 204 0 / 0.32), rgb(255 80 50 / 0.16) 55%, transparent); }
+
+    & > div:has(.TierIconComponentStyle-icons) { --kasp-ps-pic: 0.42; }
+
+    & > div:has(.TierIconComponentStyle-iconsLock) {
+        --kasp-ps-pic: 0.55;
+        --kasp-ps-pic-colour: 0.5;
+    }
+
+    & .EventBattlePassLobbyComponentStyle-commonBlockIconCheckerTier {
+        position: static !important;
+        display: block !important;
+        flex: none !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 0 0.75em !important;
+    }
+
+    & .EventBattlePassLobbyComponentStyle-commonBlockIconCheckerTier > div {
+        width: 13.75em !important;
+        height: 10.625em !important;
+        margin: 0 !important;
+        opacity: var(--kasp-ps-pic) !important;
+        filter: saturate(var(--kasp-ps-pic-colour)) drop-shadow(0 0.625em 0.75em rgb(0 0 0 / 0.45)) !important;
+    }
+
+    & .TierIconComponentStyle-icons {
+        top: 1.375em !important;
+        right: 1.375em !important;
+        width: 2.25em !important;
+        height: 2.25em !important;
+    }
+
+    & .TierIconComponentStyle-iconsLock {
+        top: 1.375em !important;
+        right: 1.375em !important;
+        width: 1.75em !important;
+        height: 1.75em !important;
+    }
+
+    /* under the ring */
+    & > div:last-child :is(.TierIconComponentStyle-icons, .TierIconComponentStyle-iconsLock) { top: 3.25em !important; }
+
+    & > .EventBattlePassLobbyComponentStyle-commonBlockProgressBarChallenge {
+        background: var(--kasp-ps-deep) !important;
+        box-shadow: 0 0 0 0.44em var(--kasp-ps-deep) !important;
+    }
+}
+
+/* the last level reached and its reward not taken yet: no tick, and no lock */
+html[data-kasp-lobby-ui][data-kasp-at-pass="battle"][data-kasp-pass-done] .QuestsChallengesComponentStyle-maxTierBlock {
+    & > div:first-child:not(:has(.TierIconComponentStyle-icons)) { --kasp-ps-half: linear-gradient(0deg, rgb(118 255 51 / 0.3), transparent); }
+    & > div:last-child:not(:has(.TierIconComponentStyle-icons, .TierIconComponentStyle-iconsLock)) { --kasp-ps-half: radial-gradient(130% 100% at 50% 0, rgb(255 204 0 / 0.6), rgb(255 120 40 / 0.3) 55%, rgb(255 204 0 / 0.12)); }
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-pass="battle"] .ChallengePurchaseComponentStyle-blockPurchase {
+    right: 22.5em !important;
+    bottom: var(--kasp-ps-bottom) !important;
+    height: 3.75em !important;
+}
+
+/* ---------- the Elite pass (35c, design A) ---------- */
+/* the picture reaches under the top bar, so the bar comes in front of it */
+html[data-kasp-lobby-ui][data-kasp-at-pass="elite"] .BreadcrumbsComponentStyle-headerContainer { z-index: 3 !important; }
+
+html[data-kasp-lobby-ui][data-kasp-at-pass="elite"] .QuestsChallengesComponentStyle-containerParametrsChallenge {
+    --kasp-ps-label: #fff;
+    /* the top of the cards: they stand 2.5 em over the window's bottom, whatever its height */
+    --kasp-ps-rail: calc(100vh - 33.25em);
+    --kasp-ps-strip: 2.125em;
+    --kasp-ps-card: 11.125em;
+    --kasp-ps-gap: 0.625em;
+    --kasp-ps-tall: 28.25em;
+    --kasp-ps-arrow: 16.625em;
+    --kasp-ps-tile-radius: 0.875em;
+    --kasp-ps-pic-w: 82%;
+    --kasp-ps-pic-up: 0;
+    --kasp-ps-num-top: 1em;
+    --kasp-ps-num-bottom: auto;
+    --kasp-ps-num-size: 1.375em;
+    --kasp-ps-strip-back: linear-gradient(rgb(255 204 0 / 0.17) 0 0), --kasp-tint(hsl(205 45% 12% / 0.85));
+    --kasp-ps-strip-edge: inset 0 0 0 2px rgb(255 204 0 / 0.28);
+
+    /* the season picture: across the top, melting into the screen under the first part of the cards; darker under the top bar and
+       behind the title. Behind everything and never in the way of a click. With no picture the box is empty, and only the dark is there */
+    & > div:last-child {
+        position: absolute !important;
+        left: 0 !important;
+        right: 0 !important;
+        top: 0 !important;
+        bottom: auto !important;
+        z-index: -1 !important;
+        width: auto !important;
+        height: calc(var(--kasp-ps-rail) + 5.75em) !important;
+        margin: 0 !important;
+        background-size: cover !important;
+        background-position: 0 50% !important;
+        background-repeat: no-repeat !important;
+        mask-image: linear-gradient(180deg, #000 58%, transparent) !important;
+        mask-size: 100% 100% !important;
+        mask-position: 0 0 !important;
+        mask-repeat: no-repeat !important;
+        pointer-events: none !important;
+    }
+
+    & > div:last-child::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background:
+            linear-gradient(180deg, --kasp-tint(hsl(205 60% 6% / 0.82)), transparent 38%),
+            linear-gradient(90deg, --kasp-tint(hsl(205 60% 6% / 0.8)), --kasp-tint(hsl(205 60% 6% / 0.45)) 34%, transparent 58%);
+    }
+}
+
+/* time left, then the player's level, in one line over the title */
+html[data-kasp-lobby-ui][data-kasp-at-pass="elite"] .ChallengeInfoComponentStyle-parametrsChallenges {
+    left: 2.75em !important;
+    right: auto !important;
+    top: calc(var(--kasp-ps-rail) - 18.625em) !important;
+    z-index: 2 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 1.625em !important;
+    width: auto !important;
+    min-width: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+
+    & > div:last-child {
+        order: -1 !important;
+        width: auto !important;
+    }
+
+    & > .ChallengeInfoComponentStyle-blockStarsCount {
+        position: static !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 0.75em !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-commonBlockTier {
+        position: static !important;
+        width: auto !important;
+        min-width: 2.625em !important;
+        height: auto !important;
+        padding: 0.375em 0.5625em !important;
+        border-radius: 0.5em !important;
+        background: --kasp-tint(hsl(205 60% 6% / 0.6)) !important;
+        box-shadow: inset 0 0 0 2px rgb(255 204 0 / 0.5) !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-commonBlockTier > :not(img) {
+        font-family: BaseFontBold !important;
+        font-size: 1.1875em !important;
+    }
+
+    & .ChallengeBarInfoComponentStyle-spaceBetween {
+        width: auto !important;
+        margin: 0 !important;
+    }
+
+    /* the stars and their bar are on the player's own strip */
+    & :is(.ChallengeBarInfoComponentStyle-commonBlock, .ChallengeProgressBarComponentStyle-calcProgressChallenges) { display: none !important; }
+}
+
+html[data-kasp-lobby-ui][data-kasp-at-pass="elite"] .QuestsChallengesComponentStyle-containerTiers {
+    right: 22em !important;
+    top: var(--kasp-ps-rail) !important;
+    height: 30.75em !important;
+
+    /* the title: the pass's own picture, "Elite pass" and, without the pass, its lock; the box round it only passes it on */
+    & > div:first-child { display: contents !important; }
+    & .QuestsChallengesComponentStyle-blockGradientTiersEvent { display: none !important; }
+
+    & .QuestsChallengesComponentStyle-eventTier {
+        position: absolute !important;
+        left: 0 !important;
+        right: auto !important;
+        top: -15.625em !important;
+        bottom: auto !important;
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+        gap: 1.25em !important;
+        width: max-content !important;
+        min-width: 0 !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        background: none !important;
+    }
+
+    & .QuestsChallengesComponentStyle-iconChallengeGoldEvent {
+        flex: none !important;
+        width: 5.75em !important;
+        height: 5.75em !important;
+        margin: 0 !important;
+    }
+
+    & .QuestsChallengesComponentStyle-eventTier > :not(img) {
+        width: auto !important;
+        margin: 0 !important;
+        font-family: BaseFontBold !important;
+        font-weight: normal !important;
+        font-size: 5.5em !important;
+        line-height: 1 !important;
+        text-align: left !important;
+        text-transform: uppercase !important;
+        white-space: nowrap !important;
+        text-shadow: 0 0.045em 0.25em rgb(0 0 0 / 0.55) !important;
+        color: #fff !important;
+    }
+
+    & .QuestsChallengesComponentStyle-eventTier > .TierIconComponentStyle-iconsLock {
+        position: static !important;
+        order: 1 !important;
+        flex: none !important;
+        width: 2.125em !important;
+        height: 2.125em !important;
+    }
+
+    /* a tall gold card, stronger once its level is reached, its amount on top, the tick or the lock at the bottom right */
+    & .ChallengeTierComponentStyle-blockTier {
+        --kasp-ps-tile: linear-gradient(0deg, rgb(255 204 0 / 0.13), rgb(255 204 0 / 0.02) 70%), linear-gradient(180deg, var(--kasp-ps-fill-top), transparent 45%), var(--kasp-ps-shade);
+    }
+
+    & .ChallengeTierComponentStyle-blockTier:has(> .TierHeaderComponentStyle-descriptionTier > .TierHeaderComponentStyle-commonBlockForProgressBar > progress[value="100"]) {
+        --kasp-ps-tile: linear-gradient(0deg, rgb(255 204 0 / 0.3), rgb(255 204 0 / 0.12)), var(--kasp-ps-shade);
+        --kasp-ps-tile-edge: rgb(255 204 0 / 0.32);
+    }
+
+    & .ChallengeTierComponentStyle-blockTier > div:has(> .TierIconComponentStyle-icons) { --kasp-ps-num: rgb(255 204 0 / 0.65); }
+
+    & .ChallengeTierComponentStyle-blockTier > .TierItemComponentStyle-getItemNowPremium:not(:has(> .TierIconComponentStyle-icons)) {
+        --kasp-ps-tile: linear-gradient(0deg, rgb(255 204 0 / 0.46), rgb(255 204 0 / 0.18)), var(--kasp-ps-shade);
+        --kasp-ps-tile-edge: var(--kasp-ps-gold);
+        --kasp-ps-tile-glow: 0 0 1.25em rgb(255 204 0 / 0.3);
+        --kasp-ps-num: var(--kasp-ps-gold);
+    }
+
+    & .ChallengeTierComponentStyle-blockTier > .TierItemComponentStyle-getItemNowPremium:not(:has(> .TierIconComponentStyle-icons)):hover { --kasp-ps-tile-glow: 0 0 1.875em rgb(255 204 0 / 0.65); }
+
+    & .ChallengeTierComponentStyle-blockTier .TierIconComponentStyle-icons {
+        top: auto !important;
+        right: 0.625em !important;
+        bottom: 0.75em !important;
+        width: 2em !important;
+        height: 2em !important;
+    }
+
+    & .ChallengeTierComponentStyle-blockTier .TierIconComponentStyle-iconsLock {
+        top: auto !important;
+        right: 0.75em !important;
+        bottom: 0.75em !important;
+        width: 1.5625em !important;
+        height: 1.5625em !important;
+    }
+
+    /* the level as a strip over its card: the game's level line, filled in gold as far as the level is done */
+    & .TierHeaderComponentStyle-descriptionTier {
+        order: -1 !important;
+        height: var(--kasp-ps-strip) !important;
+        margin: 0 0 0.375em !important;
+        border-radius: 0.625em !important;
+        background: var(--kasp-ps-strip-back) !important;
+        overflow: hidden !important;
+    }
+
+    & .TierHeaderComponentStyle-descriptionTier::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 0.625em;
+        box-shadow: var(--kasp-ps-strip-edge);
+        pointer-events: none;
+    }
+
+    & .TierHeaderComponentStyle-commonBlockForProgressBar {
+        inset: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        background: none !important;
+    }
+
+    & .TierHeaderComponentStyle-descriptionTier progress::-webkit-progress-bar { background: transparent !important; }
+    & .TierHeaderComponentStyle-descriptionTier > div:nth-child(2) > :not(img) { color: var(--kasp-ps-gold) !important; }
+    & .TierHeaderComponentStyle-commonBlockForProgressBar:has(> progress[value="100"]) + div > :not(img) { color: var(--kasp-ps-ink) !important; }
+
+    /* the player's own level: his stars in place of its number */
+    & .ChallengeTierComponentStyle-blockTier[data-kasp-now] .TierHeaderComponentStyle-descriptionTier > div:nth-child(2) { visibility: hidden !important; }
+}
+
+/* his stars on that strip, twice: in gold, and over it in dark on the gold part only */
+html[data-kasp-lobby-ui][data-kasp-at-pass="elite"] .QuestsChallengesComponentStyle-containerParametrsChallenge [data-kasp-now] {
+    &::before,
+    &::after {
+        content: '\2605  ' attr(data-kasp-now);
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: calc(var(--kasp-ps-strip) / 1.125);
+        font-family: BaseFontBold;
+        font-weight: normal;
+        font-size: 1.125em;
+        line-height: 1;
+        white-space: pre;
+        color: var(--kasp-ps-gold);
+        pointer-events: none;
+    }
+
+    &::after {
+        color: var(--kasp-ps-ink);
+        clip-path: inset(0 calc(100% - var(--kasp-ps-part, 0%)) 0 0);
+    }
+}
+
+/* the last level: its strip in line with the others, its card as tall as theirs, the reward large and leaning inside it */
+html[data-kasp-lobby-ui][data-kasp-at-pass="elite"] .QuestsChallengesComponentStyle-containerParametrsChallenge > .-flexCenterAlignCenterColumn:has(> .QuestsChallengesComponentStyle-blockGradientEvent) {
+    --kasp-ps-last: radial-gradient(130% 85% at 0% 50%, rgb(255 204 0 / 0.5), rgb(255 60 50 / 0.34) 55%, transparent), var(--kasp-ps-shade);
+    --kasp-ps-last-edge: rgb(255 204 0 / 0.4);
+    --kasp-ps-pic: 1;
+    top: calc(var(--kasp-ps-rail) + 2.5em) !important;
+    bottom: auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    height: var(--kasp-ps-tall) !important;
+    padding: 1.125em 0 0 !important;
+    background: var(--kasp-ps-last) !important;
+    border: 2px solid var(--kasp-ps-last-edge) !important;
+    border-radius: var(--kasp-ps-tile-radius) !important;
+    box-shadow: var(--kasp-ps-inner) !important;
+    overflow: visible !important;
+
+    &:has(.TierIconComponentStyle-icons) {
+        --kasp-ps-last: radial-gradient(130% 85% at 0% 50%, rgb(255 204 0 / 0.28), rgb(255 60 50 / 0.2) 55%, transparent), var(--kasp-ps-shade);
+        --kasp-ps-pic: 0.42;
+    }
+
+    /* the picture's room is the card itself: what leans out of it is cut at its edge */
+    & > .EventBattlePassLobbyComponentStyle-commonBlockIconCheckerTier {
+        position: absolute !important;
+        inset: 0 !important;
+        z-index: 1 !important;
+        display: block !important;
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        border-radius: calc(var(--kasp-ps-tile-radius) - 2px) !important;
+        overflow: hidden !important;
+    }
+
+    & > .EventBattlePassLobbyComponentStyle-commonBlockIconCheckerTier > div {
+        position: absolute !important;
+        left: 50% !important;
+        top: 56.5% !important;
+        width: 20.625em !important;
+        height: 25em !important;
+        margin: 0 !important;
+        transform: translate(-50%, -50%) rotate(-8deg) scale(1.12) !important;
+        opacity: var(--kasp-ps-pic) !important;
+        filter: drop-shadow(0 1.25em 1.375em rgb(0 0 0 / 0.5)) !important;
+    }
+
+    & .TierIconComponentStyle-icons {
+        top: auto !important;
+        right: 0.625em !important;
+        bottom: 0.75em !important;
+        width: 2.375em !important;
+        height: 2.375em !important;
+    }
+
+    & .TierIconComponentStyle-iconsLock {
+        top: auto !important;
+        right: 0.75em !important;
+        bottom: 0.75em !important;
+        width: 1.875em !important;
+        height: 1.875em !important;
+    }
+
+    /* the name and the amount, over the picture */
+    & > .EventBattlePassLobbyComponentStyle-commonBlockIconCheckerTier ~ :not(div) {
+        position: relative !important;
+        z-index: 2 !important;
+        text-shadow: 0 0.1em 0.4em rgb(0 0 0 / 0.6) !important;
+    }
+
+    & > .EventBattlePassLobbyComponentStyle-commonBlockIconCheckerTier ~ h3 { font-size: 1.375em !important; }
+
+    /* the game's ring with the level, as the strip over the card */
+    & > .EventBattlePassLobbyComponentStyle-commonBlockProgressBarEvent {
+        position: absolute !important;
+        left: -2px !important;
+        right: -2px !important;
+        top: calc(-2.5em - 2px) !important;
+        bottom: auto !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        width: auto !important;
+        height: var(--kasp-ps-strip) !important;
+        margin: 0 !important;
+        border-radius: 0.625em !important;
+        background: var(--kasp-ps-strip-back) !important;
+        box-shadow: var(--kasp-ps-strip-edge) !important;
+    }
+
+    & > .EventBattlePassLobbyComponentStyle-commonBlockProgressBarEvent > div { display: none !important; }
+
+    & > .EventBattlePassLobbyComponentStyle-commonBlockProgressBarEvent > :not(div) {
+        position: static !important;
+        margin: 0 !important;
+        font-family: BaseFontBold !important;
+        font-weight: normal !important;
+        font-size: 1.125em !important;
+        line-height: 1 !important;
+        color: var(--kasp-ps-gold) !important;
+    }
+
+    /* the player on the last level: the strip fills up, with his stars on it */
+    &[data-kasp-now] > .EventBattlePassLobbyComponentStyle-commonBlockProgressBarEvent { background: linear-gradient(90deg, var(--kasp-ps-gold) var(--kasp-ps-part, 0%), transparent 0), var(--kasp-ps-strip-back) !important; }
+    &[data-kasp-now] > .EventBattlePassLobbyComponentStyle-commonBlockProgressBarEvent > :not(div) { visibility: hidden !important; }
+
+    &[data-kasp-now]::before,
+    &[data-kasp-now]::after {
+        left: -2px;
+        right: -2px;
+        top: calc((-2.5em / 1.125) - 2px);
+    }
+}
+
+/* the last level reached: a gold strip, and a brighter card while its reward waits (no tick, no lock) */
+html[data-kasp-lobby-ui][data-kasp-at-pass="elite"][data-kasp-pass-done] .QuestsChallengesComponentStyle-containerParametrsChallenge > .-flexCenterAlignCenterColumn:has(> .QuestsChallengesComponentStyle-blockGradientEvent) {
+    & > .EventBattlePassLobbyComponentStyle-commonBlockProgressBarEvent {
+        background: var(--kasp-ps-gold) !important;
+        box-shadow: none !important;
+    }
+
+    & > .EventBattlePassLobbyComponentStyle-commonBlockProgressBarEvent > :not(div) { color: var(--kasp-ps-ink) !important; }
+
+    &:not(:has(.TierIconComponentStyle-icons, .TierIconComponentStyle-iconsLock)) {
+        --kasp-ps-last: radial-gradient(130% 85% at 0% 50%, rgb(255 204 0 / 0.75), rgb(255 90 40 / 0.45) 60%, rgb(255 204 0 / 0.15)), var(--kasp-ps-shade);
+        --kasp-ps-last-edge: var(--kasp-ps-gold);
+    }
+}
+
+/* the buttons under the title, their text on a line of its own under them */
+html[data-kasp-lobby-ui][data-kasp-at-pass="elite"] .ChallengePurchaseComponentStyle-blockPurchase {
+    right: 22em !important;
+    top: calc(var(--kasp-ps-rail) - 8.5em) !important;
+    bottom: auto !important;
+    flex-wrap: wrap !important;
+    align-content: flex-start !important;
+    height: auto !important;
+
+    & > :is(.ChallengePurchaseComponentStyle-infoPurchase, .ChallengePurchaseComponentStyle-allLevel) {
+        flex: 0 0 100% !important;
+        width: 100% !important;
+        text-shadow: 0 0.125em 0.5em rgb(0 0 0 / 0.6) !important;
+    }
+}

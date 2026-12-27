@@ -117,6 +117,25 @@ export const GAME_CLASS = {
     rewardsMenu: 'ContainerInfoComponentStyle-rewardsMenu',
     rewardsMenuHotkey: 'ContainerInfoComponentStyle-rewardsMenuHotkey',
 
+    // ---- the Battle pass and the Elite pass: one screen of the game, drawn with two rows of rewards or one ----
+    passScreen: 'QuestsChallengesComponentStyle-containerParametrsChallenge',
+    // the row of names and levels; in it the game's box round a sideways strip, with its two arrows and the strip itself
+    passRows: 'QuestsChallengesComponentStyle-containerTiers',
+    scrollBox: 'ScrollBarStyle-scrollBarWrapper',
+    scrollArrows: 'ScrollBarStyle-arrowsWrapper',
+    scrollStrip: 'ScrollBarStyle-itemsWrapper',
+    // the Elite pass's title: only that pass has it
+    passEliteTitle: 'QuestsChallengesComponentStyle-eventTier',
+    // one level's column; the last level is not among them, it has a block of its own on the right (the Elite pass's has no name, so it
+    // is found by the layer in it)
+    passLevel: 'ChallengeTierComponentStyle-blockTier',
+    passLastLevel: 'QuestsChallengesComponentStyle-maxTierBlock',
+    passEliteLastLayer: 'QuestsChallengesComponentStyle-blockGradientEvent',
+    // the player's level, his stars (two texts: "465" and "/ 500") and the bar that says how much of the level he has
+    passLevelNumber: 'ChallengeBarInfoComponentStyle-commonBlockTier',
+    passStars: 'ChallengeBarInfoComponentStyle-parametersStars',
+    passBar: 'ChallengeProgressBarComponentStyle-progressBar',
+
     // ---- the settings screen ----
     settingsWindow: 'SettingsComponentStyle-containerBlock',
     settingsContent: 'SettingsComponentStyle-blockContentOptions',
