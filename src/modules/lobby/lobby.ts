@@ -18,6 +18,8 @@
 // must agree with each other, and hangar_files.ts already falls back to the game's own model, unsaved, if either throws.
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
+import { fadeOut, readSound, soundEngine } from '../core/sound';
+import { isObject } from '../garage/game_objects';
 import { kaspHangarPictures } from './hangar_files';
 import { kaspLobbyDroneMaker } from './lobby_drone';
 import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
@@ -27,7 +29,7 @@ import { SQUARE_BAUBLES, SQUARE_DAY, SQUARE_FOG, SQUARE_GARLAND, SQUARE_GROUND, 
 import { kaspSearch } from './lobby_search';
 import { kaspSquareModel } from './square_model';
 import type { KaspLobbyDroneApi } from './lobby_drone';
-import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyFireplace, KaspLobbyGpu, KaspLobbyNightExtras, KaspLobbyPassFrame, KaspLobbyPumpkins, KaspLobbyRoom, KaspLobbySeason, KaspLobbySiren, KaspLobbySquareFrame, KaspLobbyStandard, KaspLobbyTrees } from './lobby_pass';
+import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyBulbs, KaspLobbyFireplace, KaspLobbyGpu, KaspLobbyNightExtras, KaspLobbyPassFrame, KaspLobbyPumpkins, KaspLobbyRoom, KaspLobbySeason, KaspLobbySiren, KaspLobbySquareFrame, KaspLobbyStandard, KaspLobbyTrees } from './lobby_pass';
 
 startBox('lobby', (feature) => {
     'use strict';
@@ -139,12 +141,11 @@ startBox('lobby', (feature) => {
     const LOBBY_TICK_MS = 250;
 
     type Bag = Record<string, unknown>;
-    const isBag = (value: unknown): value is Bag => typeof value === 'object' && value !== null;
 
     // Each read throws when the game's object is not what this build expects; frame() then stops the look.
     function bag(owner: Bag, name: string): Bag {
         const value = owner[name];
-        if (!isBag(value)) throw new Error(name);
+        if (!isObject(value)) throw new Error(name);
         return value;
     }
     function num(owner: Bag, name: string): number {
@@ -256,11 +257,11 @@ startBox('lobby', (feature) => {
     function bind(system: Bag, n: KaspLobbyNames): Scene | null {
         const platform = system[n.platform];
         const camera = system[n.cameraComponent];
-        if (!isBag(platform) || !isBag(camera)) return null;
+        if (!isObject(platform) || !isObject(camera)) return null;
         const world = invoke(system, n.world, []);
-        if (!isBag(world)) return null;
+        if (!isObject(world)) return null;
         const renderer = invoke(world, n.renderer, []);
-        if (!isBag(renderer)) return null;
+        if (!isObject(renderer)) return null;
         const lighting = bag(renderer, n.lighting);
         const key = bag(lighting, n.key);
         let rendererRecord = rendererRecords.get(renderer);
@@ -760,7 +761,7 @@ startBox('lobby', (feature) => {
     function frame(system: unknown, step: unknown): void {
         frames++;
         const n = names;
-        if (n === null || broken || !isBag(system)) return;
+        if (n === null || broken || !isObject(system)) return;
         const now = performance.now();
         lobbyTickAt = now;
         lobbyTicked = true;
@@ -909,16 +910,16 @@ startBox('lobby', (feature) => {
     }
     function readParts(s: Scene, n: KaspLobbyNames, p: KaspLobbyPassNames): Part[] {
         const world = invoke(s.system, n.world, []);
-        if (!isBag(world)) return [];
+        if (!isObject(world)) return [];
         const parts: Part[] = [];
         const kidsOf = (node: Bag): Bag[] => {
             const list = node[p.children];
-            if (!isBag(list)) return [];
+            if (!isObject(list)) return [];
             const count = invoke(list, p.size, []);
             const out: Bag[] = [];
             if (typeof count === 'number') for (let k = 0; k < count; k++) {
                 const kid = invoke(list, p.at, [k]);
-                if (isBag(kid)) out.push(kid);
+                if (isObject(kid)) out.push(kid);
             }
             return out;
         };
@@ -950,7 +951,7 @@ startBox('lobby', (feature) => {
         try {
             const at = readVector(bag(part.node, p.position), n);
             const b = invoke(part.node, p.bounds, []);
-            if (!isBag(b)) return null;
+            if (!isObject(b)) return null;
             return {
                 minX: num(b, p.boxMin[0]) + at.x, minY: num(b, p.boxMin[1]) + at.y, minZ: num(b, p.boxMin[2]) + at.z,
                 maxX: num(b, p.boxMax[0]) + at.x, maxY: num(b, p.boxMax[1]) + at.y, maxZ: num(b, p.boxMax[2]) + at.z,
@@ -2175,7 +2176,7 @@ startBox('lobby', (feature) => {
             const keys: ReadonlyArray<'owl' | 'wolf' | 'creak'> = ['owl', 'wolf', 'creak'];
             Promise.all(
                 keys.map((k) =>
-                    loadBuffer(ctx, base, SPOOKY_FILES[k]).then(
+                    readSound(ctx, base + SPOOKY_FILES[k]).then(
                         (buf) => {
                             const d = buf.getChannelData(0);
                             let sum = 0;
@@ -2545,14 +2546,6 @@ startBox('lobby', (feature) => {
                       ? look.snowSounds !== null
                       : look.nightSounds !== null,
         );
-    function loadBuffer(ctx: AudioContext, base: string, file: string): Promise<AudioBuffer> {
-        return fetch(base + file)
-            .then((r) => {
-                if (!r.ok) throw new Error(file + ' ' + r.status);
-                return r.arrayBuffer();
-            })
-            .then((data) => ctx.decodeAudioData(data));
-    }
     function loadSounds(ctx: AudioContext): void {
         if (look.rain !== null && look.rain.volume > 0) {
             try {
@@ -2569,7 +2562,7 @@ startBox('lobby', (feature) => {
         if (look.storm !== null && look.storm.volume > 0) loadThunder(ctx, base);
         sound.state = 'loading';
         const loops = wantedLoops().map((key) =>
-            loadBuffer(ctx, base, SOUND_LOOPS[key].file).then((buf) => {
+            readSound(ctx, base + SOUND_LOOPS[key].file).then((buf) => {
                 const rate = buf.sampleRate;
                 const from = Math.min(Math.round(SOUND_LOOPS[key].skip * rate), Math.floor(buf.length / 4));
                 const len = buf.length - from;
@@ -2606,7 +2599,7 @@ startBox('lobby', (feature) => {
         );
         const dog =
             look.nightSounds !== null && look.nightSounds.dogs > 0
-                ? loadBuffer(ctx, base, DOG.file).then((buf) => {
+                ? readSound(ctx, base + DOG.file).then((buf) => {
                       // loudness of the barks themselves (not the quiet street between them), so every bark plays at about the same level
                       const rate = buf.sampleRate;
                       const d = buf.getChannelData(0);
@@ -2669,7 +2662,7 @@ startBox('lobby', (feature) => {
         thunder.state = 'loading';
         Promise.allSettled(
             THUNDERS.map((t) =>
-                loadBuffer(ctx, base, t.file).then((buf) => {
+                readSound(ctx, base + t.file).then((buf) => {
                     const d = buf.getChannelData(0);
                     const r0 = t.asIs === true ? 0 : Math.floor(t.start * buf.sampleRate);
                     const r1 = t.asIs === true ? d.length : Math.min(d.length, Math.floor((t.start + t.dur) * buf.sampleRate));
@@ -2895,7 +2888,7 @@ startBox('lobby', (feature) => {
         const n = names;
         const s = scene;
         // the camera bar: the seven numbers of a pose, the scene's camera worked out again and the tank turned to it
-        if (isBag(pose)) {
+        if (isObject(pose)) {
             const keys: ReadonlyArray<keyof Pose> = ['near', 'orbit', 'left', 'up', 'aim', 'turn', 'lens'];
             if (keys.some((k) => typeof pose[k] !== 'number' || !Number.isFinite(pose[k]))) return 'not a pose';
             POSE = Object.freeze(Object.fromEntries(keys.map((k) => [k, pose[k]]))) as unknown as Pose;
@@ -2914,7 +2907,7 @@ startBox('lobby', (feature) => {
             }
             return 'game';
         }
-        if (!isBag(next) || Object.keys(LOOKS[lookName]).some((k) => !(k in next)) || !isBag(next.light) || !isBag(next.time)) return 'not a look';
+        if (!isObject(next) || Object.keys(LOOKS[lookName]).some((k) => !(k in next)) || !isObject(next.light) || !isObject(next.time)) return 'not a look';
         const soundsOf = (): string => wantedLoops().join() + (look.rain !== null && look.rain.volume > 0 ? '+rain' : '');
         const soundsWere = soundsOf();
         look = next as unknown as LobbyLook;
@@ -3221,6 +3214,45 @@ startBox('lobby', (feature) => {
         };
         if (room === null || room.amount < 0.999) return air;
         return { ...air, snow: null, ground: null, fog: null, lamps: null, festive: [], windows: null, sky: null, day: null };
+    }
+
+    // a steady random number, 0 to 1, for each i
+    function hash(i: number): number {
+        const x = Math.sin(i * 12.9898) * 43758.5453;
+        return x - Math.floor(x);
+    }
+
+    // Strings of small lights over the door and along the side wall (Halloween's and Christmas's). Each light's last number is its colour
+    // (the whole part, `colours` by turns) and its own moment to blink (the rest, from `seed`).
+    function stringLights(N: NonNullable<LobbyLook['stringLights']>, box: KaspLobbyBox, off: readonly number[], night: number, colours: number, seed: number): KaspLobbyBulbs {
+        const { o, l, wall, room } = box;
+        const at = (sOut: number, side: number, z: number): number[] => [o[0] * sOut + l[0] * side, o[1] * sOut + l[1] * side, z];
+        const pts = new Float32Array(96 * 4);
+        let n = 0;
+        const string = (A: number[], B: number[]): void => {
+            const len = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
+            const count = Math.max(2, Math.floor(len / Math.max(30, N.gap)));
+            for (let i = 0; i <= count && n < 96; i++) {
+                const q = i / count;
+                const hook = ((q * len) / 450) % 1;
+                pts.set(
+                    [
+                        A[0] + (B[0] - A[0]) * q + off[0],
+                        A[1] + (B[1] - A[1]) * q + off[1],
+                        A[2] + (B[2] - A[2]) * q - N.sag * 4 * hook * (1 - hook) + off[2],
+                        (n % colours) + hash(n + seed) * 0.999,
+                    ],
+                    n * 4,
+                );
+                n++;
+            }
+        };
+        if (N.door > 0.5) string(at(wall - 130, -1000, N.doorZ), at(wall - 130, 780, N.doorZ));
+        if (N.wall > 0.5) {
+            const side = Math.min(...[room.minX, room.maxX].flatMap((x) => [room.minY, room.maxY].map((y) => x * l[0] + y * l[1]))) + 60;
+            string(at(wall - 60, side, N.wallZ), at(wall - 2600, side, N.wallZ));
+        }
+        return { pts, n, bright: N.bright * night, blink: N.blink };
     }
 
     // One frame of the pass (the probe's buildFrame, the groups of the day normal look).
@@ -3691,14 +3723,7 @@ startBox('lobby', (feature) => {
             xm:
                 L.tree !== null || L.xmasLights !== null || L.gifts !== null
                     ? (() => {
-                          const o = box.o;
-                          const l = box.l;
                           const off = ps.offset;
-                          const at = (sOut: number, side: number, z: number): number[] => [o[0] * sOut + l[0] * side, o[1] * sOut + l[1] * side, z];
-                          const hash = (i: number): number => {
-                              const x = Math.sin(i * 12.9898) * 43758.5453;
-                              return x - Math.floor(x);
-                          };
                           const T = L.tree;
                           const TR = treeSet;
                           const out: { -readonly [K in keyof NonNullable<KaspLobbyPassFrame['xm']>]: NonNullable<KaspLobbyPassFrame['xm']>[K] } = {
@@ -3767,41 +3792,8 @@ startBox('lobby', (feature) => {
                                   out.gifts = { g, s: gs, n: n2 };
                               }
                           }
-                          // Christmas lights: strings over the door and along the side wall, red, green, gold and white by turns
-                          const Lt = L.xmasLights;
-                          if (Lt !== null && night > 0.01) {
-                              const pts: number[][] = [];
-                              const string = (A: number[], B: number[], sag: number): void => {
-                                  const len = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
-                                  const n = Math.max(2, Math.floor(len / Math.max(30, Lt.gap)));
-                                  for (let i = 0; i <= n && pts.length < 96; i++) {
-                                      const q = i / n;
-                                      const hook = ((q * len) / 450) % 1;
-                                      pts.push([
-                                          A[0] + (B[0] - A[0]) * q,
-                                          A[1] + (B[1] - A[1]) * q,
-                                          A[2] + (B[2] - A[2]) * q - sag * 4 * hook * (1 - hook),
-                                          (pts.length % 4) + hash(pts.length + 50) * 0.999,
-                                      ]);
-                                  }
-                              };
-                              if (Lt.door > 0.5) string(at(box.wall - 130, -1000, Lt.doorZ), at(box.wall - 130, 780, Lt.doorZ), Lt.sag);
-                              if (Lt.wall > 0.5) {
-                                  const Rm = box.room;
-                                  const latMin = Math.min(
-                                      ...[
-                                          [Rm.minX, Rm.minY],
-                                          [Rm.minX, Rm.maxY],
-                                          [Rm.maxX, Rm.minY],
-                                          [Rm.maxX, Rm.maxY],
-                                      ].map((c) => c[0] * l[0] + c[1] * l[1]),
-                                  );
-                                  string(at(box.wall - 60, latMin + 60, Lt.wallZ), at(box.wall - 2600, latMin + 60, Lt.wallZ), Lt.sag);
-                              }
-                              const arr = new Float32Array(96 * 4);
-                              pts.forEach((q, i) => arr.set([q[0] + off[0], q[1] + off[1], q[2] + off[2], q[3]], i * 4));
-                              out.lights = { pts: arr, n: pts.length, bright: Lt.bright * night, blink: Lt.blink };
-                          }
+                          // Christmas lights: red, green, gold and white by turns
+                          if (L.xmasLights !== null && night > 0.01) out.lights = stringLights(L.xmasLights, box, off, night, 4, 50);
                           return out;
                       })()
                     : null,
@@ -3819,10 +3811,6 @@ startBox('lobby', (feature) => {
                 const cs = Math.cos(ang);
                 const sn = Math.sin(ang);
                 const Wp = (u: number, v: number, z: number): number[] => [P.x + (cs * v - sn * u) * s + off[0], P.y + (sn * v + cs * u) * s + off[1], z * s + off[2]];
-                const hash = (i: number): number => {
-                    const x = Math.sin(i * 12.9898) * 43758.5453;
-                    return x - Math.floor(x);
-                };
                 // world = turn(piece - pivot + shift) x size + spot (the pieces' own drawing adds the hangar's offset)
                 const place = (A: KaspLobbyAsset, shift: readonly number[]): KaspLobbyAsset => {
                     const lx = (shift[0] - FS.pivot[0]) * s;
@@ -3927,46 +3915,8 @@ startBox('lobby', (feature) => {
                           }
                           const Wp = L.wisps;
                           const Bt = L.bats;
-                          const Lt = L.stringLights;
                           const Wb = L.webs;
-                          let lights: NonNullable<KaspLobbyPassFrame['hw']>['lights'] = null;
-                          if (Lt !== null && night > 0.01) {
-                              const pts: number[][] = [];
-                              const hash = (i: number): number => {
-                                  const x = Math.sin(i * 12.9898) * 43758.5453;
-                                  return x - Math.floor(x);
-                              };
-                              const string = (A: number[], B: number[], sag: number): void => {
-                                  const len = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
-                                  const n = Math.max(2, Math.floor(len / Math.max(30, Lt.gap)));
-                                  for (let i = 0; i <= n && pts.length < 96; i++) {
-                                      const q = i / n;
-                                      const hook = ((q * len) / 450) % 1;
-                                      pts.push([
-                                          A[0] + (B[0] - A[0]) * q,
-                                          A[1] + (B[1] - A[1]) * q,
-                                          A[2] + (B[2] - A[2]) * q - sag * 4 * hook * (1 - hook),
-                                          (pts.length % 2) + hash(pts.length) * 0.999,
-                                      ]);
-                                  }
-                              };
-                              if (Lt.door > 0.5) string(at(box.wall - 130, -1000, Lt.doorZ), at(box.wall - 130, 780, Lt.doorZ), Lt.sag);
-                              if (Lt.wall > 0.5) {
-                                  const Rm = box.room;
-                                  const latMin = Math.min(
-                                      ...[
-                                          [Rm.minX, Rm.minY],
-                                          [Rm.minX, Rm.maxY],
-                                          [Rm.maxX, Rm.minY],
-                                          [Rm.maxX, Rm.maxY],
-                                      ].map((c) => c[0] * l[0] + c[1] * l[1]),
-                                  );
-                                  string(at(box.wall - 60, latMin + 60, Lt.wallZ), at(box.wall - 2600, latMin + 60, Lt.wallZ), Lt.sag);
-                              }
-                              const arr = new Float32Array(96 * 4);
-                              pts.forEach((q, i) => arr.set([q[0] + off[0], q[1] + off[1], q[2] + off[2], q[3]], i * 4));
-                              lights = { pts: arr, n: pts.length, bright: Lt.bright * night, blink: Lt.blink };
-                          }
+                          const lights = L.stringLights !== null && night > 0.01 ? stringLights(L.stringLights, box, off, night, 2, 0) : null;
                           let webs: NonNullable<KaspLobbyPassFrame['hw']>['webs'] = null;
                           if (Wb !== null && Wb.amount > 0) {
                               const w = new Float32Array(8 * 4);
@@ -4184,12 +4134,12 @@ startBox('lobby', (feature) => {
         const out: Bag[] = [];
         const walk = (node: Bag, depth: number): void => {
             const list = node[p.children];
-            if (!isBag(list)) return;
+            if (!isObject(list)) return;
             const count = invoke(list, p.size, []);
             if (typeof count !== 'number') return;
             for (let k = 0; k < count; k++) {
                 const kid = invoke(list, p.at, [k]);
-                if (!isBag(kid)) continue;
+                if (!isObject(kid)) continue;
                 out.push(kid);
                 if (depth < 3) walk(kid, depth + 1);
             }
@@ -4203,16 +4153,16 @@ startBox('lobby', (feature) => {
     // the tank's hull and turret nodes, found by name under the world's scene root
     function tankNodes(s: Scene, n: KaspLobbyNames, p: KaspLobbyPassNames): Bag[] {
         const world = invoke(s.system, n.world, []);
-        if (!isBag(world)) return [];
+        if (!isObject(world)) return [];
         const found: Bag[] = [];
         const walk = (node: Bag, depth: number): void => {
             const list = node[p.children];
-            if (!isBag(list)) return;
+            if (!isObject(list)) return;
             const count = invoke(list, p.size, []);
             if (typeof count !== 'number') return;
             for (let k = 0; k < count; k++) {
                 const kid = invoke(list, p.at, [k]);
-                if (!isBag(kid)) continue;
+                if (!isObject(kid)) continue;
                 const name = kid[p.nodeName];
                 if (typeof name === 'string' && /^(hull|turret)$/i.test(name)) found.push(kid);
                 else if (depth < 4) walk(kid, depth + 1);
@@ -4226,62 +4176,38 @@ startBox('lobby', (feature) => {
     // ---- the show's sound: the owner's recording (extension/sounds/equip-beam.ogg, credits in EQUIP-SOUNDS-CREDITS.txt) ----
     // One force-field sound for the whole show: its swell plays from the press (the beam rising, the skin building), its steady hum
     // through the wait (11 s of it, longer than any show), and at the boom it punches up for a moment, then powers down: its pitch
-    // drops, its high sounds close off and it fades out as the beam goes down. Its own sound, made in the Equip click; the file is
-    // read the first time the Combos window opens (equipPrepare). At the Lobby sounds slider's loudness (none at 0%), its peak
-    // brought to the same level as the others, then set by BEAM_LEVEL.
+    // drops, its high sounds close off and it fades out as the beam goes down. It is read the first time the Combos window opens and
+    // starts without a wait only while that window is open. At the Lobby sounds slider's loudness (none at 0%), then set by BEAM_LEVEL.
     const BEAM_FILE = 'equip-beam.ogg';
     const BEAM_LEVEL = 0.75;
-    let beamAudio: AudioContext | null = null;
-    let beamBuffer: { readonly buf: AudioBuffer; readonly norm: number } | 'loading' | 'failed' | null = null;
+    const beam = soundEngine(feature);
     let beamVoice: { readonly source: AudioBufferSourceNode; readonly gain: GainNode; readonly tone: BiquadFilterNode } | null = null;
-    function equipPrepare(): void {
-        const base = document.documentElement.getAttribute('data-kasp-sounds-base');
-        if (base === null || beamBuffer !== null || typeof AudioContext === 'undefined') return;
-        try {
-            beamAudio ??= new AudioContext();
-        } catch {
-            return;
-        }
-        beamBuffer = 'loading';
-        loadBuffer(beamAudio, base, BEAM_FILE).then(
-            (buf) => {
-                let peak = 0;
-                for (let ch = 0; ch < buf.numberOfChannels; ch++) {
-                    const data = buf.getChannelData(ch);
-                    for (let i = 0; i < data.length; i++) peak = Math.max(peak, Math.abs(data[i]));
-                }
-                beamBuffer = { buf, norm: 0.9 / (peak || 1) };
-            },
-            () => {
-                beamBuffer = 'failed';
-            },
-        );
+    function equipWindow(open: boolean): void {
+        if (open) beam.load(BEAM_FILE).catch(() => {}); // a missing one stays silent
+        beam.awake(open);
     }
     // at the press (inside the Equip click): the sound from its start
     function beamSoundOn(): void {
         beamSoundOff(0);
-        const ctx = beamAudio;
-        const b = beamBuffer;
         const volume = volumeNow();
-        if (ctx === null || b === null || typeof b === 'string' || volume <= 0) return;
-        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-        const source = ctx.createBufferSource();
-        source.buffer = b.buf;
-        const tone = ctx.createBiquadFilter();
+        const voice = volume > 0 ? beam.voice(BEAM_FILE) : null;
+        if (voice === null) return;
+        const { source } = voice;
+        const audio = source.context;
+        const tone = audio.createBiquadFilter();
         tone.type = 'lowpass';
         tone.frequency.value = 18000;
-        const gain = ctx.createGain();
-        gain.gain.value = b.norm * BEAM_LEVEL * volume;
-        source.connect(tone).connect(gain).connect(ctx.destination);
+        const gain = audio.createGain();
+        gain.gain.value = voice.norm * BEAM_LEVEL * volume;
+        source.connect(tone).connect(gain).connect(audio.destination);
         source.start();
         beamVoice = { source, gain, tone };
     }
     // at the boom: a short punch, then the power-down (pitch down, highs closing, fading out) over `fade` seconds
     function beamSoundBoom(fade: number): void {
         const v = beamVoice;
-        const ctx = beamAudio;
-        if (v === null || ctx === null) return;
-        const t = ctx.currentTime;
+        if (v === null) return;
+        const t = v.source.context.currentTime;
         const level = v.gain.gain.value;
         v.gain.gain.cancelScheduledValues(t);
         v.gain.gain.setValueAtTime(level, t);
@@ -4297,15 +4223,8 @@ startBox('lobby', (feature) => {
     }
     // the show gone some other way: out in `fade` seconds
     function beamSoundOff(fade: number): void {
-        const v = beamVoice;
-        const ctx = beamAudio;
+        if (beamVoice !== null) fadeOut([beamVoice.source], beamVoice.gain, Math.max(0.01, fade));
         beamVoice = null;
-        if (v === null || ctx === null) return;
-        const t = ctx.currentTime;
-        v.gain.gain.cancelScheduledValues(t);
-        v.gain.gain.setValueAtTime(v.gain.gain.value, t);
-        v.gain.gain.linearRampToValueAtTime(0, t + Math.max(0.01, fade));
-        v.source.stop(t + Math.max(0.01, fade) + 0.05);
     }
 
     // Whether a show can play now (the lobby drawn, the pass and the rings there); else the equip goes out at once with no show.
@@ -4408,23 +4327,13 @@ startBox('lobby', (feature) => {
         return keys[keys.length - 1][1];
     }
     const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
-    // the show's hit (the release), a time and a strength; none when the beam has come down and the light goes (owner 2026-12-02:
-    // no movement at all at the end)
-    function hits(S: Show): Array<{ readonly at: number; readonly k: number }> {
-        const out: Array<{ readonly at: number; readonly k: number }> = [];
-        if (S.relAt !== null) out.push({ at: S.relAt, k: 0.6 });
-        return out;
-    }
-    // The camera's jolt at the hit (a short, fading bounce), added to the lobby's shot.
+    // The camera's jolt at the show's hit, the release (a short, fading bounce), added to the lobby's shot; none when the beam has come
+    // down and the light goes (owner 2026-12-02: no movement at all at the end).
     function equipJolt(now: number): number {
-        const S = show;
-        if (S === null) return 0;
-        let z = 0;
-        for (const h of hits(S)) {
-            const age = now - h.at;
-            if (age >= 0 && age < 400) z += 2.5 * h.k * Math.exp(-age / 110) * Math.sin(age * 0.075);
-        }
-        return z;
+        const hit = show?.relAt ?? null;
+        if (hit === null) return 0;
+        const age = now - hit;
+        return age >= 0 && age < 400 ? 1.5 * Math.exp(-age / 110) * Math.sin(age * 0.075) : 0;
     }
     function equipFrame(std: KaspLobbyStandard | null, pos: KaspLobbyVector, off: readonly number[]): KaspLobbyPassFrame['equip'] {
         const S = show;
@@ -4534,7 +4443,7 @@ startBox('lobby', (feature) => {
         const p = n.pass;
         try {
             const world = invoke(s.system, n.world, []);
-            if (!isBag(world) || camera !== world[p.worldCamera] || !isBag(camera)) return;
+            if (!isObject(world) || camera !== world[p.worldCamera] || !isObject(camera)) return;
             lobbyTicked = false;
             const vp = camera[p.viewProjection];
             if (!(vp instanceof Float32Array) || vp.length !== 16) throw new Error(p.viewProjection);
@@ -4566,7 +4475,6 @@ startBox('lobby', (feature) => {
             return (
                 kaspLobbyDroneMaker({
                     DEG,
-                    isBag,
                     bag,
                     num,
                     readVector,
@@ -4642,7 +4550,7 @@ startBox('lobby', (feature) => {
         drone: feature.guard((system: unknown): void => droneApi?.drone(system)),
         // off or broken: the equip goes out at once, with no show (the game's own answer)
         equipShow: feature.hook(startShow, (equip: () => Promise<KaspComboReport>) => equip()),
-        equipPrepare: feature.guard(equipPrepare),
+        equipWindow: feature.guard(equipWindow),
         get frames() {
             return frames;
         },

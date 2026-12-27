@@ -887,10 +887,7 @@ export const kaspLobbyPrograms: Readonly<Record<KaspLobbyLookName, KaspLobbyProg
     const hangar = (...first: readonly KaspLobbyProgram[]): KaspLobbyProgramList => ({ first, soon: later });
     // the first lightning comes some seconds after the lobby opens
     const rain = (...first: readonly KaspLobbyProgram[]): KaspLobbyProgramList => ({ first, soon: ['bolt', ...later] });
-    const square: KaspLobbyProgramList = {
-        first: ['sqFlake', 'sqGround', 'sqLamp', 'sqTwinkle', 'sqDay', 'sqSky', 'sqWindow', 'sqGlobe', 'sqSpill', 'sqFog'],
-        soon: ['room'],
-    };
+    const square = (...own: readonly KaspLobbyProgram[]): KaspLobbyProgramList => ({ first: ['sqFlake', 'sqGround', 'sqLamp', 'sqWindow', 'sqFog', ...own], soon: ['room'] });
     return {
         'day-normal': hangar('mesh', 'mix', 'atmos', 'cloudx', 'leaf'),
         'day-sunny': hangar('grade', 'mesh', 'mix', 'atmos', 'bird', 'sunx', 'flake'),
@@ -903,8 +900,8 @@ export const kaspLobbyPrograms: Readonly<Record<KaspLobbyLookName, KaspLobbyProg
         christmas: hangar('clear', 'mesh', 'gift', 'grade', 'mix', 'hwx', 'glow', 'fire', 'lamp', 'atmos', 'ice', 'flake'),
         'day-foggy': hangar('mesh', 'mix', 'atmos', 'fogx'),
         'night-foggy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'fogx', 'nightx', 'flake'),
-        'new-year-2027': square,
-        'new-year-2027-day': square,
+        'new-year-2027': square('sqTwinkle', 'sqSky'),
+        'new-year-2027-day': square('sqDay', 'sqGlobe'),
     };
 })();
 

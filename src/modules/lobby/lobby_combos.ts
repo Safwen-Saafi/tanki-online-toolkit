@@ -18,10 +18,11 @@
 // button leaves the bottom bar.
 import { GAME_CLASS, dot } from '../../game_classes';
 import { startBox } from '../core/box';
-import { kaspGlide } from '../core/glide';
+import { comboParts, el } from '../garage/combo_parts';
+import type { CodeNote, Words } from '../garage/combo_parts';
 import { kaspComboService } from '../garage/combos';
 import { linkLobbyCombos as linkToMarks } from '../core/page_marks';
-import { kaspDock, linkLobbyCombos as linkToDock } from './lobby_ui';
+import { chatBox, kaspDock, linkLobbyCombos as linkToDock, typeInto } from './lobby_ui';
 import type { KaspCombo, KaspComboCodeAdd, KaspComboImport } from '../garage/combos';
 
 export interface KaspLobbyCombos {
@@ -45,108 +46,34 @@ startBox('lobby-combos', (feature) => {
     const MARK = 'data-kasp-lobby-combos';
     const ON_MARK = 'data-kasp-lobby-combos-on';
 
-    type Words = Readonly<Record<string, string>>;
+    // the words only this window has (the others: combo_parts.ts)
     const EN: Words = {
-        equip: 'Equip',
-        equipping: 'Equipping...',
-        wait: 'Wait',
         loading: 'Loading combos...',
         loadFailed: 'The combos did not load. Try again.',
-        empty: 'No combos yet',
         emptyHint: "Save one on the garage's Combos screen.",
-        sumApplied: 'changed',
-        sumUnchanged: 'already on',
-        sumSkipped: 'skipped',
-        sumFailed: 'failed',
-        busy: 'Still equipping the last one',
-        missing: 'This combo is gone',
         exportTip: 'Export: save this combo in a file',
-        selectTip: 'Select combos to export',
-        export: 'Export',
-        all: 'All',
-        none: 'None',
-        cancel: 'Cancel',
-        selected: 'selected',
         importTip: 'Import: add the combos of a file',
-        fileAdded: 'added',
-        fileKnown: 'already saved',
-        fileBroken: 'broken, skipped',
-        fileNothing: 'No combos in this file',
-        'file-not-ours': 'This is not a combos file',
-        'file-damaged': 'This file is damaged or was changed',
-        'file-newer': 'This file is from a newer version of the extension',
-        'file-too-big': 'This file is too big',
         'file-not-loaded': 'The combos did not load. Try again.',
-        'file-storage': 'The browser refused to save',
         share: 'Share',
         shareTip: "Put this combo's code into the chat box (you pick who gets it and press Enter)",
         copyTip: "Copy this combo's code (for Discord)",
-        copied: 'Code copied',
-        copyFailed: 'The browser refused to copy',
         pasteTip: 'Paste a combo code',
-        pasteHint: 'Paste a combo code here (Ctrl+V)',
-        add: 'Add',
-        codeAdded: 'Added: {name}',
-        codeLeft: 'left out: {n} (not in your game)',
-        'code-not-code': 'This is not a combo code',
-        'code-broken': 'This code is broken',
-        'code-newer': 'This code is from a newer version of the extension',
-        'code-known': 'Already saved',
-        'code-nothing': 'Nothing in this code is in your game',
         'code-not-loaded': 'The combos did not load. Try again.',
-        'code-storage': 'The browser refused to save',
     };
     const RU: Words = {
-        equip: 'Установить',
-        equipping: 'Устанавливаю...',
-        wait: 'Жди',
         loading: 'Загружаю комбо...',
         loadFailed: 'Комбо не загрузились. Попробуй ещё раз.',
-        empty: 'Комбо пока нет',
         emptyHint: 'Сохрани комбо на экране комбо в гараже.',
-        sumApplied: 'заменено',
-        sumUnchanged: 'уже стоит',
-        sumSkipped: 'пропущено',
-        sumFailed: 'не вышло',
-        busy: 'Ещё ставлю прошлое комбо',
-        missing: 'Этого комбо больше нет',
         exportTip: 'Экспорт: сохранить это комбо в файл',
-        selectTip: 'Выбрать комбо для экспорта',
-        export: 'Экспорт',
-        all: 'Все',
-        none: 'Снять все',
-        cancel: 'Отмена',
-        selected: 'выбрано',
         importTip: 'Импорт: добавить комбо из файла',
-        fileAdded: 'добавлено',
-        fileKnown: 'уже есть',
-        fileBroken: 'сломано, пропущено',
-        fileNothing: 'В файле нет комбо',
-        'file-not-ours': 'Это не файл с комбо',
-        'file-damaged': 'Файл повреждён или изменён',
-        'file-newer': 'Файл из более новой версии расширения',
-        'file-too-big': 'Файл слишком большой',
         'file-not-loaded': 'Комбо не загрузились. Попробуй ещё раз.',
-        'file-storage': 'Браузер не дал сохранить',
         share: 'В чат',
         shareTip: 'Вставить код этого комбо в чат (кому отправить и Enter — решаешь ты)',
         copyTip: 'Скопировать код этого комбо (для Discord)',
-        copied: 'Код скопирован',
-        copyFailed: 'Браузер не дал скопировать',
         pasteTip: 'Вставить код комбо',
-        pasteHint: 'Вставь сюда код комбо (Ctrl+V)',
-        add: 'Добавить',
-        codeAdded: 'Добавлено: {name}',
-        codeLeft: 'пропущено: {n} (нет в твоей игре)',
-        'code-not-code': 'Это не код комбо',
-        'code-broken': 'Код повреждён',
-        'code-newer': 'Код из более новой версии расширения',
-        'code-known': 'Уже сохранено',
-        'code-nothing': 'Ничего из этого кода нет в твоей игре',
         'code-not-loaded': 'Комбо не загрузились. Попробуй ещё раз.',
-        'code-storage': 'Браузер не дал сохранить',
     };
-    const say = (key: string): string => ((page?.language() ?? 'EN') === 'RU' ? RU : EN)[key] ?? key;
+    const { say, picture, emptyCard, summary, fileSummary, codeWords, copyCode, pasteLine, coolDown, wheel } = comboParts(feature, 'kasp-lc', { EN, RU });
 
     let win: HTMLDivElement | null = null;
     let head: HTMLDivElement | null = null;
@@ -162,28 +89,13 @@ startBox('lobby-combos', (feature) => {
     let selecting: Set<string> | null = null;
     // the chat code (31d2): the last Copy's or Add's words, shown in the summary's place until the next equip or import; the paste
     // line under the title bar while it is open
-    let codeNote: { readonly text: string; readonly ok: boolean } | null = null;
+    let codeNote: CodeNote | null = null;
     let paste: HTMLDivElement | null = null;
     let adding = false;
     // whether the last request for the garage (on opening, or by a press of Equip) failed
     let loadFailed = false;
     // the worn combo as last seen with the garage loaded (the mark while the garage is not loaded)
     let lastWorn: string | null = null;
-
-    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
-        const e = document.createElement(tag);
-        if (cls !== undefined) e.className = cls;
-        if (text !== undefined) e.textContent = text;
-        return e;
-    };
-    const picture = (address: string | null, cls?: string): HTMLImageElement => {
-        const img = el('img', cls);
-        img.alt = '';
-        img.draggable = false;
-        if (address !== null) img.src = address;
-        feature.onElement(img, 'error', () => (img.style.visibility = 'hidden'));
-        return img;
-    };
 
     // ---- open and close (lobby_ui.ts calls these for the dock's tabs, a press off it and Esc) ----
 
@@ -198,7 +110,7 @@ startBox('lobby-combos', (feature) => {
         // the list in a box that fades its top and bottom edges (the box does not scroll, so the fade costs nothing while scrolling)
         const box = el('div', 'kasp-lc-box');
         list = el('div', 'kasp-lc-list');
-        hookWheel(list);
+        wheel(list, list, true, true);
         box.append(list);
         foot = el('div', 'kasp-lc-foot');
         win.append(head, box, foot);
@@ -210,8 +122,7 @@ startBox('lobby-combos', (feature) => {
             document.body.append(back);
         }
         document.documentElement.setAttribute(MARK, '');
-        // the equip show's sound read once (31c2, lobby.ts)
-        window.__kaspLobby?.equipPrepare();
+        window.__kaspLobby?.equipWindow(true);
         report = null;
         fileReport = null;
         codeNote = null;
@@ -275,6 +186,7 @@ startBox('lobby-combos', (feature) => {
 
     function close(): void {
         document.documentElement.removeAttribute(MARK);
+        window.__kaspLobby?.equipWindow(false);
         win?.remove();
         win = head = list = foot = null;
     }
@@ -298,14 +210,6 @@ startBox('lobby-combos', (feature) => {
     // the cards (on opening, when the garage has loaded and after an equip: the worn mark and the pictures may change), the summary
     // and the foot. The garage is read once for the whole drawing (the service's snapshot, never per card), and a card already on
     // screen is kept and only updated (its pictures are not loaded again), so a redraw changes only what changed.
-    // no combos yet (owner 2026-12-03, the plain line was ugly): a card with the Combos button's icon in a round badge, a title and
-    // the hint, drawn as the garage tab's (lobby_combos.css, combos_screen.css)
-    function emptyCard(): HTMLDivElement {
-        const card = el('div', 'kasp-lc-empty');
-        card.append(el('i'), el('b', undefined, say('empty')), el('span', undefined, say('emptyHint')));
-        return card;
-    }
-
     function render(): void {
         if (list === null || head === null) return;
         const snap = service?.snapshot() ?? null;
@@ -318,7 +222,7 @@ startBox('lobby-combos', (feature) => {
         win?.classList.toggle('kasp-lc-selecting', selecting !== null);
         if (selecting !== null) head.replaceChildren(...selectHead(combos));
         else {
-            const sum = codeNote !== null ? codeLine(codeNote) : fileReport !== null ? fileSummary(fileReport) : summary();
+            const sum = codeNote !== null ? codeLine(codeNote) : fileReport !== null ? fileSummary(fileReport) : summary(report?.report.parts ?? [], false);
             head.replaceChildren(...(sum === null ? [] : [sum]), ...fileButtons(combos.length > 0), el('i', 'kasp-lc-sep'), pasteIcon());
         }
         const had = new Map<string, HTMLButtonElement>();
@@ -395,7 +299,7 @@ startBox('lobby-combos', (feature) => {
             out.type = 'button';
             out.disabled = chosen.size === 0;
             feature.onElement(out, 'click', () => {
-                void service?.exportFile([...chosen]);
+                startExport([...chosen]);
                 selecting = null;
                 render();
             });
@@ -410,27 +314,6 @@ startBox('lobby-combos', (feature) => {
         const row = el('div', 'kasp-lc-footrow');
         row.append(equipButton(picked !== null, ready), ...codeButtons());
         foot.replaceChildren(...(note === null ? [] : [el('div', 'kasp-lc-note', note)]), row);
-    }
-
-    // the last equip in one line: how many parts it changed, found already on, skipped (not owned) or could not change
-    function summary(): HTMLDivElement | null {
-        const done = report?.report.parts ?? [];
-        if (done.length === 0) return null;
-        const out = el('div', 'kasp-lc-sum');
-        const counts: Array<[KaspComboReportPart['status'], string]> = [
-            ['applied', 'sumApplied'],
-            ['unchanged', 'sumUnchanged'],
-            ['not-owned', 'sumSkipped'],
-            ['failed', 'sumFailed'],
-        ];
-        for (const [status, word] of counts) {
-            const count = done.filter((p) => p.status === status).length;
-            if (count === 0) continue;
-            const part = el('span');
-            part.append(el('i', `kasp-lc-dot kasp-lc-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
-            out.append(part);
-        }
-        return out;
     }
 
     // ---- the file (31d1): two small icons at the title bar's right end (the owner's pick B of
@@ -448,7 +331,7 @@ startBox('lobby-combos', (feature) => {
             return b;
         };
         const out = icon('kasp-lc-out', say('exportTip'), () => {
-            if (picked !== null) void service?.exportFile([picked]);
+            if (picked !== null) startExport([picked]);
         });
         out.disabled = picked === null;
         const select = icon('kasp-lc-sel', say('selectTip'), () => {
@@ -500,29 +383,6 @@ startBox('lobby-combos', (feature) => {
         }
     }
 
-    // the import's report in one line: how many combos were added, already saved, or broken and skipped; or why the file was refused
-    function fileSummary(r: KaspComboImport): HTMLDivElement {
-        const out = el('div', 'kasp-lc-sum');
-        if (!r.ok) {
-            out.classList.add('kasp-lc-filebad');
-            out.textContent = say(`file-${r.reason}`);
-            return out;
-        }
-        const counts: Array<[number, string, string]> = [
-            [r.added, 'applied', 'fileAdded'],
-            [r.known, 'unchanged', 'fileKnown'],
-            [r.broken, 'failed', 'fileBroken'],
-        ];
-        for (const [count, status, word] of counts) {
-            if (count === 0) continue;
-            const part = el('span');
-            part.append(el('i', `kasp-lc-dot kasp-lc-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
-            out.append(part);
-        }
-        if (out.childElementCount === 0) out.textContent = say('fileNothing');
-        return out;
-    }
-
     // ---- the chat code (31d2, the owner's pick A of blueprint/reference/combo-ideas/code-buttons.html): Share and Copy code beside
     // Equip, Paste code a fourth icon in the title bar opening a glass line under it ----
 
@@ -548,8 +408,6 @@ startBox('lobby-combos', (feature) => {
     // Share: the dock switched to the game's chat (the game's own chat button, as the dock's CHAT tab does; this window closes once
     // the chat is drawn), the game's chat box waited for right after the click (2 s at most), then the line put in it with the caret at
     // its end. Never sent: the player picks who gets it and presses Enter. Without the box the line goes onto the clipboard instead.
-    // the game's chat box has no class of its own (read in its code, build 6522cbc6: a plain text input, not bound to the game's
-    // state, in a box styled without a name, the chat window's only input, at its foot); the last input in the chat window
     const SHARE_WAIT_MS = 2000;
     async function onShare(id: string): Promise<void> {
         const line = (await service?.shareLine(id)) ?? null;
@@ -557,8 +415,8 @@ startBox('lobby-combos', (feature) => {
         kaspDock?.swapTo('chat');
         const until = performance.now() + SHARE_WAIT_MS;
         const find = (): HTMLInputElement | null => {
-            const all = document.querySelectorAll<HTMLInputElement>(`${dot(GAME_CLASS.chatWindow)} input:not([type="hidden"], [type="checkbox"], [type="radio"])`);
-            return all[all.length - 1] ?? null;
+            const chatWindow = document.querySelector(dot(GAME_CLASS.chatWindow));
+            return chatWindow === null ? null : chatBox(chatWindow);
         };
         let box = find();
         while (feature.on() && box === null && performance.now() < until) {
@@ -570,11 +428,7 @@ startBox('lobby-combos', (feature) => {
             void navigator.clipboard.writeText(line).catch(() => undefined);
             return;
         }
-        // the game's box is a React field: its own value setter, then an input event, or React puts its old text back
-        const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box) as object, 'value')?.set;
-        if (setter === undefined) box.value = line;
-        else setter.call(box, line);
-        box.dispatchEvent(new Event('input', { bubbles: true }));
+        typeInto(box, line);
         box.focus();
         try {
             box.setSelectionRange(line.length, line.length);
@@ -584,17 +438,8 @@ startBox('lobby-combos', (feature) => {
     }
 
     async function onCopy(id: string): Promise<void> {
-        const line = (await service?.shareLine(id)) ?? null;
-        let copied = false;
-        if (line !== null) {
-            try {
-                await navigator.clipboard.writeText(line);
-                copied = true;
-            } catch {
-                // the browser refused (the page not focused, or the permission taken away): said below
-            }
-        }
-        codeNote = { text: say(copied ? 'copied' : line === null ? 'missing' : 'copyFailed'), ok: copied };
+        if (service === undefined) return;
+        codeNote = await copyCode(service, id);
         fileReport = null;
         report = null;
         render();
@@ -609,8 +454,6 @@ startBox('lobby-combos', (feature) => {
         return b;
     }
 
-    // the paste line under the title bar: the field, Add and Cancel; Enter adds and Escape closes while the field has the keys (the
-    // game sees none)
     function openPaste(): void {
         if (win === null || head === null) return;
         const had = paste?.querySelector('input');
@@ -618,29 +461,8 @@ startBox('lobby-combos', (feature) => {
             had.focus();
             return;
         }
-        const line = el('div', 'kasp-lc-pasteline');
-        const input = el('input');
-        input.placeholder = say('pasteHint');
-        input.spellcheck = false;
-        input.autocomplete = 'off';
-        input.maxLength = 2000;
-        const add = el('button', 'kasp-lc-pill kasp-lc-go', say('add'));
-        add.type = 'button';
-        const cancel = el('button', 'kasp-lc-pill', say('cancel'));
-        cancel.type = 'button';
-        for (const type of ['keydown', 'keyup', 'keypress'] as const) {
-            feature.onElement(input, type, (event) => {
-                event.stopPropagation();
-                if (type === 'keydown' && event.key === 'Enter') startAdd(input.value, add);
-                if (type === 'keydown' && event.key === 'Escape') closePaste();
-            });
-        }
-        feature.onElement(add, 'click', () => startAdd(input.value, add));
-        feature.onElement(cancel, 'click', closePaste);
-        line.append(input, add, cancel);
-        head.after(line);
-        paste = line;
-        feature.timeout(() => input.focus(), 0);
+        paste = pasteLine(startAdd, closePaste);
+        head.after(paste);
     }
 
     function closePaste(): void {
@@ -676,14 +498,8 @@ startBox('lobby-combos', (feature) => {
         if (cover) await hideLoading();
     }
 
-    function codeWords(r: KaspComboCodeAdd): { readonly text: string; readonly ok: boolean } {
-        if (!r.ok) return { text: say(`code-${r.reason}`), ok: false };
-        const left = r.left > 0 ? ` · ${say('codeLeft').replace('{n}', String(r.left))}` : '';
-        return { text: say('codeAdded').replace('{name}', r.name) + left, ok: true };
-    }
-
     // the code's words in the summary's place: green with a dot when it worked, yellow when not
-    function codeLine(n: { readonly text: string; readonly ok: boolean }): HTMLDivElement {
+    function codeLine(n: CodeNote): HTMLDivElement {
         const out = el('div', 'kasp-lc-sum');
         if (!n.ok) {
             out.classList.add('kasp-lc-filebad');
@@ -712,12 +528,7 @@ startBox('lobby-combos', (feature) => {
         if (can && wait > 0 && !equipping) {
             const seconds = Math.ceil(wait / 1000);
             b.textContent = say('wait');
-            b.classList.add('kasp-lc-cool');
-            b.style.setProperty('--kasp-cb-from', String(seconds));
-            b.style.animationDuration = `${seconds}s`;
-            feature.onElement(b, 'animationend', (event) => {
-                if (event.animationName === 'kasp-cb-countdown') renderFoot(service?.ready() ?? false);
-            });
+            coolDown(b, seconds, () => renderFoot(service?.ready() ?? false));
         }
         feature.onElement(b, 'click', () => {
             if (b.disabled || b.classList.contains('kasp-lc-cool') || picked === null) return;
@@ -733,28 +544,25 @@ startBox('lobby-combos', (feature) => {
         loadFailed = false;
         fileReport = null;
         codeNote = null;
-        // the garage not loaded yet: the opening's request waited for (or, after a failed one, asked for again), then the equip goes
-        // on by itself
-        if (!service.ready()) {
-            showLoading();
-            const ok = await service.loadGarage();
-            if (!ok || service.cooldownMs() > 0) {
-                loadFailed = !ok;
-                equipping = false;
+        const svc = service;
+        try {
+            // the garage not loaded yet: the opening's request waited for (or, after a failed one, asked for again), then the equip
+            // goes on by itself
+            if (!svc.ready()) {
+                showLoading();
+                const ok = await svc.loadGarage();
+                if (!ok || svc.cooldownMs() > 0) {
+                    loadFailed = !ok;
+                    return;
+                }
                 render();
                 await hideLoading();
-                return;
             }
-            render();
-            await hideLoading();
-        }
-        renderFoot(true);
-        // the equip show on the hangar's rings (31c2, lobby.ts), as the garage's: not for the combo already worn, and off with the
-        // garage's equip show switch
-        const svc = service;
-        const fresh = svc.worn() !== id;
-        const lobby = window.__kaspLobby;
-        try {
+            renderFoot(true);
+            // the equip show on the hangar's rings (31c2, lobby.ts), as the garage's: not for the combo already worn, and off with the
+            // garage's equip show switch
+            const fresh = svc.worn() !== id;
+            const lobby = window.__kaspLobby;
             // with the show, the equip goes out once the old tank is gone (so a new tank already loaded is never seen early)
             const equip = (): Promise<KaspComboReport> => svc.equip(id);
             const run = fresh && lobby !== undefined && (window.__kaspPage?.isOn('kasp_comboshow') ?? true) ? lobby.equipShow(equip) : equip();
@@ -762,24 +570,8 @@ startBox('lobby-combos', (feature) => {
         } finally {
             equipping = false;
             render();
+            await hideLoading();
         }
-    }
-
-    // the list glides under the wheel, the page's one glide (core/glide.ts)
-    const glide = kaspGlide.glider(true);
-    function hookWheel(box: HTMLDivElement): void {
-        feature.onElement(
-            box,
-            'wheel',
-            (event) => {
-                if (event.ctrlKey) return;
-                event.preventDefault();
-                event.stopPropagation();
-                if (glide !== null) glide.notch(box, true, event);
-                else box.scrollTop += event.deltaY;
-            },
-            { passive: false },
-        );
     }
 
     // ---- the bottom bar's button: an item of the game's own list, before the clan button ----
@@ -823,6 +615,7 @@ startBox('lobby-combos', (feature) => {
     const startCopy = feature.guard(onCopy);
     const startAdd = feature.guard(onAdd);
     const startEquip = feature.guard(onEquip);
+    const startExport = feature.guard((ids: readonly string[]) => service?.exportFile(ids));
 
     // Switched off: the window closes and its button leaves the bar (the box has taken its timers away).
     feature.onOff(() => {
@@ -832,8 +625,7 @@ startBox('lobby-combos', (feature) => {
         document.documentElement.removeAttribute(ON_MARK);
     });
 
-    // open, leave and footer come from page_marks.ts and the dock: guarded (page_marks.ts calls them inside its frame loop, which an
-    // error would stop); close and isOpen stay plain, so the dock can always close it
+    // open, leave and footer come from page_marks.ts and the dock: guarded; close and isOpen stay plain, so the dock can always close it
     const combosWindow: KaspLobbyCombos = {
         open: feature.guard(open),
         close,

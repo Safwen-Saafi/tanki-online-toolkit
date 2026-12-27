@@ -9,7 +9,7 @@
 // This script does two things. It tells the page (kasp:old-pictures), where src/injector.ts swaps an address as the game assigns
 // it, and it exports kaspOldPictures so the modules that draw a game picture themselves (augments.ts) show the same
 // picture: the page's hooks never see what an isolated script writes. The rule for a stable path and a file name is also written in
-// src/injector.ts and in scripts/old-style-picture/lib.mjs, on purpose, since scripts share no imports; change all three together.
+// src/injector.ts and in scripts/old-style-picture/lib.mjs, on purpose: the injector is built apart and lib.mjs runs in Node; change all three together.
 // Off when its switch, kasp_old_pictures, is off in the extension's settings tab. Its start work runs in a feature box
 // (core/box.ts); switched off, nothing changes: the list already sent stays with the injector, and swap still answers.
 import { startBox } from './box';

@@ -187,9 +187,7 @@ startBox('kill-sounds', (box) => {
         );
     }
 
-    function isKillMessage(data: unknown): data is KaspKillMessage {
-        if (!data || typeof data !== 'object' || (data as { type?: unknown }).type !== 'kasp:kill') return false;
-        const detail = (data as { detail?: unknown }).detail;
+    function isKill(detail: unknown): detail is KaspKillMessage['detail'] {
         if (!detail || typeof detail !== 'object') return false;
         const event = detail as Partial<Record<keyof KaspKillEvent, unknown>>;
         return (
@@ -424,10 +422,10 @@ startBox('kill-sounds', (box) => {
 
     box.guard(loadSounds)();
 
-    kaspMessages.on('kasp:kill', box.guard((data) => {
-        if (!isKillMessage(data)) return;
-        const mine = ownEventOf(data.detail);
-        if (mine !== null) handleOwnEvent(mine, data.detail.damageType);
+    kaspMessages.on('kasp:kill', box.guard(({ detail }) => {
+        if (!isKill(detail)) return;
+        const mine = ownEventOf(detail);
+        if (mine !== null) handleOwnEvent(mine, detail.damageType);
     }));
 
     // The first time the HUD name can be read, it must agree with the saved id's nickname; if it does not, the account

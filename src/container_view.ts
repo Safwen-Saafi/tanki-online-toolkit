@@ -26,6 +26,8 @@ export interface ViewHand {
     readonly drag: (event: MouseSpot, view: Turned) => void;
     // true: it was a click
     readonly letGo: (event: MouseSpot, view: Turned) => boolean;
+    // the screen went while the button was down
+    readonly cancel: () => void;
     // a turn of the wheel, in pixels; true when it is used here and does not switch containers
     readonly wheel: (by: number, timeStamp: number, view: Turned) => boolean;
 }
@@ -59,6 +61,9 @@ export function viewHand(): ViewHand {
             view.letGo(event.timeStamp - hand.at > STOPPED_MS);
             hand = null;
             return click;
+        },
+        cancel() {
+            hand = null;
         },
         wheel(by, timeStamp, view) {
             if (timeStamp - wheelAt > REST_MS) zoomedOut = false;

@@ -13,6 +13,7 @@
 // Switched off, the Buy all button goes and a Buy all run stops; one-click buying itself is the injector's edit and keeps working.
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
+import { isObject } from '../garage/game_objects';
 
 startBox('shop-quick-buy', (feature) => {
     'use strict';
@@ -36,10 +37,6 @@ startBox('shop-quick-buy', (feature) => {
 
     // The game's language when the button is made (the shop comes after the main menu, by which time language.ts has settled it).
     const buttonText = (): string => BUTTON_TEXT[window.__kaspPage?.language() ?? 'EN'];
-
-    function isObject(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null;
-    }
 
     function cardsOf(grid: Element): HTMLElement[] {
         return [...grid.querySelectorAll<HTMLElement>(CARD_SELECTOR)];

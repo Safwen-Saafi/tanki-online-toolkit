@@ -21,6 +21,7 @@ let garage;
 let state;
 let service;
 let codes;
+const failures = []; // what the feature box printed as errors
 const saved = () => JSON.parse(globalThis.localStorage.getItem('kasp_combos')).combos;
 const combo = (over = {}) => ({
     id: 'one', name: 'Old one', order: 0, turret: part('10', 'Railgun'), hull: part('20', 'Hornet'), grenade: null, drone: null, paint: null,
@@ -52,7 +53,11 @@ before(async () => {
         mount: act('mount'), protect: act('protect'), unprotect: act('unprotect'), select: quiet, loadDevices: quiet,
         removeDevice: act('remove'), insertDevice: act('insert'), skin: act('skin'), shot: act('shot'), load: quiet,
     };
+    // the box keeps the console's error function when it starts
+    const { error } = console;
+    console.error = (...said) => failures.push(said);
     service = (await bundled('src/modules/garage/combos.ts')).kaspComboService;
+    console.error = error;
     codes = await bundled('src/modules/garage/combo_code.ts');
 });
 
@@ -215,4 +220,19 @@ test('a protection the player does not own is never green, and the tiles have no
     assert.equal(numbers.has('20'), false, 'a hull');
     state.statistics.loaded = false;
     assert.equal(service.tileNumbers(), null);
+});
+
+test('an error in the game\'s own garage request counts as not loaded, and the next try asks again', async () => {
+    const hook = globalThis.__kaspCombos;
+    const { load } = hook;
+    garage = null;
+    hook.load = () => {
+        throw new Error('the game changed');
+    };
+    assert.equal(await service.loadGarage(), false);
+    assert.equal(failures.length, 1);
+    hook.load = () => false;
+    assert.equal(await service.loadGarage(), false);
+    assert.equal(failures.length, 1);
+    hook.load = load;
 });

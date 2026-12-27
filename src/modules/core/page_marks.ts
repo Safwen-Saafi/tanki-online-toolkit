@@ -18,6 +18,9 @@ import type { ContainerKind } from '../../container_kinds';
 import { GAME_CLASS, having } from '../../game_classes';
 import type { KaspLobbyCombos } from '../lobby/lobby_combos';
 
+// The game empties the page's console functions when it runs; this file starts before it, so the real one is kept.
+const error = console.error.bind(console);
+
 // The lobby's Combos window (lobby_combos.ts), handed over once it is made: this file starts first and that one last, so it cannot import it.
 let lobbyCombos: KaspLobbyCombos | undefined;
 export function linkLobbyCombos(combos: KaspLobbyCombos): void {
@@ -269,7 +272,19 @@ export function linkGarageFloor(seen: (away: boolean) => void): void {
     let kindSeen: ContainerKind | null = null;
     let floorAway = false;
 
+    // The next frame is asked for first: an error in one check does not stop the marks. It is said once, not on every frame.
+    let failed = false;
     function frame(): void {
+        requestAnimationFrame(frame);
+        try {
+            check();
+        } catch (e: unknown) {
+            if (!failed) error('[KI-test][page-marks] a check failed:', e);
+            failed = true;
+        }
+    }
+
+    function check(): void {
         if (footers[0] !== footerSeen) {
             footerSeen = footers[0];
             lobbyCombos?.footer(footerSeen ?? null);
@@ -339,7 +354,6 @@ export function linkGarageFloor(seen: (away: boolean) => void): void {
             garageButtons?.(mainBox ?? null);
         }
         mark('data-kasp-at-item', atItem(tab, atGarage, atPaints || atGrenades || atProtection || atSupplies || atDrones));
-        requestAnimationFrame(frame);
     }
 
     // Turrets or Hulls (showroom_items.css). The game lights the new tab in the click and draws the new screen a frame later, so the

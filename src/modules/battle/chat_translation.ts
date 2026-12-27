@@ -75,9 +75,7 @@ startBox('chat-translation', (box) => {
         readonly text: string;
     }
 
-    function readMessage(data: unknown): ChatMessage | null {
-        if (!data || typeof data !== 'object' || (data as { type?: unknown }).type !== 'kasp:chat') return null;
-        const detail = (data as { detail?: unknown }).detail;
+    function readMessage(detail: unknown): ChatMessage | null {
         if (!detail || typeof detail !== 'object') return null;
         const d = detail as Partial<Record<keyof ChatMessage, unknown>>;
         if (typeof d.id !== 'number' || !Number.isSafeInteger(d.id) || d.id < 1) return null;
@@ -396,8 +394,8 @@ startBox('chat-translation', (box) => {
     );
     box.listen(window, 'resize', place);
 
-    kaspMessages.on('kasp:chat', box.guard((data) => {
-        const message = readMessage(data);
+    kaspMessages.on('kasp:chat', box.guard(({ detail }) => {
+        const message = readMessage(detail);
         if (message !== null) onMessage(message);
     }));
     // The injector asks when it starts after this script.

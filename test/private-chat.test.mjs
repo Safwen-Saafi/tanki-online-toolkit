@@ -10,13 +10,18 @@ import { knownGood } from '../scripts/game-update-check/lib.mjs';
 import { ROOT, openPage } from './page.mjs';
 
 let chat;
+let code;
+let starts = 0;
 
 before(async () => {
     const built = await build({ entryPoints: [path.join(ROOT, 'src/private_chat.ts')], bundle: true, format: 'esm', write: false });
-    chat = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
+    code = built.outputFiles[0].text;
 });
 
-beforeEach(() => chat.clearTalks());
+// a fresh start of the file for each test: Node keeps one copy per address, so each start gets its own last line
+beforeEach(async () => {
+    chat = await import(`data:text/javascript;base64,${Buffer.from(`${code}\n// start ${++starts}`).toString('base64')}`);
+});
 
 const FIELDS = { mode: 'm', id: 'i', source: 's', target: 't', time: 'tp', uid: 'u', list: { iterator: 'it', hasNext: 'has', next: 'nx', add: 'ad' } };
 // a list in the game's shape: iterator(), hasNext(), next(), add(item)

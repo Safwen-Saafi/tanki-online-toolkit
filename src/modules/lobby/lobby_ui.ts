@@ -22,6 +22,7 @@ import { GAME_CLASS, dot } from '../../game_classes';
 import { startBox } from '../core/box';
 import { kaspGlide } from '../core/glide';
 import { kaspComboService } from '../garage/combos';
+import { isObject } from '../garage/game_objects';
 import type { KaspComboCodeAdd, KaspComboCodeState } from '../garage/combos';
 import type { KaspLobbyCombos } from './lobby_combos';
 
@@ -35,6 +36,20 @@ export interface KaspDock {
 let lobbyCombos: KaspLobbyCombos | undefined;
 export function linkLobbyCombos(combos: KaspLobbyCombos): void {
     lobbyCombos = combos;
+}
+
+// The game's chat box: the chat window's last text field (it has no class of its own).
+export function chatBox(chatWindow: Element): HTMLInputElement | null {
+    const all = chatWindow.querySelectorAll<HTMLInputElement>('input:not([type="hidden"], [type="checkbox"], [type="radio"])');
+    return all[all.length - 1] ?? null;
+}
+
+// The game's box is a React field: its own value setter, then an input event, or React puts its old text back.
+export function typeInto(box: HTMLInputElement, text: string): void {
+    const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box) as object, 'value')?.set;
+    if (setter === undefined) box.value = text;
+    else setter.call(box, text);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 export const kaspDock: KaspDock | undefined = (function () {
@@ -72,7 +87,6 @@ export const kaspDock: KaspDock | undefined = (function () {
     const MODES_CARD: Target = { data: ['MODES', 'ALL_MODES'], titles: ['MODES', 'РЕЖИМЫ'] };
 
     type Bag = Record<string, unknown>;
-    const isBag = (v: unknown): v is Bag => typeof v === 'object' && v !== null;
 
     // The game's own enum names in the props of the components that draw one card: from the card's element up to the next element
     // (the card's own components only, not the list above it that knows every mode). An enum value is an object with a name in capitals
@@ -83,10 +97,10 @@ export const kaspDock: KaspDock | undefined = (function () {
         const fiberKey = Object.keys(own).find((k) => FIBER_KEYS.some((prefix) => k.startsWith(prefix)));
         if (fiberKey === undefined) return names;
         const host = own[fiberKey];
-        let fiber: unknown = isBag(host) ? host.return : null;
+        let fiber: unknown = isObject(host) ? host.return : null;
         let seen = 0;
         const look = (v: unknown, depth: number): void => {
-            if (!isBag(v) || seen > 300) return;
+            if (!isObject(v) || seen > 300) return;
             seen++;
             const fields = Object.keys(v);
             if (fields.length <= 6) {
@@ -95,7 +109,7 @@ export const kaspDock: KaspDock | undefined = (function () {
             }
             if (depth < 3) for (const k of fields) if (k !== 'children' && k !== 'ref') look(v[k], depth + 1);
         };
-        for (let step = 0; step < 8 && isBag(fiber); step++) {
+        for (let step = 0; step < 8 && isObject(fiber); step++) {
             if (fiber.stateNode instanceof Element) break;
             look(fiber.memoizedProps, 0);
             fiber = fiber.return;
@@ -534,7 +548,7 @@ export const kaspDock: KaspDock | undefined = (function () {
     // blueprint/reference/lobby-chat/private-tab.html): PRIVATE with the count of unread private messages; in PRIVATE one chip per
     // player, newest talk first, each with its own count, the picked one showing only that talk. The talks, the view and the redraw
     // are the injector's (window.__kaspPrivateChat, private_chat.ts): the game's chat draws the picked talk with its own rows. Put in
-    // the chat window each time it is drawn, and drawn again on each 'kasp-private-chat' (a new private message, a count, the view);
+    // the chat window each time it is drawn, and drawn again on each 'kasp:private-chat' (a new private message, a count, the view);
     // hidden in the clan chat. Without the injector's part (its hooks not in this game build) there is no bar and the chat is the game's.
     type PmWord = 'general' | 'private' | 'none' | 'hint' | 'to';
     const PM_WORDS: Readonly<Record<'EN' | 'RU', Readonly<Record<PmWord, string>>>> = {
@@ -555,12 +569,6 @@ export const kaspDock: KaspDock | undefined = (function () {
     let addressed: string | null = null;
     let focusBox = false;
 
-    // the game's chat box: the chat window's last text field (it has no class of its own; lobby_combos.ts's share finds it the same way)
-    function chatBox(chatWindow: Element): HTMLInputElement | null {
-        const all = chatWindow.querySelectorAll<HTMLInputElement>('input:not([type="hidden"], [type="checkbox"], [type="radio"])');
-        return all[all.length - 1] ?? null;
-    }
-
     function addressBox(chatWindow: Element, view: string | null): void {
         const box = chatBox(chatWindow);
         if (box === null) return;
@@ -570,14 +578,7 @@ export const kaspDock: KaspDock | undefined = (function () {
             // the game's own hint, kept on the box while ours shows
             if (box.dataset.kaspHint === undefined) box.dataset.kaspHint = box.placeholder;
             box.placeholder = to === null ? box.dataset.kaspHint : pmSay('to').replace('{name}', to);
-            if (to !== null && box.value.startsWith(`${to}: `)) {
-                const text = box.value.slice(to.length + 2);
-                // the game's box is a React field: its own value setter, then an input event, or React puts its old text back
-                const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(box) as object, 'value')?.set;
-                if (setter === undefined) box.value = text;
-                else setter.call(box, text);
-                box.dispatchEvent(new Event('input', { bubbles: true }));
-            }
+            if (to !== null && box.value.startsWith(`${to}: `)) typeInto(box, box.value.slice(to.length + 2));
         }
         if (focusBox) box.focus();
     }
@@ -1231,7 +1232,7 @@ export const kaspDock: KaspDock | undefined = (function () {
     feature.listen<MouseEvent>(document, 'click', onDockClick, true);
     feature.listen<KeyboardEvent>(window, 'keydown', onDockKey, true);
     // the private chat's bar, drawn again on each change of the talks (the injector fires it, only while it has a bar to feed)
-    feature.listen(window, 'kasp-private-chat', onPrivateChange);
+    feature.listen(window, 'kasp:private-chat', onPrivateChange);
     // for the Combos window's bar button (lobby_combos.ts): switch to it, or close it with the dock's closing animation
     const dock: KaspDock = {
         swapTo: (key) => {

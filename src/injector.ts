@@ -125,14 +125,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         }
     });
 
-    // The shader journal of the removed battle speed-ups (build-plan 36, removed in 43): the game's shader texts it kept in the
-    // game site's storage, deleted at start (nothing when it is already gone). Can leave once every player has started this version.
-    try {
-        if (typeof indexedDB !== 'undefined') indexedDB.deleteDatabase('kasp-shader-journal');
-    } catch {
-        // storage the browser refuses here: nothing to delete
-    }
-
     // What the game prints for a kill, from its Kotlin data classes (the nickname and the clan tag are plain text):
     // TankDestroyActionLog(userLabelData=UserLabelData(userId=1, uid=a, rank=31, hasPremium=false, clanTag=null, teamRelation=ALLY),
     // destroyedUserLabelData=UserLabelData(...), damageType=SMOKY, isCritical=false, type=KILL). Reading the text instead of the
@@ -404,7 +396,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     function startPrivateChat(fields: ChatFields, feed: StoreFeed): void {
         chatFields = fields;
         storeFeed = feed;
-        onPrivateChange(() => window.dispatchEvent(new Event('kasp-private-chat')));
+        onPrivateChange(() => window.dispatchEvent(new Event('kasp:private-chat')));
         window.__kaspPrivateChat = {
             talks: () => talksByLast().map((talk) => ({ partner: talk.partner, unread: talk.unread })),
             view: viewOf,
@@ -514,9 +506,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // The swap in a message, or null when it is not a valid one: a bad file or number list makes the whole message
     // invalid, so the game's sounds are never half replaced by a message that was not understood. The game's own scripts
     // share this window, so every field is checked.
-    function readSwapMessage(data: unknown): SoundSwap | null {
-        if (!data || typeof data !== 'object' || (data as { type?: unknown }).type !== 'kasp:sound-swap') return null;
-        const { replacements } = data as { replacements?: unknown };
+    function readSwapMessage({ replacements }: Readonly<Record<string, unknown>>): SoundSwap | null {
         if (!Array.isArray(replacements) || replacements.length > MAX_SWAP_FILES) return null;
         const read = replacements.map(readReplacement);
         const valid = read.filter((item): item is SoundReplacement => item !== null);
@@ -561,9 +551,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     const decodedFiles = new WeakMap<ArrayBuffer, Map<number, Promise<AudioBuffer>>>();
     let applying: Promise<void> = Promise.resolve();
 
-    function readLateMessage(data: unknown): LateGroup[] | null {
-        if (!data || typeof data !== 'object' || (data as { type?: unknown }).type !== 'kasp:late-sounds') return null;
-        const { groups } = data as { groups?: unknown };
+    function readLateMessage({ groups }: Readonly<Record<string, unknown>>): LateGroup[] | null {
         if (!Array.isArray(groups) || groups.length === 0 || groups.length > MAX_SWAP_FILES) return null;
         const read: LateGroup[] = [];
         for (const value of groups) {
@@ -668,9 +656,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     let warnedFarMessage = false;
 
     // The far sounds in a message, or null when it is not a valid one (a bad group makes the whole message invalid).
-    function readFarMessage(data: unknown): FarGroup[] | null {
-        if (!data || typeof data !== 'object' || (data as { type?: unknown }).type !== 'kasp:far-sounds') return null;
-        const { groups } = data as { groups?: unknown };
+    function readFarMessage({ groups }: Readonly<Record<string, unknown>>): FarGroup[] | null {
         if (!Array.isArray(groups) || groups.length === 0 || groups.length > MAX_FAR_GROUPS) return null;
         const read: FarGroup[] = [];
         for (const value of groups) {
@@ -954,7 +940,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             warn(`${LOG} could not find ${what} in this bundle, the game's turret list is not read (no turret for the assist mark)`);
             return null;
         };
-        const esc = (name: string): string => name.replace(/\$/g, '\\$');
         // The module that holds this spot (or the one with this id): its text, and the module id behind each of its parameters.
         const moduleAt = (at: number): { readonly text: string; readonly imports: Readonly<Record<string, string>> } | null => {
             const start = code.lastIndexOf(MODULE_HEAD, at);
@@ -974,18 +959,18 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const modules = new Map<string, ReturnType<typeof moduleAt>>();
         const moduleById = (id: string): ReturnType<typeof moduleAt> => {
             if (modules.has(id)) return modules.get(id) ?? null;
-            const at = code.search(new RegExp(String.raw`[,{]${id}${esc(MODULE_HEAD).replace(/[(){}]/g, '\\$&')}`));
+            const at = code.search(new RegExp(String.raw`[,{]${id}${asPattern(MODULE_HEAD).replace(/[(){}]/g, '\\$&')}`));
             const module = at < 0 ? null : moduleAt(at + 1 + id.length + MODULE_HEAD.length);
             modules.set(id, module);
             return module;
         };
         // What a name a module imports is in the module it comes from: name=z.$_$.key -> t.$_$.key=<that> there.
         const imported = (from: NonNullable<ReturnType<typeof moduleAt>>, name: string): { readonly module: NonNullable<ReturnType<typeof moduleAt>>; readonly value: string } | null => {
-            const bound = new RegExp(String.raw`[,;{ ]${esc(name)}=([\w$]+)\.\$_\$\.([\w$]+)[,;]`).exec(from.text);
+            const bound = new RegExp(String.raw`[,;{ ]${asPattern(name)}=([\w$]+)\.\$_\$\.([\w$]+)[,;]`).exec(from.text);
             const id = bound === null ? undefined : from.imports[bound[1] ?? ''];
             const module = id === undefined ? null : moduleById(id);
             if (bound === null || module === null) return null;
-            const exported = new RegExp(String.raw`t\.\$_\$\.${esc(bound[2] ?? '')}=(function\(\)\{[^{}]*\}|[\w$]+)[,;}]`).exec(module.text);
+            const exported = new RegExp(String.raw`t\.\$_\$\.${asPattern(bound[2] ?? '')}=(function\(\)\{[^{}]*\}|[\w$]+)[,;}]`).exec(module.text);
             return exported === null ? null : { module, value: exported[1] ?? '' };
         };
 
@@ -994,7 +979,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const field = tankInfo[1] ?? '';
         // Its plain text first (a pattern tried at every spot of the 10 MB file takes over a second), then the whole head around it.
         const marker = `.${field};null==`;
-        const shape = new RegExp(String.raw`([\w$]+)=null==[\w$]+\?null:[\w$]+\.${esc(field)};null==\1\|\|[\w$]+\([\w$]+,new [\w$]+\([\w$]+\(\([\w$]+=`, 'y');
+        const shape = new RegExp(String.raw`([\w$]+)=null==[\w$]+\?null:[\w$]+\.${asPattern(field)};null==\1\|\|[\w$]+\([\w$]+,new [\w$]+\([\w$]+\(\([\w$]+=`, 'y');
         const heads: { readonly index: number; readonly id: string; readonly end: number }[] = [];
         for (let found = code.indexOf(marker); found >= 0 && heads.length < 5; found = code.indexOf(marker, found + 1)) {
             // the head starts at most 120 characters before: h=null==a?null:a
@@ -1010,14 +995,14 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const id = head.id;
         // The chain, branch by branch, from right after its head: Yt(e=h,cn().m1q2_1)?En():Yt(e,cn().n1q2_1)?Cn():...:an(),
         let at = head.end;
-        const first = new RegExp(String.raw`([\w$]+)\(([\w$]+)=${esc(id)},([\w$]+)\(\)\.([\w$]+)\)\?([\w$]+)\(\):`, 'y');
+        const first = new RegExp(String.raw`([\w$]+)\(([\w$]+)=${asPattern(id)},([\w$]+)\(\)\.([\w$]+)\)\?([\w$]+)\(\):`, 'y');
         first.lastIndex = at;
         const opened = first.exec(code);
         if (opened === null) return skip("the battle tab's turret branches");
         const [, equals = '', subject = '', table = '', firstKey = '', firstPicture = ''] = opened;
         const branches: [string, string][] = [[firstKey, firstPicture]];
         at = first.lastIndex;
-        const next = new RegExp(String.raw`${esc(equals)}\(${esc(subject)},${esc(table)}\(\)\.([\w$]+)\)\?([\w$]+)\(\):`, 'y');
+        const next = new RegExp(String.raw`${asPattern(equals)}\(${asPattern(subject)},${asPattern(table)}\(\)\.([\w$]+)\)\?([\w$]+)\(\):`, 'y');
         for (let found = (next.lastIndex = at, next.exec(code)); found !== null && branches.length < 100; found = next.exec(code)) {
             branches.push([found[1] ?? '', found[2] ?? '']);
             at = next.lastIndex;
@@ -1032,7 +1017,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // The table's ids: its export makes it once (return null==Np&&new FYn,Np), its constructor sets each id.
         const tableExport = imported(tab, table);
         const maker = tableExport === null ? undefined : /^function\(\)\{return null==([\w$]+)&&new ([\w$]+),\1\}$/.exec(tableExport.value)?.[2];
-        const body = tableExport === null || maker === undefined ? undefined : new RegExp(String.raw`function ${esc(maker)}\(\)\{([^{}]*)\}`).exec(tableExport.module.text)?.[1];
+        const body = tableExport === null || maker === undefined ? undefined : new RegExp(String.raw`function ${asPattern(maker)}\(\)\{([^{}]*)\}`).exec(tableExport.module.text)?.[1];
         if (body === undefined) return skip("the game's turret table");
         const ids: Record<string, string> = {};
         for (const [, key = '', low = '0', high = '0'] of body.matchAll(/this\.([\w$]+)=new [\w$]+\((-?\d+),(-?\d+)\)/g)) {
@@ -1043,10 +1028,10 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         for (const [key, picture] of branches) {
             const source = imported(tab, picture);
             // the export is the getter's name, or the getter itself
-            const getterText = source === null ? '' : /^[\w$]+$/.test(source.value) ? (new RegExp(String.raw`function ${esc(source.value)}\(\)\{[^{}]*\}`).exec(source.module.text)?.[0] ?? '') : source.value;
+            const getterText = source === null ? '' : /^[\w$]+$/.test(source.value) ? (new RegExp(String.raw`function ${asPattern(source.value)}\(\)\{[^{}]*\}`).exec(source.module.text)?.[0] ?? '') : source.value;
             const getter = /^function(?: [\w$]+)?\(\)\{return ([\w$]+)\(\),([\w$]+)\}$/.exec(getterText);
             const init = source === null || getter === null ? -1 : source.module.text.indexOf(`function ${getter[1] ?? ''}(){`);
-            const made = source === null || getter === null || init < 0 ? null : new RegExp(String.raw`[,;]${esc(getter[2] ?? '')}=new [\w$]+\("([A-Za-z]{2,40})",\d+`).exec(source.module.text.slice(init, source.module.text.indexOf('}', init)));
+            const made = source === null || getter === null || init < 0 ? null : new RegExp(String.raw`[,;]${asPattern(getter[2] ?? '')}=new [\w$]+\("([A-Za-z]{2,40})",\d+`).exec(source.module.text.slice(init, source.module.text.indexOf('}', init)));
             const word = (made?.[1] ?? '').replace(/Resistance$/, '');
             const turret = (TURRET_WORDS[word] ?? word).toLowerCase();
             const turretId = ids[key];
@@ -2793,7 +2778,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         );
         if (found === null || found.index === undefined) return skip('Tab key');
         const [whole, , toggle, , part] = found;
-        const partName = part.replace(/\$/g, '\\$');
+        const partName = asPattern(part);
         const onChange = exactlyOne(
             code,
             new RegExp(
@@ -3419,14 +3404,13 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // combos_screen.ts puts our column and cards in that empty frame while our tab is lit. The INVISIBLE value comes from the module
     // that exports the categories, reached the way the tab bar reaches WEAPON. Missing: the garage keeps its 7 tabs, one warning.
     const COMBO_TAB = new RegExp(String.raw`n\.items=function\(t\)\{for\(var n=([\w$]+)\(\)\.([\w$]+),i=[\w$]+\([\w$]+\(n,10\)\),r=n\.[\w$]+\(\);r\.[\w$]+\(\);\)\{var e=r\.[\w$]+\(\),u=[\w$]+\(e\),s=([\w$]+)\(t,e\),([\w$]+)=t\.[\w$]+\.[\w$]+\.[\w$]+\(e\),([\w$]+)=new ([\w$]+)\(u,([\w$]+),s,null!=\4&&\4\);i\.([\w$]+)\(\5\)\}return i\}\(t\),n\.defaultSelectIndex=(\1\(\)\.\2\.[\w$]+\((t\.[\w$]+\.[\w$]+)\))`, 'g');
-    const MODULE_START = ':(t,n,i)=>{!function(';
     // the category name of the screen title: switch(...,t.<ordinal>){case 0:return ...;...;default:return""}
     const CATEGORY_TITLE = /(function [\w$]+\(t\)\{switch\([\w$]+\(\),t\.[\w$]+\)\{(?:case \d+:return [\w$]+\(\)\.[\w$]+\([\w$]+\(\)\.[\w$]+\(\)\);)+)default:return""\}\}/g;
 
     // A garage category (INVISIBLE, PAINT) as the tab bar's module reaches it: <categories module>.$_$.<key>(), and its number
     function gameCategory(code: string, listAt: number, field: string, name: string): { readonly value: string; readonly ordinal: string } | null {
         const N = '[\\w$]+';
-        const own = code.lastIndexOf(MODULE_START, listAt);
+        const own = code.lastIndexOf(MODULE_HEAD, listAt);
         const list = new RegExp(String.raw`this\.${asPattern(field)}=${N}\(\[(${N})\(\),(?:${N}\(\),){5,}${N}\(\)\]\)`).exec(code.slice(own, listAt));
         if (own < 0 || list === null) return null;
         // the first category's import: <name>=<module>.$_$.<key>, in the module's head
@@ -3439,7 +3423,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const found: Array<{ readonly key: string; readonly ordinal: string }> = [];
         for (const exported of code.matchAll(new RegExp(String.raw`t\.\$_\$\.${asPattern(weaponKey)}=(${N})[,}]`, 'g'))) {
             const at = exported.index ?? 0;
-            const start = code.lastIndexOf(MODULE_START, at);
+            const start = code.lastIndexOf(MODULE_HEAD, at);
             const end = code.indexOf('}(t.exports', at);
             const body = code.slice(start, end < 0 ? at : end);
             const weaponGetter = new RegExp(String.raw`function ${asPattern(exported[1])}\(\)\{return ${N}\(\),(${N})\}`).exec(body);
@@ -3522,7 +3506,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (sends === null) return skip('tab click');
         const [, store, send, pick, screen] = sends.map(asPattern);
         const open = exactlyOne(code, new RegExp(R`function (${N})\(t,n\)\{t\.${store}\(\)\.${send}\(new ${pick}\(n\)\),${N}\(\)\.${N}\(t\.${store}\(\),new ${screen}\(n\)\)\}`, 'g'));
-        if (open === null || open.index === undefined || code.lastIndexOf(MODULE_START, open.index) !== code.lastIndexOf(MODULE_START, tab.index)) {
+        if (open === null || open.index === undefined || code.lastIndexOf(MODULE_HEAD, open.index) !== code.lastIndexOf(MODULE_HEAD, tab.index)) {
             return skip('main screen click');
         }
         const getters = new Set(allOf(code, new RegExp(R`(?<![\w$.])(${N})\(\)\.${store}\(\)\.${send}\(new ${pick}\(`, 'g')).map((m) => m[1]));
@@ -3541,7 +3525,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // change while the main screen shows. Right before its return the same question is asked for PAINT and the answer handed to
         // window.__kaspPaintsNew (garage_buttons.ts). Not found: the buttons stay, only the dot is missing.
         const ask = exactlyOne(code, new RegExp(R`\{var (${N})=${N}\.${N}\(\),(${N})=(${N})\.(${N})\((${N})\(\1\)\);${N}\.${N}\(\1,\2\)\}return new ${N}\(`, 'g'));
-        if (ask === null || ask.index === undefined || code.lastIndexOf(MODULE_START, ask.index) !== code.lastIndexOf(MODULE_START, tab.index)) {
+        if (ask === null || ask.index === undefined || code.lastIndexOf(MODULE_HEAD, ask.index) !== code.lastIndexOf(MODULE_HEAD, tab.index)) {
             warn(`${LOG} could not find the garage main screen's notifications in this bundle, the Paints button shows no new dot`);
         } else {
             const [, , , service, check, section] = ask;
@@ -3758,7 +3742,6 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // The game's own size setting still multiplies it (x1 to x4). The game loads its HUD pictures with no error handler, so only a
     // picture src/aim_marks.ts made from a known id and colour goes in (every one is drawn by test/aim-marks.test.mjs).
     const AIM_MARK_SIZE = 32;
-    const escapeName = (name: string): string => name.replace(/[$]/g, '\\$');
 
     // The aim dot's enum entry: its ordinal and how many HUD pictures there are (the enum's entries are made in one list with no
     // brace inside it).
@@ -3766,7 +3749,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const entry = /new ([\w$]+)\("hudAimHelperDot",(\d+)/.exec(code);
         if (entry === null) return null;
         const list = code.slice(entry.index, code.indexOf('}', entry.index));
-        const count = [...list.matchAll(new RegExp(`new ${escapeName(entry[1])}\\("\\w+",(\\d+)`, 'g'))].length;
+        const count = [...list.matchAll(new RegExp(`new ${asPattern(entry[1])}\\("\\w+",(\\d+)`, 'g'))].length;
         return { ordinal: entry[2], count };
     }
 
@@ -3781,11 +3764,11 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const last = entry.count - 1;
         const switches = [...code.matchAll(/switch\([\w$]+\.[\w$]+\)\{case \d+:([\w$]+)=[\w$]+;break;/g)].flatMap((found) => {
             const cases = code.slice(found.index, code.indexOf('default:', found.index));
-            const own = new RegExp(`case ${ordinal}:${escapeName(found[1])}=[\\w$]+;break;`).exec(cases);
+            const own = new RegExp(`case ${ordinal}:${asPattern(found[1])}=[\\w$]+;break;`).exec(cases);
             return own !== null && cases.includes(`case ${last}:`) && !cases.includes(`case ${last + 1}:`) ? [{ at: found.index + own.index, dot: own[0] }] : [];
         });
         const params = /\(([\w$]+)\)\.toString=function\(\)\{return"AimHelperDotHudParams\(width="/.exec(code);
-        const made = params === null ? [] : [...code.matchAll(new RegExp(`new ${escapeName(params[1])}\\(\\d+,\\d+,`, 'g'))];
+        const made = params === null ? [] : [...code.matchAll(new RegExp(`new ${asPattern(params[1])}\\(\\d+,\\d+,`, 'g'))];
         const picker = switches[0];
         const size = made[0];
         if (picker === undefined || switches.length !== 1 || size === undefined || made.length !== 1 || params === null) {
@@ -3824,7 +3807,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             ...code.matchAll(
                 /for\(var ([\w$]+)=[\w$]+\(\),([\w$]+)=[\w$]+\([\w$]+\(\1,10\)\),([\w$]+)=\1\.([\w$]+)\(\);\3\.([\w$]+)\(\);\)\{var ([\w$]+)=\3\.([\w$]+)\(\);\2\.([\w$]+)\(new ([\w$]+)\([\w$]+\.([\w$]+)\(\6\),([\w$]+),\6\.([\w$]+)\)\)\}var [\w$]+=\2;/g,
             ),
-        ].filter((found) => new RegExp(`\\.${escapeName(found[10] ?? '')}=function\\(([\\w$]+)\\)\\{var [\\w$]+;switch\\(\\1\\.`).test(code));
+        ].filter((found) => new RegExp(`\\.${asPattern(found[10] ?? '')}=function\\(([\\w$]+)\\)\\{var [\\w$]+;switch\\(\\1\\.`).test(code));
         const loop = loops[0];
         if (loop === undefined || loops.length !== 1) return skip('picture load');
         // for(var n=Gj(),i=...,r=n.t();r.u();){var e=r.v();i.y(new Ij(Mz.yps(e),sq,e.ops_1))}: the entries n, the list i, the
@@ -3851,13 +3834,13 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (fields === null || params === null) return skip('params');
         // the params' fields: j17u_1, k17u_1, l17u_1
         const [, width, height, image] = fields;
-        const made = [...code.matchAll(new RegExp(String.raw`new ${escapeName(params[1] ?? '')}\(\d+,\d+,new ([\w$]+)\(`, 'g'))];
+        const made = [...code.matchAll(new RegExp(String.raw`new ${asPattern(params[1] ?? '')}\(\d+,\d+,new ([\w$]+)\(`, 'g'))];
         const madeAt = made[0]?.index;
         // the picture holder qC, and the element vJn from new vJn(dj(wj(gTn)).w131(tz,.5,0),(dJn(),
         const holder = made.length === 1 ? made[0]?.[1] : undefined;
         const element = madeAt === undefined || made.length !== 1 ? null : /new ([\w$]+)\([^()]*\([^()]*\([^()]*\)\)\.[\w$]+\([\w$]+,\.5,0\),\([\w$]+\(\),$/.exec(code.slice(madeAt - 200, madeAt));
         if (holder === undefined || madeAt === undefined || element === null) return skip('element');
-        const name = escapeName(element[1] ?? '');
+        const name = asPattern(element[1] ?? '');
         const constructors = [
             ...code.matchAll(
                 new RegExp(
@@ -3873,7 +3856,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // the anchor t, the params field c17u_1, the picture class qR, the pin oR, the picture field f17u_1, the add k3l, the size sR
         const [, anchor, , own, , sprite, pin, picture, addChild, setSize] = build;
         const sizes = [
-            ...code.matchAll(new RegExp(String.raw`\(${name}\)\.[\w$]+=function\(([\w$]+)\)\{${escapeName(setSize ?? '')}\(this\.${picture},this\.${own}\.${width}\*\1,this\.${own}\.${height}\*\1\)[^{}]*\}`, 'g')),
+            ...code.matchAll(new RegExp(String.raw`\(${name}\)\.[\w$]+=function\(([\w$]+)\)\{${asPattern(setSize ?? '')}\(this\.${picture},this\.${own}\.${width}\*\1,this\.${own}\.${height}\*\1\)[^{}]*\}`, 'g')),
         ];
         const sized = sizes[0];
         if (sized === undefined || sizes.length !== 1) return skip('size method');
@@ -4043,7 +4026,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const [, tank, event, look, , ordinal, lookClass, amount, kind, kill, declare, num, , size, start, startName, add] = handler;
         if (!tank || !event || !look || !ordinal || !lookClass || !amount || !kind || !kill || !declare || !num || !size || !start || !startName || !add) return skip('handler');
         // the crit flag c11y_1, the event's field between the kind and the kill: (0,n.b11y_1,n.a11y_1,n.c11y_1,n.d11y_1,...)
-        const crits = new RegExp(String.raw`\}\(0,${escapeName(event)}\.${escapeName(amount)},${escapeName(event)}\.${escapeName(kind)},${escapeName(event)}\.([\w$]+),${escapeName(event)}\.${escapeName(kill)},`).exec(handler[0]);
+        const crits = new RegExp(String.raw`\}\(0,${asPattern(event)}\.${asPattern(amount)},${asPattern(event)}\.${asPattern(kind)},${asPattern(event)}\.([\w$]+),${asPattern(event)}\.${asPattern(kill)},`).exec(handler[0]);
         const crit = crits?.[1];
         if (!crit) return skip('crit flag');
         // the handler's world getter: ",t.ezf().tzc(r)"
@@ -4088,7 +4071,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const looks = [
             ...code.matchAll(
                 new RegExp(
-                    String.raw`function ${escapeName(lookClass)}\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{\4=\4===[\w$]+\?1:\4,this\.([\w$]+)=\1,this\.([\w$]+)=\2,this\.${escapeName(size)}=\3,this\.[\w$]+=\4\}`,
+                    String.raw`function ${asPattern(lookClass)}\(([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{\4=\4===[\w$]+\?1:\4,this\.([\w$]+)=\1,this\.([\w$]+)=\2,this\.${asPattern(size)}=\3,this\.[\w$]+=\4\}`,
                     'g',
                 ),
             ),
@@ -4097,7 +4080,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (lookMade === undefined || looks.length !== 1) return skip('look');
         const [, , , , , text, colour] = lookMade;
         // the number object's start method and its text object (function Hut(t){var n=t.h11z_1;...yx("damageText")})
-        const starts = [...code.matchAll(new RegExp(String.raw`\.${escapeName(startName)}=function\(([\w$]+),([\w$]+),([\w$]+)\)\{`, 'g'))];
+        const starts = [...code.matchAll(new RegExp(String.raw`\.${asPattern(startName)}=function\(([\w$]+),([\w$]+),([\w$]+)\)\{`, 'g'))];
         const texts = [...code.matchAll(/function ([\w$]+)\(([\w$]+)\)\{var ([\w$]+)=\2\.([\w$]+);if\(null!=\3\)return \3;[\w$]+\("damageText"\)\}/g)];
         const startMade = starts[0];
         const textMade = texts[0];
@@ -4105,25 +4088,25 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         const [, accessor, , , label] = textMade;
         if (!accessor || !label) return skip('number object');
         const times = new RegExp(
-            String.raw`this\.([\w$]+)=0,this\.([\w$]+)=[\w$]+\([^()]*\),this\.([\w$]+)=-[\w$]+\([^()]*\),${escapeName(accessor ?? '')}\(this\)\.([\w$]+)\(${escapeName(startMade[3] ?? '')}\.${escapeName(text ?? '')}\),` +
-                String.raw`${escapeName(accessor ?? '')}\(this\)\.([\w$]+)=[\w$]+\.${escapeName(colour ?? '')},this\.([\w$]+)=\.33\*[\w$]+\.[\w$]+,this\.([\w$]+)=1\.7\*[\w$]+\.[\w$]+,this\.([\w$]+)=2\*[\w$]+\.[\w$]+\}`,
+            String.raw`this\.([\w$]+)=0,this\.([\w$]+)=[\w$]+\([^()]*\),this\.([\w$]+)=-[\w$]+\([^()]*\),${asPattern(accessor ?? '')}\(this\)\.([\w$]+)\(${asPattern(startMade[3] ?? '')}\.${asPattern(text ?? '')}\),` +
+                String.raw`${asPattern(accessor ?? '')}\(this\)\.([\w$]+)=[\w$]+\.${asPattern(colour ?? '')},this\.([\w$]+)=\.33\*[\w$]+\.[\w$]+,this\.([\w$]+)=1\.7\*[\w$]+\.[\w$]+,this\.([\w$]+)=2\*[\w$]+\.[\w$]+\}`,
         ).exec(code.slice(startMade.index, startMade.index + 1200));
         if (times === null) return skip('times');
         // the age l11z_1, the drifts m11z_1 and n11z_1, the text setter d69, the colour field a68_1, the rise end o11z_1, the fade
         // start p11z_1 and the end q11z_1
         const [, age, driftX, driftY, setText, colourField, rise, fadeFrom, fadeTo] = times;
         const drifts = [driftX, driftY].map((drift) => {
-            const found = [...code.matchAll(new RegExp(String.raw`this\.${escapeName(age ?? '')}\*this\.${escapeName(drift ?? '')}\)`, 'g'))];
+            const found = [...code.matchAll(new RegExp(String.raw`this\.${asPattern(age ?? '')}\*this\.${asPattern(drift ?? '')}\)`, 'g'))];
             return found.length === 1 ? found[0] : undefined;
         });
-        if (drifts.some((found) => found === undefined) || !new RegExp(String.raw`this\.${escapeName(age ?? '')}<this\.${escapeName(rise ?? '')}\?3\.33:1`).test(code)) return skip('drift');
+        if (drifts.some((found) => found === undefined) || !new RegExp(String.raw`this\.${asPattern(age ?? '')}<this\.${asPattern(rise ?? '')}\?3\.33:1`).test(code)) return skip('drift');
 
         // The per-frame method (the one with the fast rise's 3.33): our numbers follow their tank there, and roll and pop.
-        const frames = [...code.matchAll(new RegExp(String.raw`=function\([\w$]+,[\w$]+,[\w$]+\)\{[^{}]*?this\.${escapeName(age ?? '')}<this\.${escapeName(rise ?? '')}\?3\.33:1`, 'g'))];
+        const frames = [...code.matchAll(new RegExp(String.raw`=function\([\w$]+,[\w$]+,[\w$]+\)\{[^{}]*?this\.${asPattern(age ?? '')}<this\.${asPattern(rise ?? '')}\?3\.33:1`, 'g'))];
         const frame = frames[0];
         if (frame === undefined || frames.length !== 1) return skip('per-frame method');
         // the start method copies the hit spot into its own: this.k11z_1.k26(t),this.l11z_1=0
-        const copies = new RegExp(String.raw`this\.([\w$]+)\.([\w$]+)\(${escapeName(startMade[1] ?? '')}\),this\.${escapeName(age ?? '')}=0,`).exec(code.slice(startMade.index, startMade.index + 1200));
+        const copies = new RegExp(String.raw`this\.([\w$]+)\.([\w$]+)\(${asPattern(startMade[1] ?? '')}\),this\.${asPattern(age ?? '')}=0,`).exec(code.slice(startMade.index, startMade.index + 1200));
         if (copies === null) return skip('spot');
         const [, spot, copy] = copies;
         // the hit spot is the turret's own position, which the game moves every frame:
@@ -4135,7 +4118,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // the text's set method lays the glyphs out at its scale (j68_1, its size over the font's) and sizes its box from it, so
         // the box stays centred; it skips the work when the text is the one it has (i68_1):
         //   .d69=function(t){var n,i,r=(...);r!==this.i68_1&&(...var w=i*t.j68_1,d=u*t.j68_1;switch(...)...,this.i68_1=r))}
-        const sets = [...code.matchAll(new RegExp(String.raw`\.${escapeName(setText ?? '')}=function\(([\w$]+)\)\{var [^;]*;([\w$]+)!==this\.([\w$]+)&&\(`, 'g'))];
+        const sets = [...code.matchAll(new RegExp(String.raw`\.${asPattern(setText ?? '')}=function\(([\w$]+)\)\{var [^;]*;([\w$]+)!==this\.([\w$]+)&&\(`, 'g'))];
         const textSet = sets[0];
         const scales = textSet === undefined ? null : /var [\w$]+=[\w$]+\*[\w$]+\.([\w$]+),[\w$]+=[\w$]+\*[\w$]+\.\1;switch/.exec(code.slice(textSet.index, textSet.index + 1500));
         if (textSet === undefined || sets.length !== 1 || scales === null) return skip('text scale');
@@ -4149,7 +4132,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         // the text's colour as the game draws it: tf(..., c.l2r_1, c.m2r_1, c.n2r_1, c.o2r_1*alpha), red, green, blue from 0 to 1
         const channels = [
             ...code.matchAll(
-                new RegExp(String.raw`\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.([\w$]+),[\w$.]+\.${escapeName(colourField ?? '')}\.[\w$]+\*`, 'g'),
+                new RegExp(String.raw`\.${asPattern(colourField ?? '')}\.([\w$]+),[\w$.]+\.${asPattern(colourField ?? '')}\.([\w$]+),[\w$.]+\.${asPattern(colourField ?? '')}\.([\w$]+),[\w$.]+\.${asPattern(colourField ?? '')}\.[\w$]+\*`, 'g'),
             ),
         ];
         const drawn = channels[0];
@@ -5279,7 +5262,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
     // its stable path is on the list: the idea of augments.user.js in the repo doomersson/doomersson.github.io (no license; none of
     // its code is used). A picture the list does not have keeps the game's own, and so does an <img> whose old file fails to load.
     // Nothing is touched before the message arrives and checks out, and nothing here may throw into the game. old_pictures.ts and
-    // scripts/old-style-picture/lib.mjs have the same rule for a stable path and a file name, since scripts share no imports; change all
+    // scripts/old-style-picture/lib.mjs have the same rule for a stable path and a file name: each is built or run on its own; change all
     // three together.
     const OLD_STABLE_PATH = /^(?:\/\d{1,12}){2,}\/image\.svg$/;
     const OLD_PICTURE_HOST = /(^|\.)tankionline\.com$/;

@@ -208,15 +208,3 @@ export function listFor(list: unknown, clanChat: unknown, fields: ChatFields): u
 export function talksByLast(): PrivateTalk[] {
     return [...talks.values()].sort((a, b) => b.last - a.last);
 }
-
-// For a test only: forget everything.
-export function clearTalks(): void {
-    talks.clear();
-    seenIds.clear();
-    order = 0;
-    view = null;
-    clan = false;
-    made = null;
-    filtered = null;
-    due = false;
-}

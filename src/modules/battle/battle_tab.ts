@@ -49,6 +49,24 @@ interface KaspRowLooks {
     readonly load: () => Promise<readonly KaspRowLook[] | null>;
 }
 
+// Every key of the battle tab's own colours and of the player's own row, once: read here, read and saved by the editor
+// (battle_tab_editor.ts), and all removed by RESET ALL (settings_tab.ts).
+export const TAB_KEYS = {
+    bg: 'kasp_tabcolour_bg',
+    allies: 'kasp_tabcolour_allies',
+    enemies: 'kasp_tabcolour_enemies',
+    box: 'kasp_tabcolour_box',
+    own: 'kasp_tabcolour_own',
+    text: 'kasp_tabcolour_text',
+    bg2: 'kasp_tabcolour_bg2',
+    // the gradient's direction: top to bottom, left to right, or the diagonal; anything else is no key (top to bottom)
+    dir: 'kasp_tabcolour_dir',
+    solid: 'kasp_tabcolour_solid',
+    frost: 'kasp_tabcolour_frost',
+    look: 'kasp_tabrow_look',
+    effect: 'kasp_tabrow_effect',
+} as const;
+
 export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRules: KaspTabRules; readonly kaspRowLooks: KaspRowLooks } {
     'use strict';
 
@@ -68,16 +86,14 @@ export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRu
     // The own row, the text and the background's second colour came with the editor (build-plan 32b). The text and the second
     // colour also mark the root element (mark), so their rules apply only while one is saved and the tab is the game's own until then.
     const TAB_COLOURS: ReadonlyArray<{ key: string; variable: string; mark?: string }> = [
-        { key: 'kasp_tabcolour_bg', variable: '--kasp-tab-bg' },
-        { key: 'kasp_tabcolour_allies', variable: '--kasp-tab-allies' },
-        { key: 'kasp_tabcolour_enemies', variable: '--kasp-tab-enemies' },
-        { key: 'kasp_tabcolour_box', variable: '--kasp-tab-box' },
-        { key: 'kasp_tabcolour_own', variable: '--kasp-tab-own' },
-        { key: 'kasp_tabcolour_text', variable: '--kasp-tab-text', mark: 'data-kasp-tab-text' },
-        { key: 'kasp_tabcolour_bg2', variable: '--kasp-tab-bg2', mark: 'data-kasp-tab-gradient' },
+        { key: TAB_KEYS.bg, variable: '--kasp-tab-bg' },
+        { key: TAB_KEYS.allies, variable: '--kasp-tab-allies' },
+        { key: TAB_KEYS.enemies, variable: '--kasp-tab-enemies' },
+        { key: TAB_KEYS.box, variable: '--kasp-tab-box' },
+        { key: TAB_KEYS.own, variable: '--kasp-tab-own' },
+        { key: TAB_KEYS.text, variable: '--kasp-tab-text', mark: 'data-kasp-tab-text' },
+        { key: TAB_KEYS.bg2, variable: '--kasp-tab-bg2', mark: 'data-kasp-tab-gradient' },
     ];
-    // The gradient's direction key: top to bottom, left to right, or the diagonal; anything else is no key (top to bottom).
-    const TAB_DIRECTION = 'kasp_tabcolour_dir';
 
     // What a good key is, written once here and exported (kaspTabRules) for the editor (battle_tab_editor.ts), so the
     // battle and the editor read the keys the same way (audit F-71). Each read gives the checked value, or null for no key or a
@@ -114,8 +130,6 @@ export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRu
     // Solid and Frost (build-plan 32e). Solid is how solid the background is (no key: the game's 75%); Frost blurs the battle behind
     // the tab (no key: off). A bad key is no key (rules above). Frost also marks the root element, so the stylesheet's blur exists
     // only while one is saved: off costs nothing.
-    const TAB_SOLID = 'kasp_tabcolour_solid';
-    const TAB_FROST = 'kasp_tabcolour_frost';
     const applySolid = (value: string | null): void => {
         const style = document.documentElement.style;
         const solid = rules.solid(value);
@@ -135,8 +149,6 @@ export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRu
     // its layers as --kasp-tab-look and its kind as data-kasp-tab-look on the root element; the effect is data-kasp-tab-effect. The
     // stylesheet draws them on the own row, only while "Own colours" is on. A look the file does not have, or a broken file, is no
     // look; any other effect is none.
-    const LOOK_KEY = 'kasp_tabrow_look';
-    const EFFECT_KEY = 'kasp_tabrow_effect';
     const LOOKS_FILE = 'data/row_looks.json';
     // in the file every extension address starts with this
     const EXT = '{ext}';
@@ -232,17 +244,17 @@ export const { kaspTabRules, kaspRowLooks } = (function (): { readonly kaspTabRu
             apply(kaspSwitches.getChoice(key));
             kaspSwitches.onChoice(key, box.guard(apply));
         }
-        applyDirection(kaspSwitches.getChoice(TAB_DIRECTION));
-        kaspSwitches.onChoice(TAB_DIRECTION, box.guard(applyDirection));
-        applySolid(kaspSwitches.getChoice(TAB_SOLID));
-        kaspSwitches.onChoice(TAB_SOLID, box.guard(applySolid));
-        applyFrost(kaspSwitches.getChoice(TAB_FROST));
-        kaspSwitches.onChoice(TAB_FROST, box.guard(applyFrost));
+        applyDirection(kaspSwitches.getChoice(TAB_KEYS.dir));
+        kaspSwitches.onChoice(TAB_KEYS.dir, box.guard(applyDirection));
+        applySolid(kaspSwitches.getChoice(TAB_KEYS.solid));
+        kaspSwitches.onChoice(TAB_KEYS.solid, box.guard(applySolid));
+        applyFrost(kaspSwitches.getChoice(TAB_KEYS.frost));
+        kaspSwitches.onChoice(TAB_KEYS.frost, box.guard(applyFrost));
         const look = box.guard(applyLook);
-        look(kaspSwitches.getChoice(LOOK_KEY));
-        kaspSwitches.onChoice(LOOK_KEY, look);
-        applyEffect(kaspSwitches.getChoice(EFFECT_KEY));
-        kaspSwitches.onChoice(EFFECT_KEY, box.guard(applyEffect));
+        look(kaspSwitches.getChoice(TAB_KEYS.look));
+        kaspSwitches.onChoice(TAB_KEYS.look, look);
+        applyEffect(kaspSwitches.getChoice(TAB_KEYS.effect));
+        kaspSwitches.onChoice(TAB_KEYS.effect, box.guard(applyEffect));
     });
     return { kaspTabRules: rules, kaspRowLooks: rowLooks };
 })();
