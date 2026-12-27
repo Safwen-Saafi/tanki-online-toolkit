@@ -41,7 +41,7 @@ import type { Containers3d } from '../../containers_3d';
 import type { RoomPick } from '../../containers_3d_room';
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
-import { linkContainers } from '../core/page_marks';
+import { onScreen } from '../core/page_marks';
 import { soundEngine } from '../core/sound';
 import { addStatusLine } from '../core/status';
 
@@ -163,6 +163,7 @@ startBox('containers-3d', (feature) => {
         // closed, so a landing cut short does not go on at the next visit
         landing.close();
         sounds.free();
+        unfollow();
         // a remembered part would keep the whole screen alive through the next battle (battle lag, 2026-12-26)
         mouseOn = null;
         failNote = null;
@@ -299,21 +300,14 @@ startBox('containers-3d', (feature) => {
     }
     const mayPeek = (): boolean => scene !== null && showing() && !hand.held() && !rewardShow.on() && scene.canPeek(picked);
     const hold = holdToOpen(mayPeek, () => scene?.peek(picked));
-    feature.listen(
-        window,
-        'mousedown',
-        (event) => {
-            if (!(event instanceof MouseEvent) || signs === null || pictureBox === null) return;
-            const onSign = event.button === 0 && signs.isHold(event.target);
-            const inScreen = event.button === 1 && event.target instanceof Node && pictureBox.closest(having(GAME_CLASS.containersContent))?.contains(event.target) === true;
-            if (!onSign && !inScreen) return;
-            event.preventDefault(); // without the browser's own scroll circle
-            hold.press();
-        },
-        { capture: true },
-    );
-    feature.listen(window, 'mouseup', () => hold.letGo(), { capture: true });
-    feature.listen(window, 'blur', () => hold.cancel());
+    function pressHold(event: Event): void {
+        if (!(event instanceof MouseEvent) || signs === null || pictureBox === null) return;
+        const onSign = event.button === 0 && signs.isHold(event.target);
+        const inScreen = event.button === 1 && event.target instanceof Node && pictureBox.closest(having(GAME_CLASS.containersContent))?.contains(event.target) === true;
+        if (!onSign && !inScreen) return;
+        event.preventDefault(); // without the browser's own scroll circle
+        hold.press();
+    }
     // what the mouse would do here, for its shape (glass_containers.css)
     type MouseShape = 'turn' | 'turning' | 'closer' | 'back' | 'go';
     let mouseShape: MouseShape | null = null;
@@ -605,14 +599,28 @@ startBox('containers-3d', (feature) => {
 
     // the camera drifts with the mouse, wherever it is on the page; not while the containers load (owner 2026-12-21: it lags then, in
     // every look), and after that it eases to the mouse at its next move
-    feature.listen(
-        window,
-        'pointermove',
-        (event) => {
-            if (pictureBox !== null && event instanceof PointerEvent && !loadingAll()) scene?.mouse(event.clientX, event.clientY);
-        },
-        { capture: true },
-    );
+    function drift(event: Event): void {
+        if (pictureBox !== null && event instanceof PointerEvent && !loadingAll()) scene?.mouse(event.clientX, event.clientY);
+    }
+
+    // The window's listeners that only follow the mouse and the window, from the screen opening to the player leaving the containers:
+    // none of them runs in a battle (audit F-125). The key and tab ones above stay on: they keep a press from the game, which is sure
+    // only for a listener that was there before the game's own.
+    let following: readonly (() => void)[] = [];
+    function follow(): void {
+        if (following.length > 0) return;
+        following = [
+            feature.listen(window, 'mousedown', pressHold, { capture: true }),
+            feature.listen(window, 'mouseup', () => hold.letGo(), { capture: true }),
+            feature.listen(window, 'blur', () => hold.cancel()),
+            feature.listen(window, 'pointermove', drift, { capture: true }),
+            feature.listen(window, 'resize', place),
+        ];
+    }
+    function unfollow(): void {
+        for (const stop of following) stop();
+        following = [];
+    }
 
     // the clear layer that takes the mouse, once for each one the game draws
     function takeMouse(box: Element): void {
@@ -785,6 +793,7 @@ startBox('containers-3d', (feature) => {
             return;
         }
         takeMouse(box);
+        follow();
         readView();
         if (starting) {
             waiting();
@@ -849,8 +858,9 @@ startBox('containers-3d', (feature) => {
         place();
     }
 
-    linkContainers({ show: feature.guard(show), pick: feature.guard(pick), leave: feature.guard(leave) });
-    feature.listen(window, 'resize', place);
+    onScreen('containers-box', feature.guard(show));
+    onScreen('containers-kind', feature.guard(pick));
+    onScreen('containers-left', feature.guard(leave));
     // at each press too: a look picked in the settings is read before the screen opens
     feature.listen(window, 'load', readView);
     feature.listen(window, 'pointerdown', readView, { capture: true, passive: true });

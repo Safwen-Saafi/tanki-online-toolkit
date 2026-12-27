@@ -4,6 +4,7 @@
 // IndexedDB, which the extension's scripts in both worlds share with the page. Nothing is shrunk: the browser cannot re-encode a
 // video, so a file is checked (fromFile) and kept as picked. The settings tab saves and removes them; the screens read them.
 
+import { asked, loadingDatabase } from './loading_database';
 import type { KaspLoadingScreenKey } from './loading_screens';
 
 export type KaspLoadingVideoKey = KaspLoadingScreenKey;
@@ -26,34 +27,9 @@ const MAX_SHORT_SIDE = 1080;
 // How long the browser may take to show the first frame before the file counts as one it cannot play.
 const CHECK_MS = 15_000;
 
-function open(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DATABASE, 1);
-        request.onupgradeneeded = () => {
-            if (!request.result.objectStoreNames.contains(STORE)) request.result.createObjectStore(STORE);
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed'));
-    });
-}
-
-function run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-    return open().then(
-        (database) =>
-            new Promise<T>((resolve, reject) => {
-                const transaction = database.transaction(STORE, mode);
-                const request = work(transaction.objectStore(STORE));
-                transaction.oncomplete = () => {
-                    database.close();
-                    resolve(request.result);
-                };
-                transaction.onerror = transaction.onabort = () => {
-                    database.close();
-                    reject(transaction.error ?? request.error ?? new Error('IndexedDB transaction failed'));
-                };
-            }),
-    );
-}
+const database = loadingDatabase(DATABASE, { [STORE]: {} });
+const run = <T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> =>
+    database([STORE], mode, (transaction) => asked(work(transaction.objectStore(STORE))));
 
 function isVideo(value: unknown): value is KaspLoadingVideo {
     if (typeof value !== 'object' || value === null) return false;

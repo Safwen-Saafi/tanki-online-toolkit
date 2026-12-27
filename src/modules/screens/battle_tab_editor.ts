@@ -9,6 +9,8 @@
 // gets them. Nothing of it runs in a battle, and nothing runs while it is closed.
 // It has a feature box (core/box.ts; called feature here, since box is one of its colours), made at load with nothing to start and
 // kept for the window: switched off, the editor closes, as with its close button, and nothing unsaved is saved.
+import { element, isRecord } from '../../dom';
+import { appendNumbers, specColumn, specDecorations } from '../battle/augment_box';
 import { kaspRowLooks, kaspTabRules, TAB_KEYS } from '../battle/battle_tab';
 import { startBox } from '../core/box';
 import { kaspSwitches } from '../core/switches';
@@ -323,7 +325,6 @@ export const kaspTabEditor: KaspTabEditor = (function () {
         readonly box: { readonly at: { readonly x: number; readonly y: number } } & Readonly<Record<KaspLanguageCode, BoxText>>;
     }
 
-    const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
     const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
     const isStyle = (value: unknown): value is Record<string, string> => isRecord(value) && Object.values(value).every((v) => typeof v === 'string');
     const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
@@ -378,13 +379,6 @@ export const kaspTabEditor: KaspTabEditor = (function () {
 
     // ---- drawing the copy ----
 
-    function element(tag: string, className: string, text?: string): HTMLElement {
-        const node = document.createElement(tag);
-        node.className = className;
-        if (text !== undefined) node.textContent = text;
-        return node;
-    }
-
     function button(className: string, text: string): HTMLButtonElement {
         const made = document.createElement('button');
         made.type = 'button';
@@ -427,47 +421,21 @@ export const kaspTabEditor: KaspTabEditor = (function () {
     }
 
     // The augment box, as augments.ts draws the battle tab's: the garage box's classes, sized by battle_tab.css.
-    const NUMBER_PATTERN = /([<>≤≥]?[+\-−]?\d+(?:[.,]\d+)?%?)/;
     const MARKER_PATTERN = /\{[a-z_]+(?:\|([^{}|]*))?\}/g;
-    const FRAME_RANKS: ReadonlySet<string> = new Set(['rare', 'epic', 'legendary', 'exotic']);
-    const CONTAINER_RANKS: ReadonlySet<string> = new Set(['rare', 'epic', 'legendary']);
-
-    function icon(className: string, path: string): HTMLImageElement {
-        const image = document.createElement('img');
-        image.className = className;
-        image.alt = '';
-        image.src = chrome.runtime.getURL(`icons/${path}`);
-        return image;
-    }
+    // the effect markers as their names only
+    const fillLine = (item: HTMLElement, line: string): void =>
+        appendNumbers(item, line.replace(MARKER_PATTERN, (_whole, name: string | undefined) => name ?? ''));
 
     function buildBox(file: CopyFile, language: KaspLanguageCode): HTMLElement {
         const text = file.box[language];
         const box = element('div', 'kasp-spec-tooltip kasp-tab-editor-box');
         box.style.left = `${file.box.at.x}px`;
         box.style.top = `${file.box.at.y}px`;
-        const rarity = text.rarity;
-        if (rarity !== null && FRAME_RANKS.has(rarity)) box.append(icon('kasp-spec-corner-start', `corners/corner_${rarity}.svg`), icon('kasp-spec-corner-end', `corners/corner_${rarity}.svg`));
-        if (rarity !== null && CONTAINER_RANKS.has(rarity)) box.append(icon('kasp-spec-container', `containers/${rarity}_container.svg`));
-        box.dataset['rarity'] = rarity ?? '';
-        box.append(element('div', 'kasp-spec-name', text.name));
+        box.dataset['rarity'] = text.rarity ?? '';
+        box.append(...specDecorations(text.rarity), element('div', 'kasp-spec-name', text.name));
         const columns = element('div', 'kasp-spec-columns');
         const column = (kind: 'positive' | 'negative', heading: string, lines: readonly string[]): void => {
-            if (lines.length === 0) return;
-            const col = element('div', `kasp-spec-col kasp-spec-${kind}`);
-            const title = element('div', 'kasp-spec-heading');
-            title.append(icon('kasp-spec-sign', kind === 'positive' ? 'corners/advantages.svg' : 'corners/disadvantages.svg'), heading);
-            const list = element('ul', 'kasp-spec-lines');
-            for (const line of lines) {
-                const item = element('li', 'kasp-spec-line');
-                // the effect markers as their names only; the numbers marked as the real box marks them
-                line.replace(MARKER_PATTERN, (_whole, name: string | undefined) => name ?? '').split(NUMBER_PATTERN).forEach((part, index) => {
-                    if (part === '') return;
-                    item.append(index % 2 === 1 ? element('span', 'kasp-spec-num', part) : document.createTextNode(part));
-                });
-                list.append(item);
-            }
-            col.append(title, list);
-            columns.append(col);
+            if (lines.length > 0) columns.append(specColumn(kind, heading, lines, fillLine));
         };
         column('positive', TEXT.advantages[language], text.advantages);
         column('negative', TEXT.disadvantages[language], text.disadvantages);

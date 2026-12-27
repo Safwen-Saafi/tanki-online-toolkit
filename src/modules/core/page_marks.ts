@@ -16,50 +16,53 @@
 import { CONTAINER_KINDS, colouredKey, tabKeyCount } from '../../container_kinds';
 import type { ContainerKind } from '../../container_kinds';
 import { GAME_CLASS, having } from '../../game_classes';
-import type { KaspLobbyCombos } from '../lobby/lobby_combos';
 
 // The game empties the page's console functions when it runs; this file starts before it, so the real one is kept.
 const error = console.error.bind(console);
 
-// The lobby's Combos window (lobby_combos.ts), handed over once it is made: this file starts first and that one last, so it cannot import it.
-let lobbyCombos: KaspLobbyCombos | undefined;
-export function linkLobbyCombos(combos: KaspLobbyCombos): void {
-    lobbyCombos = combos;
+// What a feature can follow of the game's screens (audit F-125), and what its action is told. An action runs at each change only, inside
+// the one check a frame below, so in the very frame the marks on <html> change.
+interface ScreenParts {
+    // the garage's lit tab, as data-kasp-garage-tab says it; null without that mark
+    'garage-tab': [tab: string | null];
+    // the garage's box while its main screen shows, told again when the game draws it anew; null when it does not show
+    'garage-main': [box: Element | null];
+    // the lobby's bottom bar, told again when the game draws it anew; null without one
+    'lobby-bar': [bar: Element | null];
+    // the lobby went: a battle, the garage, any other screen
+    'lobby-gone': [];
+    // the lobby calls the player: the game greyed PLAY (a group's member, a search, debt), or a search for a battle started
+    'called-away': [];
+    // the Containers screen's picture box while that screen is on the page, null when it is not
+    'containers-box': [box: Element | null];
+    // the picked kind of container, each time it changes
+    'containers-kind': [kind: ContainerKind];
+    // the player left the containers. The game draws the Containers screen, the possible rewards window and the opening of a container
+    // in turn in one box of its own (read in its code, build main.3c2ed6ee), so only that box going off the page is leaving.
+    'containers-left': [];
+    // the garage's floor: true when a battle hides it, false when the battle ends or the garage opens over it, in the very frame
+    // styles/showroom.css hides or shows it by the same marks
+    'floor-hidden': [hidden: boolean];
 }
-
-// The garage main screen's Paints and Combos buttons (garage_buttons.ts, build-plan 38), handed over the same way: they get the
-// garage's box while the main screen shows, null when it does not.
-let garageButtons: ((mainBox: Element | null) => void) | undefined;
-export function linkGarageButtons(show: (mainBox: Element | null) => void): void {
-    garageButtons = show;
+type Follower<P extends keyof ScreenParts> = (...now: ScreenParts[P]) => void;
+const followers: { readonly [P in keyof ScreenParts]: Follower<P>[] } = {
+    'garage-tab': [],
+    'garage-main': [],
+    'lobby-bar': [],
+    'lobby-gone': [],
+    'called-away': [],
+    'containers-box': [],
+    'containers-kind': [],
+    'containers-left': [],
+    'floor-hidden': [],
+};
+// The features start after this file, so they ask here. Two that follow the same part are told in the order they asked: the order of
+// src/page.ts.
+export function onScreen<P extends keyof ScreenParts>(part: P, action: Follower<P>): void {
+    followers[part].push(action);
 }
-
-// The numbers on the garage's tiles in a battle (battle_tiles.ts, build-plan 49d), handed over the same way: told each change of the
-// garage's lit tab.
-let battleTiles: ((tab: string | null) => void) | undefined;
-export function linkBattleTiles(seen: (tab: string | null) => void): void {
-    battleTiles = seen;
-}
-
-// The Containers screen's 3D (containers_3d_loader.ts, build-plan 47b), handed over the same way. show: the screen's picture box while
-// that screen is on the page, null when it is not. pick: the picked kind, each time it changes. leave: the player left the containers.
-// The game draws the Containers screen, the possible rewards window and the opening of a container in turn in one box of its own (read
-// in its code, build main.3c2ed6ee), so only that box going off the page is leaving.
-interface ContainersLink {
-    readonly pick: (kind: ContainerKind) => void;
-    readonly show: (box: Element | null) => void;
-    readonly leave: () => void;
-}
-let containers3d: ContainersLink | undefined;
-export function linkContainers(link: ContainersLink): void {
-    containers3d = link;
-}
-
-// The garage's floor (showroom.ts, battle performance 2026-12-26), handed over the same way: told true when a battle hides it, and
-// false when the battle ends or the garage opens over it, in the very frame styles/showroom.css hides or shows it by the same marks.
-let garageFloor: ((away: boolean) => void) | undefined;
-export function linkGarageFloor(seen: (away: boolean) => void): void {
-    garageFloor = seen;
+function tell<P extends keyof ScreenParts>(part: P, ...now: ScreenParts[P]): void {
+    for (const action of followers[part]) action(...now);
 }
 
 (function () {
@@ -243,34 +246,22 @@ export function linkGarageFloor(seen: (away: boolean) => void): void {
         now[name] = value;
         if (value === null) root.removeAttribute(name);
         else root.setAttribute(name, value);
-        // the garage's Combos screen (build-plan 31b) closes when the lit tab leaves it: another tab, the main screen, no garage
-        if (name === 'data-kasp-garage-tab') {
-            window.__kaspCombosTab?.seen(value);
-            battleTiles?.(value);
-        }
-        // the lobby's Combos window (31c) closes when the lobby goes (a battle, the garage, any other screen): only its back arrow
-        // closes it on the lobby itself
-        if (name === 'data-kasp-at-play' && value === null) lobbyCombos?.close();
-        // ... and goes back to the main lobby when the player accepts an invite (owner 2026-12-19): the game greys PLAY for a group
-        // member at once (seen live: about a third of a second after the invite's Yes, a click or its key), and Decline changes nothing.
-        // The window hides PLAY, so no search of the player's own greys it while the window is open.
-        // Already in a group, PLAY is grey before the window opens: the leader's search starting takes it back to the main lobby
-        // (owner 2026-12-19; seen live: data-kasp-at-search comes on for the members too).
-        if ((name === 'data-kasp-play-off' || name === 'data-kasp-at-search') && value !== null) lobbyCombos?.leave();
+        if (name === 'data-kasp-garage-tab') tell('garage-tab', value);
+        if (name === 'data-kasp-at-play' && value === null) tell('lobby-gone');
+        if ((name === 'data-kasp-play-off' || name === 'data-kasp-at-search') && value !== null) tell('called-away');
     }
     const mark = (name: string, on: boolean): void => note(name, on ? '' : null);
 
     // It runs in battles too (owner 2026-11-26): stopped there, the lobby came back from a battle without its marks (the game's plain
     // lobby for a moment); in a battle it costs a few live lists' answers a frame.
-    // the lobby's bottom bar: lobby_combos.ts puts its button in it each time the game draws it anew (build-plan 31c)
     const footers = document.getElementsByClassName(GAME_CLASS.footer);
     let footerSeen: Element | undefined;
-    // the Containers screen's picture box: a new one, or none, goes to the 3D containers
     const cnPictures = live(GAME_CLASS.containersPictures);
     let cnPicturesSeen: Element | undefined;
     let cnHome: Element | null = null;
     let kindSeen: ContainerKind | null = null;
     let floorAway = false;
+    let mainBoxSeen: Element | undefined;
 
     // The next frame is asked for first: an error in one check does not stop the marks. It is said once, not on every frame.
     let failed = false;
@@ -287,7 +278,7 @@ export function linkGarageFloor(seen: (away: boolean) => void): void {
     function check(): void {
         if (footers[0] !== footerSeen) {
             footerSeen = footers[0];
-            lobbyCombos?.footer(footerSeen ?? null);
+            tell('lobby-bar', footerSeen ?? null);
         }
         const atPlay = on(play);
         const atSearch = on(search);
@@ -300,16 +291,16 @@ export function linkGarageFloor(seen: (away: boolean) => void): void {
         note('data-kasp-container-kind', kind);
         if (kind !== null && kind !== kindSeen) {
             kindSeen = kind;
-            containers3d?.pick(kind);
+            tell('containers-kind', kind);
         }
         if (cnPictures[0] !== cnPicturesSeen) {
             cnPicturesSeen = cnPictures[0];
             if (cnPicturesSeen !== undefined) cnHome = cnPicturesSeen.closest(having(GAME_CLASS.containersContent))?.parentElement ?? cnPicturesSeen;
-            containers3d?.show(cnPicturesSeen ?? null);
+            tell('containers-box', cnPicturesSeen ?? null);
         }
         if (cnHome !== null && !cnHome.isConnected) {
             cnHome = null;
-            containers3d?.leave();
+            tell('containers-left');
             // the possible rewards kept in memory are forgotten: the next visit asks the server again (owner 2026-12-20)
             window.__kaspRewardsForget?.();
         }
@@ -333,7 +324,7 @@ export function linkGarageFloor(seen: (away: boolean) => void): void {
         mark('data-kasp-at-garage', atGarage);
         if ((atBattle && !atGarage) !== floorAway) {
             floorAway = !floorAway;
-            garageFloor?.(floorAway);
+            tell('floor-hidden', floorAway);
         }
         const atPaints = atGarage && on(paints);
         const atGrenades = atGarage && on(grenades);
@@ -347,11 +338,11 @@ export function linkGarageFloor(seen: (away: boolean) => void): void {
         mark('data-kasp-at-drones', atDrones);
         const tab = garageTab(box);
         note('data-kasp-garage-tab', tab);
-        // a new main screen box, or none: the buttons follow it (a box drawn anew while the tab stays "main" changes no mark)
+        // a new main screen box, or none (a box drawn anew while the tab stays "main" changes no mark)
         const mainBox = tab === 'main' ? box : undefined;
-        if (mainBox !== buttonsBox) {
-            buttonsBox = mainBox;
-            garageButtons?.(mainBox ?? null);
+        if (mainBox !== mainBoxSeen) {
+            mainBoxSeen = mainBox;
+            tell('garage-main', mainBox ?? null);
         }
         mark('data-kasp-at-item', atItem(tab, atGarage, atPaints || atGrenades || atProtection || atSupplies || atDrones));
     }
@@ -363,8 +354,6 @@ export function linkGarageFloor(seen: (away: boolean) => void): void {
     // tab; owner 2026-12-19, the same flash before those lists), the mark stays while the Turrets or Hulls screen's own column is
     // still the one on the page, and goes as soon as it is gone, another screen's mark is on (in case the game kept the column for
     // the next screen), or the main screen, the Combos screen or no garage shows.
-    let buttonsBox: Element | undefined;
-
     let itemColumn: Element | undefined;
     function atItem(tab: string | null, atGarage: boolean, otherScreen: boolean): boolean {
         if (tab === '0' || tab === '1') {

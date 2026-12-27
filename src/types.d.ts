@@ -288,11 +288,6 @@ interface KaspLobby {
     // are removed from the model itself. The look's tag says which pieces, for the name the made model is saved under.
     readonly removesPart: (name: string) => boolean;
     readonly removedTag: () => string;
-    // The tuning panel's console hook (46a): a whole look to run from the next frame, or "game" for the game's own light, and a camera
-    // pose (seven numbers); nothing else calls it. The presets and the camera, read only, for the panel.
-    readonly tune: (next: unknown, pose?: unknown) => string;
-    readonly looks: unknown;
-    readonly pose: unknown;
     // Called by the game's drone system as the last thing of its own update (26c).
     readonly drone: (system: unknown) => void;
     // The lobby equip show (31c2): lobby_combos.ts hands it the equip when a combo is equipped from the lobby's Combos window; the
@@ -512,16 +507,18 @@ interface Window {
     // defined by the aim dot element when it is made.
     __kaspAimTextures?: unknown[];
     __kaspAimHit?: (kind: 0 | 1 | 2) => void;
+    // The damage total (39, src/damage_total.ts), made by patchDamageTotal and called by the game's edited number code; and whether the
+    // battle is a team one, written by the game's edited scoreboard updates (for the assist mark).
+    __kaspDamage?: import('./damage_total').DamageTotal;
+    __kaspTeam?: boolean;
     // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
-    // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows; and
-    // page_marks.ts, which tells it each change of the lit garage tab.
+    // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows.
     __kaspCombosTab?: {
         readonly label: () => string;
         // categories: how many game categories the bar's list holds (our tab comes right after them)
         readonly index: (game: number, category: unknown, categories: number) => number;
         readonly title: (category: unknown) => string;
         readonly shows: (category: unknown) => boolean;
-        readonly seen: (tab: string | null) => void;
     };
     // Called by the game each time it draws a garage tile, with the tile and its item's id (49d, patchGarageTiles, battle_tiles.ts).
     __kaspGarageTile?: (tile: Element, id: string) => void;
@@ -571,9 +568,11 @@ interface Window {
     __kaspChatTo?: () => string | null;
     __kaspChatHide?: (uid: unknown, mode: unknown) => boolean;
     __kaspChatView?: (display: unknown, redraw: unknown) => void;
-    // MAIN world only (build-plan 24): the time (ms) until which the next shop success dialog is skipped, set by the patched showcase
-    // card click and used up by the dialog's mount; and the two functions the patched dialog calls when it draws and when it mounts.
-    __kaspShopSkipUntil?: number;
+    // MAIN world only (build-plan 24): the patched showcase card click gives its card and the name of the card's id function; the
+    // patched "goods purchased" answer gives the id that was bought (the clicked one: its success dialog is skipped); and the two
+    // functions the patched dialog calls when it draws and when it mounts.
+    __kaspShopClicked?: (card: Readonly<Record<string, unknown>>, idGetter: string) => void;
+    __kaspShopBought?: (id: unknown) => void;
     __kaspShopHide?: (dialog: object) => boolean;
     __kaspShopMounted?: (dialog: object, close: () => void) => void;
     // MAIN world only, defined by src/modules/screens/shop_quick_buy.ts: called by each showcase card the game mounts (adds the Buy all button),

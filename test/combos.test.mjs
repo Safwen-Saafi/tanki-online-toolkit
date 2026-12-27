@@ -107,6 +107,17 @@ test('an equip given protections takes the others off and puts these on, one wor
     assert.equal(report.ok, true, JSON.stringify(report));
 });
 
+test('an equip that comes while the game searches for a battle sends nothing and says so', async () => {
+    save(combo());
+    const { documentElement } = globalThis.document;
+    const { hasAttribute } = documentElement;
+    documentElement.hasAttribute = (name) => name === 'data-kasp-at-search';
+    const report = await service.equip('one');
+    documentElement.hasAttribute = hasAttribute;
+    assert.deepEqual([report.ok, report.reason], [false, 'searching']);
+    assert.deepEqual(sent, []);
+});
+
 test('saving what is worn saves no protections', async () => {
     const done = await service.save();
     assert.equal(done.ok, true);

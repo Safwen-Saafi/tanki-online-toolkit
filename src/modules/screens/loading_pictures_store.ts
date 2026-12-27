@@ -3,6 +3,7 @@
 // (far too many for localStorage). Two stores under the same keys: `pictures` holds the full picture, `thumbs` its small copy, so
 // the settings strip reads only the small copies and a loading screen reads one full picture at a time, never the whole list.
 // The page and the game share this origin's databases, so a value read back is checked before anything uses it.
+import { asked, loadingDatabase } from './loading_database';
 
 export const MAX_LOADING_PICTURES = 150;
 
@@ -15,59 +16,7 @@ const DATABASE = 'kasp-loading-pictures';
 const PICTURES = 'pictures';
 const THUMBS = 'thumbs';
 
-function open(): Promise<IDBDatabase> {
-    return new Promise((resolve, reject) => {
-        const request = indexedDB.open(DATABASE, 1);
-        request.onupgradeneeded = () => {
-            const database = request.result;
-            if (!database.objectStoreNames.contains(PICTURES)) database.createObjectStore(PICTURES, { autoIncrement: true });
-            if (!database.objectStoreNames.contains(THUMBS)) database.createObjectStore(THUMBS);
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('IndexedDB open failed'));
-    });
-}
-
-// Runs work in one transaction over the named stores and gives its answer once the transaction is done (so a write is saved).
-function run<T>(stores: string[], mode: IDBTransactionMode, work: (transaction: IDBTransaction) => Promise<T> | T): Promise<T> {
-    return open().then(
-        (database) =>
-            new Promise<T>((resolve, reject) => {
-                const transaction = database.transaction(stores, mode);
-                let answer: T;
-                let failed: unknown = null;
-                transaction.oncomplete = () => {
-                    database.close();
-                    if (failed === null) resolve(answer);
-                    else reject(failed);
-                };
-                transaction.onerror = () => {
-                    database.close();
-                    reject(transaction.error ?? new Error('IndexedDB transaction failed'));
-                };
-                transaction.onabort = () => {
-                    database.close();
-                    reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
-                };
-                Promise.resolve(work(transaction)).then(
-                    (value) => {
-                        answer = value;
-                    },
-                    (error: unknown) => {
-                        failed = error;
-                        transaction.abort();
-                    },
-                );
-            }),
-    );
-}
-
-function asked<T>(request: IDBRequest<T>): Promise<T> {
-    return new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed'));
-    });
-}
+const run = loadingDatabase(DATABASE, { [PICTURES]: { autoIncrement: true }, [THUMBS]: {} });
 
 const isKey = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value > 0;
 

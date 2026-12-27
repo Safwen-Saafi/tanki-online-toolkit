@@ -4,7 +4,7 @@
 // INVISIBLE, so its click is the game's own (pick that category, open its screen): the game unmounts the screen before, draws its
 // garage frame with nothing in it, lights our tab, keeps the tank shown, and leaves it by its own tab change, Q, E or back arrow.
 // window.__kaspCombosTab (here) answers the game for that category: its tab name, the tab to light, the screen title, whether the
-// tank shows. This script only puts our column and cards in the empty frame while our tab is lit (page_marks.ts tells it, seen, each
+// tank shows. This script only puts our column and cards in the empty frame while our tab is lit (page_marks.ts tells it each
 // time the lit garage tab changes) and takes them away when it is not: small cards along the bottom (the first one saves what is
 // worn), a click picks one, the left column shows that combo whole (each part's name and picture read live from the game, a part no
 // longer owned dimmed), and its Equip button puts it on through the combo service (combos.ts). <html> carries data-kasp-combos
@@ -18,6 +18,7 @@
 // our screen closes; the tab stays in the game's bar with no name, and opening it shows the game's empty category.
 import { GAME_CLASS } from '../../game_classes';
 import { startBox } from '../core/box';
+import { onScreen } from '../core/page_marks';
 import { clickTick, goesAlone, startingTicks } from './battle_protections';
 import { kaspComboAnim } from './combo_anim';
 import { comboParts, el, russian } from './combo_parts';
@@ -280,12 +281,15 @@ startBox('combos-screen', (feature) => {
         title: feature.hook((category: unknown) => (isOurs(category) ? say('tab') : ''), () => ''),
         // the 3D tank stays shown on our screen, as on Turrets
         shows: feature.hook((category: unknown) => isOurs(category), () => false),
-        // page_marks.ts: the garage's lit tab now (its place, 'main', or null with no garage)
-        seen: feature.guard((tab: string | null) => {
+    };
+    // another tab, the main screen or no garage closes it
+    onScreen(
+        'garage-tab',
+        feature.guard((tab: string | null) => {
             if (tab !== null && ourPlace >= 0 && tab === String(ourPlace)) open();
             else close();
         }),
-    };
+    );
     // switched off: our screen closes (the box has taken its window listeners off)
     feature.onOff(close);
 

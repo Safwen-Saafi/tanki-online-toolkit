@@ -240,6 +240,25 @@ test("the start screen's video is let go in a battle too, and is there again aft
     assert.deepEqual([video.src, video.loads.at(-1)], ['blob:mine', 'blob:mine']);
 });
 
+// Audit 2026-12-26, F-109: it was ready once, so its rule hides the game's own picture; without this the screen would stay empty.
+test("a video that fails when it is loaded again after a battle gives its screen back to the game's own picture", (t) => {
+    const said = t.mock.method(console, 'warn', () => {});
+    const freed = t.mock.method(URL, 'revokeObjectURL', () => {});
+    const rule = () => document.documentElement.children.find((one) => one.id === 'kasp-loading-videos').textContent;
+    inBattle(true);
+    mock.timers.tick(5000);
+    assert.match(rule(), /background: none/, "its rule stays in the battle, over the game's picture");
+    inBattle(false);
+    assert.equal(video.src, 'blob:mine');
+    video.dispatchEvent(new Event('error'));
+    assert.equal(rule(), '');
+    assert.deepEqual(freed.mock.calls.map((call) => call.arguments), [['blob:mine']]);
+    assert.equal(said.mock.callCount(), 1);
+    openScreen();
+    say('battle open');
+    assert.deepEqual(screen.children, [], 'neither the video nor its still');
+});
+
 test("the small screen's video stays ready in a battle: the garage opens it there", async () => {
     globalThis.videoKey = 'plain';
     await start();

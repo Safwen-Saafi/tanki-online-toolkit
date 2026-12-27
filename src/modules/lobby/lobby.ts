@@ -48,8 +48,8 @@ startBox('lobby', (feature) => {
         readonly turn: number;
         readonly lens: number;
     }
-    // the owner's camera; only a tuning panel's camera bar changes it (the tune hook, build-plan 46a)
-    let POSE: Pose = { near: 130, orbit: 26, left: 24, up: 20, aim: -40, turn: 32, lens: 66 };
+    // the owner's camera
+    const POSE: Pose = { near: 130, orbit: 26, left: 24, up: 20, aim: -40, turn: 32, lens: 66 };
     // The battle search moment (26d step 9, lobby_search.ts exports kaspSearch): while the game searches, the camera glides to
     // this closer, lower "ready" shot and holds still there (owner 2026-11-24: no sway, no mouse follow, no breathing; the tank turned
     // to face the player, faceTime seconds to turn); the hangar on alert: the key light dimmer, the fill dimmer, the ring lamps turning
@@ -357,8 +357,8 @@ startBox('lobby', (feature) => {
         const breath = readVector(bag(s.system, n.wobble), n);
         const wobble = breath.x === 0 && breath.y === 0 && breath.z === 0 ? WOBBLE_START : breath;
         // while the game searches the breathing is held still (owner 2026-11-24): ours takes the game's own away
-        const more = gameOwn ? 0 : lerp(look.light.breathing - 1, -1, searchFx.still);
-        const follow = gameOwn ? 0 : look.light.follow * (1 - searchFx.still);
+        const more = lerp(look.light.breathing - 1, -1, searchFx.still);
+        const follow = look.light.follow * (1 - searchFx.still);
         const { c, t } = searchShot(s);
         writeVector(bag(s.system, n.cam), n, {
             x: c.x + w.rightX * mouse.eased.x * follow + more * wobble.x,
@@ -370,7 +370,7 @@ startBox('lobby', (feature) => {
         // With the picture pass's look the key and fill come from the hour table (26f1). Without it: the key light comes from keySide
         // degrees round from the camera's side and keyHeight degrees up, swinging slowly; the game copies the system's light direction
         // into its key light every frame. On the New Year 2027 square the light is the game's own too (46a step 2b).
-        const ownLight = gameOwn || (passScene !== null && passScene.square !== null);
+        const ownLight = passScene !== null && passScene.square !== null;
         if (ownLight) {
             const g = s.record;
             writeVector(bag(s.system, n.lightDir), n, g.lightDir);
@@ -817,17 +817,13 @@ startBox('lobby', (feature) => {
     // them, the stars and the moon, the night floor into the road, the sunbeams and halo hidden. Each look is the probe's preset in its
     // group shape (merged over the probe's defaults); the player picks one in the settings (kasp_lobby_look, read at start).
     // The looks' types and presets are in lobby_presets.ts (F-85); its table, checked at the top of this file.
-    const LOOKS: Readonly<Record<KaspLobbyLookName, LobbyLook>> = presets;
     const lookName: KaspLobbyLookName = (() => {
         const saved = window.__kaspPage?.choice('kasp_lobby_look') ?? null;
         return (kaspLobbyLooks.find((l) => l.value === saved) ?? kaspLobbyLooks[0]).value;
     })();
-    // The running look. Only the tuning panel changes it (tune, below, from the console; build-plan 46a): every other read takes it fresh.
-    let look: LobbyLook = LOOKS[lookName];
-    // The graphics programs the picked look draws, and when they are built (a tuned look builds what it adds as it is drawn).
+    const look: LobbyLook = presets[lookName];
+    // The graphics programs the picked look draws, and when they are built.
     const lookPrograms = kaspLobbyPrograms[lookName];
-    // The tuning panel's "game's own": the game's own light, shadows, lamps and breathing, and no pass (the camera stays ours).
-    let gameOwn = false;
     // How dark it is at the look's hour (0 by day, 1 at night): the hangar's painted sunbeams left, turned round.
     const nightAmount = (): number => (look.night === null ? 0 : Math.max(0, Math.min(1, 1 - timeState(look.time.hour).beams)));
 
@@ -2857,13 +2853,8 @@ startBox('lobby', (feature) => {
         sound.next = now + F.every * 1000 * (0.8 + 0.4 * Math.random());
     }
     let unlocked = false;
-    // The sounds' listeners and their half-second tick, set up once: at start when the look has sounds, or when the tuning panel
-    // gives the look its first one.
-    let soundsSet = false;
-    const lookHasSounds = (): boolean => wantedLoops().length > 0 || (look.rain !== null && look.rain.volume > 0);
-    function setUpSounds(): void {
-        if (soundsSet) return;
-        soundsSet = true;
+    // The sounds' listeners and their half-second tick, only for a look that has sounds.
+    if (wantedLoops().length > 0 || (look.rain !== null && look.rain.volume > 0)) {
         let unlockOff: Array<() => void> = [];
         const unlock = (): void => {
             unlocked = true;
@@ -2876,52 +2867,6 @@ startBox('lobby', (feature) => {
         // Mute when away follows the window's focus at once, not at the next half-second tick
         feature.listen(window, 'blur', applySounds);
         feature.listen(window, 'focus', applySounds);
-    }
-    if (lookHasSounds()) setUpSounds();
-
-    // The tuning panels' hook (build-plan 46a): from the console, the normal hangar's panel (blueprint/reference/lobby-tune-panel.js;
-    // the 2027 square's built-in panel used it too, archived in blueprint/reference/lobby-2027-panel.ts) hand over a whole look (every group, in this file's shape) and it runs from
-    // the next frame, or "game" for the game's own light and no pass. The sounds start again when the new look wants other sounds (a new sound context loads what it wants;
-    // a changed volume alone is picked up by the sounds' own half-second tick, so a slider never cuts them), the shadows and the
-    // hidden parts are written again. A look the panel gets wrong at most stops the look, as a broken game build does.
-    function tune(next: unknown, pose?: unknown): string {
-        const n = names;
-        const s = scene;
-        // the camera bar: the seven numbers of a pose, the scene's camera worked out again and the tank turned to it
-        if (isObject(pose)) {
-            const keys: ReadonlyArray<keyof Pose> = ['near', 'orbit', 'left', 'up', 'aim', 'turn', 'lens'];
-            if (keys.some((k) => typeof pose[k] !== 'number' || !Number.isFinite(pose[k]))) return 'not a pose';
-            POSE = Object.freeze(Object.fromEntries(keys.map((k) => [k, pose[k]]))) as unknown as Pose;
-            if (s !== null && n !== null) {
-                scene = { ...s, want: computeCamera(s.record, POSE) };
-                bag(bag(s.system, n.platform), n.rotation)[n.z] = Math.atan2(-scene.want.faceX, scene.want.faceY) + POSE.turn * DEG;
-            }
-        }
-        if (next === undefined) return 'ok';
-        if (next === 'game') {
-            gameOwn = true;
-            if (s !== null && n !== null) {
-                showHidden();
-                s.renderer[n.shadow] = s.rendererRecord.shadowObject;
-                setSharpness(s, n, s.rendererRecord.sharpness);
-            }
-            return 'game';
-        }
-        if (!isObject(next) || Object.keys(LOOKS[lookName]).some((k) => !(k in next)) || !isObject(next.light) || !isObject(next.time)) return 'not a look';
-        const soundsOf = (): string => wantedLoops().join() + (look.rain !== null && look.rain.volume > 0 ? '+rain' : '');
-        const soundsWere = soundsOf();
-        look = next as unknown as LobbyLook;
-        gameOwn = false;
-        if (s !== null && n !== null) {
-            writeShadows(s, n);
-            if (passScene !== null) startPass(s, n);
-        }
-        if (sound.ctx !== null && soundsOf() !== soundsWere) {
-            sound.ctx.close().catch(() => {});
-            Object.assign(sound, { ctx: null, state: 'none', loops: new Map(), dog: null, dogBus: null, rain: null, firePanner: null, next: 0 });
-        }
-        if (lookHasSounds()) setUpSounds();
-        return 'ok';
     }
 
     // The snow's wind of this moment (26j): the wind, a slow breeze (never below a third of it), and the snow gusts, added up into the
@@ -4434,7 +4379,7 @@ startBox('lobby', (feature) => {
         const n = names;
         const s = scene;
         const ps = passScene;
-        if (n === null || n.pass === undefined || s === null || ps === null || passBroken || broken || gameOwn) return;
+        if (n === null || n.pass === undefined || s === null || ps === null || passBroken || broken) return;
         mark('first picture');
         // the hangar not in the scene yet: the game's picture as it is. Our stages painted the outside's colours over it, a dark blue
         // background until the hangar was found (guarded for the 2027 square's looks only until 2026-12-23). A square look also waits
@@ -4539,14 +4484,6 @@ startBox('lobby', (feature) => {
         removesPart,
         removedTag,
         frame: feature.guard(frame),
-        tune: feature.hook(tune, () => 'off'),
-        // for the tuning panel: every look's preset (each group's shape) and the camera
-        get looks() {
-            return LOOKS;
-        },
-        get pose() {
-            return POSE;
-        },
         drone: feature.guard((system: unknown): void => droneApi?.drone(system)),
         // off or broken: the equip goes out at once, with no show (the game's own answer)
         equipShow: feature.hook(startShow, (equip: () => Promise<KaspComboReport>) => equip()),
@@ -4571,7 +4508,7 @@ startBox('lobby', (feature) => {
                 hangarModel: standard !== null ? 'ready' : standardState,
                 rings: standard === null ? null : standard.rings,
                 equipSizes: sizeInfo,
-                look: gameOwn ? 'game' : look === LOOKS[lookName] ? lookName : lookName + ' (tuned)',
+                look: lookName,
                 loading: { ...loading },
                 pictures: [...picturesMade],
                 nightPictures: nightPics !== null ? `ready in ${nightMs} ms` : nightState,

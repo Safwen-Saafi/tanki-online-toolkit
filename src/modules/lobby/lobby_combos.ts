@@ -21,19 +21,15 @@ import { startBox } from '../core/box';
 import { comboParts, el } from '../garage/combo_parts';
 import type { CodeNote, Words } from '../garage/combo_parts';
 import { kaspComboService } from '../garage/combos';
-import { linkLobbyCombos as linkToMarks } from '../core/page_marks';
-import { chatBox, kaspDock, linkLobbyCombos as linkToDock, typeInto } from './lobby_ui';
+import { onScreen } from '../core/page_marks';
+import { chatBox, kaspDock, linkLobbyCombos, typeInto } from './lobby_ui';
 import type { KaspCombo, KaspComboCodeAdd, KaspComboImport } from '../garage/combos';
 
 export interface KaspLobbyCombos {
     readonly open: () => void;
     readonly close: () => void;
-    // the way back to the main lobby, as its back arrow: the dock's closing animation (page_marks.ts: an accepted invite)
-    readonly leave: () => void;
     readonly isOpen: () => boolean;
     readonly closer: HTMLButtonElement;
-    // page_marks.ts: the lobby's bottom bar drawn anew (null: none), so the window's button goes back into it
-    readonly footer: (bar: Element | null) => void;
 }
 
 startBox('lobby-combos', (feature) => {
@@ -625,16 +621,21 @@ startBox('lobby-combos', (feature) => {
         document.documentElement.removeAttribute(ON_MARK);
     });
 
-    // open, leave and footer come from page_marks.ts and the dock: guarded; close and isOpen stay plain, so the dock can always close it
+    // open comes from the dock: guarded; close and isOpen stay plain, so the dock can always close it
     const combosWindow: KaspLobbyCombos = {
         open: feature.guard(open),
         close,
-        leave: feature.guard(leave),
         isOpen,
         closer,
-        footer: feature.guard(footer),
     };
-    linkToMarks(combosWindow);
-    linkToDock(combosWindow);
+    linkLobbyCombos(combosWindow);
+    onScreen('lobby-bar', feature.guard(footer));
+    // the window closes when the lobby goes: only its back arrow closes it on the lobby itself
+    onScreen('lobby-gone', feature.guard(close));
+    // ... and goes back to the main lobby when the player accepts an invite (owner 2026-12-19): the game greys PLAY for a group member
+    // at once (seen live: about a third of a second after the invite's Yes, a click or its key), and Decline changes nothing. The
+    // window hides PLAY, so no search of the player's own greys it while the window is open. Already in a group, PLAY is grey before
+    // the window opens: the leader's search starting takes it back to the main lobby (seen live: the members see the search too).
+    onScreen('called-away', feature.guard(leave));
     document.documentElement.setAttribute(ON_MARK, '');
 });

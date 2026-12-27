@@ -8,6 +8,7 @@
 // preview, the big clip and the colours editor go. The tab button (the injector's) stays; opened after that, it shows an empty
 // panel until a reload, and closing settings no longer reloads for a start-up switch.
 import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture, DAMAGE_HEAT_FALLBACK, DAMAGE_HEAT_IDS, damageHeatPicture } from '../../aim_marks';
+import { element } from '../../dom';
 import { GAME_CLASS } from '../../game_classes';
 import { CARD_EFFECT_FALLBACK, CARD_EFFECT_IDS, CARD_EFFECT_KEY } from '../../card_effects';
 import { CONTAINERS_LOOK_FALLBACK, CONTAINERS_LOOK_KEY, JOIN_CARDS_KEY, LIGHT_CONTAINERS_KEY } from '../../container_kinds';
@@ -1165,13 +1166,6 @@ startBox('settings-tab', (feature) => {
         for (const [key, value] of picturesAtStart) if (kaspSwitches.getChoice(key) !== value) return true;
         for (const [key, value] of palettesAtStart) if (kaspSwitches.getChoice(key) !== value) return true;
         return false;
-    }
-
-    function element(tag: string, className: string, text?: string): HTMLElement {
-        const node = document.createElement(tag);
-        node.className = className;
-        if (text !== undefined) node.textContent = text;
-        return node;
     }
 
     // Space and Enter do what a click does, as on a real switch or button.

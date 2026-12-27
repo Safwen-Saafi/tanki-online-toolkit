@@ -11,7 +11,7 @@ import { ROOT } from './page.mjs';
 
 const STANDS = {
     box: 'export const startBox = (_name, start) => start(globalThis.stand.feature);',
-    page_marks: 'export const linkContainers = (link) => { globalThis.stand.link = link; };',
+    page_marks: "export const onScreen = (part, action) => { globalThis.stand.link[{ 'containers-box': 'show', 'containers-kind': 'pick', 'containers-left': 'leave' }[part]] = action; };",
     status: 'export const addStatusLine = (line) => { globalThis.stand.status = line; };',
     container_sounds: 'export const containerSounds = () => ({ load: async () => {}, free() {}, key() {} });',
     container_show: 'export const openAmount = (_kind, keys) => keys; export const containerShow = () => globalThis.stand.show; export const loadRewards = (given) => globalThis.stand.loadRewards(given);',
@@ -58,7 +58,7 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     const models = later();
     let frames = [];
     const nothing = () => {};
-    const heard = []; // the page's listeners: [type, action]
+    const heard = []; // the page's listeners on now: [type, action]
     const timers = new Map(); // the timers set and not cleared: [ms, action]
     const touched = new Map(); // the scene's own listeners by event type, the last made
     let held = false;
@@ -68,6 +68,7 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
         loadRewards: (given) => ({ rewards: given, pictures: given.map(() => null), ready: Promise.resolve() }),
         show: { ends: null, step: () => null, on: () => stand.show.ends !== null, stop: () => (stand.show.ends = null), place() {}, key: () => false, start: (_host, _rewards, ends) => (stand.show.ends = ends) },
         picks: [], // how the room was asked for
+        link: {}, // what page_marks.ts tells
         scene: {
             canvas: element(),
             ready,
@@ -94,7 +95,11 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
             sleep: () => rest(1),
             timeout: (action, ms) => (timers.set(timers.size + 1, [ms, action]), timers.size),
             clear: (id) => timers.has(id) && timers.set(id, null),
-            listen: (_on, type, action) => heard.push([type, action]),
+            listen: (_on, type, action) => {
+                const one = [type, action];
+                heard.push(one);
+                return () => void heard.splice(heard.indexOf(one), 1);
+            },
             onElement: (_on, type, action) => touched.set(type, action),
             onOff: nothing,
         },
@@ -146,7 +151,7 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     const ring = (ms) => [...timers].filter(([, one]) => one?.[0] === ms).map(([id, [, action]]) => (timers.set(id, null), action())).length;
     // the mouse on the scene
     const mouse = (type) => touched.get(type)({ type, button: 0, clientX: 50, clientY: 50, pointerId: 1, currentTarget: null, preventDefault: nothing, stopPropagation: nothing });
-    return { atOnce, box, calls, mouse, ring, link: stand.link, marks, press, stand, models, planets, run, shown, status: () => stand.status(), views };
+    return { atOnce, box, calls, heard, mouse, ring, link: stand.link, marks, press, stand, models, planets, run, shown, status: () => stand.status(), views };
 }
 
 test('the background is drawn before the containers and the planets, which then come together', async (t) => {
@@ -412,4 +417,23 @@ test('leaving with the mouse button down lets go of the view and of the key: at 
     await visit('turned');
     onKey = true;
     await visit('key moved');
+});
+
+// Audit F-125, 2026-12-27: they ran through every battle.
+test("the listeners that only follow the mouse are on from the screen opening to leaving the containers, the keys' and tabs' always", async (t) => {
+    const { box, heard, link } = await open(t);
+    const MOUSE = ['blur', 'mousedown', 'mouseup', 'pointermove', 'resize'];
+    const ALWAYS = ['click', 'keydown', 'keyup', 'load', 'mousedown', 'pointerdown', 'pointerdown'];
+    const on = () => heard.map(([type]) => type).sort();
+    const both = [...ALWAYS, ...MOUSE].sort();
+    assert.deepEqual(on(), both);
+    link.show(null);
+    assert.deepEqual(on(), both, 'the possible rewards window and an opening are not leaving');
+    link.show(box);
+    assert.deepEqual(on(), both, 'never twice');
+    link.show(null);
+    link.leave();
+    assert.deepEqual(on(), ALWAYS);
+    link.show(box);
+    assert.deepEqual(on(), both);
 });

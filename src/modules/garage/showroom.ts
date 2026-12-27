@@ -27,7 +27,7 @@
 // calm copy and the garage's mark come off and Paints ends, so the game's own background, camera and drone show.
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
-import { linkGarageFloor } from '../core/page_marks';
+import { onScreen } from '../core/page_marks';
 import { kaspComboAnim } from './combo_anim';
 
 startBox('showroom', (feature) => {
@@ -653,7 +653,8 @@ startBox('showroom', (feature) => {
     // buffer (worked out from Chrome's code, 2026-12-26), so a battle leaves it one pixel. Its program and its picture stay on the
     // card, so it is drawn again in the very frame it comes back.
     let floorAway = false;
-    linkGarageFloor(
+    onScreen(
+        'floor-hidden',
         feature.guard((away: boolean) => {
             floorAway = away;
             floor?.draw(true, false);

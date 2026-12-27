@@ -3,6 +3,7 @@
 // applies at once: off, nothing is painted, but every equip is still followed and learned.
 // It runs in a feature box (core/box.ts): switched off, the painted skins go, as with its switch off, since nothing follows new
 // equips any more and an old paint would show the wrong skin.
+import { isRecord } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
 import { kaspGarage } from '../core/battle';
 import { startBox } from '../core/box';
@@ -75,10 +76,6 @@ startBox('garage-skins', (box) => {
 
     // ---- storage ----
     // Everything in storage is read back as unknown and checked, since the page and other scripts can write to it too.
-
-    function isRecord(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null && !Array.isArray(value);
-    }
 
     function isSafeUrl(value: unknown): value is string {
         return typeof value === 'string' && SAFE_ART_URL.test(value);

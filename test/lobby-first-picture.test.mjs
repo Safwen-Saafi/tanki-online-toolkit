@@ -22,7 +22,7 @@ const load = (text) => import(`data:text/javascript;base64,${Buffer.from(text).t
 // (the looks' file also writes its list on <html>, for the settings)
 globalThis.document = { documentElement: { setAttribute() {} } };
 const { kaspLobbyLooks } = await load(await bundle('lobby_looks.ts'));
-const { kaspLobbyPrograms, kaspLobbyPresets } = await load(await bundle('lobby_presets.ts'));
+const { kaspLobbyPrograms } = await load(await bundle('lobby_presets.ts'));
 const LOOKS = kaspLobbyLooks.map((look) => look.value);
 const SEASONAL = ['halloween', 'christmas'];
 const isSquare = (look) => look.startsWith('new-year-2027');
@@ -69,7 +69,11 @@ const { setTimeout: later, setInterval: every } = globalThis;
 // a clock that can be put forward: a slow PC without the wait
 let ahead = 0;
 const clock = performance.now.bind(performance);
-performance.now = () => clock() + ahead;
+// held = only `ahead` moves it, for the tests that measure how far things go in a picture: a pause of a busy computer counted as a long
+// picture. The next lobby opened lets it go again.
+let held = null;
+performance.now = () => (held ?? clock()) + ahead;
+const holdClock = () => void (held = clock());
 const point = (x, y, z) => ({ x, y, z });
 const colour = () => ({ red: 1, green: 1, blue: 1, alpha: 1, colourSet() {} });
 const kids = (list) => ({ size: () => list.length, at: (i) => list[i] });
@@ -105,8 +109,9 @@ let opened = 0;
 // many ms the game takes for each; tick = false: a picture of the same 3D with the lobby gone.
 // own = the card of our own small context (its programs' `done` as given), null = the browser gives none; hangar = the normal hangar's
 // files come too (the bundled Halloween hangar's stand in for them); quick = the lobby's own waits are cut to a few ms; drone = the
-// drone flies; search = the battle search's camera is on.
-async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false, drone = false, search = false } = {}) {
+// drone flies; search = the battle search's camera is on; forgot = a program taken off the look's own list.
+async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false, drone = false, search = false, forgot = null } = {}) {
+    held = null;
     const { gl, seen } = card();
     seen.done = done;
     const attributes = new Map([['data-kasp-hangar-base', BASE], ['data-kasp-hangar-folder', FOLDER]]);
@@ -157,7 +162,13 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
         __kaspGraphics: { gl, made: null },
     };
     for (const [name, value] of Object.entries(stand)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-    await load(`${await code}\n// lobby ${++opened}`);
+    let script = await code;
+    if (forgot !== null) {
+        const [list] = new RegExp(`"${look}": \\w+\\(.*\\),?`).exec(script);
+        assert.ok(list.includes(`"${forgot}"`), `${forgot} is not on the list of ${look}`);
+        script = script.replace(list, list.replace(`, "${forgot}"`, ''));
+    }
+    await load(`${script}\n// lobby ${++opened}`);
     const lobby = globalThis.__kaspLobby;
     const scene = [];
     const camera = { viewProjection: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), position: point(0, 500, 200) };
@@ -218,6 +229,10 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
     };
 }
 const settle = () => new Promise((resolve) => later(resolve, 60));
+// waits until it is so, a few seconds at most (a busy computer's timers come late); the check after it says what was wrong
+async function until(so) {
+    for (const end = clock() + 5000; !so() && clock() < end; ) await new Promise((resolve) => later(resolve, 5));
+}
 
 test('every look of the list is tried here', () => assert.equal(LOOKS.length, 13));
 
@@ -428,33 +443,31 @@ for (const look of LOOKS) {
 test('the later programs come one at a time once the lobby has stood for a moment, and no picture waits for one', async () => {
     const page = await openLobby('night-rainy', { own: card(), quick: true });
     page.picture();
-    await settle();
     const { first, soon } = kaspLobbyPrograms['night-rainy'];
+    await until(() => page.seen.linked >= first.length);
     assert.equal(page.seen.linked, first.length);
     // the card slow with the first of them: the others wait their turn
     page.picture(page.load);
     page.seen.done = false;
+    await until(() => page.seen.linked > first.length);
     await settle();
     assert.equal(page.seen.linked, first.length + 1);
     page.seen.done = true;
-    await settle();
-    await settle();
+    await until(() => page.seen.linked >= first.length + soon.length);
     assert.equal(page.seen.linked, first.length + soon.length);
     assert.deepEqual(page.lobby.state.latePrograms, []);
     assert.ok(page.picture().ours > 0);
 });
 
-test('a program on no list is built when it is first drawn (the tuning panel changing the look)', async () => {
-    const page = await openLobby('day-foggy', { own: card() });
+test('a program missing from its look\'s list is built when it is first drawn', async () => {
+    const page = await openLobby('day-foggy', { own: card(), forgot: 'fogx' });
     page.picture();
+    await until(() => page.seen.linked >= 3);
     await settle();
-    await settle();
-    page.picture(page.load);
-    assert.equal(page.seen.linked, 4);
-    page.lobby.tune(kaspLobbyPresets['day-rainy']);
-    assert.ok(page.picture().ours > 0);
+    assert.equal(page.seen.linked, 3);
+    assert.ok(page.picture(page.load).ours > 0);
     assert.equal(page.lobby.state.passBroken, false);
-    assert.ok(page.lobby.state.latePrograms.includes('streak'), 'the rain');
+    assert.deepEqual(page.lobby.state.latePrograms, ['fogx']);
 });
 
 // The camera in the lobby's first pictures, 200 a second: only the game's slow breathing (as its own code works it out, after our part of
@@ -462,6 +475,7 @@ test('a program on no list is built when it is first drawn (the tuning panel cha
 test('the camera stands at its place from the first picture on, wherever the mouse is', async () => {
     for (const at of [null, [1500, 800], [0, 0]]) {
         const page = await openLobby('christmas');
+        holdClock();
         const { cam, wobble } = page.system;
         if (at !== null) page.mouse(...at);
         let time = 0;
@@ -503,6 +517,7 @@ const AWAY = {
 for (const [name, { away, first }] of Object.entries(AWAY)) {
     test(`back from another tab (${name}): the camera and the drone go on from where they were`, async () => {
         const page = await openLobby('christmas', { drone: true });
+        holdClock();
         for (let i = 0; i < 400; i++) page.gameTick(0.005);
         // the mouse goes up to the tabs, and the tab is changed before the camera has followed it
         page.mouse(1500, 5);
@@ -531,6 +546,7 @@ for (const [name, { away, first }] of Object.entries(AWAY)) {
 
 test('to another tab while the camera glides for a search: the glide goes on after it', async () => {
     const page = await openLobby('christmas', { search: true });
+    holdClock();
     for (let i = 0; i < 20; i++) page.gameTick(0.005);
     const rest = page.gameTick(0.005);
     page.searching(true);
@@ -557,6 +573,7 @@ test('to another tab while the camera glides for a search: the glide goes on aft
 
 test('a freeze of the page moves the camera no more than one long picture', async () => {
     const page = await openLobby('christmas');
+    holdClock();
     for (let i = 0; i < 400; i++) page.gameTick(0.005);
     const before = page.gameTick(0.005);
     assert.ok(apart(page.gameTick(8).camera, before.camera) < 1.5);
@@ -564,6 +581,7 @@ test('a freeze of the page moves the camera no more than one long picture', asyn
 
 test('a lobby that comes up while the player is on another tab: its look in the first picture he sees, the camera at the mouse', async () => {
     const page = await openLobby('christmas');
+    holdClock();
     // from the battle to the other tab: no lobby yet
     page.tab(true);
     page.mouse(1500, 100);
@@ -578,4 +596,31 @@ test('a lobby that comes up while the player is on another tab: its look in the 
         assert.ok(apart(next.camera, last.camera) < 0.3);
         last = next;
     }
+});
+
+// The player accepts an invite, or the lobby is left, in the middle of the show of a new combo (audit F-95).
+test('the equip of a show goes out once although the lobby is no longer drawn', async () => {
+    const page = await openLobby('day-normal', { hangar: true });
+    page.picture();
+    await until(() => page.lobby.state.rings !== null);
+    page.picture(page.load);
+    holdClock();
+    page.picture();
+    let sent = 0;
+    const equipped = page.lobby.equipShow(async () => {
+        sent++;
+        return { ok: true, garage: 'loaded', cooldownMs: 0, parts: [] };
+    });
+    page.picture();
+    assert.equal(sent, 0, 'the show did not start: the equip went out at once');
+    page.lobby.equipWindow(false);
+    // no picture of the lobby from here on
+    assert.equal((await equipped).ok, true);
+    assert.equal(sent, 1);
+    // back in the lobby long after: the rest of the show is not played, and nothing is sent again
+    ahead += 10_000;
+    page.picture();
+    page.picture();
+    assert.equal(sent, 1);
+    assert.equal(page.lobby.state.broken, false);
 });
