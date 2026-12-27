@@ -31,7 +31,8 @@
      margin). The end of the list is always reachable (a snap point past the end counts as the end).
    - The scroll bar. The game's is a solid grey handle (188, 188, 188) on a 20 % white track; here it is the lobby chat's and the
      Paints list's: a 15 % white handle with round ends, no track. The bar keeps the game's 0.5em width, so the columns keep their
-     places; the handle's transparent border leaves 0.3em of it to see. Its track starts 0.313em down, the first row's own margin. */
+     places; the handle's transparent side borders leave 0.3em of it to see. It has none at its ends, and its track starts 0.313em
+     down, so at the top of the list the handle starts level with the first row. */
 .BattleTabStatisticComponentStyle-commonBlockScroll {
     margin-top: 0.3em !important;
     border-top: 2.5em solid transparent !important;
@@ -41,8 +42,12 @@
     scroll-padding-top: 0.313em;
 }
 
+/* The game's table keeps a border-spacing of 0.5em over and under its header part, about 1em in all, so the first row started
+   lower than the snapping's place for it: the list was always scrolled by that gap and the scroll bar never reached its top (owner
+   2026-12-27). The rows' own gap is their top margin, not this. */
 :is(.BattleTabStatisticComponentStyle-blueTeamTableContainer, .BattleTabStatisticComponentStyle-redTeamTableContainer, .BattleTabStatisticComponentStyle-dmTableContainer) table {
     margin-top: 0 !important;
+    border-spacing: 0 !important;
 }
 
 /* Still the game's absolute thead. With no top of its own it starts where its table does, and its margin lifts it by its height onto the
@@ -80,7 +85,8 @@
 }
 
 .BattleTabStatisticComponentStyle-commonBlockScroll::-webkit-scrollbar-thumb {
-    border: 0.1em solid transparent !important;
+    border: solid transparent !important;
+    border-width: 0 0.1em !important;
     border-radius: 0.25em !important;
     background: rgb(255 255 255 / 0.15) padding-box !important;
 }
