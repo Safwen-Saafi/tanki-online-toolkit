@@ -9,6 +9,7 @@ import type { CardEffects, ValuableCard } from './card_effects';
 import { JOIN_CARDS_KEY } from './container_kinds';
 import type { ContainerSounds } from './container_sounds';
 import type { ContainerKind } from './container_kinds';
+import { element } from './dom';
 import type { KaspBox } from './modules/core/box';
 
 export const RANKS = ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'EXOTIC'] as const;
@@ -211,13 +212,6 @@ function loadPicture(address: string): Promise<Picture | null> {
         };
         image.src = address;
     });
-}
-
-function element(kind: string, className: string, text = ''): HTMLElement {
-    const made = document.createElement(kind);
-    made.className = className;
-    made.textContent = text;
-    return made;
 }
 
 // the number as our chips write it, in the game's colour; empty for a single thing, as on the game's cards

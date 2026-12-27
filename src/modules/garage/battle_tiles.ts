@@ -6,7 +6,7 @@
 // The game lights the tab before it draws the screen or after, so a tile takes its number at both moments. No timer, no watcher.
 // The numbers go with the Combo manager switch: without its hook the game never calls and there is nothing to read.
 import { startBox } from '../core/box';
-import { linkBattleTiles } from '../core/page_marks';
+import { onScreen } from '../core/page_marks';
 import { kaspComboService } from './combos';
 import type { KaspTileNumber } from './combos';
 
@@ -61,7 +61,8 @@ startBox('battle-tiles', (feature) => {
         draw(tile);
     });
 
-    linkBattleTiles(
+    onScreen(
+        'garage-tab',
         feature.guard((tab: string | null) => {
             const had = numbers !== null;
             numbers = TABS.includes(tab) ? service.tileNumbers() : null;

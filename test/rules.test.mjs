@@ -131,10 +131,9 @@ const injectorImports = () =>
 
 test('every source file is imported by exactly one entry (core/box.ts by both)', () => {
     const imported = [...Object.keys(ENTRIES).flatMap(importsOf), ...injectorImports()];
-    // game_classes.ts (build-plan 34i), aim_marks.ts (39) and container_kinds.ts (47b) are plain data, imported by name wherever they
-    // are used, so no entry
-    // starts them
-    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_sky_pictures.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'containers_3d_show.ts', 'containers_3d_release.ts', 'containers_3d_spot.ts', 'containers_3d_pace.ts', ...Object.keys(ENTRIES)]);
+    // game_classes.ts (build-plan 34i), aim_marks.ts (39), container_kinds.ts (47b) and dom.ts are plain data and helpers, imported by
+    // name wherever they are used, so no entry starts them
+    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_sky_pictures.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'dom.ts', 'containers_3d_show.ts', 'containers_3d_release.ts', 'containers_3d_spot.ts', 'containers_3d_pace.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;

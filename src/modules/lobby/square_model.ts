@@ -226,6 +226,17 @@ class Bytes {
     }
 }
 
+type Triangle = readonly [number, number, number];
+// One triangle list of a mesh: each triangle's three point numbers, as the file has them.
+function* trianglesIn(view: DataView, [at, n]: readonly [number, number]): Generator<Triangle> {
+    const corner = (t: number): number => view.getUint16(at + t * 2, true);
+    for (let t = 0; t + 2 < n; t += 3) yield [corner(t), corner(t + 1), corner(t + 2)];
+}
+// Every triangle of a mesh, but one that names a point the mesh does not have.
+function* trianglesOf(view: DataView, mesh: Mesh): Generator<Triangle> {
+    for (const list of mesh.lists) for (const c of trianglesIn(view, list)) if (c.every((x) => x < mesh.count)) yield c;
+}
+
 interface Piece {
     readonly points: number[];
     readonly min: [number, number, number];
@@ -248,9 +259,8 @@ function piecesOf(view: DataView, mesh: Mesh, pt: (i: number, a: number) => numb
         const rb = root(b);
         if (ra !== rb) up[ra] = rb;
     };
-    for (const [at, n] of mesh.lists) {
-        for (let t = 0; t + 2 < n; t += 3) {
-            const c = [view.getUint16(at + t * 2, true), view.getUint16(at + t * 2 + 2, true), view.getUint16(at + t * 2 + 4, true)];
+    for (const list of mesh.lists) {
+        for (const c of trianglesIn(view, list)) {
             if (c.some((x) => x >= mesh.count)) return null;
             join(c[0], c[1]);
             join(c[1], c[2]);
@@ -302,6 +312,18 @@ function festiveOf(model: Model, view: DataView): SquareFestive {
         const nd = model.nodes[k];
         return mesh !== undefined && nd !== undefined && mesh.points >= 0 && nd.plain ? { mesh, at: nd.at } : null;
     };
+    // an object with a picture: its triangles, and a point's place in the world (P) and in its picture (T; size: the picture's pixels)
+    const painted = (name: string, size = 1): { triangles: () => Generator<Triangle>; P: (i: number) => number[]; T: (i: number) => number[] } | null => {
+        const o = objectOf(name);
+        const uv = o?.mesh.attributes.find((a) => a.type === 2);
+        if (o === null || uv === undefined) return null;
+        const M = o.mesh;
+        return {
+            triangles: () => trianglesOf(view, M),
+            P: (i) => [0, 1, 2].map((a) => view.getFloat32(M.points + (i * 3 + a) * 4, true) + (o.at[a] ?? 0)),
+            T: (i) => [view.getFloat32(uv.at + i * 8, true) * size, view.getFloat32(uv.at + i * 8 + 4, true) * size],
+        };
+    };
     const list = (items: ReadonlyArray<readonly number[]>): Float32Array => Float32Array.from(items.flat());
     // the tree's baubles and star, by where their picture is
     const baubles: number[][] = [];
@@ -325,36 +347,29 @@ function festiveOf(model: Model, view: DataView): SquareFestive {
     }
     // the garland's painted bulbs: in each triangle, the place of each bulb's middle in the picture, if the triangle holds it
     const garland: number[][] = [];
-    const strings = objectOf('garland');
-    const stringsUv = strings?.mesh.attributes.find((a) => a.type === 2);
-    if (strings !== null && stringsUv !== undefined) {
-        const M = strings.mesh;
-        const P = (i: number): number[] => [0, 1, 2].map((a) => view.getFloat32(M.points + (i * 3 + a) * 4, true) + (strings.at[a] ?? 0));
-        const T = (i: number): number[] => [view.getFloat32(stringsUv.at + i * 8, true), view.getFloat32(stringsUv.at + i * 8 + 4, true)];
-        for (const [at, n] of M.lists) {
-            for (let t = 0; t + 2 < n; t += 3) {
-                const c = [0, 1, 2].map((k) => view.getUint16(at + (t + k) * 2, true));
-                if (c.some((x) => x >= M.count)) continue;
-                const [p0, p1, p2] = c.map(P);
-                const [t0, t1, t2] = c.map(T);
-                const du1 = t1[0] - t0[0], dv1 = t1[1] - t0[1], du2 = t2[0] - t0[0], dv2 = t2[1] - t0[1];
-                const det = du1 * dv2 - du2 * dv1;
-                if (Math.abs(det) < 1e-9) continue;
-                // how far one unit of v goes in the world (for the bulb's size)
-                const perV = Math.hypot(...[0, 1, 2].map((a) => ((p1[a] - p0[a]) * -du2 + (p2[a] - p0[a]) * du1) / det));
-                const uMin = Math.min(t0[0], t1[0], t2[0]);
-                const uMax = Math.max(t0[0], t1[0], t2[0]);
-                for (let r = Math.floor(uMin); r <= Math.floor(uMax); r++) {
-                    for (const [bu, bv] of GARLAND_BULBS) {
-                        const du = r + bu - t0[0];
-                        const dv = bv - t0[1];
-                        const b1 = (du * dv2 - du2 * dv) / det;
-                        const b2 = (du1 * dv - du * dv1) / det;
-                        if (b1 < -1e-6 || b2 < -1e-6 || b1 + b2 > 1 + 1e-6) continue;
-                        const w = [0, 1, 2].map((a) => p0[a] + (p1[a] - p0[a]) * b1 + (p2[a] - p0[a]) * b2);
-                        if (garland.some((g) => Math.hypot(g[0] - w[0], g[1] - w[1], g[2] - w[2]) < 2)) continue;
-                        garland.push([...w, perV * GARLAND_BULB]);
-                    }
+    const strings = painted('garland');
+    if (strings !== null) {
+        const { triangles, P, T } = strings;
+        for (const c of triangles()) {
+            const [p0, p1, p2] = c.map(P);
+            const [t0, t1, t2] = c.map(T);
+            const du1 = t1[0] - t0[0], dv1 = t1[1] - t0[1], du2 = t2[0] - t0[0], dv2 = t2[1] - t0[1];
+            const det = du1 * dv2 - du2 * dv1;
+            if (Math.abs(det) < 1e-9) continue;
+            // how far one unit of v goes in the world (for the bulb's size)
+            const perV = Math.hypot(...[0, 1, 2].map((a) => ((p1[a] - p0[a]) * -du2 + (p2[a] - p0[a]) * du1) / det));
+            const uMin = Math.min(t0[0], t1[0], t2[0]);
+            const uMax = Math.max(t0[0], t1[0], t2[0]);
+            for (let r = Math.floor(uMin); r <= Math.floor(uMax); r++) {
+                for (const [bu, bv] of GARLAND_BULBS) {
+                    const du = r + bu - t0[0];
+                    const dv = bv - t0[1];
+                    const b1 = (du * dv2 - du2 * dv) / det;
+                    const b2 = (du1 * dv - du * dv1) / det;
+                    if (b1 < -1e-6 || b2 < -1e-6 || b1 + b2 > 1 + 1e-6) continue;
+                    const w = [0, 1, 2].map((a) => p0[a] + (p1[a] - p0[a]) * b1 + (p2[a] - p0[a]) * b2);
+                    if (garland.some((g) => Math.hypot(g[0] - w[0], g[1] - w[1], g[2] - w[2]) < 2)) continue;
+                    garland.push([...w, perV * GARLAND_BULB]);
                 }
             }
         }
@@ -363,87 +378,67 @@ function festiveOf(model: Model, view: DataView): SquareFestive {
     // triangles of one pane give the same window: kept once)
     const windows: number[][] = [];
     for (const set of WINDOWS) {
-        const o = objectOf(set.object);
-        const uvAt = o?.mesh.attributes.find((a) => a.type === 2);
-        if (o === null || uvAt === undefined) continue;
-        const M = o.mesh;
-        const P = (i: number): number[] => [0, 1, 2].map((a) => view.getFloat32(M.points + (i * 3 + a) * 4, true) + (o.at[a] ?? 0));
-        const T = (i: number): number[] => [view.getFloat32(uvAt.at + i * 8, true) * set.size, view.getFloat32(uvAt.at + i * 8 + 4, true) * set.size];
+        const o = painted(set.object, set.size);
+        if (o === null) continue;
+        const { triangles, P, T } = o;
         const middles = set.boxes.map(([x0, y0, x1, y1]) => [(x0 + x1) / 2, (y0 + y1) / 2]);
-        for (const [at, n] of M.lists) {
-            for (let t = 0; t + 2 < n; t += 3) {
-                const c = [0, 1, 2].map((k) => view.getUint16(at + (t + k) * 2, true));
-                if (c.some((x) => x >= M.count)) continue;
-                const [t0, t1, t2] = c.map(T);
-                // most triangles hold no window's middle: left at once
-                const uMin = Math.min(t0[0], t1[0], t2[0]), uMax = Math.max(t0[0], t1[0], t2[0]);
-                const vMin = Math.min(t0[1], t1[1], t2[1]), vMax = Math.max(t0[1], t1[1], t2[1]);
-                if (!middles.some(([u, v]) => u >= uMin && u <= uMax && v >= vMin && v <= vMax)) continue;
-                const [p0, p1, p2] = c.map(P);
-                const du1 = t1[0] - t0[0], dv1 = t1[1] - t0[1], du2 = t2[0] - t0[0], dv2 = t2[1] - t0[1];
-                const det = du1 * dv2 - du2 * dv1;
-                if (Math.abs(det) < 1e-6) continue;
-                // a picture point's place on the triangle's plane (past its corners too), and whether the triangle holds it
-                const place = (u: number, v: number, within: boolean): number[] | null => {
-                    const b1 = ((u - t0[0]) * dv2 - du2 * (v - t0[1])) / det;
-                    const b2 = (du1 * (v - t0[1]) - (u - t0[0]) * dv1) / det;
-                    if (within && (b1 < -1e-6 || b2 < -1e-6 || b1 + b2 > 1 + 1e-6)) return null;
-                    return [0, 1, 2].map((a) => p0[a] + (p1[a] - p0[a]) * b1 + (p2[a] - p0[a]) * b2);
-                };
-                const e1 = [0, 1, 2].map((a) => p1[a] - p0[a]);
-                const e2 = [0, 1, 2].map((a) => p2[a] - p0[a]);
-                const face = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
-                const fl = Math.hypot(face[0], face[1], face[2]);
-                if (fl < 1e-6) continue;
-                for (const [x0, y0, x1, y1] of set.boxes) {
-                    const mid = place((x0 + x1) / 2, (y0 + y1) / 2, true);
-                    const right = place(x1, (y0 + y1) / 2, false);
-                    const top = place((x0 + x1) / 2, y0, false);
-                    if (mid === null || right === null || top === null || windows.some((w) => Math.hypot(w[0] - mid[0], w[1] - mid[1], w[2] - mid[2]) < 5)) continue;
-                    // across and up as they stand in the world (a pane laid sideways in the picture turned back), up rising
-                    let across = [0, 1, 2].map((a) => right[a] - mid[a]);
-                    let up = [0, 1, 2].map((a) => top[a] - mid[a]);
-                    if (Math.abs(across[2]) > Math.abs(up[2])) [across, up] = [up, across];
-                    if (up[2] < 0) up = up.map((x) => -x);
-                    windows.push([...mid, ...across, ...up, ...face.map((x) => x / fl)]);
-                }
+        for (const c of triangles()) {
+            const [t0, t1, t2] = c.map(T);
+            // most triangles hold no window's middle: left at once
+            const uMin = Math.min(t0[0], t1[0], t2[0]), uMax = Math.max(t0[0], t1[0], t2[0]);
+            const vMin = Math.min(t0[1], t1[1], t2[1]), vMax = Math.max(t0[1], t1[1], t2[1]);
+            if (!middles.some(([u, v]) => u >= uMin && u <= uMax && v >= vMin && v <= vMax)) continue;
+            const [p0, p1, p2] = c.map(P);
+            const du1 = t1[0] - t0[0], dv1 = t1[1] - t0[1], du2 = t2[0] - t0[0], dv2 = t2[1] - t0[1];
+            const det = du1 * dv2 - du2 * dv1;
+            if (Math.abs(det) < 1e-6) continue;
+            // a picture point's place on the triangle's plane (past its corners too), and whether the triangle holds it
+            const place = (u: number, v: number, within: boolean): number[] | null => {
+                const b1 = ((u - t0[0]) * dv2 - du2 * (v - t0[1])) / det;
+                const b2 = (du1 * (v - t0[1]) - (u - t0[0]) * dv1) / det;
+                if (within && (b1 < -1e-6 || b2 < -1e-6 || b1 + b2 > 1 + 1e-6)) return null;
+                return [0, 1, 2].map((a) => p0[a] + (p1[a] - p0[a]) * b1 + (p2[a] - p0[a]) * b2);
+            };
+            const e1 = [0, 1, 2].map((a) => p1[a] - p0[a]);
+            const e2 = [0, 1, 2].map((a) => p2[a] - p0[a]);
+            const face = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+            const fl = Math.hypot(face[0], face[1], face[2]);
+            if (fl < 1e-6) continue;
+            for (const [x0, y0, x1, y1] of set.boxes) {
+                const mid = place((x0 + x1) / 2, (y0 + y1) / 2, true);
+                const right = place(x1, (y0 + y1) / 2, false);
+                const top = place((x0 + x1) / 2, y0, false);
+                if (mid === null || right === null || top === null || windows.some((w) => Math.hypot(w[0] - mid[0], w[1] - mid[1], w[2] - mid[2]) < 5)) continue;
+                // across and up as they stand in the world (a pane laid sideways in the picture turned back), up rising
+                let across = [0, 1, 2].map((a) => right[a] - mid[a]);
+                let up = [0, 1, 2].map((a) => top[a] - mid[a]);
+                if (Math.abs(across[2]) > Math.abs(up[2])) [across, up] = [up, across];
+                if (up[2] < 0) up = up.map((x) => -x);
+                windows.push([...mid, ...across, ...up, ...face.map((x) => x / fl)]);
             }
         }
     }
     // the moons: the moon's middle in each sky triangle that holds it, and how far its radius goes there
     const moons: number[][] = [];
     const skyTris: number[][] = [];
-    const sky = objectOf('gsky');
-    const skyUv = sky?.mesh.attributes.find((a) => a.type === 2);
-    if (sky !== null && skyUv !== undefined) {
-        const M = sky.mesh;
-        const P = (i: number): number[] => [0, 1, 2].map((a) => view.getFloat32(M.points + (i * 3 + a) * 4, true) + (sky.at[a] ?? 0));
-        const T = (i: number): number[] => [view.getFloat32(skyUv.at + i * 8, true), view.getFloat32(skyUv.at + i * 8 + 4, true)];
-        for (const [at, n] of M.lists) {
-            for (let t = 0; t + 2 < n; t += 3) {
-                const c = [0, 1, 2].map((k) => view.getUint16(at + (t + k) * 2, true));
-                if (c.some((x) => x >= M.count)) continue;
-                skyTris.push([...c.flatMap((i) => [...P(i), 0]), ...c.flatMap(T), 0, 0]);
-            }
-        }
-        for (const [at, n] of M.lists) {
-            for (let t = 0; t + 2 < n; t += 3) {
-                const c = [0, 1, 2].map((k) => view.getUint16(at + (t + k) * 2, true));
-                if (c.some((x) => x >= M.count)) continue;
-                const [p0, p1, p2] = c.map(P);
-                const [t0, t1, t2] = c.map(T);
-                const du1 = t1[0] - t0[0], dv1 = t1[1] - t0[1], du2 = t2[0] - t0[0], dv2 = t2[1] - t0[1];
-                const det = du1 * dv2 - du2 * dv1;
-                if (Math.abs(det) < 1e-9) continue;
-                const b1 = ((MOON.u - t0[0]) * dv2 - du2 * (MOON.v - t0[1])) / det;
-                const b2 = (du1 * (MOON.v - t0[1]) - (MOON.u - t0[0]) * dv1) / det;
-                if (b1 < -1e-6 || b2 < -1e-6 || b1 + b2 > 1 + 1e-6) continue;
-                const w = [0, 1, 2].map((a) => p0[a] + (p1[a] - p0[a]) * b1 + (p2[a] - p0[a]) * b2);
-                if (moons.some((m) => Math.hypot(m[0] - w[0], m[1] - w[1], m[2] - w[2]) < 10)) continue;
-                // how far one unit of u goes in the world
-                const perU = Math.hypot(...[0, 1, 2].map((a) => ((p1[a] - p0[a]) * dv2 - (p2[a] - p0[a]) * dv1) / det));
-                moons.push([...w, perU * MOON.r]);
-            }
+    const sky = painted('gsky');
+    if (sky !== null) {
+        const { triangles, P, T } = sky;
+        for (const c of triangles()) {
+            skyTris.push([...c.flatMap((i) => [...P(i), 0]), ...c.flatMap(T), 0, 0]);
+            const [p0, p1, p2] = c.map(P);
+            const [t0, t1, t2] = c.map(T);
+            const du1 = t1[0] - t0[0], dv1 = t1[1] - t0[1], du2 = t2[0] - t0[0], dv2 = t2[1] - t0[1];
+            const det = du1 * dv2 - du2 * dv1;
+            if (Math.abs(det) < 1e-9) continue;
+            const b1 = ((MOON.u - t0[0]) * dv2 - du2 * (MOON.v - t0[1])) / det;
+            const b2 = (du1 * (MOON.v - t0[1]) - (MOON.u - t0[0]) * dv1) / det;
+            if (b1 < -1e-6 || b2 < -1e-6 || b1 + b2 > 1 + 1e-6) continue;
+            const w = [0, 1, 2].map((a) => p0[a] + (p1[a] - p0[a]) * b1 + (p2[a] - p0[a]) * b2);
+            if (moons.some((m) => Math.hypot(m[0] - w[0], m[1] - w[1], m[2] - w[2]) < 10)) continue;
+            // how far one unit of u goes in the world
+            const perU = Math.hypot(...[0, 1, 2].map((a) => ((p1[a] - p0[a]) * dv2 - (p2[a] - p0[a]) * dv1) / det));
+            moons.push([...w, perU * MOON.r]);
         }
     }
     return { garland: list(garland), baubles: list(baubles), star: Float32Array.from(star), windows: list(windows), moons: list(moons), sky: list(skyTris) };
@@ -470,7 +465,6 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
     // the wall's points in the world (its node's place added; its node is neither turned nor scaled)
     const W = wall.mesh;
     const pt = (i: number, a: number): number => view.getFloat32(W.points + (i * 3 + a) * 4, true) + wall.node.at[a];
-    const corner = (at: number, t: number): number => view.getUint16(at + t * 2, true);
     const found = piecesOf(view, W, pt);
     if (found === null) return null;
     const pieces = found;
@@ -554,10 +548,10 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
         part.points.forEach((i, j) => index.set(i, j));
         const lists: number[][] = [];
         const materials: number[] = [];
-        W.lists.forEach(([at, n], s) => {
+        W.lists.forEach((from, s) => {
             const list: number[] = [];
-            for (let t = 0; t + 2 < n; t += 3) {
-                const c = [index.get(corner(at, t)), index.get(corner(at, t + 1)), index.get(corner(at, t + 2))];
+            for (const corners of trianglesIn(view, from)) {
+                const c = corners.map((i) => index.get(i));
                 if (c[0] !== undefined && c[1] !== undefined && c[2] !== undefined) list.push(c[0], c[1], c[2]);
             }
             const material = wall.materials[s];

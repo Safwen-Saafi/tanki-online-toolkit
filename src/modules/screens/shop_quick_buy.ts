@@ -1,8 +1,8 @@
 // MAIN-world content script for the daily offer quick buying (build-plan 24, see blueprint/context/shop-quick-buy.md). It runs in the
 // page's own world because the Buy all button clicks each card the way the game's own click handler does, and that handler is
 // only reachable from there. The injector (src/injector.ts) changes the game's code at start, only while the switch kasp_shopquickbuy
-// is on: a showcase card click leaves a note so the game's "Purchase successful" dialog draws nothing, and each showcase card, when
-// the game mounts it, calls window.__kaspShopCard, which adds the Buy all button once. This file defines that function and the
+// is on: a purchase made by a showcase card click skips the game's "Purchase successful" dialog, and each showcase card, when the
+// game mounts it, calls window.__kaspShopCard, which adds the Buy all button once. This file defines that function and the
 // signal window.__kaspShopDialogShown that the injector calls when it has skipped a dialog, which is how a buy-all knows a purchase
 // went through. With the switch off none of the game's calls arrive, and this file does nothing.
 // Nothing watches the page: no observer, no interval, no polling. The only timers are one-shot timeouts that start from a click or
@@ -11,6 +11,7 @@
 // cards turning SOLD and the greyed button are the feedback, and a refused purchase is explained by the game's own message.
 // It runs in a feature box (core/box.ts, build-plan 34f4): its timers, its button and the game's three calls go through the box.
 // Switched off, the Buy all button goes and a Buy all run stops; one-click buying itself is the injector's edit and keeps working.
+import { element } from '../../dom';
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
 import { isObject } from '../garage/game_objects';
@@ -165,13 +166,6 @@ startBox('shop-quick-buy', (feature) => {
     }
 
     // ---- the button ----
-
-    function element(tag: string, className: string, text?: string): HTMLElement {
-        const made = document.createElement(tag);
-        made.className = className;
-        if (text !== undefined) made.textContent = text;
-        return made;
-    }
 
     // Called by the game's code each time one of the showcase cards mounts (six times when the showcase opens). The button is added
     // to the cards' grid once. Every call also reads the cards again, so the last of the six sees them all.

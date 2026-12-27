@@ -37,7 +37,7 @@ before(async () => {
     globalThis.document = { createElement: element, querySelectorAll: () => tiles, documentElement: element() };
     globalThis.__kaspPage = { isOn: () => true, language: () => language };
     globalThis.testService = { tileNumbers: () => { reads++; return numbers; } };
-    const stand = { './combos': 'export const kaspComboService = globalThis.testService;', '../core/page_marks': 'export const linkBattleTiles = (seen) => { globalThis.testTab = seen; };' };
+    const stand = { './combos': 'export const kaspComboService = globalThis.testService;', '../core/page_marks': 'export const onScreen = (_part, seen) => { globalThis.testTab = seen; };' };
     const made = await build({
         entryPoints: [path.join(ROOT, 'src/modules/garage/battle_tiles.ts')], bundle: true, write: false, format: 'esm', logLevel: 'silent',
         plugins: [{ name: 'stand-ins', setup(b) {

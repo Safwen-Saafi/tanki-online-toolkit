@@ -64,6 +64,25 @@ export function pictureSteps(): PictureSteps {
         }
         return out;
     };
+    // smallest or biggest value over a square of radius r (rows then columns), edges repeated
+    const ext = (src: Float32Array, w: number, h: number, r: number, isMax: boolean): Float32Array => {
+        const f = isMax ? Math.max : Math.min, tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                let v = src[y * w + x];
+                for (let d = -r; d <= r; d++) v = f(v, src[y * w + Math.min(w - 1, Math.max(0, x + d))]);
+                tmp[y * w + x] = v;
+            }
+        }
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                let v = tmp[y * w + x];
+                for (let d = -r; d <= r; d++) v = f(v, tmp[Math.min(h - 1, Math.max(0, y + d)) * w + x]);
+                out[y * w + x] = v;
+            }
+        }
+        return out;
+    };
     // bilinear read of a grid at a fractional place
     const sampled = (a: Float32Array, w: number, h: number, fx: number, fy: number): number => {
         const x0 = Math.max(0, Math.min(w - 1, Math.floor(fx))), y0 = Math.max(0, Math.min(h - 1, Math.floor(fy)));
@@ -78,22 +97,6 @@ export function pictureSteps(): PictureSteps {
     // the shadow), kept only well inside a shadow so its rim leaves no outline.
     function cleanShadows(px: Uint8ClampedArray, W: number, H: number, mask: Float32Array): void {
         const N = W * H;
-        const ext = (src: Float32Array, r: number, isMax: boolean): Float32Array => {
-            const f = isMax ? Math.max : Math.min, tmp = new Float32Array(N), out = new Float32Array(N);
-            for (let y = 0; y < H; y++)
-                for (let x = 0; x < W; x++) {
-                    let v = src[y * W + x];
-                    for (let d = -r; d <= r; d++) v = f(v, src[y * W + Math.min(W - 1, Math.max(0, x + d))]);
-                    tmp[y * W + x] = v;
-                }
-            for (let y = 0; y < H; y++)
-                for (let x = 0; x < W; x++) {
-                    let v = tmp[y * W + x];
-                    for (let d = -r; d <= r; d++) v = f(v, tmp[Math.min(H - 1, Math.max(0, y + d)) * W + x]);
-                    out[y * W + x] = v;
-                }
-            return out;
-        };
         const blur = (src: Float32Array, r: number): Float32Array => blurred(src, W, H, r);
         const lum = new Float32Array(N), bin = new Float32Array(N);
         for (let i = 0; i < N; i++) {
@@ -101,7 +104,7 @@ export function pictureSteps(): PictureSteps {
             bin[i] = mask[i] > 0.3 ? 1 : 0;
         }
         // where a shadow may be (its soft edge included); outside it is plain lit wall
-        const zone = ext(bin, 6, true), lit = new Float32Array(N);
+        const zone = ext(bin, W, H, 6, true), lit = new Float32Array(N);
         for (let i = 0; i < N; i++) lit[i] = zone[i] > 0.5 ? 0 : 1;
         // the lit wall's colour round each place: the narrowest look-around that finds enough lit wall
         const E = [new Float32Array(N), new Float32Array(N), new Float32Array(N)], got = new Uint8Array(N);
@@ -175,7 +178,7 @@ export function pictureSteps(): PictureSteps {
         }
         // widened by two pixels, so the shadows' thin dark rims go too; well inside a shadow (shadow all round within 3 pixels) the
         // fine detail is kept: the pixel's brightness against the shadowed brightness round it
-        const ws = blur(ext(w, 2, true), 1), core = ext(w, 3, false);
+        const ws = blur(ext(w, W, H, 2, true), 1), core = ext(w, W, H, 3, false);
         const sh = new Float32Array(N);
         for (let i = 0; i < N; i++) sh[i] = lum[i] * core[i];
         const shB = blur(sh, 3), shwB = blur(core, 3);
@@ -218,29 +221,10 @@ export function pictureSteps(): PictureSteps {
             }
         }
         const box = (src: Float32Array, r: number): Float32Array => blurred(src, w, h, r);
-        // running min / max over a square (rows then columns)
-        const ext = (src: Float32Array, r: number, isMax: boolean): Float32Array => {
-            const f = isMax ? Math.max : Math.min, tmp = new Float32Array(w * h), out = new Float32Array(w * h);
-            for (let y = 0; y < h; y++) {
-                for (let x = 0; x < w; x++) {
-                    let v = src[y * w + x];
-                    for (let d = -r; d <= r; d++) v = f(v, src[y * w + Math.min(w - 1, Math.max(0, x + d))]);
-                    tmp[y * w + x] = v;
-                }
-            }
-            for (let y = 0; y < h; y++) {
-                for (let x = 0; x < w; x++) {
-                    let v = tmp[y * w + x];
-                    for (let d = -r; d <= r; d++) v = f(v, tmp[Math.min(h - 1, Math.max(0, y + d)) * w + x]);
-                    out[y * w + x] = v;
-                }
-            }
-            return out;
-        };
         // warmth of the quarter-size picture; the gutters (no content) count as cool
         const warm = new Float32Array(w * h);
         for (let k = 0; k < w * h; k++) warm[k] = N[k] > 0.2 ? (C[0][k] - C[2][k]) / 255 : -1;
-        const opened = ext(ext(warm, o.thin, false), o.thin, true), closed = ext(ext(opened, o.gap, true), o.gap, false);
+        const opened = ext(ext(warm, w, h, o.thin, false), w, h, o.thin, true), closed = ext(ext(opened, w, h, o.gap, true), w, h, o.gap, false);
         const grown = box(closed, o.soft), m = new Float32Array(w * h);
         for (let k = 0; k < w * h; k++) m[k] = N[k] > 0.2 ? smooth(o.warm[0], o.warm[1], grown[k]) : 0;
         const lumOf = (k: number): number => 0.3 * C[0][k] + 0.59 * C[1][k] + 0.11 * C[2][k];
@@ -264,7 +248,7 @@ export function pictureSteps(): PictureSteps {
             }
             return fill;
         };
-        const keep1 = new Float32Array(w * h), wide = ext(m, o.margin, true);
+        const keep1 = new Float32Array(w * h), wide = ext(m, w, h, o.margin, true);
         for (let k = 0; k < w * h; k++) keep1[k] = wide[k] < 0.02 && N[k] > 0.2 ? 1 : 0;
         const first = pull(keep1), keep2 = new Float32Array(w * h);
         for (let k = 0; k < w * h; k++) {

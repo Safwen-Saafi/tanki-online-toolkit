@@ -1825,32 +1825,62 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
 
     // ---- the daily offer quick buying (build-plan 24, see blueprint/context/shop-quick-buy.md) ----
     // After every shop purchase the game draws a "Purchase successful" dialog. For a purchase made by clicking a card of the
-    // showcase (the daily offer) the patched click function leaves a note, window.__kaspShopSkipUntil (a time, a few seconds
-    // ahead). The dialog's render and mount functions read it: while the note holds, or for a dialog already skipped, the dialog
-    // draws nothing, and when it mounts the note is used up and the game's own close function runs, as if the player had pressed
-    // Enter. A dialog that mounts with no note (every other purchase) is untouched. Nothing watches the page: the game's own code
-    // calls these functions when it clicks and when it draws, and no timer is started. As in this build (names change per build):
+    // showcase (the daily offer) the patched click function remembers the card's item id. When the server answers "goods purchased"
+    // for that id, and only then, a note is written, and the dialog's render and mount functions read it: while the note holds, or
+    // for a dialog already skipped, the dialog draws nothing, and when it mounts the note is used up and the game's own close
+    // function runs, as if the player had pressed Enter. A dialog that mounts with no note is untouched: every other purchase
+    // (another id), and any after a click that bought nothing (a refused purchase, too few crystals: the game never answers "goods
+    // purchased" for it). Nothing watches the page: the game's own code calls these functions when it clicks, when the answer comes
+    // and when it draws, and no timer is started. As in this build (names change per build):
     //   click:  .onClick=function(t,n,i){return function(){var t;return t=n,z0(i)&&!p2t().aar().faq_1.apw_1.et6()&&p2t().aar().gaq(new n0(t)),jq}}
     //   render: xq(ZHi).jap=function(t){var n=!CHi(this);if(this.pas_1.z1so_1.r())return jq;var i=Mq(LYt);t.yao(i,BHi(this,n))}
     //   mount:  xq(ZHi).componentDidMount=function(){return this.k1hu()}
     //   close:  (u=function(){return EHi(e),jq}).callableName="close"   (inside BHi, the builder the render calls)
     //   card:   xq(xXi).jap=function(t){var n=aXi,i=Dq.nut(n),r=i.juv();sXi().r1sx(r),this.props.card.xq4_1||T0(this.props.card)?(...
-    // The click edit puts the note in front of the game's buy action, after the game's own checks (a card that is sold, or a
-    // purchase still waiting for its answer, never leaves a note). The fourth edit gives the showcase card, which has no mount
-    // function, one that calls window.__kaspShopCard (shop_quick_buy.ts), which adds the Buy all button once to the cards' grid.
+    //   answer: it(TS).wfp=function(t,n,i){i&&(this.ox9_1.sat(new z_(n.de0())),this.ox9_1.sat(new $n(k_()))),this.ox9_1.sat(new sf(t,!0)),...
+    //           (item id, goods, showAlert; found by its caller, this.wfp(r,u,...) after "_goodsPurchased_showAlertCodec")
+    //   id:     t.nas_1.rq3_1.vqb_1.x2(r.k59())||t.oas(new nU(r.k59()))   (the buy action puts the item's id in the game's list of
+    //           waiting purchases, ordersInProcessing; the answer takes its own id out of that list, so the two are the same id)
+    // The click edit stands in front of the game's buy action, after the game's own checks (a card that is sold, or a purchase
+    // still waiting for its answer, is not remembered). The answer edit runs before the game asks for the dialog. The card edit
+    // gives the showcase card, which has no mount function, one that calls window.__kaspShopCard (shop_quick_buy.ts), which adds
+    // the Buy all button once to the cards' grid.
     // The game reuses that grid element for the other shop tabs (Keys, Tankoins and so on), and what we add to it is not React's, so
     // it would stay there: the card also gets an unmount function that calls window.__kaspShopCardGone, which takes the button out.
     // The edits are made all or none (the card's two functions count as one).
+    // The most time from the click to its dialog: a later one is shown, as the game draws it.
     const SHOP_NOTE_MS = 8000;
     const SHOP_CLOSE_RANGE = 1500;
     const skippedDialogs = new WeakSet<object>();
+    let shopClicked: { readonly id: string; readonly until: number } | null = null;
+    let shopSkipUntil = 0;
 
     function shopNoteHolds(): boolean {
-        const until = window.__kaspShopSkipUntil;
-        return typeof until === 'number' && Date.now() < until;
+        return Date.now() < shopSkipUntil;
     }
 
-    // Called from inside the game's code, so these must never throw into it.
+    // Called from inside the game's code, so these must never throw into it. An id is one of the game's own long numbers: its text
+    // is the whole number.
+    window.__kaspShopClicked = function (card: Readonly<Record<string, unknown>>, idGetter: string): void {
+        shopClicked = null;
+        try {
+            const id = card[idGetter];
+            if (typeof id === 'function') shopClicked = { id: String(id.call(card)), until: Date.now() + SHOP_NOTE_MS };
+        } catch {
+            // no id, no note: the game shows its dialog
+        }
+    };
+
+    window.__kaspShopBought = function (id: unknown): void {
+        try {
+            if (shopClicked === null || String(id) !== shopClicked.id) return;
+            shopSkipUntil = shopClicked.until;
+            shopClicked = null;
+        } catch {
+            // no note: the game shows its dialog
+        }
+    };
+
     window.__kaspShopHide = function (dialog: object): boolean {
         try {
             return skippedDialogs.has(dialog) || shopNoteHolds();
@@ -1864,7 +1894,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
             if (!skippedDialogs.has(dialog)) {
                 if (!shopNoteHolds()) return;
                 skippedDialogs.add(dialog);
-                window.__kaspShopSkipUntil = 0;
+                shopSkipUntil = 0;
                 // Tells a running Buy all (shop_quick_buy.ts) that the purchase went through.
                 window.__kaspShopDialogShown?.();
             }
@@ -1908,10 +1938,23 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
         if (new RegExp(`${asPattern(cardWrapper)}\\(${asPattern(cardClass)}\\)\\.componentDidMount=`).test(code)) return skip('card mount (the card has one already)');
         if (new RegExp(`${asPattern(cardWrapper)}\\(${asPattern(cardClass)}\\)\\.componentWillUnmount=`).test(code)) return skip('card unmount (the card has one already)');
 
-        const call = click[2];
+        const answerName = exactlyOne(code, new RegExp(`"_goodsPurchased_showAlertCodec"\\)\\}\\(this\\)\\.${N}\\(${N}\\);this\\.(${N})\\(`, 'g'));
+        const answer = answerName === null ? null : exactlyOne(code, new RegExp(`\\.${asPattern(answerName[1])}=function\\((${N}),${N},(${N})\\)\\{\\2&&\\(`, 'g'));
+        if (answer === null) return skip('purchase answer');
+        const waiting = exactlyOne(code, new RegExp(`, ordersInProcessing="\\+${N}\\(this\\.(${N})\\)`, 'g'));
+        const idGetters = waiting === null ? [] : allOf(code, new RegExp(`\\.${asPattern(waiting[1])}\\.${N}\\((${N})\\.(${N})\\(\\)\\)\\|\\|${N}\\.${N}\\(new ${N}\\(\\1\\.\\2\\(\\)\\)\\)`, 'g')).map((found) => found[2]);
+        const idGetter = idGetters[0];
+        if (idGetter === undefined || idGetters.some((name) => name !== idGetter)) return skip("item's id");
+
+        const [, clickedCard, call] = click;
         const callAt = click.index + click[0].lastIndexOf(`&&${call},`) + 2;
         return [
-            { at: callAt, length: call.length, text: `(window.__kaspShopSkipUntil=Date.now()+${SHOP_NOTE_MS},${call})` },
+            { at: callAt, length: call.length, text: `(window.__kaspShopClicked&&window.__kaspShopClicked(${clickedCard},"${idGetter}"),${call})` },
+            {
+                at: answer.index + answer[0].indexOf('{') + 1,
+                length: 0,
+                text: `window.__kaspShopBought&&window.__kaspShopBought(${answer[1]});`,
+            },
             {
                 at: render.index + render[0].indexOf('function(t){') + 'function(t){'.length,
                 length: 0,

@@ -6,7 +6,8 @@
 // Combos tab works. The Paints button carries the game's new dot (data-new) while the game has a new paint: the main screen's
 // state function tells window.__kaspPaintsNew on every store change (the injector's patchGarageOpen), so nothing here asks.
 import { startBox } from '../core/box';
-import { linkGarageButtons } from '../core/page_marks';
+import { onScreen } from '../core/page_marks';
+import { addStatusLine } from '../core/status';
 
 startBox('garage-buttons', (feature) => {
     'use strict';
@@ -16,6 +17,17 @@ startBox('garage-buttons', (feature) => {
     let row: HTMLElement | null = null;
     let paints: HTMLElement | null = null;
     let paintsNew = false;
+
+    // read when asked, not at start: the injector fills its hooks once the game's file is patched, after this file starts
+    const hooks = (): readonly string[] => window.__kaspInjector?.hooks ?? [];
+    addStatusLine(() => {
+        const say = (state: string): string => `garage buttons (Paints, Combos): ${state}`;
+        const edited = hooks().includes('garage-open');
+        if (edited && window.__kaspGarageOpen !== undefined) return say('there');
+        if (edited) return say("MISSING: the edit went into the game's code, but the game never ran it");
+        if (!(window.__kaspPage?.isOn('kasp_showroom') ?? true)) return say('off (the switch "Showroom garage")');
+        return say("MISSING: the edit did not go into the game's code");
+    });
 
     window.__kaspPaintsNew = feature.guard((hasNew: boolean) => {
         if (hasNew === paintsNew) return;
@@ -41,9 +53,7 @@ startBox('garage-buttons', (feature) => {
 
     function show(box: Element | null): void {
         hide();
-        // read here, not at start: the injector fills its hooks once the game's file is patched, after this file starts
-        const hooks = window.__kaspInjector?.hooks ?? [];
-        if (box === null || window.__kaspGarageOpen === undefined || !hooks.includes('garage-open')) return;
+        if (box === null || window.__kaspGarageOpen === undefined || !hooks().includes('garage-open')) return;
         const words = window.__kaspPage?.language() === 'RU' ? RU : EN;
         row = document.createElement('div');
         row.id = 'kasp-garage-buttons';
@@ -51,10 +61,10 @@ startBox('garage-buttons', (feature) => {
         paints.toggleAttribute('data-new', paintsNew);
         row.append(paints);
         // Combos while our tab works: its label is '' when it is not in the game or its box has switched off (audit F-78)
-        if (hooks.includes('combo-tab') && (window.__kaspCombosTab?.label() ?? '') !== '') row.append(button('combos', 'INVISIBLE', words.combos));
+        if (hooks().includes('combo-tab') && (window.__kaspCombosTab?.label() ?? '') !== '') row.append(button('combos', 'INVISIBLE', words.combos));
         box.append(row);
     }
 
-    linkGarageButtons(feature.guard(show));
+    onScreen('garage-main', feature.guard(show));
     feature.onOff(hide);
 });

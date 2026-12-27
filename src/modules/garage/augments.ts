@@ -8,7 +8,9 @@
 // It runs in a feature box (core/box.ts; called feature here, since box names the info boxes): switched off, the battle box hides
 // and the garage's drawings (hidden cards, the side panel and its spec, the Containers tiles' answers) go, since nothing would
 // follow the game's screens any more.
+import { element, isRecord } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
+import { appendNumbers, icon, specColumn, specDecorations } from '../battle/augment_box';
 import { kaspBattle, kaspGarage } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspGarageTab } from '../core/garage_tab';
@@ -62,10 +64,6 @@ startBox('augments', (feature) => {
 
     // The augment file of the game's language, or null until it is loaded (or when there is none).
     let augmentsFile: AugmentsFile | null = null;
-
-    function isRecord(value: unknown): value is Record<string, unknown> {
-        return typeof value === 'object' && value !== null && !Array.isArray(value);
-    }
 
     function describeError(e: unknown): string {
         return e instanceof Error ? e.message : String(e);
@@ -360,47 +358,12 @@ startBox('augments', (feature) => {
         EN: 'No information yet',
         RU: 'Информации пока нет',
     } as const;
-    // A number with its sign or comparison ("+25%", "<=25%"), so values stand out the way they do on the wiki.
-    const NUMBER_PATTERN = /([<>≤≥]?[+\-−]?\d+(?:[.,]\d+)?%?)/;
 
     // The images in extension/icons/. A status effect in the text arrives as {key}; an unknown key shows nothing.
     const EFFECT_ICONS: ReadonlySet<string> = new Set(['armor_piercing', 'burning', 'emp', 'freeze', 'jammer', 'stun']);
     // The English data names the effect inside the marker ({freeze|Freezing}); the Russian data leaves it after the marker
     // in guillemets ({freeze} «Заморозка»), so a quoted name right after a marker is taken as its name too.
     const MARKER_PATTERN = /\{([a-z_]+)(?:\|([^{}|]*))?\}(?:\s*«([^»]*)»)?/;
-    const FRAME_RANKS: ReadonlySet<string> = new Set(['rare', 'epic', 'legendary', 'exotic']);
-    // The game has no exotic container, so that rank shows none.
-    const CONTAINER_RANKS: ReadonlySet<string> = new Set(['rare', 'epic', 'legendary']);
-
-    function icon(className: string, path: string): HTMLImageElement {
-        const image = document.createElement('img');
-        image.className = className;
-        image.alt = '';
-        image.src = chrome.runtime.getURL(`icons/${path}`);
-        return image;
-    }
-
-    function element(tag: string, className: string, text?: string): HTMLElement {
-        const node = document.createElement(tag);
-        node.className = className;
-        if (text !== undefined) node.textContent = text;
-        return node;
-    }
-
-    function appendNumbers(parent: HTMLElement, text: string): void {
-        // split() with one capture group puts the numbers at the odd positions.
-        text.split(NUMBER_PATTERN).forEach((part, index) => {
-            if (part === '') return;
-            if (index % 2 === 1) parent.append(element('span', 'kasp-spec-num', part));
-            else parent.append(document.createTextNode(part));
-        });
-    }
-
-    function appendLine(list: HTMLElement, line: string): void {
-        const item = element('li', 'kasp-spec-line');
-        fillLine(item, line);
-        list.append(item);
-    }
 
     // One line of wiki text: its numbers marked, its status effect markers drawn as the effect's picture and name.
     function fillLine(item: HTMLElement, line: string): void {
@@ -416,17 +379,6 @@ startBox('augments', (feature) => {
         }
     }
 
-    function buildColumn(kind: 'positive' | 'negative', heading: string, lines: readonly string[]): HTMLElement {
-        const column = element('div', `kasp-spec-col kasp-spec-${kind}`);
-        const title = element('div', 'kasp-spec-heading');
-        title.append(icon('kasp-spec-sign', kind === 'positive' ? 'corners/advantages.svg' : 'corners/disadvantages.svg'), heading);
-        column.append(title);
-        const list = element('ul', 'kasp-spec-lines');
-        for (const line of lines) appendLine(list, line);
-        column.append(list);
-        return column;
-    }
-
     // Beside the mouse, on the side that keeps the whole box on screen. The size is the one measured when the box was filled
     // (build-plan 42): reading it here, on every mouse move, made the browser work out the page's style and layout each time.
     function placeNearMouse(box: HTMLElement, event: MouseEvent, size: { readonly width: number; readonly height: number }): void {
@@ -438,23 +390,10 @@ startBox('augments', (feature) => {
         box.style.top = `${Math.max(0, y)}px`;
     }
 
-    // The corner ornaments and the container icon that go with the augment's rank.
-    function buildDecorations(rarity: string | null): HTMLElement[] {
-        const decorations: HTMLElement[] = [];
-        if (rarity !== null && FRAME_RANKS.has(rarity)) {
-            decorations.push(icon('kasp-spec-corner-start', `corners/corner_${rarity}.svg`));
-            decorations.push(icon('kasp-spec-corner-end', `corners/corner_${rarity}.svg`));
-        }
-        if (rarity !== null && CONTAINER_RANKS.has(rarity)) {
-            decorations.push(icon('kasp-spec-container', `containers/${rarity}_container.svg`));
-        }
-        return decorations;
-    }
-
     // The battle tab's box; its own styles make it small (styles/battle_tab.css).
     function fillSpecBox(box: HTMLElement, match: AugmentMatch): void {
         const { augment, language } = match;
-        box.replaceChildren(...buildDecorations(augment.rarity), element('div', 'kasp-spec-name', augment.name));
+        box.replaceChildren(...specDecorations(augment.rarity), element('div', 'kasp-spec-name', augment.name));
         if (match.missing === true) {
             // The warning picture is the one the change counter puts beside a player who changed equipment.
             const note = element('div', 'kasp-spec-note', MISSING_NOTE[language]);
@@ -463,10 +402,10 @@ startBox('augments', (feature) => {
         } else {
             const columns = element('div', 'kasp-spec-columns');
             if (augment.advantages.length > 0) {
-                columns.append(buildColumn('positive', HEADINGS[language].advantages, augment.advantages));
+                columns.append(specColumn('positive', HEADINGS[language].advantages, augment.advantages, fillLine));
             }
             if (augment.disadvantages.length > 0) {
-                columns.append(buildColumn('negative', HEADINGS[language].disadvantages, augment.disadvantages));
+                columns.append(specColumn('negative', HEADINGS[language].disadvantages, augment.disadvantages, fillLine));
             }
             box.append(columns);
         }
