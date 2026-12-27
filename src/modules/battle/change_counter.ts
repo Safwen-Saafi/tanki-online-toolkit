@@ -81,24 +81,13 @@ startBox('change-counter', (box) => {
         updateBlink();
     }
 
-    function isKaspUserActionMessage(data: unknown): data is KaspUserActionMessage {
-        return (
-            !!data &&
-            typeof data === 'object' &&
-            (data as { type?: unknown }).type === 'kasp:useraction' &&
-            typeof (data as { uid?: unknown }).uid === 'string' &&
-            typeof (data as { action?: unknown }).action === 'string'
-        );
-    }
-
     // The injector reads the nickname from the game's own text of the action (its uid=...), the same text the battle tab's
     // cell takes it from, so the two always match, digits-only nicknames included.
     kaspMessages.on('kasp:useraction', box.guard((data) => {
-        if (!isKaspUserActionMessage(data) || data.action !== 'CHANGE_EQUIPMENT') return;
-        const nickname = data.uid;
-        if (nickname === '' || changedPlayers.has(nickname)) return;
+        const { uid, action } = data as Partial<Record<keyof KaspUserActionMessage, unknown>>;
+        if (action !== 'CHANGE_EQUIPMENT' || typeof uid !== 'string' || uid === '' || changedPlayers.has(uid)) return;
 
-        changedPlayers.add(nickname);
+        changedPlayers.add(uid);
         saveCache();
         drawMarkers();
     }));

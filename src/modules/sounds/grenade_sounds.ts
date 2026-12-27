@@ -47,10 +47,6 @@ startBox('grenade-sounds', (box) => {
         }
     }
 
-    function isThrowMessage(data: unknown): data is KaspGrenadeThrowMessage {
-        return !!data && typeof data === 'object' && (data as { type?: unknown }).type === 'kasp:grenade-throw';
-    }
-
     // The game sends its reload event for a throw, with the full reload time, and again with the time that is left
     // whenever it adds the grenade to the battle again during a reload (a respawn does: the counter goes on while the
     // player is dead, and the event comes at the respawn with the time that is left). A throw is impossible while the
@@ -76,7 +72,7 @@ startBox('grenade-sounds', (box) => {
     }
 
     kaspMessages.on('kasp:grenade-throw', box.guard((data) => {
-        if (isThrowMessage(data)) onThrow(data.reloadMs);
+        onThrow((data as Partial<Record<keyof KaspGrenadeThrowMessage, unknown>>).reloadMs);
     }));
 
     console.log(LOG, 'ready');

@@ -39,6 +39,9 @@
 // It runs in a feature box (core/box.ts, build-plan 34f4), made at load and kept: its timers and pauses go through the box and its
 // sound loads are guarded. Switched off, a show already running finishes without its sounds' fades (its frames come from showroom.ts).
 import { startBox } from '../core/box';
+import { fadeOut, soundEngine } from '../core/sound';
+import { isObject } from './game_objects';
+import type { Raw } from './game_objects';
 
 // The combo equip animation (build-plan 31, combo_anim.ts): run(equip) plays the show around the combo service's equip and answers
 // with its report once the parts are back. showroom.ts asks it each garage frame for the drone's extra move (in the floor's axes,
@@ -46,6 +49,8 @@ import { startBox } from '../core/box';
 // camera and the tank's floor height).
 interface KaspComboAnim {
     readonly run: (equip: () => Promise<KaspComboReport>) => Promise<KaspComboReport>;
+    // combos_screen.ts: the Combos screen opened or closed; its sounds are read, and start without a wait, only while it is open
+    readonly screen: (open: boolean) => void;
     readonly drone: (angle: number) => { readonly x: number; readonly y: number; readonly z: number } | null;
     readonly frame: (model: unknown, names: KaspShowroomModel, camera: KaspShowroomCamera, ground: number) => void;
     // the show's rumble and jolt: changes showroom.ts's camera answer for this frame in place
@@ -225,8 +230,6 @@ export const kaspComboAnim: KaspComboAnim = (function () {
 
     // ---- writing a part: its resting values changed by the pose ----
 
-    type Raw = Record<string, unknown>;
-    const isObject = (v: unknown): v is Raw => v !== null && typeof v === 'object';
     interface Vec {
         x: number;
         y: number;
@@ -490,85 +493,51 @@ export const kaspComboAnim: KaspComboAnim = (function () {
 
     const SOUNDS = { hum: 'ufo-hum.ogg', abduction: 'ufo-abduction.ogg', flyby: 'ufo-flyby.ogg', strike: 'ufo-strike.mp3', touchdown: 'ufo-touchdown.ogg' } as const;
     type Sound = keyof typeof SOUNDS;
-    // each one's loudness once its peak is brought to PEAK (the hum is steady, so it is quieter; the impacts lead)
-    const PEAK = 0.9;
+    // each one's loudness (the hum is steady, so it is quieter; the impacts lead)
     const LOUD: Readonly<Record<Sound, number>> = { hum: 0.32, abduction: 0.6, flyby: 0.5, strike: 0.75, touchdown: 0.8 };
     // where in its file each sound's moment is (seconds): the strike's peak, the abduction's peak, the touchdown's hit
     const STRIKE_PEAK = 1.03;
     const ABDUCTION_PEAK = 1.34;
     const TOUCH_HIT = 0.04;
-    let audio: AudioContext | null = null;
-    const buffers = new Map<Sound, { readonly buf: AudioBuffer; readonly norm: number } | 'loading' | 'failed'>();
+    const sounds = soundEngine(feature);
+    // the show's output, at the slider's loudness, and what plays through it
     let out: GainNode | null = null;
+    let voices: AudioBufferSourceNode[] = [];
     let hum: { readonly source: AudioBufferSourceNode; readonly gain: GainNode } | null = null;
 
     const loudness = (): number => window.__kaspPage?.volume('kasp_lobby_volume') ?? 1;
 
-    // The sounds are fetched and decoded once, the first time the Combos screen draws (so the first show has them).
-    function loadSounds(): void {
-        const base = document.documentElement.getAttribute('data-kasp-sounds-base');
-        if (base === null || buffers.size > 0 || typeof AudioContext === 'undefined') return;
-        try {
-            audio ??= new AudioContext();
-        } catch {
-            return;
-        }
-        const ctx = audio;
-        for (const key of Object.keys(SOUNDS) as Sound[]) {
-            buffers.set(key, 'loading');
-            fetch(base + SOUNDS[key])
-                .then((r) => {
-                    if (!r.ok) throw new Error(SOUNDS[key]);
-                    return r.arrayBuffer();
-                })
-                .then((data) => ctx.decodeAudioData(data))
-                .then(
-                    feature.guard((buf: AudioBuffer) => {
-                        let peak = 0;
-                        for (let ch = 0; ch < buf.numberOfChannels; ch++) {
-                            const d = buf.getChannelData(ch);
-                            for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(d[i]));
-                        }
-                        buffers.set(key, { buf, norm: PEAK / (peak || 1) });
-                    }),
-                    feature.guard(() => buffers.set(key, 'failed')),
-                );
-        }
-    }
-
-    // the show's output, at the slider's loudness; made (and the sound woken) inside the Equip click
-    function output(): { readonly ctx: AudioContext; readonly to: GainNode } | null {
-        const volume = loudness();
-        if (audio === null || volume <= 0) return null;
-        if (audio.state === 'suspended') audio.resume().catch(() => {});
-        if (out === null) {
-            out = audio.createGain();
-            out.gain.value = volume;
-            out.connect(audio.destination);
-        }
-        return { ctx: audio, to: out };
+    function screen(open: boolean): void {
+        if (open) for (const file of Object.values(SOUNDS)) sounds.load(file).catch(() => {}); // a missing one stays silent
+        sounds.awake(open);
     }
 
     // One sound, `at` seconds from now (a negative `at` starts it that far into the file), at its loudness times `level`; looped
     // (the hum) with a fade in. Answers its source and gain, or null (not loaded, or no sound).
     function play(key: Sound, at: number, level = 1, from = 0, loop = false): { readonly source: AudioBufferSourceNode; readonly gain: GainNode } | null {
-        const o = output();
-        const b = buffers.get(key);
-        if (o === null || b === undefined || typeof b === 'string') return null;
-        const source = o.ctx.createBufferSource();
-        source.buffer = b.buf;
+        const volume = loudness();
+        const voice = volume > 0 ? sounds.voice(SOUNDS[key]) : null;
+        if (voice === null) return null;
+        const { source } = voice;
+        const audio = source.context;
+        if (out === null) {
+            out = audio.createGain();
+            out.gain.value = volume;
+            out.connect(audio.destination);
+        }
         source.loop = loop;
-        const gain = o.ctx.createGain();
-        const start = o.ctx.currentTime + Math.max(0, at);
-        const level0 = b.norm * LOUD[key] * level;
+        const gain = audio.createGain();
+        const start = audio.currentTime + Math.max(0, at);
+        const full = voice.norm * LOUD[key] * level;
         if (loop) {
             gain.gain.setValueAtTime(0.0001, start);
-            gain.gain.linearRampToValueAtTime(level0, start + 0.15);
+            gain.gain.linearRampToValueAtTime(full, start + 0.15);
         } else {
-            gain.gain.value = level0;
+            gain.gain.value = full;
         }
-        source.connect(gain).connect(o.to);
+        source.connect(gain).connect(out);
         source.start(start, Math.max(0, from - Math.min(0, at)));
+        voices.push(source);
         return { source, gain };
     }
 
@@ -588,27 +557,16 @@ export const kaspComboAnim: KaspComboAnim = (function () {
     }
 
     function humOff(at: number, fade: number): void {
-        const h = hum;
+        if (hum !== null) fadeOut([hum.source], hum.gain, fade, at);
         hum = null;
-        if (h === null || audio === null) return;
-        const when = audio.currentTime + at;
-        h.gain.gain.cancelScheduledValues(when);
-        h.gain.gain.setValueAtTime(h.gain.gain.value, when);
-        h.gain.gain.linearRampToValueAtTime(0, when + fade);
-        h.source.stop(when + fade + 0.05);
     }
 
-    // the show's sound ends: its output fades (long at the show's end, for the ship's tail; short when cut), then goes
+    // the show's sound ends: its output fades (long at the show's end, for the ship's tail; short when cut), and all of it stops
     function soundOff(fade: number): void {
-        const was = out;
+        if (out !== null) fadeOut(voices, out, fade);
         out = null;
+        voices = [];
         humOff(0, Math.min(fade, 0.35));
-        if (was === null || audio === null) return;
-        const now = audio.currentTime;
-        was.gain.cancelScheduledValues(now);
-        was.gain.setValueAtTime(was.gain.value, now);
-        was.gain.linearRampToValueAtTime(0, now + fade);
-        feature.timeout(() => was.disconnect(), fade * 1000 + 100);
     }
 
     // ---- the camera: a faint rumble while the beam is on, a small jolt when the tank touches down ----
@@ -630,10 +588,7 @@ export const kaspComboAnim: KaspComboAnim = (function () {
 
     function frame(model: unknown, n: KaspShowroomModel, cam: KaspShowroomCamera, ground: number): void {
         if (!isObject(model)) return;
-        if (document.documentElement.hasAttribute(SCREEN_MARK)) {
-            lastSeenAt = performance.now();
-            if (buffers.size === 0) loadSounds();
-        }
+        if (document.documentElement.hasAttribute(SCREEN_MARK)) lastSeenAt = performance.now();
         if (phase === 'idle') return;
         if (showModel === null) showModel = model;
         if (model !== showModel) {
@@ -764,5 +719,5 @@ export const kaspComboAnim: KaspComboAnim = (function () {
         return report;
     }
 
-    return { run, drone: droneFlight, frame, camera };
+    return { run, screen: feature.guard(screen), drone: droneFlight, frame, camera };
 })();

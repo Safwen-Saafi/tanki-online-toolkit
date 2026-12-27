@@ -42,6 +42,7 @@ import type { RoomPick } from '../../containers_3d_room';
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
 import { linkContainers } from '../core/page_marks';
+import { soundEngine } from '../core/sound';
 import { addStatusLine } from '../core/status';
 
 startBox('containers-3d', (feature) => {
@@ -138,6 +139,9 @@ startBox('containers-3d', (feature) => {
         root.removeAttribute(MARK);
         root.removeAttribute(KEY_MARK);
         markMouse(null);
+        // the button may still be down: its going up never reaches a layer that is gone
+        holding = false;
+        hand.cancel();
         hold.cancel();
         signs?.remove();
         signs = null;
@@ -157,8 +161,7 @@ startBox('containers-3d', (feature) => {
     function leave(): void {
         left = true;
         // closed, so a landing cut short does not go on at the next visit
-        audio?.close().catch(() => {});
-        audio = null;
+        landing.close();
         sounds.free();
         // a remembered part would keep the whole screen alive through the next battle (battle lag, 2026-12-26)
         mouseOn = null;
@@ -631,28 +634,17 @@ startBox('containers-3d', (feature) => {
     // container that lands beside the one in front is quieter.
     const THUD_FILE = 'ufo-touchdown.ogg';
     const THUD_HIT_S = 0.03; // its hit is this far into the file
-    const THUD_LEVEL = 0.72;
+    const THUD_LEVEL = 0.8;
     const THUD_BESIDE = 0.35;
-    let audio: AudioContext | null = null;
-    let thudSound: { readonly buffer: AudioBuffer; readonly norm: number } | null = null;
-    async function loadThud(): Promise<void> {
-        const base = root.getAttribute('data-kasp-sounds-base');
-        if (base === null) return;
-        audio ??= new AudioContext();
-        if (audio.state === 'suspended') audio.resume().catch(() => {});
-        if (thudSound !== null) return;
-        const buffer = await audio.decodeAudioData(await (await fetch(base + THUD_FILE)).arrayBuffer());
-        const peak = buffer.getChannelData(0).reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-        thudSound = { buffer, norm: 1 / (peak || 1) };
-    }
+    const landing = soundEngine(feature);
     function thud(inFront: boolean): void {
         const volume = window.__kaspPage?.volume('kasp_lobby_volume') ?? 1;
-        if (audio === null || thudSound === null || volume <= 0) return;
-        const source = audio.createBufferSource();
-        source.buffer = thudSound.buffer;
-        const gain = audio.createGain();
-        gain.gain.value = THUD_LEVEL * thudSound.norm * volume * (inFront ? 1 : THUD_BESIDE);
-        source.connect(gain).connect(audio.destination);
+        const voice = volume > 0 ? landing.voice(THUD_FILE) : null;
+        if (voice === null) return;
+        const { source, norm } = voice;
+        const gain = source.context.createGain();
+        gain.gain.value = THUD_LEVEL * norm * volume * (inFront ? 1 : THUD_BESIDE);
+        source.connect(gain).connect(source.context.destination);
         source.start(0, THUD_HIT_S);
     }
 
@@ -811,10 +803,13 @@ startBox('containers-3d', (feature) => {
         pictures.clear();
         waiting();
         state = 'starting';
-        // without it the containers land in silence
-        loadThud().catch((e: unknown) => failures.push(`landing sound: ${said(e)}`));
         const soundsBase = root.getAttribute('data-kasp-sounds-base');
-        if (soundsBase !== null) sounds.load(soundsBase).catch((e: unknown) => failures.push(`opening sounds: ${said(e)}`));
+        if (soundsBase !== null) {
+            // a landing is heard on the moment, so its engine stays awake for the whole visit; without the file they land in silence
+            landing.awake(true);
+            landing.load(THUD_FILE).catch((e: unknown) => failures.push(`landing sound: ${said(e)}`));
+            sounds.load(soundsBase).catch((e: unknown) => failures.push(`opening sounds: ${said(e)}`));
+        }
         const from = performance.now();
         try {
             // the empty room costs little and stands there at once

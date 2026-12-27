@@ -18,9 +18,10 @@
 // our screen closes; the tab stays in the game's bar with no name, and opening it shows the game's empty category.
 import { GAME_CLASS } from '../../game_classes';
 import { startBox } from '../core/box';
-import { kaspGlide } from '../core/glide';
 import { clickTick, goesAlone, startingTicks } from './battle_protections';
 import { kaspComboAnim } from './combo_anim';
+import { comboParts, el, russian } from './combo_parts';
+import type { CodeNote, Words } from './combo_parts';
 import { kaspComboService } from './combos';
 import type { KaspBattle, KaspBattleProtection, KaspCombo, KaspComboCodeAdd, KaspComboImport, KaspComboPart, KaspComboService, KaspComboSlot, KaspComboSnapshot, KaspComboView } from './combos';
 
@@ -36,7 +37,7 @@ startBox('combos-screen', (feature) => {
     const BOX = GAME_CLASS.garage;
     const MAX_NAME = 32;
 
-    type Words = Readonly<Record<string, string>>;
+    // the words only this screen has (the others: combo_parts.ts)
     const EN: Words = {
         tab: 'Combos',
         combo: 'Combo',
@@ -47,15 +48,10 @@ startBox('combos-screen', (feature) => {
         nothing: 'Nothing worn to save',
         notLoaded: 'Open the garage first',
         storage: 'The browser refused to save',
-        equip: 'Equip',
-        equipping: 'Equipping...',
-        wait: 'Wait',
         rename: 'Rename',
         delete: 'Delete',
         deleteTitle: 'Delete combo',
         deleteText: 'Delete “{name}”? This cannot be undone.',
-        cancel: 'Cancel',
-        empty: 'No combos yet',
         emptyHint: 'Put on what you like, then press Save on the first card.',
         notOwned: 'not owned',
         standard: 'Standard',
@@ -64,12 +60,6 @@ startBox('combos-screen', (feature) => {
         unchanged: 'already on',
         'not-owned': 'not owned, skipped',
         failed: 'failed',
-        sumApplied: 'changed',
-        sumUnchanged: 'already on',
-        sumSkipped: 'skipped',
-        sumFailed: 'failed',
-        busy: 'Still equipping the last one',
-        missing: 'This combo is gone',
         turret: 'Turret',
         hull: 'Hull',
         grenade: 'Grenade',
@@ -79,42 +69,16 @@ startBox('combos-screen', (feature) => {
         skin: 'Skin',
         turretShot: 'Shot colour',
         gear: 'Equipment',
-        export: 'Export',
         import: 'Import',
         exportTip: 'Save this combo in a file',
         select: 'Select',
-        selectTip: 'Select combos to export',
-        all: 'All',
-        none: 'None',
         selectHint: 'Click the combos to put in the file',
-        selected: 'selected',
         importTip: 'Add the combos of a file',
-        fileAdded: 'added',
-        fileKnown: 'already saved',
-        fileBroken: 'broken, skipped',
-        fileNothing: 'No combos in this file',
-        'file-not-ours': 'This is not a combos file',
-        'file-damaged': 'This file is damaged or was changed',
-        'file-newer': 'This file is from a newer version of the extension',
-        'file-too-big': 'This file is too big',
         'file-not-loaded': 'Open the garage first',
-        'file-storage': 'The browser refused to save',
         copyTip: "Copy this combo's code (for the chat or Discord)",
-        copied: 'Code copied',
-        copyFailed: 'The browser refused to copy',
         paste: 'Paste code',
         pasteTip: 'Add a combo from a code',
-        pasteHint: 'Paste a combo code here (Ctrl+V)',
-        add: 'Add',
-        codeAdded: 'Added: {name}',
-        codeLeft: 'left out: {n} (not in your game)',
-        'code-not-code': 'This is not a combo code',
-        'code-broken': 'This code is broken',
-        'code-newer': 'This code is from a newer version of the extension',
-        'code-known': 'Already saved',
-        'code-nothing': 'Nothing in this code is in your game',
         'code-not-loaded': 'Open the garage first',
-        'code-storage': 'The browser refused to save',
         choose: 'Choose prots',
         back: 'Back',
         equipCombo: 'Equip combo',
@@ -138,15 +102,10 @@ startBox('combos-screen', (feature) => {
         nothing: 'На танке нечего сохранять',
         notLoaded: 'Сначала открой гараж',
         storage: 'Браузер не дал сохранить',
-        equip: 'Установить',
-        equipping: 'Устанавливаю...',
-        wait: 'Жди',
         rename: 'Переименовать',
         delete: 'Удалить',
         deleteTitle: 'Удалить комбо',
         deleteText: 'Удалить «{name}»? Вернуть его будет нельзя.',
-        cancel: 'Отмена',
-        empty: 'Комбо пока нет',
         emptyHint: 'Собери танк как нравится и нажми «Сохранить» на первой карточке.',
         notOwned: 'нет в гараже',
         standard: 'Стандарт',
@@ -155,12 +114,6 @@ startBox('combos-screen', (feature) => {
         unchanged: 'уже стоит',
         'not-owned': 'нет в гараже, пропущено',
         failed: 'не вышло',
-        sumApplied: 'заменено',
-        sumUnchanged: 'уже стоит',
-        sumSkipped: 'пропущено',
-        sumFailed: 'не вышло',
-        busy: 'Ещё ставлю прошлое комбо',
-        missing: 'Этого комбо больше нет',
         turret: 'Пушка',
         hull: 'Корпус',
         grenade: 'Граната',
@@ -170,42 +123,16 @@ startBox('combos-screen', (feature) => {
         skin: 'Скин',
         turretShot: 'Цвет выстрела',
         gear: 'Снаряжение',
-        export: 'Экспорт',
         import: 'Импорт',
         exportTip: 'Сохранить это комбо в файл',
         select: 'Выбрать',
-        selectTip: 'Выбрать комбо для экспорта',
-        all: 'Все',
-        none: 'Снять все',
         selectHint: 'Нажми на комбо, которые нужно сохранить в файл',
-        selected: 'выбрано',
         importTip: 'Добавить комбо из файла',
-        fileAdded: 'добавлено',
-        fileKnown: 'уже есть',
-        fileBroken: 'сломано, пропущено',
-        fileNothing: 'В файле нет комбо',
-        'file-not-ours': 'Это не файл с комбо',
-        'file-damaged': 'Файл повреждён или изменён',
-        'file-newer': 'Файл из более новой версии расширения',
-        'file-too-big': 'Файл слишком большой',
         'file-not-loaded': 'Сначала открой гараж',
-        'file-storage': 'Браузер не дал сохранить',
         copyTip: 'Скопировать код этого комбо (для чата или Discord)',
-        copied: 'Код скопирован',
-        copyFailed: 'Браузер не дал скопировать',
         paste: 'Вставить код',
         pasteTip: 'Добавить комбо по коду',
-        pasteHint: 'Вставь сюда код комбо (Ctrl+V)',
-        add: 'Добавить',
-        codeAdded: 'Добавлено: {name}',
-        codeLeft: 'пропущено: {n} (нет в твоей игре)',
-        'code-not-code': 'Это не код комбо',
-        'code-broken': 'Код повреждён',
-        'code-newer': 'Код из более новой версии расширения',
-        'code-known': 'Уже сохранено',
-        'code-nothing': 'Ничего из этого кода нет в твоей игре',
         'code-not-loaded': 'Сначала открой гараж',
-        'code-storage': 'Браузер не дал сохранить',
         choose: 'Выбрать защиту',
         back: 'Назад',
         equipCombo: 'Установить комбо',
@@ -220,8 +147,7 @@ startBox('combos-screen', (feature) => {
         'kills-other': '{n} убийства',
         shield: 'Врагов с защитой от этой пушки: {n}',
     };
-    const russian = (): boolean => (page?.language() ?? 'EN') === 'RU';
-    const say = (key: string): string => (russian() ? RU : EN)[key] ?? key;
+    const { say, picture, emptyCard, summary, fileSummary, codeWords, copyCode, pasteLine, coolDown, wheel } = comboParts(feature, 'kasp-cb', { EN, RU });
     const kills = (n: number): string => say(`kills-${new Intl.PluralRules(russian() ? 'ru' : 'en').select(n)}`).replace('{n}', String(n));
 
     // the column's parts (the owner's design C, 2026-12-01): one card per group, names only (no kind words). The turret and the hull
@@ -252,7 +178,7 @@ startBox('combos-screen', (feature) => {
     let selecting: Set<string> | null = null;
     // the chat code (31d2): the last Copy's or Add's words, shown in the equip summary's place until the next equip, save or import;
     // the paste line while it is open (over the card row, where Select's hint sits)
-    let codeNote: { readonly text: string; readonly ok: boolean } | null = null;
+    let codeNote: CodeNote | null = null;
     let paste: HTMLDivElement | null = null;
     let adding = false;
     let note: string | null = null;
@@ -274,21 +200,6 @@ startBox('combos-screen', (feature) => {
     let dragId: string | null = null;
     // the card to flash once at the next drawing (the Save card pointed at it)
     let flashing: string | null = null;
-
-    const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
-        const e = document.createElement(tag);
-        if (cls !== undefined) e.className = cls;
-        if (text !== undefined) e.textContent = text;
-        return e;
-    };
-    const picture = (address: string | null, cls?: string): HTMLImageElement => {
-        const img = el('img', cls);
-        img.alt = '';
-        img.draggable = false;
-        if (address !== null) img.src = address;
-        feature.onElement(img, 'error', () => (img.style.visibility = 'hidden'));
-        return img;
-    };
 
     // ---- the tab: one of the game's own (patchComboTab) ----
 
@@ -324,6 +235,7 @@ startBox('combos-screen', (feature) => {
         owner.append(screen);
         stopResize = feature.listen(window, 'resize', edges);
         document.documentElement.setAttribute(MARK, '');
+        kaspComboAnim.screen(true);
         note = null;
         report = null;
         fileReport = null;
@@ -340,6 +252,7 @@ startBox('combos-screen', (feature) => {
         selecting = null;
         choosing = null;
         document.documentElement.removeAttribute(MARK);
+        kaspComboAnim.screen(false);
         screen?.remove();
         screen = null;
         col = null;
@@ -468,14 +381,6 @@ startBox('combos-screen', (feature) => {
         }
     }
 
-    // no combos yet (owner 2026-12-03, the plain line was ugly): a card with the tab's icon in a round badge, a title and the hint,
-    // drawn as the lobby window's (combos_screen.css, lobby_combos.css)
-    function emptyCard(): HTMLDivElement {
-        const card = el('div', 'kasp-cb-empty');
-        card.append(el('i'), el('b', undefined, say('empty')), el('span', undefined, say('emptyHint')));
-        return card;
-    }
-
     // the Choose prots page: the protections the enemies' turrets ask for, best first, then the player's others, small; a click ticks
     // one, and Equip combo puts the combo and exactly the ticked ones on. A click changes only the ticks, nothing is read or drawn again.
     function drawChoice(page: HTMLDivElement, combo: KaspCombo, choice: Choice): void {
@@ -584,7 +489,7 @@ startBox('combos-screen', (feature) => {
         const done = report !== null && report.id === combo.id ? report.report.parts : [];
         const top = el('div', 'kasp-cb-toprow');
         top.append(el('div', 'kasp-cb-cap', say('combo')));
-        const sum = codeNote !== null ? codeLine(codeNote) : fileReport !== null ? fileSummary(fileReport) : summary(done);
+        const sum = codeNote !== null ? codeLine(codeNote) : fileReport !== null ? fileSummary(fileReport) : summary(done, true);
         if (sum !== null) top.append(sum);
         col.append(top, title(combo));
         const shown = snap?.views.get(combo.id) ?? savedViews(combo);
@@ -652,28 +557,6 @@ startBox('combos-screen', (feature) => {
         const battle = snap?.battle ?? null;
         actions.append(battle === null ? equipButton('equip', () => startEquip(combo.id)) : chooseButton(), copyButton(combo), deleteButton(combo));
         col.append(actions);
-    }
-
-    // the last equip in one line: how many parts it changed, found already on, skipped (not owned) or could not change
-    function summary(done: readonly KaspComboReportPart[]): HTMLDivElement | null {
-        if (done.length === 0) return null;
-        const out = el('div', 'kasp-cb-sum');
-        const counts: Array<[KaspComboReportPart['status'], string]> = [
-            ['applied', 'sumApplied'],
-            ['unchanged', 'sumUnchanged'],
-            ['not-owned', 'sumSkipped'],
-            ['failed', 'sumFailed'],
-        ];
-        for (const [status, word] of counts) {
-            const these = done.filter((p) => p.status === status);
-            if (these.length === 0) continue;
-            const part = el('span');
-            // which ones: the protections have no dot of their own on this page
-            part.title = these.map((p) => p.name).filter((name) => name !== '').join(', ');
-            part.append(el('i', `kasp-cb-dot kasp-cb-st-${status}`), el('b', undefined, String(these.length)), document.createTextNode(` ${say(word)}`));
-            out.append(part);
-        }
-        return out;
     }
 
     // ---- the file (31d1): the Export and Import card after the Save card (the owner's pick A of
@@ -751,29 +634,6 @@ startBox('combos-screen', (feature) => {
         render();
     }
 
-    // the import's report in one line: how many combos were added, already saved, or broken and skipped; or why the file was refused
-    function fileSummary(r: KaspComboImport): HTMLDivElement {
-        const out = el('div', 'kasp-cb-sum');
-        if (!r.ok) {
-            out.classList.add('kasp-cb-filebad');
-            out.textContent = say(`file-${r.reason}`);
-            return out;
-        }
-        const counts: Array<[number, string, string]> = [
-            [r.added, 'applied', 'fileAdded'],
-            [r.known, 'unchanged', 'fileKnown'],
-            [r.broken, 'failed', 'fileBroken'],
-        ];
-        for (const [count, status, word] of counts) {
-            if (count === 0) continue;
-            const part = el('span');
-            part.append(el('i', `kasp-cb-dot kasp-cb-st-${status}`), el('b', undefined, String(count)), document.createTextNode(` ${say(word)}`));
-            out.append(part);
-        }
-        if (out.childElementCount === 0) out.textContent = say('fileNothing');
-        return out;
-    }
-
     // ---- the chat code (31d2, the owner's pick B of blueprint/reference/combo-ideas/code-buttons.html): Copy code between Equip and
     // Delete, Paste code on the file card opening a glass line over the card row ----
 
@@ -787,24 +647,14 @@ startBox('combos-screen', (feature) => {
     }
 
     async function onCopy(id: string): Promise<void> {
-        const line = (await service?.shareLine(id)) ?? null;
-        let copied = false;
-        if (line !== null) {
-            try {
-                await navigator.clipboard.writeText(line);
-                copied = true;
-            } catch {
-                // the browser refused (the page not focused, or the permission taken away): said below
-            }
-        }
-        codeNote = { text: say(copied ? 'copied' : line === null ? 'missing' : 'copyFailed'), ok: copied };
+        if (service === undefined) return;
+        codeNote = await copyCode(service, id);
         fileReport = null;
         report = null;
         note = null;
         render();
     }
 
-    // the paste line: the field, Add and Cancel; Enter adds and Escape closes while the field has the keys (the game sees none)
     function openPaste(): void {
         if (screen === null) return;
         const had = paste?.querySelector('input');
@@ -812,29 +662,9 @@ startBox('combos-screen', (feature) => {
             had.focus();
             return;
         }
-        const line = el('div', 'kasp-cb-pasteline kasp-cb-glass');
-        const input = el('input');
-        input.placeholder = say('pasteHint');
-        input.spellcheck = false;
-        input.autocomplete = 'off';
-        input.maxLength = 2000;
-        const add = el('button', 'kasp-cb-pill kasp-cb-go', say('add'));
-        add.type = 'button';
-        const cancel = el('button', 'kasp-cb-pill', say('cancel'));
-        cancel.type = 'button';
-        for (const type of ['keydown', 'keyup', 'keypress'] as const) {
-            feature.onElement(input, type, (event) => {
-                event.stopPropagation();
-                if (type === 'keydown' && event.key === 'Enter') startAdd(input.value, add);
-                if (type === 'keydown' && event.key === 'Escape') closePaste();
-            });
-        }
-        feature.onElement(add, 'click', () => startAdd(input.value, add));
-        feature.onElement(cancel, 'click', closePaste);
-        line.append(input, add, cancel);
-        screen.append(line);
-        paste = line;
-        feature.timeout(() => input.focus(), 0);
+        paste = pasteLine(startAdd, closePaste);
+        paste.classList.add('kasp-cb-glass');
+        screen.append(paste);
     }
 
     function closePaste(): void {
@@ -868,14 +698,8 @@ startBox('combos-screen', (feature) => {
         render();
     }
 
-    function codeWords(r: KaspComboCodeAdd): { readonly text: string; readonly ok: boolean } {
-        if (!r.ok) return { text: say(`code-${r.reason}`), ok: false };
-        const left = r.left > 0 ? ` · ${say('codeLeft').replace('{n}', String(r.left))}` : '';
-        return { text: say('codeAdded').replace('{name}', r.name) + left, ok: true };
-    }
-
     // the code's words in the summary's place: green with a dot when it worked, yellow when not
-    function codeLine(n: { readonly text: string; readonly ok: boolean }): HTMLDivElement {
+    function codeLine(n: CodeNote): HTMLDivElement {
         const out = el('div', `kasp-cb-sum ${n.ok ? 'kasp-cb-codeok' : 'kasp-cb-filebad'}`);
         if (!n.ok) {
             out.textContent = n.text;
@@ -952,12 +776,7 @@ startBox('combos-screen', (feature) => {
             // the word in its own box, the time added after it by the stylesheet, so both beat together (the button's own
             // animation is the countdown)
             b.replaceChildren(el('span', 'kasp-cb-cool-text', say('wait')));
-            b.classList.add('kasp-cb-cool');
-            b.style.setProperty('--kasp-cb-from', String(seconds));
-            b.style.animationDuration = `${seconds}s`;
-            feature.onElement(b, 'animationend', (event) => {
-                if (event.animationName === 'kasp-cb-countdown') render();
-            });
+            coolDown(b, seconds, render);
         }
         feature.onElement(b, 'click', () => {
             if (equipping || b.classList.contains('kasp-cb-cool')) return;
@@ -1140,20 +959,8 @@ startBox('combos-screen', (feature) => {
     }
 
     function hookRow(row: HTMLDivElement, list: HTMLDivElement): void {
-        const glide = kaspGlide.glider(false);
         // the wheel anywhere on the row (the held cards too) moves the list
-        feature.onElement(
-            row,
-            'wheel',
-            (event) => {
-                if (event.ctrlKey) return;
-                event.preventDefault();
-                event.stopPropagation();
-                if (glide !== null) glide.notch(list, false, event);
-                else list.scrollLeft += event.deltaY;
-            },
-            { passive: false },
-        );
+        wheel(row, list, false, false);
         feature.onElement(list, 'scroll', edges, { passive: true });
         feature.onElement(list, 'dragstart', (event) => {
             const card = event.target instanceof Element ? event.target.closest<HTMLElement>('.kasp-cb-card[data-id]') : null;

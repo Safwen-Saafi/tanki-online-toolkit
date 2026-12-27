@@ -78,12 +78,19 @@ test('the four heat colour sets, a saved one we do not know reads as classic, an
     for (const id of marks.DAMAGE_HEAT_IDS) assert.ok(draw(marks.damageHeatPicture(id)).covered > 100, id);
 });
 
-// The saved game file patched with these saved keys: the hooks that went in and the patched code.
-async function patched(storage) {
+// The saved game file patched with these saved keys: the hooks that went in and the patched code. Patched once for each set of keys: the
+// tests only read the result.
+const runs = new Map();
+function patched(storage) {
+    const keys = JSON.stringify(storage);
+    if (!runs.has(keys)) runs.set(keys, patch(storage));
+    return runs.get(keys);
+}
+async function patch(storage) {
     const page = await openPage(storage);
     const run = await page.giveBundle(saved.name, fs.readFileSync(saved.file, 'utf8'));
     assert.equal(run.failed, null, `the stand-in run went wrong: ${run.failed}`);
-    return run;
+    return Object.freeze({ ...run, hooked: Object.freeze([...run.hooked]) });
 }
 
 // The aim dot's case in the HUD picture switch gives this picture; the dot's params are made at this size.

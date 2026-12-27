@@ -265,16 +265,14 @@ startBox('weapon-sounds', (box) => {
         return Object.prototype.hasOwnProperty.call(names, word) ? names[word] : word;
     }
 
-    // The turret fields of a kasp:mounted message, or null when it is another message.
+    // The turret fields of a kasp:mounted message, or null when one of them is not what it should be.
     interface MountedTurret {
         readonly name: string;
         readonly id: string;
         readonly baseId: string;
     }
 
-    function readMountedTurret(data: unknown): MountedTurret | null {
-        if (!data || typeof data !== 'object' || (data as { type?: unknown }).type !== 'kasp:mounted') return null;
-        const { name, id, baseId } = data as Partial<Record<'name' | 'id' | 'baseId', unknown>>;
+    function readMountedTurret({ name, id, baseId }: Readonly<Record<string, unknown>>): MountedTurret | null {
         if (typeof name !== 'string' || name.length > MAX_ITEM_NAME) return null;
         if (typeof id !== 'string' || !ITEM_ID.test(id)) return null;
         if (baseId !== undefined && (typeof baseId !== 'string' || !ITEM_ID.test(baseId))) return null;

@@ -4,6 +4,7 @@
 // flight step per lobby frame, the drone system's end-of-update call, putting the drone back, forgetting the flight when the scene
 // changes, where the drone is, and the numbers for the console checks. Without this file the drone keeps the game's own hover.
 import { startBox } from '../core/box';
+import { isObject } from '../garage/game_objects';
 import { kaspDroneRoasts } from './drone_roasts';
 import { kaspSearch } from './lobby_search';
 
@@ -17,7 +18,6 @@ export interface KaspLobbyDroneScene {
 
 interface KaspLobbyDroneEnv {
     readonly DEG: number;
-    readonly isBag: (value: unknown) => value is Record<string, unknown>;
     readonly bag: (owner: Record<string, unknown>, name: string) => Record<string, unknown>;
     readonly num: (owner: Record<string, unknown>, name: string) => number;
     readonly readVector: (vector: Record<string, unknown>, n: KaspLobbyNames) => KaspLobbyVector;
@@ -55,7 +55,7 @@ export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
 
     type Bag = Record<string, unknown>;
     type Scene = KaspLobbyDroneScene;
-    const { DEG, isBag, bag, num, readVector, writeVector, wrapAngle } = env;
+    const { DEG, bag, num, readVector, writeVector, wrapAngle } = env;
 
     // ---- the drone's flight (26c), ported from the probe's flight (v1.87), at its default numbers ----
     // The flight is a smooth curve, like an FPV drone: a "carrot" runs along a Hermite curve through the waypoints at a speed that
@@ -851,7 +851,7 @@ export function kaspLobbyDroneMaker(env: KaspLobbyDroneEnv): KaspLobbyDroneApi {
         const d = n === null ? undefined : n.drone;
         const s = env.scene();
         const f = flight;
-        if (n === null || d === undefined || s === null || f === null || env.broken() || droneBroken || !isBag(system)) return;
+        if (n === null || d === undefined || s === null || f === null || env.broken() || droneBroken || !isObject(system)) return;
         try {
             const place = readVector(bag(system, d.place), n);
             if (Math.hypot(place.x - f.pos.x, place.y - f.pos.y, place.z - f.pos.z) > DRONE_NEAR) return;

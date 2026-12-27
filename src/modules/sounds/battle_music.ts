@@ -24,9 +24,7 @@ startBox('battle-music', (box) => {
     // If the game's end message never comes, the music is stopped this long after the calculated end of the battle.
     const END_GRACE_MS = 10000;
 
-    function isBattleTimeMessage(data: unknown): data is KaspBattleTimeMessage {
-        if (!data || typeof data !== 'object' || (data as { type?: unknown }).type !== 'kasp:battle-time') return false;
-        const detail = (data as { detail?: unknown }).detail;
+    function isBattleTime(detail: unknown): detail is KaspBattleTimeMessage['detail'] {
         if (!detail || typeof detail !== 'object') return false;
         const value = detail as Partial<Record<keyof KaspBattleTimeMessage['detail'], unknown>>;
         return typeof value.remaining === 'number' && typeof value.roundStarted === 'boolean' && typeof value.battleLoaded === 'boolean';
@@ -196,8 +194,8 @@ startBox('battle-music', (box) => {
         }
     }
 
-    kaspMessages.on('kasp:battle-time', box.guard((data) => {
-        if (isBattleTimeMessage(data)) onBattleTime(data.detail);
+    kaspMessages.on('kasp:battle-time', box.guard(({ detail }) => {
+        if (isBattleTime(detail)) onBattleTime(detail);
     }));
 
     function check(): void {

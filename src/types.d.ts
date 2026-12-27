@@ -298,8 +298,8 @@ interface KaspLobby {
     // The lobby equip show (31c2): lobby_combos.ts hands it the equip when a combo is equipped from the lobby's Combos window; the
     // show sends it once the old tank is gone (at once when no show can play) and answers its report.
     readonly equipShow: (equip: () => Promise<KaspComboReport>) => Promise<KaspComboReport>;
-    // Called when the Combos window opens: the show's sound is read once.
-    readonly equipPrepare: () => void;
+    // Called when the Combos window opens and closes: the show's sound is read, and starts without a wait, only while it is open.
+    readonly equipWindow: (open: boolean) => void;
     // Read-only, for the owner's console checks.
     readonly frames: number;
     readonly game: KaspLobbyRecord | null;
@@ -564,7 +564,7 @@ interface Window {
     __kaspChatIn?: (message: unknown, makeList: unknown) => void;
     __kaspLobbyChatList?: (this: unknown, list: unknown, clanChat: unknown, store?: unknown) => unknown;
     // MAIN world only (src/injector.ts, build-plan 45b): the lobby chat's private talks for the switch bar (lobby_ui.ts); there only
-    // with both chat hooks in. A change of a talk, a count, the view or the clan chat fires 'kasp-private-chat' on window.
+    // with both chat hooks in. A change of a talk, a count, the view or the clan chat fires 'kasp:private-chat' on window.
     __kaspPrivateChat?: KaspPrivateChat;
     // MAIN world only (src/injector.ts, 45b step 6): the player a typed message with no address goes to (the picked talk, else null),
     // and whether the game's writing of an address back into the chat box is left out (that talk's own private address).

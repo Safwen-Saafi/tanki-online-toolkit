@@ -15,7 +15,7 @@ const STANDS = {
     status: 'export const addStatusLine = (line) => { globalThis.stand.status = line; };',
     container_sounds: 'export const containerSounds = () => ({ load: async () => {}, free() {}, key() {} });',
     container_show: 'export const openAmount = (_kind, keys) => keys; export const containerShow = () => globalThis.stand.show; export const loadRewards = (given) => globalThis.stand.loadRewards(given);',
-    container_view: 'export const holdToOpen = () => ({ cancel() {}, press() {}, letGo() {}, busy: () => false, move: () => 0 }); export const viewHand = () => ({ held: () => false }); export const viewSigns = () => ({ remove() {}, stand() {}, show() {}, hold() {} });',
+    container_view: 'export const holdToOpen = () => ({ cancel() {}, press() {}, letGo() {}, busy: () => false, move: () => 0 }); export const viewHand = () => globalThis.stand.hand; export const viewSigns = () => ({ remove() {}, stand() {}, show() {}, hold() {} });',
 };
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'containers-loader-'));
 test.after(() => fs.rmSync(folder, { recursive: true }));
@@ -60,7 +60,10 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     const nothing = () => {};
     const heard = []; // the page's listeners: [type, action]
     const timers = new Map(); // the timers set and not cleared: [ms, action]
+    const touched = new Map(); // the scene's own listeners by event type, the last made
+    let held = false;
     const stand = {
+        hand: { held: () => held, grab: () => (held = true), drag: () => calls.push('turned'), dragging: () => true, letGo: () => (held = false), cancel: () => (held = false) },
         // the rewards' show: started with its ends, on until it is stopped
         loadRewards: (given) => ({ rewards: given, pictures: given.map(() => null), ready: Promise.resolve() }),
         show: { ends: null, step: () => null, on: () => stand.show.ends !== null, stop: () => (stand.show.ends = null), place() {}, key: () => false, start: (_host, _rewards, ends) => (stand.show.ends = ends) },
@@ -92,7 +95,8 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
             timeout: (action, ms) => (timers.set(timers.size + 1, [ms, action]), timers.size),
             clear: (id) => timers.has(id) && timers.set(id, null),
             listen: (_on, type, action) => heard.push([type, action]),
-            ...Object.fromEntries(['onElement', 'onOff'].map((name) => [name, nothing])),
+            onElement: (_on, type, action) => touched.set(type, action),
+            onOff: nothing,
         },
     };
     const root = {
@@ -107,7 +111,7 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     const made = [];
     const make = () => (made.push(element()), made.at(-1));
     class KeyboardEvent { constructor(type) { this.type = type; } }
-    const own = { stand, KeyboardEvent, __kaspPage: { isOn: (key) => (key === 'kasp_containerslight' ? light : on), choice: () => look, language: () => 'EN' }, window: globalThis, document: { documentElement: root, createElement: make, querySelector: () => null, querySelectorAll: () => [tile] }, getComputedStyle: () => ({ backgroundImage: 'none' }) };
+    const own = { stand, KeyboardEvent, Element: class {}, __kaspPage: { isOn: (key) => (key === 'kasp_containerslight' ? light : on), choice: () => look, language: () => 'EN' }, window: globalThis, document: { documentElement: root, createElement: make, querySelector: () => null, querySelectorAll: () => [tile] }, getComputedStyle: () => ({ backgroundImage: 'none' }) };
     for (const [name, value] of Object.entries(own)) {
         const was = Object.getOwnPropertyDescriptor(globalThis, name);
         Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
@@ -140,7 +144,9 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     };
     // runs the timers of this length that are set now
     const ring = (ms) => [...timers].filter(([, one]) => one?.[0] === ms).map(([id, [, action]]) => (timers.set(id, null), action())).length;
-    return { atOnce, box, calls, ring, link: stand.link, marks, press, stand, models, planets, run, shown, status: () => stand.status(), views };
+    // the mouse on the scene
+    const mouse = (type) => touched.get(type)({ type, button: 0, clientX: 50, clientY: 50, pointerId: 1, currentTarget: null, preventDefault: nothing, stopPropagation: nothing });
+    return { atOnce, box, calls, mouse, ring, link: stand.link, marks, press, stand, models, planets, run, shown, status: () => stand.status(), views };
 }
 
 test('the background is drawn before the containers and the planets, which then come together', async (t) => {
@@ -376,4 +382,34 @@ test('a screen that goes while its opening waits is not left hidden, and what co
     game.answer = REWARDS;
     await rest();
     assert.deepEqual([stand.show.ends, calls.includes('lid common')], [null, false]);
+});
+
+test('leaving with the mouse button down lets go of the view and of the key: at the next visit nothing follows the mouse', async (t) => {
+    const { box, calls, link, mouse, stand } = await opened(t);
+    box.closest = () => ({ querySelector: () => element(), append() {} }); // with the layer that takes the mouse, a new one each time
+    let onKey = false;
+    Object.assign(stand.scene, {
+        overKey: () => onKey,
+        takeKey: () => calls.push('key taken'),
+        moveKey: () => calls.push('key moved'),
+        under: () => null,
+        view: { turned: () => false },
+    });
+    const visit = async (then) => {
+        link.show(null);
+        await link.show(box);
+        mouse('pointerdown');
+        mouse('pointermove');
+        assert.ok(calls.includes(then), `the mouse was not on the scene: ${calls}`);
+        link.show(null);
+        link.leave();
+        calls.length = 0;
+        await link.show(box);
+        await rest();
+        mouse('pointermove');
+        assert.ok(!calls.includes(then), 'it still follows the mouse');
+    };
+    await visit('turned');
+    onKey = true;
+    await visit('key moved');
 });

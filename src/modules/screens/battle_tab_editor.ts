@@ -9,7 +9,7 @@
 // gets them. Nothing of it runs in a battle, and nothing runs while it is closed.
 // It has a feature box (core/box.ts; called feature here, since box is one of its colours), made at load with nothing to start and
 // kept for the window: switched off, the editor closes, as with its close button, and nothing unsaved is saved.
-import { kaspRowLooks, kaspTabRules } from '../battle/battle_tab';
+import { kaspRowLooks, kaspTabRules, TAB_KEYS } from '../battle/battle_tab';
 import { startBox } from '../core/box';
 import { kaspSwitches } from '../core/switches';
 import type { KaspFlagGroup, KaspRowLook, KaspTabDirection, KaspTabEffect, KaspTabRules } from '../battle/battle_tab';
@@ -49,20 +49,8 @@ export const kaspTabEditor: KaspTabEditor = (function () {
     // a battle reads them.
     const rules: KaspTabRules = kaspTabRules;
 
-    // The saved keys (battle_tab.ts reads them; 32c and 32d read them too). No key = the game's own colour (FALLBACK); the own row
-    // with no key follows the allies' colour, and the background with no second colour is one colour, as before the editor.
-    const KEYS = {
-        bg: 'kasp_tabcolour_bg',
-        allies: 'kasp_tabcolour_allies',
-        enemies: 'kasp_tabcolour_enemies',
-        box: 'kasp_tabcolour_box',
-        own: 'kasp_tabcolour_own',
-        text: 'kasp_tabcolour_text',
-        bg2: 'kasp_tabcolour_bg2',
-        dir: 'kasp_tabcolour_dir',
-        solid: 'kasp_tabcolour_solid',
-        frost: 'kasp_tabcolour_frost',
-    } as const;
+    // No key = the game's own colour (FALLBACK); the own row with no key follows the allies' colour, and the background with no second
+    // colour is one colour, as before the editor.
     // The game's own colours, also in styles/battle_tab.css; change both together. The settings card takes them from summary().
     const FALLBACK = { bg: '#001926', allies: '#00d4ff', enemies: '#fe6666', box: '#1d3650', text: '#ffffff' } as const;
     // The second colour the Gradient tick starts with, before one is picked: a lighter blue of the game's background.
@@ -76,9 +64,7 @@ export const kaspTabEditor: KaspTabEditor = (function () {
     const isFrostOrOff = (value: number): boolean => value === 0 || rules.isFrost(value);
 
     // My row look (build-plan 32c): a look from data/row_looks.json (kaspRowLooks, battle_tab.ts) behind the own row and an
-    // effect over it. Their keys are locked (32d's presets store them); battle_tab.ts reads them too.
-    const LOOK_KEY = 'kasp_tabrow_look';
-    const EFFECT_KEY = 'kasp_tabrow_effect';
+    // effect over it.
     const EFFECTS = rules.effects;
     type Effect = KaspTabEffect;
     const KINDS = ['shape', 'flag', 'stamp'] as const;
@@ -196,20 +182,20 @@ export const kaspTabEditor: KaspTabEditor = (function () {
     const colourOf = (key: string): string | null => rules.colour(choice(key));
 
     function readSaved(): Colours {
-        const look = choice(LOOK_KEY);
+        const look = choice(TAB_KEYS.look);
         return {
-            bg: colourOf(KEYS.bg) ?? FALLBACK.bg,
-            allies: colourOf(KEYS.allies) ?? FALLBACK.allies,
-            enemies: colourOf(KEYS.enemies) ?? FALLBACK.enemies,
-            box: colourOf(KEYS.box) ?? FALLBACK.box,
-            text: colourOf(KEYS.text) ?? FALLBACK.text,
-            own: colourOf(KEYS.own),
-            bg2: colourOf(KEYS.bg2),
-            dir: rules.direction(choice(KEYS.dir)) ?? '180deg',
+            bg: colourOf(TAB_KEYS.bg) ?? FALLBACK.bg,
+            allies: colourOf(TAB_KEYS.allies) ?? FALLBACK.allies,
+            enemies: colourOf(TAB_KEYS.enemies) ?? FALLBACK.enemies,
+            box: colourOf(TAB_KEYS.box) ?? FALLBACK.box,
+            text: colourOf(TAB_KEYS.text) ?? FALLBACK.text,
+            own: colourOf(TAB_KEYS.own),
+            bg2: colourOf(TAB_KEYS.bg2),
+            dir: rules.direction(choice(TAB_KEYS.dir)) ?? '180deg',
             look: look === '' ? null : look,
-            effect: rules.effect(choice(EFFECT_KEY)),
-            solid: rules.solid(choice(KEYS.solid)) ?? GAME_SOLID,
-            frost: rules.frost(choice(KEYS.frost)) ?? 0,
+            effect: rules.effect(choice(TAB_KEYS.effect)),
+            solid: rules.solid(choice(TAB_KEYS.solid)) ?? GAME_SOLID,
+            frost: rules.frost(choice(TAB_KEYS.frost)) ?? 0,
         };
     }
 
@@ -225,14 +211,14 @@ export const kaspTabEditor: KaspTabEditor = (function () {
         const set = (key: string, value: string | null): void => {
             kaspSwitches.setChoice(key, value);
         };
-        for (const part of ['bg', 'allies', 'enemies', 'box', 'text'] as const) set(KEYS[part], colours[part] === FALLBACK[part] ? null : colours[part]);
-        set(KEYS.own, colours.own);
-        set(KEYS.bg2, colours.bg2);
-        set(KEYS.dir, colours.bg2 === null || colours.dir === '180deg' ? null : colours.dir);
-        set(LOOK_KEY, colours.look);
-        set(EFFECT_KEY, colours.effect);
-        set(KEYS.solid, colours.solid === GAME_SOLID ? null : String(colours.solid));
-        set(KEYS.frost, colours.frost === 0 ? null : String(colours.frost));
+        for (const part of ['bg', 'allies', 'enemies', 'box', 'text'] as const) set(TAB_KEYS[part], colours[part] === FALLBACK[part] ? null : colours[part]);
+        set(TAB_KEYS.own, colours.own);
+        set(TAB_KEYS.bg2, colours.bg2);
+        set(TAB_KEYS.dir, colours.bg2 === null || colours.dir === '180deg' ? null : colours.dir);
+        set(TAB_KEYS.look, colours.look);
+        set(TAB_KEYS.effect, colours.effect);
+        set(TAB_KEYS.solid, colours.solid === GAME_SOLID ? null : String(colours.solid));
+        set(TAB_KEYS.frost, colours.frost === 0 ? null : String(colours.frost));
     }
 
     // The background as CSS: one colour or the gradient.

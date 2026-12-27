@@ -566,7 +566,8 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             // the game's server messages carried out in slices while the garage comes (injector.ts, socket-slices), so the lobby keeps
             // drawing while the game unpacks it
             window.__kaspSocketSlices = true;
-            if (h === null || !h.load()) return false;
+            // an error in the game's own request counts as not loaded, so what waits for it goes on
+            if (h === null || !feature.hook(() => h.load(), () => false)()) return false;
             // waited for right after the click, as the game's loader waits after the Garage button
             const until = performance.now() + LOAD_WAIT_MS;
             while (feature.on() && !ready() && performance.now() < until) await sleep(LOAD_CHECK_MS);

@@ -345,34 +345,6 @@
     cursor: default;
 }
 
-.kasp-pick-input {
-    -webkit-appearance: none;
-    appearance: none;
-    width: 4.5em;
-    height: 2em;
-    padding: 0;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 0.25em;
-    background: none;
-    cursor: pointer;
-}
-
-.kasp-pick-input::-webkit-color-swatch-wrapper {
-    padding: 0;
-}
-
-.kasp-pick-input::-webkit-color-swatch {
-    border: none;
-    border-radius: 0.2em;
-}
-
-.kasp-pick-input:hover,
-.kasp-pick-input:focus-visible {
-    outline: 2px solid rgba(255, 255, 255, 0.6);
-    outline-offset: 2px;
-}
-
-
 /* The battle tab colours card (build-plan 32b; a glass card since 32e, settings_tab.ts makeTabColours), in our garage and lobby glass
    turned to the Game colour (lobby_ui.css's values, which exist only while the lobby look is on, so the card has its own copy): a
    small own row in the saved colours (its look and effect drawn by battle_tab.css's shared rules), under it the saved colours as

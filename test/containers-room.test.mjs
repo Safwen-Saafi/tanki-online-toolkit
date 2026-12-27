@@ -646,6 +646,16 @@ test('a container that does not stand yet is not turned', () => {
     assert.ok(!flyer.turned());
 });
 
+test('a screen that goes with the button down lets go of the container', () => {
+    const flyer = buildFlyer('common');
+    const hand = viewHand();
+    hand.grab(at(100, 0), flyer, true);
+    hand.cancel();
+    hand.drag(at(300, 16), flyer);
+    assert.ok(!hand.held() && !hand.dragging() && !flyer.turned());
+    assert.equal(hand.letGo(at(300, 30), flyer), false);
+});
+
 test('the wheel switches at the usual zoom, only zooms once close, and switches again after a rest', () => {
     const flyer = buildFlyer('common');
     const hand = viewHand();

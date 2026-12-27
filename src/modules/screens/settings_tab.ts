@@ -13,7 +13,7 @@ import { CARD_EFFECT_FALLBACK, CARD_EFFECT_IDS, CARD_EFFECT_KEY } from '../../ca
 import { CONTAINERS_LOOK_FALLBACK, CONTAINERS_LOOK_KEY, JOIN_CARDS_KEY, LIGHT_CONTAINERS_KEY } from '../../container_kinds';
 import type { AimColour, AimMarkId, DamageHeatId } from '../../aim_marks';
 import type { CardEffectId } from '../../card_effects';
-import { kaspRowLooks } from '../battle/battle_tab';
+import { kaspRowLooks, TAB_KEYS } from '../battle/battle_tab';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspLanguage } from '../core/language';
@@ -937,18 +937,10 @@ startBox('settings-tab', (feature) => {
     // The battle tab's own colours (owner, 2026-11-11), set in the editor window since build-plan 32b (battle_tab_editor.ts, which
     // reads and writes them; their defaults are there and in styles/battle_tab.css). The panel has one row: the saved colours, the
     // button that opens the editor, and whether they are the game's own. They are used only while their switch is on. RESET ALL
-    // removes every key below.
+    // removes every one of its keys (TAB_KEYS, battle_tab.ts).
     const TAB_COLOURS_SWITCH = 'kasp_tabcolours';
     // the editor's veil (battle_tab_editor.ts), whose own changes are not the game's
     const TAB_EDITOR_SELECTOR = '.kasp-tab-editor-veil';
-    const TAB_COLOUR_KEYS: readonly string[] = [
-        'kasp_tabcolour_bg', 'kasp_tabcolour_allies', 'kasp_tabcolour_enemies', 'kasp_tabcolour_box',
-        'kasp_tabcolour_own', 'kasp_tabcolour_text', 'kasp_tabcolour_bg2', 'kasp_tabcolour_dir',
-        // the look and the effect on the player's own row (build-plan 32c)
-        'kasp_tabrow_look', 'kasp_tabrow_effect',
-        // the background's Solid and Frost (build-plan 32e)
-        'kasp_tabcolour_solid', 'kasp_tabcolour_frost',
-    ];
 
     // The player's own loading screens, one row per screen: a picture (saved in localStorage, loading_screens.ts) or a video (owner
     // 2026-12-16: saved in the site's IndexedDB, loading_videos_store.ts), never both on screen. Both may be saved: a new file is
@@ -2378,7 +2370,7 @@ startBox('settings-tab', (feature) => {
                 kaspSwitches.setChoice(entry.key, null);
                 palette.refresh();
             }
-            for (const key of TAB_COLOUR_KEYS) kaspSwitches.setChoice(key, null);
+            for (const key of Object.values(TAB_KEYS)) kaspSwitches.setChoice(key, null);
             tabColours?.refresh();
             if (randomPictures !== null) {
                 const list = randomPictures;
