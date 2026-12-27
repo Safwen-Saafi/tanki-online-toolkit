@@ -288,11 +288,6 @@ interface KaspLobby {
     // are removed from the model itself. The look's tag says which pieces, for the name the made model is saved under.
     readonly removesPart: (name: string) => boolean;
     readonly removedTag: () => string;
-    // The tuning panel's console hook (46a): a whole look to run from the next frame, or "game" for the game's own light, and a camera
-    // pose (seven numbers); nothing else calls it. The presets and the camera, read only, for the panel.
-    readonly tune: (next: unknown, pose?: unknown) => string;
-    readonly looks: unknown;
-    readonly pose: unknown;
     // Called by the game's drone system as the last thing of its own update (26c).
     readonly drone: (system: unknown) => void;
     // The lobby equip show (31c2): lobby_combos.ts hands it the equip when a combo is equipped from the lobby's Combos window; the

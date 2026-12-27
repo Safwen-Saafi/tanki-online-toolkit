@@ -22,7 +22,7 @@ const load = (text) => import(`data:text/javascript;base64,${Buffer.from(text).t
 // (the looks' file also writes its list on <html>, for the settings)
 globalThis.document = { documentElement: { setAttribute() {} } };
 const { kaspLobbyLooks } = await load(await bundle('lobby_looks.ts'));
-const { kaspLobbyPrograms, kaspLobbyPresets } = await load(await bundle('lobby_presets.ts'));
+const { kaspLobbyPrograms } = await load(await bundle('lobby_presets.ts'));
 const LOOKS = kaspLobbyLooks.map((look) => look.value);
 const SEASONAL = ['halloween', 'christmas'];
 const isSquare = (look) => look.startsWith('new-year-2027');
@@ -109,8 +109,8 @@ let opened = 0;
 // many ms the game takes for each; tick = false: a picture of the same 3D with the lobby gone.
 // own = the card of our own small context (its programs' `done` as given), null = the browser gives none; hangar = the normal hangar's
 // files come too (the bundled Halloween hangar's stand in for them); quick = the lobby's own waits are cut to a few ms; drone = the
-// drone flies; search = the battle search's camera is on.
-async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false, drone = false, search = false } = {}) {
+// drone flies; search = the battle search's camera is on; forgot = a program taken off the look's own list.
+async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false, drone = false, search = false, forgot = null } = {}) {
     held = null;
     const { gl, seen } = card();
     seen.done = done;
@@ -162,7 +162,13 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
         __kaspGraphics: { gl, made: null },
     };
     for (const [name, value] of Object.entries(stand)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-    await load(`${await code}\n// lobby ${++opened}`);
+    let script = await code;
+    if (forgot !== null) {
+        const [list] = new RegExp(`"${look}": \\w+\\(.*\\),?`).exec(script);
+        assert.ok(list.includes(`"${forgot}"`), `${forgot} is not on the list of ${look}`);
+        script = script.replace(list, list.replace(`, "${forgot}"`, ''));
+    }
+    await load(`${script}\n// lobby ${++opened}`);
     const lobby = globalThis.__kaspLobby;
     const scene = [];
     const camera = { viewProjection: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), position: point(0, 500, 200) };
@@ -453,17 +459,15 @@ test('the later programs come one at a time once the lobby has stood for a momen
     assert.ok(page.picture().ours > 0);
 });
 
-test('a program on no list is built when it is first drawn (the tuning panel changing the look)', async () => {
-    const page = await openLobby('day-foggy', { own: card() });
+test('a program missing from its look\'s list is built when it is first drawn', async () => {
+    const page = await openLobby('day-foggy', { own: card(), forgot: 'fogx' });
     page.picture();
+    await until(() => page.seen.linked >= 3);
     await settle();
-    await settle();
-    page.picture(page.load);
-    assert.equal(page.seen.linked, 4);
-    page.lobby.tune(kaspLobbyPresets['day-rainy']);
-    assert.ok(page.picture().ours > 0);
+    assert.equal(page.seen.linked, 3);
+    assert.ok(page.picture(page.load).ours > 0);
     assert.equal(page.lobby.state.passBroken, false);
-    assert.ok(page.lobby.state.latePrograms.includes('streak'), 'the rain');
+    assert.deepEqual(page.lobby.state.latePrograms, ['fogx']);
 });
 
 // The camera in the lobby's first pictures, 200 a second: only the game's slow breathing (as its own code works it out, after our part of
