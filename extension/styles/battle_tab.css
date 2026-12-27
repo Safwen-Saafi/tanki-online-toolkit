@@ -15,39 +15,41 @@
 }
 
 /* The list's scrolling box (the game's commonBlockScroll: both tables and the spectators, over the protection count; it scrolls once
-   the players do not fit). Owner 2026-12-17, measured in a DM battle the same day (1em = 12.97px): the panel (containerInsideResults)
-   is a flex column capped at 52.5em; this box is a flex item (0 1 auto) that shrinks to the room left, with the game's margin
-   2.5em 0 0.5em; the game's table is a flex column (thead, then tbody) with a -0.8em top margin; its thead is absolute, 2.5em high,
-   pinned on the panel just above this box. Four changes, plain CSS, nothing runs in a battle:
-   - The headers in the box. The thead is sticky at the box's top instead, in the table's flow, and the
-     box's top margin is cut from 2.5em to 0.3em, so the headers stay about where they were (4px under the panel's header block) and
-     the rows start under them. They no longer sit outside the box, which is what let the fade below hide them (tried first).
+   the players do not fit). Owner 2026-12-17, headers and scroll bar again 2026-12-27. The panel (containerInsideResults or
+   containerInsideTeams) is a flex column capped at 52.5em; this box is a flex item (0 1 auto) that shrinks to the room left, with the
+   game's margin 2.5em 0 0.5em; the game's thead is absolute, 2.5em high, pinned on the panel just above this box, outside its
+   scrolling. Four changes, plain CSS, nothing runs in a battle:
+   - The headers' strip. The box gets a clear top border, 2.5em high, and the headers lie on it (the thead rule below). A box cuts its
+     rows inside its border, so no row can pass behind the headers, which have no background of their own (they were sticky inside the
+     box until 2026-12-27, and the row above always stopped right behind them). The mask below covers the border too, so it does not
+     hide the headers. The box's top margin is cut from 2.5em to 0.3em, so the headers stay about where the game has them.
    - The bottom fade. One mask on the box: whole, then transparent over its last 1.5em. A long list's cut row melts away instead of
      ending on a straight line. The tables end with the game's own 1.5em bottom padding, so at the end of the list (or in a list too
      short to scroll) the fade covers only that empty padding and every row is whole. One mask for the box, not one per row: a fade
      on every row (also tried) made scrolling lag.
-   - Row snapping. The box stops on whole rows (scroll-snap, mandatory), each row's top just under the headers (scroll padding: the
-     headers' 2.5em and the row's own 0.313em top margin), so the top row is never cut half under the headers once the list stops.
-     The end of the list is always reachable (a snap point past the end counts as the end).
+   - Row snapping. The box stops on whole rows (scroll-snap, mandatory), each row's top 0.313em under the headers (the row's own top
+     margin). The end of the list is always reachable (a snap point past the end counts as the end).
    - The scroll bar. The game's is a solid grey handle (188, 188, 188) on a 20 % white track; here it is the lobby chat's and the
      Paints list's: a 15 % white handle with round ends, no track. The bar keeps the game's 0.5em width, so the columns keep their
-     places; the handle's transparent border leaves 0.3em of it to see. Its track starts under the headers, level with the first row. */
+     places; the handle's transparent border leaves 0.3em of it to see. Its track starts 0.313em down, the first row's own margin. */
 .BattleTabStatisticComponentStyle-commonBlockScroll {
     margin-top: 0.3em !important;
+    border-top: 2.5em solid transparent !important;
     -webkit-mask: linear-gradient(180deg, #000 calc(100% - 1.5em), transparent);
     mask: linear-gradient(180deg, #000 calc(100% - 1.5em), transparent);
     scroll-snap-type: y mandatory;
-    scroll-padding-top: calc(2.5em + 0.313em);
+    scroll-padding-top: 0.313em;
 }
 
 :is(.BattleTabStatisticComponentStyle-blueTeamTableContainer, .BattleTabStatisticComponentStyle-redTeamTableContainer, .BattleTabStatisticComponentStyle-dmTableContainer) table {
     margin-top: 0 !important;
 }
 
+/* Still the game's absolute thead. With no top of its own it starts where its table does, and its margin lifts it by its height onto the
+   strip. The panel, not the box, holds it, so it stays put while the rows scroll. */
 :is(.BattleTabStatisticComponentStyle-blueTeamTableContainer, .BattleTabStatisticComponentStyle-redTeamTableContainer, .BattleTabStatisticComponentStyle-dmTableContainer) thead {
-    position: sticky !important;
-    top: 0 !important;
-    flex: none !important;
+    top: auto !important;
+    margin-top: -2.5em !important;
 }
 
 :is(.BattleTabStatisticComponentStyle-blueTeamTableContainer, .BattleTabStatisticComponentStyle-redTeamTableContainer, .BattleTabStatisticComponentStyle-dmTableContainer) tbody tr {
@@ -60,7 +62,7 @@
 }
 
 .BattleTabStatisticComponentStyle-commonBlockScroll::-webkit-scrollbar-track {
-    margin: calc(2.5em + 0.313em) 0 0 !important;
+    margin: 0.313em 0 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
     box-shadow: none !important;
