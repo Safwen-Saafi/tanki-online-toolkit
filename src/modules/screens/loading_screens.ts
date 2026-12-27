@@ -65,9 +65,9 @@ export const kaspLoadingScreens: KaspLoadingScreens = (function () {
     const PLAIN_KEY = 'kasp_loadpic_plain';
     const START_KEY = 'kasp_loadpic_start';
     const STYLE_ID = 'kasp-loading-screens';
-    // The Random Tanki loading screens switch (build-plan 30; settings_tab.ts has the same key).
+    // The Random Tanki loading screens switch (build-plan 30; settings_lists.ts has the same key).
     const ART_KEY = 'kasp_loadingart';
-    // The Skip the start screen switch (injector.ts and settings_tab.ts have the same key).
+    // The Skip the start screen switch (injector.ts and settings_lists.ts have the same key).
     const SKIP_START_KEY = 'kasp_skipstart';
     // Each screen's saved picture, its note that the video comes first when both are saved (VIDEO_FIRST, no key when the picture
     // does), and the switch that stops its video.
