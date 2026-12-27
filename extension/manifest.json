@@ -69,7 +69,8 @@
         "styles/lobby_combos.css",
         "styles/glass_containers.css",
         "styles/glass_passes.css",
-        "styles/glass_settings.css"
+        "styles/glass_settings.css",
+        "styles/glass_clan.css"
       ],
       "run_at": "document_start"
     }

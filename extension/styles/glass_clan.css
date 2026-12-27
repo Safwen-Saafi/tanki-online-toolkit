@@ -1,0 +1,270 @@
+/* The game's clan screen in our glass (build-plan 35g, owner 2026-12-27): Info, Edit profile, Members, Requests, another clan's pages, the
+   invite window, and the pages of a player with no clan. Every rule waits for the "Lobby buttons" switch's mark (data-kasp-lobby-ui);
+   without it the screen is the game's own. The colours are lobby_ui.css's (--kasp-lu-*), which follow the game colour.
+   Few sizes and places are ours: the tabs are lower (each keeps its place), the column titles stand over their column's text, the small
+   box with the created date, the tag and the players is as big as its lines, Edit profile's open lists stand a little lower and the
+   scroll bars are thin. The rest keeps the game's: an edge is an inner shadow, or a border counted inside the box. It matters most in the
+   Members lists, which the game draws a part at a time and places by the rows' measured height, so a row of another height makes the
+   scrolling jump.
+   The clan's own classes are used by no other screen (-containerMembers of the friends' group is the clan's too: Members and Requests).
+   The tabs, tables, fields and dropdowns are shared with other screens, so they are reached from a clan box.
+   The game's buttons, prices and menus keep their look. The pages with no clan were read in the game's code (build main.ee3e6f05), not
+   seen: they share the rules of the pages that were, and the three create windows are only painted.
+   More: blueprint/context/clan-screen-research.md. */
+
+/* ---------- the tabs ----------
+   The settings screen's: light rows with a thin edge and round corners, the open one green. The margin, edge and padding of a tab add up
+   to the game's own margin (1.25em a side), so no tab moves. */
+html[data-kasp-lobby-ui] .GarageMenuComponentStyle-garageMenuContainer:has(+ :is(.ClanCommonStyle-center, .FriendListComponentStyle-containerMembers)) :is(.MenuComponentStyle-decorLineMenu, .-menuItemActive) {
+    display: none !important;
+}
+
+html[data-kasp-lobby-ui] .GarageMenuComponentStyle-garageMenuContainer:has(+ :is(.ClanCommonStyle-center, .FriendListComponentStyle-containerMembers)) .MenuComponentStyle-battleTitleCommunity > .-displayFlex {
+    align-items: center !important;
+}
+
+html[data-kasp-lobby-ui] .GarageMenuComponentStyle-garageMenuContainer:has(+ :is(.ClanCommonStyle-center, .FriendListComponentStyle-containerMembers)) .MenuComponentStyle-mainMenuItem {
+    box-sizing: border-box !important;
+    height: 2.55em !important;
+    margin: 0 0.2em !important;
+    padding: 0 calc(1.05em - 2px) !important;
+    background: var(--kasp-lu-cell) !important;
+    border: 2px solid rgb(255 255 255 / 0.1) !important;
+    border-radius: 0.8em !important;
+    color: var(--kasp-lu-muted) !important;
+    transition: background 0.2s, border-color 0.2s, color 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .GarageMenuComponentStyle-garageMenuContainer:has(+ :is(.ClanCommonStyle-center, .FriendListComponentStyle-containerMembers)) .MenuComponentStyle-mainMenuItem:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+    border-color: var(--kasp-lu-edge-hover) !important;
+    color: #fff !important;
+}
+
+/* the open tab; with both of its classes, so the mouse over it changes nothing */
+html[data-kasp-lobby-ui] .GarageMenuComponentStyle-garageMenuContainer:has(+ :is(.ClanCommonStyle-center, .FriendListComponentStyle-containerMembers)) .MenuComponentStyle-mainMenuItem.-activeMenu {
+    background: linear-gradient(90deg, rgb(118 255 51 / 0.16), rgb(118 255 51 / 0.05)) !important;
+    border-color: rgb(118 255 51 / 0.55) !important;
+    color: #76ff33 !important;
+}
+
+/* ---------- Info, the player's clan and another one ---------- */
+/* The head: the game's own picture lies in its background, so only the colour under it is ours, and the glass's light is a shadow that
+   fills the box. */
+html[data-kasp-lobby-ui] .ClanHeaderComponentStyle-blockInform {
+    background-color: var(--kasp-lu-shade) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge), inset 0 calc(2px + 0.064em) 0 var(--kasp-lu-inner), inset 0 0 0 6em var(--kasp-lu-fill) !important;
+}
+
+/* created, tag, players: the game's box is taller than its three lines and leaves them at the top left, so ours is as big as they are
+   (owner 2026-12-27), each name on the left and its value on the right */
+html[data-kasp-lobby-ui] .ClanStatisticsComponentStyle-areCommon {
+    align-self: center !important;
+    align-items: stretch !important;
+    justify-content: center !important;
+    gap: 0.35em !important;
+    min-width: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0.65em 1em !important;
+    background: var(--kasp-lu-cell) !important;
+    border: 0 !important;
+    border-radius: 0.8em !important;
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.1) !important;
+}
+
+html[data-kasp-lobby-ui] .ClanStatisticsComponentStyle-areCommonHeader {
+    display: flex !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    gap: 1em !important;
+    margin: 0 !important;
+    padding: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ClanStatisticsComponentStyle-areCommonSpan {
+    margin: 0 !important;
+}
+
+/* the clan's message, and the box it is written in */
+html[data-kasp-lobby-ui] .ClanInfoComponentStyle-messageClan,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-clanDescriptionEdit {
+    background: var(--kasp-lu-glass) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge), inset 0 calc(2px + 0.064em) 0 var(--kasp-lu-inner) !important;
+}
+
+/* another clan: the line beside the request's buttons */
+html[data-kasp-lobby-ui] .ClanInfoComponentStyle-clanActionDescription {
+    background: var(--kasp-lu-cell) !important;
+    border-radius: 0.75em !important;
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.1) !important;
+}
+
+/* ---------- the lists: Members, Requests, another clan's members, the invited players, and the two lists with no clan ---------- */
+/* the column titles: small quiet words, each over its column's text, with no box; the sorted one is green */
+html[data-kasp-lobby-ui] :is(.FriendListComponentStyle-containerMembers, .ClanCommonStyle-members) thead th {
+    background: none !important;
+}
+
+html[data-kasp-lobby-ui] :is(.FriendListComponentStyle-containerMembers, .ClanCommonStyle-members) thead th h2 {
+    margin: 0 0 0 1.05em !important;
+    color: var(--kasp-lu-muted) !important;
+    font-size: 0.95em !important;
+    letter-spacing: 0.06em !important;
+}
+
+html[data-kasp-lobby-ui] :is(.FriendListComponentStyle-containerMembers, .ClanCommonStyle-members) thead th.TableComponentStyle-activeHeaderColumn h2 {
+    color: #76ff33 !important;
+}
+
+/* a player, or a clan: paint only, see the top */
+html[data-kasp-lobby-ui] .ClanCommonStyle-row {
+    background: var(--kasp-lu-cell) !important;
+    border-radius: 0.8em !important;
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.1) !important;
+    transition: background 0.2s, box-shadow 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .ClanCommonStyle-row:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.25) !important;
+}
+
+/* the empty rows the game fills a short list with: not shown, their place kept */
+html[data-kasp-lobby-ui] .ClanCommonStyle-rowEmpty {
+    visibility: hidden !important;
+}
+
+/* ---------- the fields ---------- */
+/* the search over a list: the friends list's */
+html[data-kasp-lobby-ui] .ClanCommonStyle-information .SearchInputComponentStyle-searchInput > input,
+html[data-kasp-lobby-ui] .ClanInvitationsComponentStyle-blockInformationClanInvitation .SearchInputComponentStyle-searchInput > input {
+    background: rgb(0 0 0 / 0.3) !important;
+    border-radius: 0.75em !important;
+}
+
+/* the clan's name and tag, and those of a new clan: the settings screen's */
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .SearchInputComponentStyle-searchInput > input,
+html[data-kasp-lobby-ui] .ClanCreateComponentStyle-blockCreatureClan .SearchInputComponentStyle-searchInput > input {
+    background: var(--kasp-lu-cell) !important;
+    border-radius: 0.625em !important;
+}
+
+/* The edge. The game draws a field's edge green or red once it has checked what was typed, and puts a sign after the field with it: from
+   then on the edge is the game's. The search over a list checks nothing, and its sign is the magnifier. */
+html[data-kasp-lobby-ui] .ClanCommonStyle-information > .SearchInputComponentStyle-search .SearchInputComponentStyle-searchInput > input,
+html[data-kasp-lobby-ui] :is(.ClanCommonStyle-information, .ClanInvitationsComponentStyle-blockInformationClanInvitation, .ClanProfileEditComponentStyle-editProfile, .ClanCreateComponentStyle-blockCreatureClan) .SearchInputComponentStyle-searchInput > input:last-child {
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge) !important;
+}
+
+html[data-kasp-lobby-ui] .ClanCommonStyle-information > .SearchInputComponentStyle-search .SearchInputComponentStyle-searchInput > input:is(:hover, :focus),
+html[data-kasp-lobby-ui] :is(.ClanCommonStyle-information, .ClanInvitationsComponentStyle-blockInformationClanInvitation, .ClanProfileEditComponentStyle-editProfile, .ClanCreateComponentStyle-blockCreatureClan) .SearchInputComponentStyle-searchInput > input:last-child:is(:hover, :focus) {
+    box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.3) !important;
+}
+
+/* ---------- Edit profile ---------- */
+/* its two rows of fields stand on each other: one panel, the glass's light on the upper one only */
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-containerParametersClanBlockInform {
+    box-sizing: border-box !important;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-bottom: 0 !important;
+    border-radius: var(--kasp-lu-radius) var(--kasp-lu-radius) 0 0 !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+}
+
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-containerParametersClanBlockInform + .ClanProfileEditComponentStyle-containerParametersClanBlockInform {
+    background: linear-gradient(var(--kasp-lu-fill), var(--kasp-lu-fill)), var(--kasp-lu-shade) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-top: 0 !important;
+    border-radius: 0 0 var(--kasp-lu-radius) var(--kasp-lu-radius) !important;
+    box-shadow: none !important;
+}
+
+/* the two dropdowns, as on the settings screen; the open list lies over the message, so it is solid */
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-dropdownControl {
+    background: var(--kasp-lu-cell) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 0.625em !important;
+    transition: background 0.15s, border-color 0.15s !important;
+}
+
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-dropdownControl:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+    border-color: var(--kasp-lu-edge-hover) !important;
+}
+
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-dropdownMenu {
+    box-sizing: border-box !important;
+    margin-top: 0.3em !important;
+    background: --kasp-tint(hsl(205 45% 11%)) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 0.625em !important;
+    box-shadow: 0 0.6em 1.4em rgb(0 0 0 / 0.45) !important;
+}
+
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-innerContainerStyle > div > .-flexStartAlignCenter {
+    background: transparent !important;
+}
+
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-innerContainerStyle > div > .-flexStartAlignCenter:hover {
+    background: var(--kasp-lu-cell-hover) !important;
+}
+
+/* ---------- the windows: inviting a player, and creating a clan (three of them) ----------
+   They lie over a page, so they are nearly solid, as the menus are. */
+html[data-kasp-lobby-ui] :is(.ClanInvitationsComponentStyle-invitationContent, .ClanCreateComponentStyle-blockCreatureClan) {
+    background: linear-gradient(180deg, var(--kasp-lu-fill-top), var(--kasp-lu-fill) 45%), --kasp-tint(hsl(205 60% 5% / 0.96)) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge), inset 0 calc(2px + 0.064em) 0 var(--kasp-lu-inner), 0 1em 3em rgb(0 0 0 / 0.45) !important;
+}
+
+/* the grey strips behind their titles and buttons, and the slanted shape behind a new clan's picture */
+html[data-kasp-lobby-ui] :is(.ClanInvitationsComponentStyle-invitationsLine, .ClanInvitationsComponentStyle-invitationLineContinues, .ClanCreateComponentStyle-descriptionInfo, .ClanCreateComponentStyle-containerButtons, .ClanCreateComponentStyle-rectangle) {
+    background: none !important;
+}
+
+/* ---------- the scroll bars: the lobby chat's own ----------
+   As in glass_settings.css: 0.5em wide, a 15 % white handle with 5 pixel round ends, no track, and only when there is more to see. The
+   game's two standard properties are cleared, as Chrome skips the ::-webkit-scrollbar rules while either is set. */
+html[data-kasp-lobby-ui] :is(.FriendListComponentStyle-containerMembers, .ClanCommonStyle-members) tbody,
+html[data-kasp-lobby-ui] .ClanInfoComponentStyle-content,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-clanDescriptionEdit textarea,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-dropdownMenu {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+}
+
+html[data-kasp-lobby-ui] :is(.FriendListComponentStyle-containerMembers, .ClanCommonStyle-members) tbody::-webkit-scrollbar,
+html[data-kasp-lobby-ui] .ClanInfoComponentStyle-content::-webkit-scrollbar,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-clanDescriptionEdit textarea::-webkit-scrollbar,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-dropdownMenu::-webkit-scrollbar {
+    display: block !important;
+    width: 0.5em !important;
+}
+
+html[data-kasp-lobby-ui] :is(.FriendListComponentStyle-containerMembers, .ClanCommonStyle-members) tbody::-webkit-scrollbar-track,
+html[data-kasp-lobby-ui] .ClanInfoComponentStyle-content::-webkit-scrollbar-track,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-clanDescriptionEdit textarea::-webkit-scrollbar-track,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-dropdownMenu::-webkit-scrollbar-track {
+    background: none !important;
+    border: 0 !important;
+}
+
+html[data-kasp-lobby-ui] :is(.FriendListComponentStyle-containerMembers, .ClanCommonStyle-members) tbody::-webkit-scrollbar-thumb,
+html[data-kasp-lobby-ui] .ClanInfoComponentStyle-content::-webkit-scrollbar-thumb,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-clanDescriptionEdit textarea::-webkit-scrollbar-thumb,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-dropdownMenu::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.15) !important;
+    border: 0 !important;
+    border-radius: 5px !important;
+}
+
+html[data-kasp-lobby-ui] :is(.FriendListComponentStyle-containerMembers, .ClanCommonStyle-members) tbody::-webkit-scrollbar-button,
+html[data-kasp-lobby-ui] .ClanInfoComponentStyle-content::-webkit-scrollbar-button,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-clanDescriptionEdit textarea::-webkit-scrollbar-button,
+html[data-kasp-lobby-ui] .ClanProfileEditComponentStyle-editProfile .DropDownStyle-dropdownMenu::-webkit-scrollbar-button {
+    display: none !important;
+}

@@ -35,6 +35,7 @@ import { hidesAddress, inClan, keep as keepPrivate, sendTo, listFor, onChange as
 import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, damageHeatId } from './aim_marks';
 import { damageTotal, type DamageNames } from './damage_total';
 import { panelPicture } from './panel_picture';
+import { patchClanReturn } from './clan_return';
 
 (function () {
     'use strict';
@@ -4216,6 +4217,7 @@ import { panelPicture } from './panel_picture';
         addGroup('chat-translation', patchChat(code));
         addGroup('chat-tab-key', patchChatTabKey(code));
         addGroup('chat-times', patchChatTimes(code));
+        addGroup('clan-return', patchClanReturn(code, (line) => warn(`${LOG} ${line}`)));
         addGroup('container-rewards', patchContainerRewards(code));
         addGroup('container-open', patchContainerOpen(code));
         addGroup('browser-tab-key', patchBrowserTabKey(code));
