@@ -36,6 +36,8 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
 import { damageTotal, type DamageNames } from './damage_total';
 import { panelPicture } from './panel_picture';
 import { patchClanReturn } from './clan_return';
+import { patchMissionsClick, patchMissionsSections } from './missions_screen';
+import { patchShopPage } from './shop_screen';
 
 (function () {
     'use strict';
@@ -4218,6 +4220,9 @@ import { patchClanReturn } from './clan_return';
         addGroup('chat-tab-key', patchChatTabKey(code));
         addGroup('chat-times', patchChatTimes(code));
         addGroup('clan-return', patchClanReturn(code, (line) => warn(`${LOG} ${line}`)));
+        addGroup('missions-sections', patchMissionsSections(code, (line) => warn(`${LOG} ${line}`)));
+        addGroup('missions-click', patchMissionsClick(code, (line) => warn(`${LOG} ${line}`)));
+        addGroup('shop-one-page', patchShopPage(code, (line) => warn(`${LOG} ${line}`)));
         addGroup('container-rewards', patchContainerRewards(code));
         addGroup('container-open', patchContainerOpen(code));
         addGroup('browser-tab-key', patchBrowserTabKey(code));

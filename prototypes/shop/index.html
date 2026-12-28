@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shop in our glass, three ideas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Throwaway mockup for item 35f, the Shop: its first page, a section with offers and the Showcase, as they are now and in three ideas.
+   Places and sizes of "Now" are the ones measured in the game on 2026-12-27; 1em = 16px at 1080p. Real: the sections' names, their order and
+   times, the Showcase picture and its six items (cut from an old screenshot, the bar with the player's name left out). Stand-ins: the
+   pictures of the first page (two come from the Missions mockup, the others are a colour with an icon), the offers, amounts and prices.
+   Every idea can be done with the game's own boxes by a stylesheet. */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #0b0316; }
+#stage { --line: rgb(255 255 255 / 0.14); --glass: linear-gradient(180deg, rgb(225 205 255 / 0.17), rgb(225 205 255 / 0.1) 45%), rgb(18 5 32 / 0.72); position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; font: 500 16px/1.25 Rubik, "Segoe UI", sans-serif; color: #fff; background: radial-gradient(70% 90% at 66% 0%, #4a1373 0%, #2a0a45 38%, #12041f 78%), #12041f; }
+.scroll { scrollbar-width: none; }
+
+/* the top bar: back, the ideas, the pages */
+.back { position: absolute; z-index: 9; top: 22px; left: 32px; display: grid; place-items: center; width: 68px; height: 68px; border: 2px solid rgb(255 255 255 / 0.16); border-radius: 1em; background: rgb(255 255 255 / 0.07); font-size: 28px; cursor: pointer; }
+.pick { position: absolute; z-index: 9; top: 28px; display: flex; gap: 8px; }
+.looks { left: 132px; }
+.pages { right: 32px; }
+.pick button { padding: 0 20px; height: 56px; border: 2px solid rgb(255 255 255 / 0.16); border-radius: 0.8em; background: rgb(255 255 255 / 0.07); color: rgb(225 232 250 / 0.8); font: 500 17px Rubik, "Segoe UI", sans-serif; cursor: pointer; }
+.pick button:hover { border-color: rgb(255 255 255 / 0.55); color: #fff; }
+.pick button.on { border-color: rgb(118 255 51 / 0.55); background: rgb(118 255 51 / 0.13); color: #76ff33; }
+
+/* ---------- first page ---------- */
+.first-page, .section-page { display: none; }
+.first .first-page, .offers .section-page, .case .section-page { display: block; }
+.strip { position: absolute; top: 132px; left: 0; display: flex; gap: 16px; width: 1920px; height: 852px; padding: 0 32px; overflow-x: auto; overflow-y: hidden; }
+.col { flex: none; display: flex; flex-direction: column; gap: 16px; width: 352px; }
+.card { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 1.1em; box-shadow: inset 0 0 0 2px var(--line); cursor: pointer; }
+.card::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--line); transition: box-shadow 0.2s; }
+.card:hover::after { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.7); }
+.pic { position: absolute; inset: 0; display: grid; place-items: center; background: center / cover no-repeat; transition: transform 0.2s ease-in-out; }
+.card:hover .pic { transform: scale(1.05); }
+.pic .icon { width: 110px; height: 110px; opacity: 0.85; font-size: 100px; }
+.card .shade { position: absolute; inset: 40% 0 0; background: linear-gradient(0deg, #14031f 8%, transparent); }
+.card .name { position: absolute; z-index: 1; right: 18px; bottom: 20px; left: 22px; font-size: 24px; line-height: 1.15; text-transform: uppercase; }
+.card .time { position: absolute; z-index: 1; bottom: 20px; left: 22px; color: #ffc83d; font-weight: 700; text-transform: uppercase; }
+.card.timed .name { bottom: 48px; }
+.report { position: absolute; bottom: 24px; left: 32px; display: grid; place-items: center; height: 48px; padding: 0 22px; border-radius: 0.8em; background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 2px var(--line); font-size: 14px; text-transform: uppercase; }
+.small { display: none; }
+
+/* B: every section the same size, two rows */
+.b .strip { display: grid; grid-auto-flow: column; grid-auto-columns: 296px; grid-template-rows: 1fr 1fr; }
+.b .col, .c .col { display: contents; }
+.b .card .name { font-size: 21px; }
+
+/* C: the events tall, the everyday sections as one column of rows */
+.c .strip { display: grid; grid-auto-flow: column; grid-auto-columns: 296px; grid-template-rows: repeat(7, 1fr); }
+.c .tall { grid-row: 1 / -1; }
+.c .half { display: flex; align-items: center; gap: 18px; padding: 0 22px; background: var(--glass); }
+.c .half .pic { position: static; flex: none; width: 34px; height: 34px; background: none !important; }
+.c .half:hover .pic { transform: none; }
+.c .half .icon { width: 34px; height: 34px; font-size: 32px; }
+.c .half .shade { display: none; }
+.c .half .name { position: static; font-size: 18px; }
+
+/* Now: as in the game today */
+.now .strip { top: 168px; height: 830px; padding: 0 80px 0 96px; scrollbar-width: auto; }
+.now .col { width: 373px; height: 815px; gap: 13px; }
+.now .card { border-radius: 10px; }
+.now .pic { inset: 6px; border-radius: 10px; }
+.now .card .name, .now .card.timed .name { bottom: 18px; font-size: 18px; }
+.now .half .name { top: 18px; bottom: auto; right: 0; left: 0; text-align: center; }
+.now .half .shade { display: none; }
+.now .card .time { top: 12px; bottom: auto; left: 12px; }
+.now .time { padding: 2px 8px; border-radius: 4px; background: #ffee00; color: #160026; font-weight: 500; font-size: 18px; line-height: 20px; text-transform: none; }
+.now .report { bottom: 12px; left: 29px; height: 27px; border-radius: 6px; }
+.now .small { display: block; position: absolute; bottom: 17px; left: 180px; font-size: 14px; font-weight: 400; opacity: 0.5; }
+
+/* ---------- section pages ---------- */
+.picture { position: absolute; top: 0; left: 0; width: 1291px; height: 1080px; background: center / cover no-repeat; }
+.offers .picture { left: 380px; width: 960px; background-image: url(../missions/festive.jpg); -webkit-mask: linear-gradient(90deg, transparent, #000 18%, #000 80%, transparent); mask: linear-gradient(90deg, transparent, #000 18%, #000 80%, transparent); }
+.case .picture { width: 1920px; background-image: url(back.jpg); -webkit-mask: linear-gradient(90deg, #000 60%, transparent 85%); mask: linear-gradient(90deg, #000 60%, transparent 85%); }
+
+.menu { position: absolute; z-index: 5; top: 132px; left: 32px; display: flex; flex-direction: column; gap: 4px; width: 400px; padding: 12px; overflow: auto; border-radius: 1.1em; background: var(--glass); box-shadow: inset 0 0 0 2px var(--line); }
+.row { flex: none; display: flex; align-items: center; gap: 18px; height: 56px; padding: 0 16px; border-radius: 0.75em; color: rgb(235 238 250 / 0.85); font-size: 15px; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.row:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+.row.on { background: rgb(118 255 51 / 0.13); box-shadow: inset 0 0 0 2px rgb(118 255 51 / 0.45); color: #76ff33; }
+.icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; font-size: 22px; line-height: 1; }
+.icon.sign { background: none; -webkit-mask: none; mask: none; }
+
+.list { position: absolute; z-index: 3; top: 132px; left: 1312px; display: none; gap: 16px; width: 576px; height: 916px; overflow: auto; }
+.offers .list.deals { display: flex; flex-direction: column; }
+.deal { position: relative; flex: none; width: 576px; height: 360px; border-radius: 1.1em; background: var(--glass); box-shadow: inset 0 0 0 2px var(--line); cursor: pointer; transition: box-shadow 0.2s; }
+.deal:hover, .ware:hover { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.55); }
+.deal .title { position: absolute; top: 18px; left: 22px; font-size: 20px; text-transform: uppercase; }
+.deal .time { position: absolute; top: 20px; right: 22px; color: #ffc83d; font-weight: 700; text-transform: uppercase; }
+.items { position: absolute; top: 58px; right: 14px; bottom: 58px; left: 14px; display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); grid-auto-flow: column; gap: 8px; }
+.item { position: relative; grid-row: span 2; border-radius: 0.75em; background: rgb(255 255 255 / 0.06); }
+.item.wide { grid-column: span 2; }
+.item.low { grid-row: span 1; }
+.item b, .ware b { position: absolute; z-index: 1; top: 10px; left: 14px; font-size: 18px; font-weight: 500; }
+.shot { position: absolute; inset: 0; background: center / auto 78% no-repeat; -webkit-mask: radial-gradient(closest-side, #000 62%, transparent); mask: radial-gradient(closest-side, #000 62%, transparent); }
+.price { position: absolute; right: 22px; bottom: 18px; display: flex; align-items: center; gap: 8px; color: #ffbc09; font-size: 18px; }
+.price i { width: 15px; height: 15px; border-radius: 50%; background: currentColor; box-shadow: inset 0 0 0 3px rgb(0 0 0 / 0.25); }
+.price.red { color: #ff6666; }
+.price u { order: 3; padding: 1px 7px; border-radius: 5px; background: #ff3b3b; color: #fff; text-decoration: none; }
+
+.case .list.wares { display: grid; grid-template-columns: repeat(2, 1fr); grid-auto-rows: 1fr; }
+.ware { position: relative; border-radius: 1.1em; background: var(--glass); box-shadow: inset 0 0 0 2px var(--line); cursor: pointer; transition: box-shadow 0.2s; }
+.ware b { top: 16px; left: 20px; }
+.ware span { position: absolute; z-index: 1; top: 40px; left: 20px; color: rgb(225 232 250 / 0.7); font-size: 15px; }
+.ware .shot { inset: 40px 0 34px; }
+.ware .price { right: 18px; left: 20px; justify-content: flex-start; }
+.ware .price u { margin-left: auto; }
+.buy { position: absolute; z-index: 4; top: 136px; right: 624px; display: none; place-items: center; width: 198px; height: 50px; border-radius: 12px; background: #76ff33; color: #160026; font-weight: 700; text-transform: uppercase; cursor: pointer; }
+.case .buy { display: grid; }
+
+/* B: the menu is only icons until the mouse is over it, the offers stand two side by side */
+.b .menu { width: 80px; overflow: hidden auto; transition: width 0.2s ease-out; }
+.b .menu:hover { width: 400px; }
+.b.offers .list.deals { left: 720px; display: grid; grid-template-columns: 576px 576px; grid-auto-rows: 360px; width: 1168px; }
+.b.offers .picture { left: 60px; }
+.b.case .list.wares { left: 1016px; grid-template-columns: repeat(3, 1fr); grid-template-rows: 360px 360px; width: 872px; height: auto; }
+.b .buy { right: 920px; }
+
+/* C: the menu is one row on top, the offers one row at the bottom, the picture is free between them */
+.c .menu { right: 32px; flex-direction: row; gap: 8px; width: auto; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.c .menu .icon { display: none; }
+.c .row { height: 52px; padding: 0 16px; border-radius: 0.8em; background: rgb(18 5 32 / 0.6); box-shadow: inset 0 0 0 2px var(--line); font-size: 14px; }
+.c .row:hover { background: rgb(60 35 85 / 0.7); }
+.c .row.on { background: linear-gradient(rgb(118 255 51 / 0.13) 0 0), rgb(18 5 32 / 0.6); box-shadow: inset 0 0 0 2px rgb(118 255 51 / 0.45); }
+.c.offers .list.deals { top: 688px; left: 0; flex-direction: row; width: 1920px; height: 360px; padding: 0 32px; overflow: auto hidden; }
+.c.offers .picture { left: 280px; width: 1360px; background-position: 50% 36%; }
+.c.case .picture { height: 820px; background-position: 50% 60%; -webkit-mask: linear-gradient(#000 70%, transparent); mask: linear-gradient(#000 70%, transparent); }
+.c.case .list.wares { top: 728px; left: 32px; grid-template-columns: repeat(6, 1fr); width: 1856px; height: 320px; }
+.c .buy { top: 662px; right: 32px; }
+
+/* Now: as in the game today */
+.now .menu { top: 128px; width: 440px; padding: 20px 20px 20px 30px; gap: 0; background: none; box-shadow: none; }
+.now .row { padding: 0; border-radius: 8px; color: #fff; }
+.now .row.on { padding: 0 20px; background: rgb(255 204 0 / 0.25); box-shadow: none; color: #ffcc00; }
+.now .list { scrollbar-width: auto; }
+.now .deal, .now .ware { border-radius: 8px; background: rgb(191 213 255 / 0.15); box-shadow: inset 0 0 0 1px rgb(191 213 255 / 0.25); }
+.now .deal { width: 560px; }
+.now .item { border-radius: 8px; background: rgb(191 213 255 / 0.15); }
+</style>
+</head>
+<body>
+<div id="stage">
+    <div class="back" title="Back to the first page">&#8592;</div>
+    <div class="pick looks">
+        <button data-look="now">Now</button>
+        <button data-look="a">A &nbsp;Same places</button>
+        <button data-look="b">B &nbsp;Icon menu</button>
+        <button data-look="c">C &nbsp;Free picture</button>
+    </div>
+    <div class="pick pages">
+        <button data-page="first">1 &nbsp;First page</button>
+        <button data-page="offers">2 &nbsp;Offers</button>
+        <button data-page="case">3 &nbsp;Showcase</button>
+    </div>
+    <div class="first-page">
+        <div class="strip scroll"></div>
+        <div class="report">Report</div>
+        <div class="small">The game's long small line stands here: 109 letters.</div>
+    </div>
+    <div class="section-page">
+        <div class="picture"></div>
+        <div class="menu scroll"></div>
+        <div class="list deals scroll"></div>
+        <div class="list wares"></div>
+        <div class="buy">Buy all</div>
+    </div>
+</div>
+<script src="icons.js"></script>
+<script>
+    // name, icon (one of icons.js, or a sign for the seasons), the first page's picture or colour, time left. The tall ones come first.
+    const SECTIONS = [
+        ['Daily Ruby Pass', 'icon1', '#8a1f3c', '18 d 3 h'],
+        ['Festive season', '\u2744\uFE0E', '../missions/festive.jpg', '14 d 3 h'],
+        ['Tanki and the snow trap', '\u25C8', '../missions/snow.jpg', '23 d 3 h'],
+        ['Tanki Classic', '\u272A', '../missions/special.jpg', '34 d 3 h'],
+        ['Limited offers', 'icon2', '#5a3a12', ''],
+        ['Showcase', 'icon3', '#17405a'],
+        ['Keys', 'icon4', '#3c4a1c'],
+        ['Premium account', 'icon5', '#6a5210'],
+        ['Crystals', 'icon6', '#14506e'],
+        ['Stars', 'icon7', '#6b3d12'],
+        ['Tankoins', 'icon8', '#6a5a14'],
+        ['Promocodes', 'icon9', '#3a2a6a'],
+    ];
+    const TALL = 5;
+    // title, time, items (amount, picture, shape), price, discount
+    const DEALS = [
+        ['Festive offer', '14 d 3 h', [[1, 'repair', 'wide']], '1 490', ''],
+        ['Winter kit', '14 d 3 h', [[50, 'damage', ''], [5, 'armor', 'low'], [5, 'speed', 'low']], '990', '-40%'],
+        ['Snow kit', '14 d 3 h', [[100, 'speed', ''], [1, 'mine', '']], '2 490', '-30%'],
+        ['Small kit', '14 d 3 h', [[25, 'armor', ''], [3, 'bomb', 'low'], [3, 'repair', 'low']], '490', '-25%'],
+    ];
+    // name, amount, picture, price, discount
+    const WARES = [
+        ['Grenade', 20, 'bomb', '100', '-90%'],
+        ['Repair kit', 50, 'repair', '750', '-50%'],
+        ['Boosted armor', 100, 'armor', '500', '-50%'],
+        ['Boosted damage', 100, 'damage', '500', '-50%'],
+        ['Speed boost', 100, 'speed', '500', '-50%'],
+        ['Mine', 100, 'mine', '500', '-50%'],
+    ];
+
+    const find = (selector) => document.querySelector(selector);
+    const box = (name, text, tag = 'div') => Object.assign(document.createElement(tag), { className: name, textContent: text ?? '' });
+    const icon = (which) => {
+        const drawn = which in ICONS;
+        const sign = box('icon' + (drawn ? '' : ' sign'), drawn ? '' : which);
+        if (drawn) sign.style.setProperty('--icon', `url(${ICONS[which]})`);
+        return sign;
+    };
+    const shot = (picture) => {
+        const element = box('shot');
+        element.style.backgroundImage = `url(${picture}.jpg)`;
+        return element;
+    };
+    const price = (amount, discount) => {
+        const element = box('price' + (discount ? ' red' : ''));
+        element.append(box('', '', 'i'), box('', amount, 'em'));
+        element.lastChild.style.fontStyle = 'normal';
+        if (discount) element.append(box('', discount, 'u'));
+        return element;
+    };
+
+    const stage = find('#stage');
+    let look = 'c';
+    let page = 'first';
+    let open = 'Festive season';
+    const show = () => {
+        stage.className = `${look} ${page}`;
+        for (const button of document.querySelectorAll('.looks button')) button.classList.toggle('on', button.dataset.look === look);
+        for (const button of document.querySelectorAll('.pages button')) button.classList.toggle('on', button.dataset.page === page);
+        const lit = page === 'case' ? 'Showcase' : open;
+        for (const row of document.querySelectorAll('.row')) row.classList.toggle('on', row.dataset.name === lit);
+    };
+    // the mockup has two section pages only: the Showcase, and one with offers for every other name
+    const enter = (name) => {
+        page = name === 'Showcase' ? 'case' : 'offers';
+        if (page === 'offers') open = name;
+        show();
+    };
+
+    let column;
+    SECTIONS.forEach(([name, sign, picture, time], index) => {
+        const tall = index < TALL;
+        if (tall || (index - TALL) % 2 === 0) find('.strip').append(column = box('col'));
+        const card = box(`card ${tall ? 'tall' : 'half'}${time ? ' timed' : ''}`);
+        const pic = box('pic');
+        if (picture.startsWith('#')) {
+            pic.style.background = `radial-gradient(90% 70% at 50% 42%, ${picture}, #1a0a2a 100%)`;
+            pic.append(icon(sign));
+        } else {
+            pic.style.backgroundImage = `url(${picture})`;
+        }
+        card.append(pic, box('shade'), box('name', name));
+        if (time) card.append(box('time', time));
+        card.addEventListener('click', () => enter(name));
+        column.append(card);
+
+        const row = box('row');
+        row.dataset.name = name;
+        row.append(icon(sign), box('', name, 'span'));
+        row.addEventListener('click', () => enter(name));
+        find('.menu').append(row);
+    });
+    for (const [title, time, items, amount, discount] of DEALS) {
+        const deal = box('deal');
+        const inside = box('items');
+        for (const [count, picture, shape] of items) {
+            const item = box(`item ${shape}`);
+            item.append(box('', count, 'b'), shot(picture));
+            inside.append(item);
+        }
+        deal.append(box('title', title), box('time', time), inside, price(amount, discount));
+        find('.deals').append(deal);
+    }
+    for (const [name, count, picture, amount, discount] of WARES) {
+        const ware = box('ware');
+        ware.append(box('', name, 'b'), box('', count, 'span'), shot(picture), price(amount, discount));
+        find('.wares').append(ware);
+    }
+
+    for (const button of document.querySelectorAll('.looks button')) button.addEventListener('click', () => { look = button.dataset.look; show(); });
+    for (const button of document.querySelectorAll('.pages button')) button.addEventListener('click', () => { page = button.dataset.page; show(); });
+    find('.back').addEventListener('click', () => { page = 'first'; show(); });
+    addEventListener('keydown', (event) => {
+        const key = event.key.toLowerCase();
+        look = { 0: 'now', a: 'a', b: 'b', c: 'c' }[key] ?? look;
+        page = { 1: 'first', 2: 'offers', 3: 'case' }[key] ?? page;
+        show();
+    });
+
+    // the wheel glides a list, sideways or down, whichever way it is long
+    for (const list of document.querySelectorAll('.scroll')) {
+        let goal = 0;
+        let running = false;
+        list.addEventListener('wheel', (event) => {
+            const sideways = list.scrollWidth > list.clientWidth + 1;
+            const side = sideways ? 'scrollLeft' : 'scrollTop';
+            const end = sideways ? list.scrollWidth - list.clientWidth : list.scrollHeight - list.clientHeight;
+            if (end <= 0) return;
+            event.preventDefault();
+            if (!running) goal = list[side];
+            goal = Math.max(0, Math.min(end, goal + Math.sign(event.deltaY) * 160));
+            if (running) return;
+            running = true;
+            let place = list[side];
+            const step = () => {
+                place += (goal - place) * 0.16;
+                if (Math.abs(goal - place) < 0.6) { list[side] = goal; running = false; return; }
+                list[side] = place;
+                requestAnimationFrame(step);
+            };
+            step();
+        }, { passive: false });
+    }
+
+    const fit = () => {
+        const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+        stage.style.transform = `translate(${(innerWidth - 1920 * scale) / 2}px, ${(innerHeight - 1080 * scale) / 2}px) scale(${scale})`;
+    };
+    addEventListener('resize', fit);
+    fit();
+    show();
+</script>
+</body>
+</html>

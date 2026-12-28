@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Missions first page, less inside</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* PICKED BY THE OWNER, 2026-12-28: design A (corner). B and C are not used.
+   Throwaway mockup for item 35e, the Missions screen's first page: the same tiles and places, the long text gone, and three ways to place
+   what is left (name, count, time). The pictures are cut from the owner's screenshots of 2026-12-27 and 2026-12-28, their words wiped off.
+   Everything here can be done with the game's own parts (cardName, cardCount, selectCard) by glass_missions.css alone. 1em = 16px at 1080p. */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #0b0316; }
+#stage { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; font: 500 16px/1.25 Rubik, "Segoe UI", sans-serif; color: #fff; background: radial-gradient(70% 90% at 66% 0%, #4a1373 0%, #2a0a45 38%, #12041f 78%), #12041f; }
+
+.bar { position: absolute; top: 22px; display: grid; place-items: center; width: 68px; height: 68px; border: 2px solid rgb(255 255 255 / 0.16); border-radius: 1em; background: rgb(255 255 255 / 0.07); font-size: 28px; }
+.pick { position: absolute; top: 28px; left: 50%; display: flex; gap: 8px; transform: translateX(-50%); }
+.pick button { padding: 0 22px; height: 56px; border: 2px solid rgb(255 255 255 / 0.16); border-radius: 0.8em; background: rgb(255 255 255 / 0.07); color: rgb(225 232 250 / 0.8); font: 500 17px Rubik, "Segoe UI", sans-serif; cursor: pointer; }
+.pick button:hover { border-color: rgb(255 255 255 / 0.55); color: #fff; }
+.pick button.on { border-color: rgb(118 255 51 / 0.55); background: rgb(118 255 51 / 0.13); color: #76ff33; }
+
+.tiles { position: absolute; top: 132px; left: 32px; display: grid; grid-auto-flow: column; grid-auto-columns: 352px; grid-template-rows: 1fr 1fr; gap: 16px; height: 908px; }
+.scroll { position: absolute; left: 32px; bottom: 16px; width: 1580px; height: 8px; border-radius: 5px; background: rgb(255 255 255 / 0.15); }
+
+.tile { --c: #76ff33; position: relative; grid-row: span 2; overflow: hidden; border-radius: 1.1em; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 25%, transparent); cursor: pointer; transition: box-shadow 0.2s; }
+.tile.half { grid-row: span 1; }
+.tile:hover { box-shadow: 0 0 0 2px var(--c); }
+.pic { position: absolute; inset: 0; background: center / cover no-repeat; transition: transform 0.2s ease-in-out; }
+.tile:hover .pic { transform: scale(1.05); }
+.half .pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, #14031f 0%, transparent 50%), linear-gradient(180deg, #14031f 0%, transparent 45%); }
+.name { position: absolute; z-index: 1; font-size: 1.5em; font-weight: 500; line-height: 1.15; text-transform: uppercase; }
+.count { position: absolute; z-index: 1; display: grid; place-items: center; min-width: 1.875em; height: 1.875em; padding: 0 0.5em; border-radius: 6em; background: var(--c); color: #10041c; font-weight: 700; }
+.text { display: none; position: absolute; z-index: 1; bottom: 88px; left: 16px; right: 16px; font-size: 14px; font-weight: 400; text-align: center; }
+.time { position: absolute; z-index: 1; color: var(--c); font-weight: 700; text-transform: uppercase; }
+.count.ready::after { content: ""; position: absolute; top: -0.12em; right: -0.12em; width: 0.6em; height: 0.6em; border-radius: 50%; background: #ffe600; box-shadow: 0 0 0 2px #14031f; }
+
+/* now: as it is in the game today */
+.now .name { top: 20px; left: 0; width: 100%; padding: 0 1.4em; text-align: center; }
+.now .count { top: 56px; left: 50%; transform: translateX(-50%); }
+.now .two .count { top: 84px; }
+.now .text { display: block; }
+.now .time { bottom: 0; left: 0; display: grid; place-items: center; width: 100%; height: 64px; border-top: 1px solid rgb(255 255 255 / 0.1); background: rgb(200 220 255 / 0.07); }
+.now .count.ready::after { display: none; }
+
+/* A: everything in the bottom left corner, on the picture itself */
+.a .name { left: 0.95em; right: 3em; bottom: 1.95em; }
+.a .time { left: 1.45em; bottom: 1.35em; font-size: 0.98em; }
+.a .count { right: 1.35em; bottom: 1.35em; }
+
+/* B: the same words on a small glass plate */
+.b .plate { position: absolute; z-index: 1; right: 0.75em; bottom: 0.75em; left: 0.75em; padding: 0.95em 4em 2.75em 1.1em; border-radius: 0.8em; background: linear-gradient(180deg, rgb(225 205 255 / 0.17), rgb(225 205 255 / 0.1) 45%), rgb(18 5 32 / 0.72); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.14); }
+.b .name { position: static; font-size: 1.3em; }
+.b .time { left: 1.9em; bottom: 1.8em; font-size: 0.98em; }
+.b .count { right: 1.75em; bottom: 2.35em; }
+
+/* C: the name on top, the time in a small pill at the bottom, the picture free between them */
+.c .name { top: 0.9em; left: 0.9em; right: 3em; }
+.c .count { top: 1.3em; right: 1.3em; }
+.c .time { left: 1.25em; bottom: 1.25em; padding: 0.4em 0.9em; border-radius: 2em; background: rgb(10 2 20 / 0.6); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 35%, transparent); font-size: 0.94em; }
+</style>
+</head>
+<body>
+<div id="stage" class="a">
+    <div class="bar" style="left:40px">&#8592;</div>
+    <div class="bar" style="right:40px">&#8962;</div>
+    <div class="pick">
+        <button data-look="now">Now</button>
+        <button data-look="a">A &nbsp;Corner</button>
+        <button data-look="b">B &nbsp;Glass plate</button>
+        <button data-look="c">C &nbsp;Name on top</button>
+    </div>
+    <div class="tiles"></div>
+    <div class="scroll"></div>
+</div>
+<script>
+    // name, picture, colour, count, time, text, half, a mission ready to collect (an example: the yellow mark)
+    const TILES = [
+        ['Festive season', 'festive', '#ff4b3e', '', '18d. 02h. 57m.', 'Themed missions for the «Festive season» event'],
+        ['Tanki and the snow trap', 'snow', '#76ff33', 3, '24d. 02h. 57m.', 'Conquer the mysterious islands and win cool rewards.'],
+        ['Daily', 'daily', '#14c8ff', 7, '02h. 57m. 14s.', 'The stable source of necessary resources. You will receive new missions daily to replace completed ones.', true],
+        ['Weekly', 'weekly', '#76ff33', 6, '4d. 02h. 57m.', 'Even more supplies and crystals for your tank. You will receive new missions on a weekly basis.', true, true],
+        ['Special', 'special', '#ffcc00', 2, '4d. 02h. 57m.', 'Special missions for special occasions. With special conditions.'],
+        ['Contracts', 'contracts', '#cf7bff', 1, 'Choose', 'Personal paid missions that require some special skills. Each contract guarantees a reward after completing all of its conditions.'],
+        ['Trophies', 'trophies', '#ff8a3d', '', '', ''],
+    ];
+    const box = (name, text) => Object.assign(document.createElement('div'), { className: name, textContent: text ?? '' });
+    for (const [name, picture, colour, count, time, text, half, ready] of TILES) {
+        const tile = box('tile' + (half ? ' half' : '') + (name.length > 20 ? ' two' : ''));
+        tile.style.setProperty('--c', colour);
+        const pic = box('pic');
+        pic.style.backgroundImage = `url(${picture}.jpg)`;
+        if (picture === 'trophies') Object.assign(pic.style, { backgroundSize: 'auto 100%', backgroundPosition: 'left' });
+        const plate = box('plate');
+        plate.append(box('name', name));
+        tile.append(pic, plate, box('text', text));
+        if (count !== '') tile.append(box('count' + (ready ? ' ready' : ''), count));
+        if (time !== '') tile.append(box('time', time));
+        document.querySelector('.tiles').append(tile);
+    }
+    const stage = document.getElementById('stage');
+    const buttons = [...document.querySelectorAll('.pick button')];
+    const show = (look) => {
+        stage.className = look;
+        for (const button of buttons) button.classList.toggle('on', button.dataset.look === look);
+    };
+    for (const button of buttons) button.addEventListener('click', () => show(button.dataset.look));
+    addEventListener('keydown', (event) => {
+        const look = { 0: 'now', a: 'a', b: 'b', c: 'c' }[event.key.toLowerCase()];
+        if (look) show(look);
+    });
+    const fit = () => {
+        const scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+        stage.style.transform = `translate(${(innerWidth - 1920 * scale) / 2}px, ${(innerHeight - 1080 * scale) / 2}px) scale(${scale})`;
+    };
+    addEventListener('resize', fit);
+    fit();
+    show('a');
+</script>
+</body>
+</html>

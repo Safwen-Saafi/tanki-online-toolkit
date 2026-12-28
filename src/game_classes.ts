@@ -98,6 +98,16 @@ export const GAME_CLASS = {
 
     // ---- the shop and the Containers screen ----
     shopGrid: 'ShopCategoryOfferSectionStyle-containerItem',
+    // the first page with its strip of sections, and an open section's own page with one of five boxes of cards: the grid above, the Tankoins'
+    // and the kits' grids (in each the cards are in one more box), the list of offers, the one big card
+    shopPageBox: 'ShopSelectedSectionComponentStyle-commonBlock',
+    shopPage: 'ShopSelectedSectionComponentStyle-scrollContainerShop',
+    shopSection: 'NewShopCommonComponentStyle-commonContainer',
+    shopCoinGrid: 'ShopCategoryOfferSectionStyle-containerCoin',
+    shopKitGrid: 'ShopCategoryOfferSectionStyle-containerKitOffers',
+    shopGridCards: '-flexStartAlignStart',
+    shopOffers: 'ShopCategoryOfferSectionStyle-containerLimitOffers',
+    shopBigCard: 'LargeSingleCardComponentStyle-largeCardContainer',
     // the overlay on a showcase card that cannot be bought
     shopCardTaken: 'ShowcaseItemComponentStyle-disabledBackground',
     containersScreen: 'ContainerInfoComponentStyle-lootBoxContainer',
@@ -135,6 +145,17 @@ export const GAME_CLASS = {
     passLevelNumber: 'ChallengeBarInfoComponentStyle-commonBlockTier',
     passStars: 'ChallengeBarInfoComponentStyle-parametersStars',
     passBar: 'ChallengeProgressBarComponentStyle-progressBar',
+
+    // ---- the Missions screen ----
+    // the box under its tabs (the Battle pass is drawn in it too)
+    missionsContent: 'QuestsComponentStyle-content',
+    // the missions as cards, a strip that scrolls sideways, and as rows, a list that scrolls down (a name with no group)
+    missionCards: 'MainQuestComponentStyle-scrollContainer',
+    missionRows: '-mainQuestBlock',
+    // a sideways strip of big cards: the first page, the contracts, and the battle modes page. On the first page only it is right in the
+    // screen's own box (a name with no group, on many screens)
+    bigCards: 'ScrollingCardsComponentStyle-scrollCardPick',
+    screenBox: '-container',
 
     // ---- the settings screen ----
     settingsWindow: 'SettingsComponentStyle-containerBlock',

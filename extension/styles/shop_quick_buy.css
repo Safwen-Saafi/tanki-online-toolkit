@@ -8,7 +8,8 @@
     position: relative;
 }
 
-/* Left of the grid, level with the first card, one em from the grid's edge (the owner's place, 2026-11-12). */
+/* Left of the grid, level with the first card, one em from the grid's edge (the owner's place, 2026-11-12). In our glass Shop it stands
+   under the cards instead (glass_shop.css). */
 .kasp-buyall {
     position: absolute;
     top: 0.25em;

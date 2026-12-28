@@ -526,10 +526,13 @@ test('every type in types.d.ts is shared', () => {
 });
 
 // The page's world shares by import too. Its window keeps only what the injector (built apart, it cannot import) or the game's code
-// it patches reaches, so a name there must be one src/injector.ts uses as well, or the owner's console tool below.
+// it patches reaches, so a name there must be one src/injector.ts, or a file built into it, uses as well, or the owner's console tool below.
 test('the page world keeps on window only what the injector or the console reaches', () => {
     const CONSOLE = new Set(['__kaspSearchSound', '__kaspStatus']);
-    const injector = new Set(fs.readFileSync(path.join(SRC, 'injector.ts'), 'utf8').match(/__kasp[A-Z]\w*/g));
+    const itself = fs.readFileSync(path.join(SRC, 'injector.ts'), 'utf8');
+    const builtIn = [...itself.matchAll(/^import [^;]* from '\.\/(\w+)';/gm)].map(([, name]) => fs.readFileSync(path.join(SRC, `${name}.ts`), 'utf8'));
+    assert.ok(builtIn.length > 0, 'src/injector.ts has no import line this test can read');
+    const injector = new Set([itself, ...builtIn].join('\n').match(/__kasp[A-Z]\w*/g));
     const found = [];
     for (const file of filesUnder(path.join(SRC, 'modules')).filter((name) => name.endsWith('.ts'))) {
         fs.readFileSync(path.join(SRC, 'modules', file), 'utf8').split('\n').forEach((line, index) => {

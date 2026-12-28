@@ -71,7 +71,9 @@
         "styles/glass_containers.css",
         "styles/glass_passes.css",
         "styles/glass_settings.css",
-        "styles/glass_clan.css"
+        "styles/glass_clan.css",
+        "styles/glass_missions.css",
+        "styles/glass_shop.css"
       ],
       "run_at": "document_start"
     }

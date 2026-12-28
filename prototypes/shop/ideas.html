@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Shop, no second page: four ways to open a section</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Throwaway mockup for item 35f, the Shop, second round. The first page is idea A of index.html (the owner's pick); the four ideas differ only in
+   what happens at a click on a section. The places are worked out in layout.js. Real: the sections' names, their order and times, the Showcase
+   picture and its six items. Stand-ins: every other picture (drawn from the menu's icons), the offers, amounts and prices. */
+@property --end { syntax: "<length>"; inherits: true; initial-value: 1920px; }
+@property --soft { syntax: "<length>"; inherits: true; initial-value: 0px; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #0b0316; }
+#stage { --line: rgb(255 255 255 / 0.14); --glass: linear-gradient(180deg, rgb(225 205 255 / 0.17), rgb(225 205 255 / 0.1) 45%), rgb(18 5 32 / 0.72); --move: 0.55s cubic-bezier(0.2, 0.85, 0.25, 1); --tint: #fff; position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; font: 500 16px/1.25 Rubik, "Segoe UI", sans-serif; color: #fff; background: radial-gradient(70% 90% at 66% 0%, #4a1373 0%, #2a0a45 38%, #12041f 78%), #12041f; user-select: none; }
+button { border: 0; color: inherit; font: inherit; cursor: pointer; }
+
+/* the game's bar, a stand-in */
+.top { position: absolute; z-index: 20; top: 0; left: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 96px; border-bottom: 1px solid rgb(255 255 255 / 0.1); background: rgb(18 5 32 / 0.55); font-size: 30px; text-transform: uppercase; }
+.back { position: absolute; top: 0; left: 0; width: 95px; height: 95px; border-right: 1px solid rgb(255 255 255 / 0.1); background: none; font-size: 30px; }
+.back:hover { background: rgb(255 255 255 / 0.07); }
+.back b { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; background: #fff; color: #160026; font-size: 13px; }
+.money { position: absolute; right: 32px; display: flex; gap: 28px; font-size: 18px; }
+.money span { display: flex; align-items: center; gap: 8px; }
+
+/* ---------- the first page (idea A) ---------- */
+#wall { position: absolute; inset: 0; -webkit-mask: linear-gradient(90deg, #000 calc(var(--end) - var(--soft)), transparent var(--end)); mask: linear-gradient(90deg, #000 calc(var(--end) - var(--soft)), transparent var(--end)); transition: --end var(--move), --soft var(--move); }
+.card { position: absolute; z-index: 1; overflow: hidden; border-radius: 18px; background: #14031f; cursor: pointer; transition: left var(--move), top var(--move), width var(--move), height var(--move), filter 0.4s, opacity 0.4s, z-index 0.5s step-end; }
+.gliding .card { transition: left 0.35s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.card::after { content: ""; position: absolute; z-index: 3; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--line); transition: box-shadow 0.2s; pointer-events: none; }
+.card:hover::after { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.7); }
+.card.open::after { box-shadow: inset 0 0 0 2px rgb(118 255 51 / 0.75); }
+.pic { position: absolute; inset: 0; container-type: size; background: center / cover no-repeat; transition: transform 0.35s ease-out, filter 0.4s; }
+.card:hover .pic { transform: scale(1.05); }
+.shade { position: absolute; inset: 40% 0 0; background: linear-gradient(0deg, #14031f 8%, transparent); }
+.name, .time, .up, .head { position: absolute; z-index: 2; transition: opacity 0.25s; }
+.name { right: 18px; bottom: 20px; left: 22px; font-size: 24px; line-height: 1.15; text-transform: uppercase; }
+.time { bottom: 20px; left: 22px; color: #ffc83d; font-weight: 700; text-transform: uppercase; }
+.timed .name { bottom: 48px; }
+.up, .head { opacity: 0; pointer-events: none; }
+
+/* ---------- a drawn picture: the section's icon, many times ---------- */
+.pile { position: absolute; inset: 0; container-type: size; }
+.pile i { position: absolute; top: var(--y); left: var(--x); width: var(--s); height: var(--s); transform: translate(-50%, -50%) rotate(var(--r)); opacity: var(--o); background: linear-gradient(155deg, #fff -10%, var(--colour) 38%, color-mix(in srgb, var(--colour), #000 62%) 95%); -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+.icon { flex: none; display: inline-block; width: 1em; height: 1em; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
+
+/* ---------- the offers, the same cards in every idea ---------- */
+#offers { position: absolute; z-index: 10; pointer-events: none; }
+#offers.long { clip-path: inset(0 -2000px); }
+#inside { position: absolute; inset: 0; transition: transform 0.35s cubic-bezier(0.2, 0.7, 0.3, 1); }
+.offer { position: absolute; overflow: hidden; border-radius: 18px; background: var(--glass); cursor: pointer; pointer-events: auto; }
+.offer::after { content: ""; position: absolute; z-index: 3; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 2px var(--line); transition: box-shadow 0.2s; pointer-events: none; }
+.offer:hover::after { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.65); }
+.offer .art { position: absolute; transition: transform 0.3s ease-out; }
+.offer:hover .art { transform: scale(1.08); }
+.shot { position: absolute; inset: 0; background: center / contain no-repeat; -webkit-mask: radial-gradient(closest-side, #000 62%, transparent); mask: radial-gradient(closest-side, #000 62%, transparent); }
+.offer h3 { position: absolute; z-index: 1; top: 16px; left: 20px; font-size: 28px; font-weight: 700; line-height: 1; }
+.offer h3 em { margin-left: 10px; padding: 1px 8px; border-radius: 6px; background: #ffcc00; color: #160026; font-size: 18px; font-style: normal; vertical-align: 4px; }
+.offer p { position: absolute; z-index: 1; top: 49px; left: 20px; color: rgb(225 232 250 / 0.75); font-size: 15px; text-transform: uppercase; }
+.ware .art { inset: 62px 12% 54px; }
+.price { position: absolute; z-index: 1; right: 18px; bottom: 16px; left: 20px; display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 700; }
+.price .icon { font-size: 18px; }
+.price u { margin-left: auto; padding: 2px 9px; border-radius: 7px; background: #ff3b3b; color: #fff; font-size: 16px; text-decoration: none; }
+.deal h4 { position: absolute; top: 18px; left: 22px; font-size: 19px; font-weight: 500; text-transform: uppercase; }
+.deal .left { position: absolute; top: 19px; right: 22px; color: #ffc83d; font-weight: 700; text-transform: uppercase; }
+.items { position: absolute; inset: 56px 14px 56px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; grid-auto-flow: column; gap: 8px; }
+.item { position: relative; grid-row: span 2; border-radius: 12px; background: rgb(255 255 255 / 0.06); }
+.item.wide { grid-column: span 2; }
+.item.low { grid-row: span 1; }
+.item b { position: absolute; z-index: 1; top: 9px; left: 13px; font-size: 19px; }
+.item .art { inset: 10%; }
+.big h4 { position: absolute; z-index: 1; top: 30px; right: 0; left: 0; font-size: 26px; font-weight: 500; text-align: center; text-transform: uppercase; }
+.big .art { inset: 90px 60px 170px; }
+.big small { position: absolute; right: 0; bottom: 112px; left: 0; color: rgb(225 232 250 / 0.75); font-size: 17px; text-align: center; }
+.green { display: grid; place-items: center; border-radius: 14px; background: #76ff33; color: #160026; font-size: 18px; font-weight: 700; text-transform: uppercase; }
+.green:hover { background: #95ff62; }
+.big .green, .code .green { position: absolute; right: 22px; bottom: 22px; left: 22px; height: 64px; }
+.code h4 { position: absolute; top: 34px; left: 28px; font-size: 24px; font-weight: 500; }
+.code input { position: absolute; top: 96px; right: 22px; left: 22px; height: 64px; padding: 0 22px; border: 0; border-radius: 14px; outline: 0; background: rgb(255 255 255 / 0.09); color: #fff; font: 500 20px Rubik, "Segoe UI", sans-serif; }
+#buy { position: absolute; z-index: 11; }
+.code, .big { cursor: default; }
+
+/* ---------- 1: the page slides aside ---------- */
+.i1.opened .card:not(.open) { filter: brightness(0.5) saturate(0.8); }
+.i1.opened .card:not(.open):hover { filter: brightness(0.85); }
+
+/* ---------- 2: the card opens ---------- */
+.i2 .slim .name, .i2 .slim .time, .i2 .big .name, .i2 .big .time, .i2 .bar .time { opacity: 0; }
+.i2 .slim .up { opacity: 1; }
+.up { bottom: 24px; left: 0; display: flex; flex-direction: column; align-items: center; gap: 14px; width: 84px; font-size: 26px; }
+.up span { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 19px; text-transform: uppercase; white-space: nowrap; }
+.i2 .slim .pic, .i2 .bar .pic { filter: brightness(0.6); }
+.i2 .slim:hover .pic, .i2 .bar:hover .pic { filter: none; }
+.i2 .slim .shade { inset: 0; background: linear-gradient(0deg, #14031f 12%, rgb(20 3 31 / 0.25)); }
+.i2 .bar .shade { inset: 0; background: linear-gradient(90deg, #14031f, transparent); }
+.i2 .bar .name { bottom: 29px; }
+.i2 .card.big { cursor: default; }
+.i2 .card.big::after { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.3); }
+.i2 .card.big .pic { filter: blur(3px) brightness(0.6); transform: scale(1.03); }
+.i2 .card.big .shade { inset: 0; background: linear-gradient(180deg, rgb(20 3 31 / 0.75), rgb(20 3 31 / 0.15) 30%, rgb(20 3 31 / 0.55)); }
+.head { top: 26px; left: 32px; white-space: nowrap; }
+.i2 .big .head { opacity: 1; transition-delay: 0.2s; }
+.head h2, #title h2 { font-size: 38px; font-weight: 500; line-height: 1.15; text-transform: uppercase; }
+.head div, #title div { margin-top: 2px; color: #ffc83d; font-size: 18px; font-weight: 700; text-transform: uppercase; }
+
+/* ---------- 3: the cards are dealt ---------- */
+.i3.opened .card:not(.lead) { filter: blur(7px) brightness(0.32); }
+.i3 .card.lead { z-index: 5; box-shadow: 0 30px 90px rgb(0 0 0 / 0.7); transition: left var(--move), top var(--move), width var(--move), height var(--move), z-index 0s; }
+.i3 .card.lead .name { font-size: 30px; }
+.i3 .offer { box-shadow: 0 18px 50px rgb(0 0 0 / 0.45); }
+.step { position: absolute; z-index: 12; top: 522px; display: none; place-items: center; width: 56px; height: 72px; border-radius: 14px; background: var(--glass); box-shadow: inset 0 0 0 2px var(--line); font-size: 26px; }
+.step:hover { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.65); }
+.i3.opened .step { display: grid; }
+.step.before { left: 20px; }
+.step.after { right: 20px; }
+
+/* ---------- 4: the turntable ---------- */
+#backdrop, #podium, #title { position: absolute; opacity: 0; pointer-events: none; transition: opacity 0.45s; }
+.i4.opened #backdrop, .i4.opened #podium, .i4.opened #title { opacity: 1; }
+#backdrop { inset: 0; }
+#backdrop .pic { filter: brightness(0.42) blur(6px); transform: scale(1.04); }
+#backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(60% 70% at 50% 45%, transparent, rgb(12 2 22 / 0.88)); }
+#podium { top: 706px; left: 330px; width: 1260px; height: 160px; border-radius: 50%; background: radial-gradient(closest-side, color-mix(in srgb, var(--tint), transparent 45%), color-mix(in srgb, var(--tint), transparent 88%) 62%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tint), transparent 60%), inset 0 0 0 26px rgb(255 255 255 / 0.03); }
+#title { z-index: 9; top: 126px; left: 48px; white-space: nowrap; }
+.i4 .offer { transition: left var(--move), top var(--move), transform var(--move), filter 0.4s; background: linear-gradient(180deg, rgb(225 205 255 / 0.2), rgb(225 205 255 / 0.08) 45%), rgb(26 10 44 / 0.9); }
+.i4 .offer:not(.front) { filter: brightness(0.6); }
+.i4 .offer:not(.front):hover { filter: brightness(0.9); }
+.i4 .offer.front { box-shadow: 0 30px 90px rgb(0 0 0 / 0.6); }
+.i4 .offer.front::after { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--tint), transparent 25%); }
+.i4 .ware .art { inset: 84px 9% 80px; }
+.i4 .tile .name { right: 6px; bottom: 9px; left: 11px; font-size: 13px; }
+.i4 .tile .time { opacity: 0; }
+.i4 .tile .shade { inset: 10% 0 0; }
+.i4 .tile { border-radius: 12px; }
+
+/* ---------- the mockup's own bar ---------- */
+#pick { position: absolute; z-index: 30; bottom: 20px; left: 32px; display: flex; gap: 8px; }
+#pick button { height: 52px; padding: 0 20px; border-radius: 13px; background: rgb(255 255 255 / 0.07); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.16); color: rgb(225 232 250 / 0.85); font-size: 17px; }
+#pick button:hover { box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.55); color: #fff; }
+#pick button.on { background: rgb(118 255 51 / 0.13); box-shadow: inset 0 0 0 2px rgb(118 255 51 / 0.55); color: #76ff33; }
+#say { position: absolute; z-index: 30; right: 32px; bottom: 35px; color: rgb(225 232 250 / 0.75); }
+</style>
+</head>
+<body>
+<div id="stage">
+    <div id="backdrop"></div>
+    <div id="podium"></div>
+    <div id="wall"></div>
+    <div id="title"></div>
+    <div id="offers"><div id="inside"></div></div>
+    <button id="buy" class="green">Buy all</button>
+    <button class="step before">&#8249;</button>
+    <button class="step after">&#8250;</button>
+    <div class="top"><button class="back"><b>Z</b>&#8592;</button>Shop<div class="money"></div></div>
+    <div id="pick">
+        <button data-idea="1">1 &nbsp;Your idea: it slides aside</button>
+        <button data-idea="2">2 &nbsp;The card opens</button>
+        <button data-idea="3">3 &nbsp;The cards are dealt</button>
+        <button data-idea="4">4 &nbsp;The turntable</button>
+    </div>
+    <div id="say"></div>
+</div>
+<script src="icons.js"></script>
+<script src="layout.js"></script>
+<script>
+    const COIN = ['icon8', '#ffbc09'];
+    const CRYSTAL = ['icon6', '#00d4ff'];
+    const REAL = ['', '#ffffff'];
+    // offers of a shop shelf: amount, name, price, coin, discount, bonus
+    const shelf = (unit, coin, rows) => rows.map(([amount, price, discount = '', bonus = '']) => ({ kind: 'ware', amount, name: unit, price, coin, discount, bonus }));
+    const deal = (title, items, price, discount = '') => ({ kind: 'deal', title, items, price, coin: COIN, discount });
+    const SECTIONS = [
+        { name: 'Daily Ruby Pass', icon: 'icon1', colour: '#ff4d6d', time: '18 d 3 h', tall: true, offers: [{ kind: 'big', title: 'Rubies every day', text: '30 days, one gift a day', price: '1 490' }] },
+        { name: 'Festive season', picture: '../missions/festive.jpg', icon: 'icon2', colour: '#ffb13d', time: '14 d 3 h', tall: true, offers: [
+            deal('Festive offer', [[1, 'repair', 'wide']], '1 490'),
+            deal('Winter kit', [[50, 'damage', ''], [5, 'armor', 'low'], [5, 'speed', 'low']], '990', '-40%'),
+            deal('Snow kit', [[100, 'speed', ''], [1, 'mine', '']], '2 490', '-30%'),
+            deal('Small kit', [[25, 'armor', ''], [3, 'bomb', 'low'], [3, 'repair', 'low']], '490', '-25%'),
+            deal('Gift box', [[10, 'bomb', ''], [10, 'mine', '']], '290', '-20%'),
+        ] },
+        { name: 'Tanki and The snow trap', picture: '../missions/snow.jpg', icon: 'icon2', colour: '#6fb7ff', time: '23 d 3 h', tall: true, offers: [
+            deal('Snow trap', [[1, 'mine', 'wide']], '1 990'),
+            deal('Trapper', [[50, 'mine', ''], [50, 'bomb', '']], '1 190', '-35%'),
+            deal('Warm engine', [[100, 'speed', ''], [5, 'repair', 'low'], [5, 'armor', 'low']], '690', '-20%'),
+        ] },
+        { name: 'Tanki Classic', picture: '../missions/special.jpg', icon: 'icon2', colour: '#ff8a4d', time: '34 d 3 h', tall: true, offers: [
+            deal('Classic kit', [[100, 'armor', ''], [1, 'repair', '']], '1 490'),
+            deal('Classic plus', [[250, 'damage', ''], [1, 'speed', '']], '2 490'),
+            deal('Classic max', [[500, 'speed', ''], [1, 'bomb', '']], '4 990'),
+            deal('Old school', [[20, 'mine', ''], [20, 'bomb', 'low'], [20, 'repair', 'low']], '590', '-30%'),
+        ] },
+        { name: 'Limited offers', icon: 'icon2', colour: '#ffb13d', tall: true, offers: [
+            deal('Starter kit', [[15, 'repair', ''], [250, 'armor', 'low'], [250, 'damage', 'low']], '249', '-75%'),
+            deal('One for the road', [[1, 'speed', 'wide']], '990'),
+        ] },
+        { name: 'Showcase', picture: 'back.jpg', icon: 'icon3', colour: '#3dd0ff', buyAll: true, offers: [
+            ['5', 'Bomb', 'bomb', '625'], ['20', 'Repair kit', 'repair', '300'], ['20', 'Boosted armor', 'armor', '100'], ['20', 'Boosted damage', 'damage', '100'], ['20', 'Speed boost', 'speed', '100'], ['20', 'Mine', 'mine', '100'],
+        ].map(([amount, name, shot, price]) => ({ kind: 'ware', amount, name, shot, price, coin: CRYSTAL, discount: '-90%' })) },
+        { name: 'Keys', icon: 'icon4', colour: '#b6e04a', offers: shelf('Keys', COIN, [['1', '99', '-10%'], ['5', '449', '-15%'], ['10', '849', '-20%'], ['25', '1 990', '-25%'], ['50', '3 790', '-30%'], ['100', '6 990', '-35%']]) },
+        { name: 'Premium account', icon: 'icon5', colour: '#ffd23d', offers: shelf('Days', COIN, [['1', '99'], ['3', '249'], ['7', '499'], ['30', '1 490', '-10%'], ['90', '3 990', '-20%'], ['180', '6 990', '-30%']]) },
+        { name: 'Crystals', icon: 'icon6', colour: '#3dd0ff', offers: shelf('Crystals', COIN, [['5 000', '99'], ['15 000', '249'], ['50 000', '690'], ['100 000', '1 290'], ['250 000', '2 990', '-10%'], ['1 000 000', '9 990', '-20%']]) },
+        { name: 'Stars', icon: 'icon7', colour: '#ffa63d', offers: shelf('Stars', COIN, [['10', '99'], ['25', '229'], ['50', '429'], ['100', '799'], ['250', '1 890', '-10%'], ['500', '3 490', '-15%']]) },
+        { name: 'Tankoins', icon: 'icon8', colour: '#ffcf2e', offers: shelf('Tankoins', REAL, [['100', '0.99 \u20ac', '', '+20'], ['300', '2.99 \u20ac', '', '+60'], ['1 000', '9.99 \u20ac'], ['2 500', '19.99 \u20ac'], ['5 000', '39.99 \u20ac'], ['10 000', '74.99 \u20ac']]) },
+        { name: 'Promocodes', icon: 'icon9', colour: '#b08cff', offers: [{ kind: 'code' }] },
+    ];
+    const TALLS = SECTIONS.map(({ tall }) => Boolean(tall));
+
+    const find = (selector) => document.querySelector(selector);
+    const make = (tag, name = '', text = '', ...children) => {
+        const element = Object.assign(document.createElement(tag), { className: name, textContent: text });
+        element.append(...children);
+        return element;
+    };
+    const icon = (which) => {
+        const element = make('span', 'icon');
+        element.style.setProperty('--icon', `url(${ICONS[which]})`);
+        return element;
+    };
+    // x, y, size, turn, how clear; the size is a part of the picture's shorter side
+    const PILE = [[50, 45, 56, -8, 1], [80, 64, 32, -18, 0.85], [20, 66, 28, 16, 0.8], [76, 22, 20, 20, 0.5], [24, 24, 22, -24, 0.5], [60, 84, 18, 32, 0.6], [36, 86, 14, -34, 0.45], [92, 42, 11, 40, 0.35], [9, 45, 10, -12, 0.35]];
+    const pile = (which, colour, count = PILE.length) => {
+        const element = make('div', 'pile');
+        element.style.setProperty('--icon', `url(${ICONS[which]})`);
+        element.style.setProperty('--colour', colour);
+        // the big one last, in front
+        for (const [x, y, size, turn, clear] of PILE.slice(0, count).reverse()) {
+            const one = make('i');
+            one.style.cssText = `--x: ${x}%; --y: ${y}%; --s: ${size}cqmin; --r: ${turn}deg; --o: ${clear}`;
+            element.append(one);
+        }
+        return element;
+    };
+    const picture = ({ picture: file, icon: which, colour }) => {
+        const pic = make('div', 'pic');
+        if (file) pic.style.backgroundImage = `url(${file})`;
+        else {
+            pic.style.background = `radial-gradient(95% 70% at 50% 42%, color-mix(in srgb, ${colour}, #14031f 58%), #14031f 100%)`;
+            pic.append(pile(which, colour));
+        }
+        return pic;
+    };
+    const shot = (name) => {
+        const element = make('div', 'shot');
+        element.style.backgroundImage = `url(${name}.jpg)`;
+        return make('div', 'art', '', element);
+    };
+    const priceLine = ({ price, coin: [which, colour], discount }) => {
+        const line = make('div', 'price');
+        line.style.color = colour;
+        if (which) line.append(icon(which));
+        line.append(price);
+        if (discount) line.append(make('u', '', discount));
+        return line;
+    };
+    const drawOffer = (offer, section, index) => {
+        const card = make('div', `offer ${offer.kind}`);
+        if (offer.kind === 'ware') {
+            const amount = make('h3', '', offer.amount);
+            if (offer.bonus) amount.append(make('em', '', offer.bonus));
+            const art = offer.shot ? shot(offer.shot) : make('div', 'art', '', pile(section.icon, section.colour, index + 1));
+            card.append(amount, make('p', '', offer.name), art, priceLine(offer));
+        } else if (offer.kind === 'deal') {
+            const items = make('div', 'items');
+            for (const [amount, name, shape] of offer.items) items.append(make('div', `item ${shape}`, '', make('b', '', amount), shot(name)));
+            card.append(make('h4', '', offer.title), make('div', 'left', section.time), items, priceLine(offer));
+        } else if (offer.kind === 'big') {
+            card.append(make('h4', '', offer.title), make('div', 'art', '', pile(section.icon, section.colour)), make('small', '', offer.text), make('button', 'green', `Buy  ${offer.price}`));
+        } else {
+            card.append(make('h4', '', 'Enter a promocode'), Object.assign(make('input'), { placeholder: 'Your code' }), make('button', 'green', 'Send'));
+        }
+        return card;
+    };
+
+    const stage = find('#stage');
+    const inside = find('#inside');
+    let idea = 1;
+    let open = -1;
+    let scroll = 0; // how far the first page is gone to the left
+    let down = 0; // how far the offers are gone up
+    let turn = 0; // which offer stands in front on the turntable
+    let plan = null; // the offers' places
+    let clearing = 0;
+
+    const cards = SECTIONS.map((section, index) => {
+        const { name, time, icon: which } = section;
+        const card = make('div', 'card', '', picture(section), make('div', 'shade'), make('div', 'name', name));
+        if (time) card.append(make('div', 'time', time));
+        card.append(make('div', 'up', '', icon(which), make('span', '', name)), make('div', 'head', '', make('h2', '', name), make('div', '', time ?? '')));
+        card.addEventListener('click', () => {
+            if (open === index) { if (idea !== 2) enter(-1); }
+            else if (idea === 3 && open >= 0) enter(-1);
+            else enter(index);
+        });
+        find('#wall').append(card);
+        return card;
+    });
+
+    // puts every box in its place; the stylesheet makes the way there
+    const place = () => {
+        const boxes = SHOP.wall(idea, open, scroll, TALLS);
+        boxes.forEach(({ x, y, w, h, mode }, index) => {
+            const card = cards[index];
+            card.className = `card ${mode}${SECTIONS[index].time ? ' timed' : ''}${index === open ? ' open' : ''}`;
+            Object.assign(card.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+        });
+        const aside = idea === 1 && open >= 0;
+        // the page fades out at its right end, unless the open section stands exactly there
+        const beside = aside && Math.abs(boxes[open].x + boxes[open].w - SHOP.WALL_END) < 2;
+        find('#wall').style.setProperty('--end', aside ? '1264px' : '1920px');
+        find('#wall').style.setProperty('--soft', aside && !beside ? '110px' : '0px');
+        stage.className = `i${idea}${open >= 0 ? ' opened' : ''}`;
+        stage.style.setProperty('--tint', open >= 0 ? SECTIONS[open].colour : '#fff');
+        for (const button of document.querySelectorAll('#pick button')) button.classList.toggle('on', Number(button.dataset.idea) === idea);
+        find('#say').textContent = open < 0 ? 'Click a card. The wheel glides the page.' : ['', 'Click another card, or the open one to close it. Z goes back.', 'Click another strip. Z goes back.', 'Click beside the cards, or Z, to go back.', 'The wheel turns it. Click a side card to bring it to the front. Z goes back.'][idea];
+        return boxes;
+    };
+    const spin = () => {
+        const { offers } = SECTIONS[open];
+        [...inside.children].forEach((card, index) => {
+            const at = SHOP.ring(offers[0].kind, offers.length, turn, index);
+            card.classList.toggle('front', at.front);
+            Object.assign(card.style, { left: `${at.x}px`, top: `${at.y}px`, width: `${at.w}px`, height: `${at.h}px`, transform: `scale(${at.size})`, zIndex: Math.round(at.near * 100) });
+        });
+    };
+    const say = (text) => { find('#say').textContent = text; };
+
+    // draws the offers of the open section and lets them come in
+    const draw = (boxes) => {
+        clearTimeout(clearing);
+        const buy = find('#buy');
+        const holder = find('#offers');
+        buy.style.display = 'none';
+        down = 0;
+        inside.style.transform = '';
+        if (open < 0) {
+            plan = null;
+            for (const card of inside.children) card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+            clearing = setTimeout(() => inside.replaceChildren(), 170);
+            return;
+        }
+        const section = SECTIONS[open];
+        const { offers } = section;
+        const kind = offers[0].kind;
+        inside.replaceChildren(...offers.map((offer, index) => drawOffer(offer, section, index)));
+        find('#backdrop').replaceChildren(picture(section));
+        find('#title').replaceChildren(make('h2', '', section.name), make('div', '', section.time ?? ''));
+        for (const [index, card] of [...inside.children].entries()) {
+            card.addEventListener('click', () => {
+                if (idea === 4 && turn !== index) { turn = index; spin(); }
+                else if (offers[index].kind !== 'code') say('In the game this click buys, as today.');
+            });
+        }
+        if (idea === 4) {
+            turn = 0;
+            plan = null;
+            holder.className = '';
+            Object.assign(holder.style, { left: 0, top: 0, width: '1920px', height: '1080px' });
+            spin();
+            [...inside.children].forEach((card, index) => card.animate([{ opacity: 0, translate: `${960 - card.offsetLeft - card.offsetWidth / 2}px 260px`, scale: 0.3 }, { opacity: 1, translate: '0 0', scale: 1 }], { duration: 620, delay: 120 + index * 60, easing: 'cubic-bezier(0.2, 0.85, 0.25, 1)', fill: 'backwards' }));
+            return;
+        }
+        plan = SHOP.offers(idea, kind, offers.length, section.buyAll, boxes[open]);
+        const { box } = plan;
+        holder.className = plan.high > box.h + 1 ? 'long' : '';
+        Object.assign(holder.style, { left: `${box.x}px`, top: `${box.y}px`, width: `${box.w}px`, height: `${box.h}px` });
+        plan.cards.forEach(({ x, y, w, h }, index) => {
+            const card = inside.children[index];
+            Object.assign(card.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+            // 1 comes from the right, 2 rises inside the open card, 3 is dealt from the card that stepped forward
+            const lead = boxes[open];
+            const from = idea === 1 ? { opacity: 0, transform: 'translateX(220px)' }
+                : idea === 2 ? { opacity: 0, transform: 'translateY(70px) scale(0.95)' }
+                    : { opacity: 0, transform: `translate(${lead.x + lead.w / 2 - box.x - x - w / 2}px, ${lead.y + lead.h / 2 - box.y - y - h / 2}px) rotate(${index % 2 ? 9 : -13}deg) scale(0.45)` };
+            const [wait, each] = { 1: [60, 45], 2: [230, 45], 3: [220, 80] }[idea];
+            card.animate([from, { opacity: 1, offset: 0.45 }, { opacity: 1, transform: 'none' }], { duration: 520, delay: wait + index * each, easing: 'cubic-bezier(0.2, 0.85, 0.25, 1)', fill: 'backwards' });
+        });
+        if (plan.buy) {
+            const { x, y, w, h } = plan.buy;
+            Object.assign(buy.style, { display: 'grid', left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+            buy.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, delay: 450, fill: 'backwards' });
+        }
+    };
+
+    const enter = (index) => {
+        open = index;
+        stage.classList.remove('gliding');
+        if (idea === 1 && open >= 0) scroll = SHOP.goal(open, TALLS);
+        else scroll = Math.min(scroll, SHOP.reach(idea, -1, TALLS));
+        draw(place());
+    };
+    const step = (by) => { if (open >= 0) enter((open + by + SECTIONS.length) % SECTIONS.length); };
+
+    let scale = 1;
+    const fit = () => {
+        scale = Math.min(innerWidth / 1920, innerHeight / 1080);
+        stage.style.transform = `translate(${(innerWidth - 1920 * scale) / 2}px, ${(innerHeight - 1080 * scale) / 2}px) scale(${scale})`;
+    };
+    let turned = 0;
+    addEventListener('wheel', (event) => {
+        const way = Math.sign(event.deltaY || event.deltaX);
+        if (!way) return;
+        const x = (event.clientX - (innerWidth - 1920 * scale) / 2) / scale;
+        if (open < 0 || (idea === 1 && x < 1264)) {
+            scroll = Math.max(0, Math.min(SHOP.reach(idea, open, TALLS), scroll + way * 240));
+            place();
+            stage.classList.add('gliding');
+        } else if (idea === 4) {
+            if (performance.now() - turned < 170) return;
+            turned = performance.now();
+            const count = SECTIONS[open].offers.length;
+            turn = (turn + way + count) % count;
+            spin();
+        } else if (plan) {
+            down = Math.max(0, Math.min(Math.max(0, plan.high - plan.box.h), down + way * 200));
+            inside.style.transform = `translateY(${-down}px)`;
+        }
+    });
+    addEventListener('keydown', (event) => {
+        if (event.target.tagName === 'INPUT') return;
+        const key = event.key.toLowerCase();
+        if (key === 'z' || key === 'escape') enter(-1);
+        else if (key === 'arrowleft') step(-1);
+        else if (key === 'arrowright') step(1);
+        else if ('1234'.includes(key)) choose(Number(key));
+    });
+    const choose = (next) => { idea = next; enter(open); };
+    for (const button of document.querySelectorAll('#pick button')) button.addEventListener('click', () => choose(Number(button.dataset.idea)));
+    find('.back').addEventListener('click', () => enter(-1));
+    find('.before').addEventListener('click', () => step(-1));
+    find('.after').addEventListener('click', () => step(1));
+    find('#buy').addEventListener('click', () => say('Buy all: our button, it works as today.'));
+    // a click beside the dealt cards puts them back
+    find('#wall').addEventListener('click', (event) => { if (event.target.id === 'wall' && idea === 3 && open >= 0) enter(-1); });
+    for (const [which, colour, amount] of [['icon8', '#ffbc09', '5 626'], ['icon1', '#ff6666', '4 615'], ['icon6', '#00d4ff', '2 680 676']]) {
+        const line = make('span', '', '', icon(which), amount);
+        line.style.color = colour;
+        find('.money').append(line);
+    }
+
+    addEventListener('resize', fit);
+    fit();
+    enter(-1);
+</script>
+</body>
+</html>

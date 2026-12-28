@@ -9,6 +9,8 @@ import './modules/core/sound';
 import './modules/garage/game_objects';
 import './modules/screens/shop_quick_buy';
 import './modules/screens/pass_levels';
+import './modules/screens/missions_glide';
+import './modules/screens/shop_slide';
 import './modules/screens/containers_3d_loader';
 import './modules/garage/combo_anim';
 import './modules/garage/showroom';
