@@ -1,0 +1,275 @@
+/* The faces on the lobby's PLAY (build-plan 51, src/modules/lobby/play_faces.ts; prototypes/play/index.html, idea D, the owner's pick of
+   2026-12-28). data-kasp-play-faces on <html> is the place of the face that shows: 0 the game's own PLAY, 1 and 2 ours. It is there only
+   while the game's code has our hook; without it no rule here counts and PLAY is as in lobby_ui.css.
+   Everything stands in PLAY's own place and size (lobby_ui.css), in em like the rest of the lobby. While the game has PLAY greyed (a group
+   member who is not the leader, debt) or searches, our layer goes, and the game's own PLAY, or its search card, stands there alone.
+   Nothing moves at rest: the lobby lagged over the moving looks once before. */
+html[data-kasp-play-faces] {
+    --kasp-play-turn: 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* PLAY starts Quick battle itself, so that tile leaves the row */
+html[data-kasp-play-faces] .kasp-mode[data-mode="qb"] {
+    display: none;
+}
+
+/* ---------- the first face: the game's own PLAY ----------
+   It goes up by its own height for each face, cut by a clip of the same size that stays in place (so its own ring and round corners are
+   the layer's, below). */
+html[data-kasp-lobby-ui][data-kasp-play-faces]:not([data-kasp-play-off]) .MainScreenComponentStyle-playButtonContainer {
+    --kasp-play-up: 0%;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    translate: 0 calc(-1 * var(--kasp-play-up)) !important;
+    clip-path: inset(var(--kasp-play-up) 0 calc(-1 * var(--kasp-play-up)) 0 round var(--kasp-lu-radius)) !important;
+    transition: opacity 0.35s ease, translate var(--kasp-play-turn), clip-path var(--kasp-play-turn);
+}
+
+html[data-kasp-lobby-ui][data-kasp-play-faces="1"]:not([data-kasp-play-off]) .MainScreenComponentStyle-playButtonContainer {
+    --kasp-play-up: 100%;
+}
+
+html[data-kasp-lobby-ui][data-kasp-play-faces="2"]:not([data-kasp-play-off]) .MainScreenComponentStyle-playButtonContainer {
+    --kasp-play-up: 200%;
+}
+
+/* the line under PLAY says what it starts */
+html[data-kasp-lobby-ui][data-kasp-play-faces] .MainScreenComponentStyle-playButtonContainer::before {
+    content: 'QUICK BATTLE';
+}
+
+html:lang(ru)[data-kasp-lobby-ui][data-kasp-play-faces] .MainScreenComponentStyle-playButtonContainer::before {
+    content: 'БЫСТРЫЙ БОЙ';
+}
+
+/* ---------- our layer over PLAY ---------- */
+.kasp-play {
+    display: none;
+    position: fixed;
+    right: 23.37em;
+    top: var(--kasp-lu-top);
+    width: 36.48em;
+    height: var(--kasp-lu-row1);
+    z-index: 3;
+    border-radius: var(--kasp-lu-radius);
+    color: #fff;
+    /* play_faces.ts asks the game what there is each time this starts: each time the layer comes on the screen */
+    animation: kasp-play-seen 1ms;
+}
+
+@keyframes kasp-play-seen {
+    from { outline-color: transparent; }
+}
+
+html[data-kasp-lobby-ui][data-kasp-play-faces][data-kasp-at-play]:not([data-kasp-at-search], [data-kasp-play-off]) .kasp-play {
+    display: block;
+}
+
+/* the ring, in the colour of the face that shows */
+.kasp-play::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: 0 0 0 2px hsl(100 100% 60% / 0.6);
+    transition: box-shadow 0.3s;
+}
+
+.kasp-play:hover::after { box-shadow: 0 0 0 2px #b6ff8f; }
+.kasp-play[data-face="pro"]::after { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.55); }
+.kasp-play[data-face="pro"]:hover::after { box-shadow: 0 0 0 2px #fff; }
+.kasp-play[data-face="festive"]::after { box-shadow: 0 0 0 2px var(--kasp-lu-gold); }
+.kasp-play[data-face="festive"]:hover::after { box-shadow: 0 0 0 2px #ffe08f; }
+.kasp-play[data-locked]::after,
+.kasp-play[data-locked]:hover::after { box-shadow: 0 0 0 2px rgb(255 255 255 / 0.3); }
+
+.kasp-play-clip {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+}
+
+/* our faces under each other, below the place that is the game's PLAY, and up with it */
+.kasp-play-strip {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: var(--kasp-lu-row1);
+    transition: translate var(--kasp-play-turn);
+}
+
+html[data-kasp-play-faces="1"] .kasp-play-strip { translate: 0 calc(-1 * var(--kasp-lu-row1)); }
+html[data-kasp-play-faces="2"] .kasp-play-strip { translate: 0 calc(-2 * var(--kasp-lu-row1)); }
+
+.kasp-play-face {
+    position: relative;
+    height: var(--kasp-lu-row1);
+    overflow: hidden;
+    background: #100c10;
+}
+
+.kasp-play-face[hidden] {
+    display: none;
+}
+
+.kasp-play-picture {
+    position: absolute;
+    inset: 0;
+    background: center / cover no-repeat;
+    transition: scale 0.25s ease-out;
+}
+
+.kasp-play:not([data-locked]):hover .kasp-play-picture {
+    scale: 1.05;
+}
+
+/* dark on the left, under the words */
+.kasp-play-face::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, rgb(12 6 10 / 0.9), rgb(12 6 10 / 0.5) 42%, transparent 75%);
+}
+
+.kasp-play-text {
+    position: absolute;
+    z-index: 1;
+    left: 2.16em;
+    right: 3em;
+    bottom: 2em;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7em;
+}
+
+.kasp-play-text strong {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font: normal 2.7em/1.05 BaseFontBold, FallbackFontBold, sans-serif;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+}
+
+.kasp-play-line {
+    display: flex;
+    align-items: center;
+    gap: 0.8em;
+    font: normal 1.2em/1 BaseFontMedium, FallbackFontMedium, sans-serif;
+    white-space: nowrap;
+}
+
+.kasp-play-line:empty {
+    display: none;
+}
+
+.kasp-play-line span {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+}
+
+.kasp-play-line svg {
+    width: 1em;
+    height: 1em;
+}
+
+.kasp-play-line img {
+    height: 2em;
+}
+
+.kasp-play-crystals { color: #22d3ff; }
+.kasp-play-xp { color: #76ff33; }
+.kasp-play-line[data-used] span { color: rgb(255 255 255 / 0.5); }
+
+.kasp-play-face[data-face="festive"] .kasp-play-line {
+    color: var(--kasp-lu-gold);
+}
+
+/* the rank is too low: grey, and the click does nothing */
+.kasp-play-face[data-locked] .kasp-play-picture {
+    filter: grayscale(1);
+    opacity: 0.45;
+}
+
+.kasp-play-face[data-locked] strong {
+    color: rgb(255 255 255 / 0.6);
+}
+
+/* the button over it all: it takes the click and the mouse's look of all three faces */
+.kasp-play-press {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    cursor: pointer;
+}
+
+/* the game's PLAY does not feel the mouse under it: its lighter green */
+.kasp-play[data-face="quick"] .kasp-play-press:hover {
+    background: rgb(118 255 51 / 0.06);
+}
+
+.kasp-play[data-locked] .kasp-play-press {
+    cursor: default;
+}
+
+/* ---------- the dots ---------- */
+.kasp-play-dots {
+    position: absolute;
+    right: 0.6em;
+    top: 50%;
+    translate: 0 -50%;
+    display: flex;
+    flex-direction: column;
+}
+
+.kasp-play-dots[hidden],
+.kasp-play-dot[hidden] {
+    display: none;
+}
+
+.kasp-play-dot {
+    display: grid;
+    place-items: center;
+    width: 1.6em;
+    height: 1.6em;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    /* a <button> has the browser's own font size: every em here is the page's */
+    font: inherit;
+    cursor: pointer;
+}
+
+.kasp-play-dot::before {
+    content: '';
+    width: 0.55em;
+    height: 0.55em;
+    border-radius: 0.3em;
+    background: rgb(255 255 255 / 0.4);
+    transition: height 0.2s, background 0.2s;
+}
+
+.kasp-play-dot:hover::before {
+    background: #fff;
+}
+
+.kasp-play-dot[aria-pressed="true"]::before {
+    height: 1.3em;
+    background: #fff;
+}
+
+.kasp-play :is(.kasp-play-press, .kasp-play-dot):focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+}

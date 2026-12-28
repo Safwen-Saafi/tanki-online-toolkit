@@ -1,6 +1,6 @@
 /* The lobby interface under the top bar (build-plan 26d1, src/modules/lobby/lobby_ui.ts), the owner's first concept (2026-11-23:
    blueprint/reference/lobby-ideas/idea-D.png), all on one page (owner 2026-11-23, his idea 2):
-   - PLAY and the battle pass (Challenges) side by side; under them the 8 battle modes in one row that glides sideways; Containers,
+   - PLAY (its other faces are play_faces.css's) and the battle pass (Challenges) side by side; under them the battle modes in one row that glides sideways; Containers,
      Missions, Garage, Shop as square tiles; the elite pass tile, the news slides (two tiles wide), Settings; no titles between the rows.
      News / chat / friends / clan in a bar at the bottom left.
    No script decides what shows: every rule waits for lobby_ui.ts's mark (data-kasp-lobby-ui on <html>, set only with the "Lobby
@@ -983,9 +983,17 @@ html[data-kasp-lobby-ui]:is([data-kasp-at-search], [data-kasp-play-off]) .kasp-m
 .kasp-mode[data-mode="cp"] { --kasp-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/cp_mode.svg"); }
 .kasp-mode[data-mode="ctf"] { --kasp-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/ctf_mode.svg"); }
 .kasp-mode[data-mode="sge"] { --kasp-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/sge_mode.svg"); }
-.kasp-mode[data-mode="jg"] { --kasp-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/jg_mode.svg"); }
+.kasp-mode:is([data-mode="jg"], [data-mode="sjg"]) { --kasp-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/jg_mode.svg"); }
 .kasp-mode[data-mode="rgb"] { --kasp-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/rgb_mode.svg"); }
 .kasp-mode[data-mode="asl"] { --kasp-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/asl_mode.svg"); }
+/* the game's own file, from its own server (lobby_ui.ts) */
+.kasp-mode[data-mode="dm"] { --kasp-icon: var(--kasp-deathmatch-icon); }
+
+/* the two modes the game has on only now and then (build-plan 51): a tile each at the row's end, only while it is on */
+html:not([data-kasp-extra-modes~="dm"]) .kasp-mode[data-mode="dm"],
+html:not([data-kasp-extra-modes~="sjg"]) .kasp-mode[data-mode="sjg"] {
+    display: none;
+}
 
 /* the names, in the game's language (English unless the game says Russian) */
 .kasp-mode[data-mode="qb"] > span::after { content: "Quick battle"; }
@@ -996,6 +1004,8 @@ html[data-kasp-lobby-ui]:is([data-kasp-at-search], [data-kasp-play-off]) .kasp-m
 .kasp-mode[data-mode="jg"] > span::after { content: "Juggernaut"; }
 .kasp-mode[data-mode="rgb"] > span::after { content: "Rugby"; }
 .kasp-mode[data-mode="asl"] > span::after { content: "Assault"; }
+.kasp-mode[data-mode="dm"] > span::after { content: "Deathmatch"; }
+.kasp-mode[data-mode="sjg"] > span::after { content: "Solo juggernaut"; }
 html:lang(ru) .kasp-mode[data-mode="qb"] > span::after { content: "Быстрый бой"; }
 html:lang(ru) .kasp-mode[data-mode="tdm"] > span::after { content: "Командный бой"; }
 html:lang(ru) .kasp-mode[data-mode="cp"] > span::after { content: "Контроль точек"; }
@@ -1004,6 +1014,8 @@ html:lang(ru) .kasp-mode[data-mode="sge"] > span::after { content: "Осада";
 html:lang(ru) .kasp-mode[data-mode="jg"] > span::after { content: "Джаггернаут"; }
 html:lang(ru) .kasp-mode[data-mode="rgb"] > span::after { content: "Регби"; }
 html:lang(ru) .kasp-mode[data-mode="asl"] > span::after { content: "Штурм"; }
+html:lang(ru) .kasp-mode[data-mode="dm"] > span::after { content: "Бой насмерть"; }
+html:lang(ru) .kasp-mode[data-mode="sjg"] > span::after { content: "Одиночный джаггернаут"; }
 
 /* the arrows: round glass buttons on the row's two ends, each gone while there is nothing more on its side */
 .kasp-modes-arrow {
@@ -3786,9 +3798,19 @@ html[data-kasp-search-mode="tdm"] { --kasp-search-icon: url("chrome-extension://
 html[data-kasp-search-mode="cp"] { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/cp_mode.svg"); }
 html[data-kasp-search-mode="ctf"] { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/ctf_mode.svg"); }
 html[data-kasp-search-mode="sge"] { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/sge_mode.svg"); }
-html[data-kasp-search-mode="jg"] { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/jg_mode.svg"); }
+html:is([data-kasp-search-mode="jg"], [data-kasp-search-mode="sjg"]) { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/jg_mode.svg"); }
 html[data-kasp-search-mode="rgb"] { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/rgb_mode.svg"); }
 html[data-kasp-search-mode="asl"] { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/asl_mode.svg"); }
+html[data-kasp-search-mode="dm"] { --kasp-search-icon: var(--kasp-deathmatch-icon); }
+/* ours, in the style of the others (owner 2026-12-28): the game has no icon for Festive mode */
+html[data-kasp-search-mode="festive"] { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/festive_mode.svg"); }
+
+/* the game leaves the name's line empty for that mode: the event's own name, as on PLAY (lobby_ui.ts), in the element and the letters of
+   the other names; the card and the capsule */
+html[data-kasp-lobby-ui][data-kasp-search-mode="festive"] .MatchmakingWaitComponentStyle-battleModeLabel > :empty::before {
+    content: var(--kasp-search-name, none);
+    text-transform: uppercase;
+}
 
 html[data-kasp-lobby-ui][data-kasp-at-play]:not([data-kasp-at-loader]) .MatchmakingWaitComponentStyle-contentContainer {
     position: absolute !important;

@@ -65,6 +65,7 @@
         "styles/showroom_paints.css",
         "styles/lobby.css",
         "styles/lobby_ui.css",
+        "styles/play_faces.css",
         "styles/combos_screen.css",
         "styles/battle_tiles.css",
         "styles/lobby_combos.css",

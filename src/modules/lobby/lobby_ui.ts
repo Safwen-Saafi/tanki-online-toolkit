@@ -1,9 +1,10 @@
-// MAIN-world content script (build-plan 26d1): the lobby's 8 battle mode tiles, and the mark on <html> (data-kasp-lobby-ui) that lets
+// MAIN-world content script (build-plan 26d1): the lobby's battle mode tiles, and the mark on <html> (data-kasp-lobby-ui) that lets
 // lobby_ui.css move the game's own lobby parts to the right side in glass; both only with the "Lobby buttons" switch on (kasp_lobbyui,
 // read once at start). Nothing here watches the page on a clock: the tiles are put on the page once, and the stylesheet (lobby_ui.css)
 // alone shows them only while the game's lobby PLAY is on the page (greyed while the game searches and while PLAY is greyed, as for a
 // group member who is not the leader: a click, the wheel and the arrows then do nothing), and
-// gives each its icon (bundled in extension/lobby/) and its name in the game's language. The code runs on the player's clicks, wheel and
+// gives each its icon (bundled in extension/lobby/) and its name in the game's language. The Quick battle tile leaves the row while
+// PLAY starts that one itself (play_faces.ts, build-plan 51); without that, all 8 are there. The code runs on the player's clicks, wheel and
 // keys, at the stylesheet's 1 ms marker animations, and, only while the chat or the friends list is open, on that list's own changes
 // (one MutationObserver each, on that list alone; a closed list gets no changes, and its observer is replaced when the list is drawn
 // again).
@@ -38,6 +39,17 @@ export function linkLobbyCombos(combos: KaspLobbyCombos): void {
     lobbyCombos = combos;
 }
 
+// The mode tiles' way into a battle, for the faces on PLAY (play_faces.ts, build-plan 51). quick: Quick battle, as its own tile starts it.
+// festive: the event, by the name the player saw; false when the game did not take it. extra: the two modes the game has on only now
+// and then, deathmatch (its icon, the game's own file; null: off) and solo juggernaut, each a tile at the row's end while it is on.
+export interface KaspModes {
+    readonly quick: () => void;
+    readonly festive: (name: string) => boolean;
+    readonly extra: (deathmatchIcon: string | null, soloJuggernaut: boolean) => void;
+}
+let modes: KaspModes | undefined;
+export const kaspModes = (): KaspModes | undefined => modes;
+
 // The game's chat box: the chat window's last text field (it has no class of its own).
 export function chatBox(chatWindow: Element): HTMLInputElement | null {
     const all = chatWindow.querySelectorAll<HTMLInputElement>('input:not([type="hidden"], [type="checkbox"], [type="radio"])');
@@ -66,7 +78,7 @@ export const kaspDock: KaspDock | undefined = (function () {
     // React's own keys on the game's elements (the newer name first).
     const FIBER_KEYS = ['__reactFiber$', '__reactInternalInstance$'];
 
-    type Key = 'qb' | 'tdm' | 'cp' | 'ctf' | 'sge' | 'jg' | 'rgb' | 'asl';
+    type Key = 'qb' | 'tdm' | 'cp' | 'ctf' | 'sge' | 'jg' | 'rgb' | 'asl' | 'dm' | 'sjg';
     interface Target {
         // the game's own names for it (its code's mode lists), then its written titles (English, Russian)
         readonly data: readonly string[];
@@ -81,6 +93,9 @@ export const kaspDock: KaspDock | undefined = (function () {
         jg: { data: ['TJR_ONLY', 'TJR'], titles: ['TEAM JUGGERNAUT', 'КОМАНДНЫЙ ДЖАГГЕРНАУТ'] },
         rgb: { data: ['RUGBY_ONLY', 'RUGBY'], titles: ['RUGBY', 'РЕГБИ'] },
         asl: { data: ['AS_ONLY', 'AS'], titles: ['ASSAULT', 'ШТУРМ'] },
+        // only while the game has them on (KaspModes.extra)
+        dm: { data: ['DM_ONLY', 'DM'], titles: ['DEATHMATCH', 'БОЙ НАСМЕРТЬ'] },
+        sjg: { data: ['JGR_ONLY', 'JGR'], titles: ['SOLO JUGGERNAUT', 'ОДИНОЧНЫЙ ДЖАГГЕРНАУТ'] },
     };
     const KEYS = Object.keys(MODES) as Key[];
     // The PLAY screen's Modes card.
@@ -175,6 +190,8 @@ export const kaspDock: KaspDock | undefined = (function () {
     // held from the trip's start until the game has faded its 3D picture back in after it (about half a second; lobby_ui.css)
     const CALM_MARK = 'data-kasp-mode-calm';
     const CALM_AFTER_MS = 900;
+    // which of the two now-and-then modes are on (KaspModes.extra; lobby_ui.css shows their tiles)
+    const EXTRA_MARK = 'data-kasp-extra-modes';
     let calmTimer = 0;
     const block = document.createElement('div');
     block.className = 'kasp-mode-block';
@@ -190,10 +207,9 @@ export const kaspDock: KaspDock | undefined = (function () {
         wait: { EN: 'did not reach the matchmaking wait', RU: 'не удалось начать поиск боя' },
         error: { EN: 'stopped on an error', RU: 'остановлено из-за ошибки' },
     } as const;
-    function modeNote(key: Key, why: keyof typeof NOTES): string {
-        const ru = window.__kaspPage?.language() === 'RU';
-        return `${MODES[key].titles[ru ? 1 : 0]}: ${NOTES[why][ru ? 'RU' : 'EN']}`;
-    }
+    const isRussian = (): boolean => window.__kaspPage?.language() === 'RU';
+    const noteText = (title: string, why: keyof typeof NOTES): string => `${title}: ${NOTES[why][isRussian() ? 'RU' : 'EN']}`;
+    const modeNote = (key: Key, why: keyof typeof NOTES): string => noteText(MODES[key].titles[isRussian() ? 1 : 0], why);
 
     function showNote(text: string): void {
         if (!feature.on()) return;
@@ -217,9 +233,21 @@ export const kaspDock: KaspDock | undefined = (function () {
     }
 
     let busy = false;
-    async function go(key: Key): Promise<void> {
+    // The lobby's PLAY while it may start something: not while a start is on its way, nor while the game has PLAY greyed.
+    function openPlay(): HTMLElement | null {
         const playBox = document.getElementsByClassName(PLAY_BOX)[0];
-        if (busy || !(playBox instanceof HTMLElement) || document.getElementsByClassName(PLAY_OFF).length > 0) return;
+        return busy || !(playBox instanceof HTMLElement) || document.getElementsByClassName(PLAY_OFF).length > 0 ? null : playBox;
+    }
+    // The game has taken a direct start: its searching banner shows it, else a note says so.
+    async function searchComes(title: string): Promise<void> {
+        busy = true;
+        const searching = await waitFor(() => document.querySelector(WAIT_SELECTOR));
+        busy = false;
+        if (searching === null) showNote(noteText(title, 'search'));
+    }
+    async function go(key: Key): Promise<void> {
+        const playBox = openPlay();
+        if (playBox === null) return;
         lastTile = { key, at: performance.now() };
         // First the direct start (owner, 2026-11-23: nothing may flash): the game's own "search for this mode" action, the one its Modes
         // screen sends, given to the game's store through the injector's hook (window.__kaspModeStart). No screen opens: only the
@@ -233,10 +261,7 @@ export const kaspDock: KaspDock | undefined = (function () {
                 started = false;
             }
             if (started) {
-                busy = true;
-                const searching = await waitFor(() => document.querySelector(WAIT_SELECTOR));
-                busy = false;
-                if (searching === null) showNote(modeNote(key, 'search'));
+                await searchComes(MODES[key].titles[isRussian() ? 1 : 0]);
                 return;
             }
         }
@@ -829,14 +854,16 @@ export const kaspDock: KaspDock | undefined = (function () {
     }
 
     // The searched mode, named on <html> for the card's big faded icon (data-kasp-search-mode, lobby_ui.css), each time the search
-    // card or capsule appears: by the game's own data on the search box, else by its written name (the longest of our titles in it,
+    // card or capsule appears. Festive mode by the game's own search data (play_wheel.ts), since the game writes no name for it on the
+    // card. The others by the game's own data on the search box, else by its written name (the longest of our titles in it,
     // so SOLO JUGGERNAUT is the juggernaut), else the tile clicked last, if it was clicked just before. None found: no icon.
     const SEARCH_MODE = 'data-kasp-search-mode';
+    const SEARCH_NAME = '--kasp-search-name';
     const TILE_MS = 15000;
     let lastTile: { readonly key: Key; readonly at: number } | null = null;
     function markMode(box: Element): void {
         const names = dataNames(box);
-        let key = KEYS.find((k) => MODES[k].data.some((n) => names.has(n)));
+        let key: Key | 'festive' | undefined = window.__kaspPlay?.searching() === 'HOLIDAY' ? 'festive' : KEYS.find((k) => MODES[k].data.some((n) => names.has(n)));
         if (key === undefined) {
             const label = (box.getElementsByClassName(GAME_CLASS.searchModeLabel)[0]?.textContent ?? '').toUpperCase();
             let best = 0;
@@ -850,8 +877,13 @@ export const kaspDock: KaspDock | undefined = (function () {
             }
         }
         if (key === undefined && lastTile !== null && performance.now() - lastTile.at < TILE_MS) key = lastTile.key;
-        if (key === undefined) document.documentElement.removeAttribute(SEARCH_MODE);
-        else document.documentElement.setAttribute(SEARCH_MODE, key);
+        const root = document.documentElement;
+        if (key === undefined) root.removeAttribute(SEARCH_MODE);
+        else root.setAttribute(SEARCH_MODE, key);
+        // the event's own name, for the line the game leaves empty (lobby_ui.css writes it)
+        const event = key === 'festive' ? (window.__kaspPlay?.state()?.festive?.name ?? '').replace(/\s+/g, ' ').trim() : '';
+        if (event === '') root.style.removeProperty(SEARCH_NAME);
+        else root.style.setProperty(SEARCH_NAME, JSON.stringify(event));
     }
 
     function onStars(event: AnimationEvent): void {
@@ -897,7 +929,7 @@ export const kaspDock: KaspDock | undefined = (function () {
         document.documentElement.style.setProperty('--kasp-lu-pass', String(Math.min(100, Math.floor((Number(hit[1]) * 100) / 300))));
     }
 
-    // The 8 modes (owner 2026-11-23, his idea 2, the one kept) in one row under PLAY, four seen at a time, gliding sideways under the
+    // The modes (owner 2026-11-23, his idea 2, the one kept) in one row under PLAY, four seen at a time, gliding sideways under the
     // mouse wheel with the page's one glide (core/glide.ts, the garage's too: each notch adds its step to a goal and every frame the row
     // covers part of the way, the same feel at any frame rate). Two arrows at the row's ends glide it one tile. The row is our own box:
     // its wheel listener is on it alone, and nothing runs while it is still. Without the glide (its file did not run) the row jumps.
@@ -905,7 +937,7 @@ export const kaspDock: KaspDock | undefined = (function () {
         const glide = kaspGlide.glider(false);
         const end = (): number => Math.max(0, row.scrollWidth - row.clientWidth);
         // the marks that hide an arrow with nothing more on its side, and those of a side where a tile is cut by the row's edge, which
-        // fades that side (lobby_ui.css); measured on the row's own 8 tiles, at each step of its scroll
+        // fades that side (lobby_ui.css); measured on the row's own tiles, at each step of its scroll
         const edges = (): void => {
             row.toggleAttribute('data-at-start', row.scrollLeft <= 1);
             row.toggleAttribute('data-at-end', row.scrollLeft >= end() - 1);
@@ -965,10 +997,10 @@ export const kaspDock: KaspDock | undefined = (function () {
             arrow.className = 'kasp-modes-arrow';
             arrow.dataset.way = String(way);
             feature.onElement(arrow, 'click', () => {
-                // one tile and the gap after it
-                const tile = box.firstElementChild;
+                // one tile and the gap after it (a tile that is not shown now has no width)
+                const tile = [...box.children].find((one) => one.clientWidth > 0);
                 const gap = parseFloat(getComputedStyle(box).columnGap) || 0;
-                if (tile !== null) glide.by(way * (tile.getBoundingClientRect().width + gap));
+                if (tile !== undefined) glide.by(way * (tile.getBoundingClientRect().width + gap));
             });
             document.body.append(arrow);
         }
@@ -1211,15 +1243,36 @@ export const kaspDock: KaspDock | undefined = (function () {
 
     // the async actions as the clicks start them, through the box (a rejection counts as an error)
     const startGo = feature.guard(go);
+    const startSearchComes = feature.guard(searchComes);
     const startAddFromChat = feature.guard(addFromChat);
 
     if (!(window.__kaspPage?.isOn('kasp_lobbyui') ?? true)) return;
     document.documentElement.setAttribute('data-kasp-lobby-ui', '');
+    modes = {
+        quick: () => startGo('qb'),
+        festive: (name) => {
+            if (openPlay() === null) return false;
+            // the search card's icon must not be the tile clicked just before
+            lastTile = null;
+            if (window.__kaspPlay?.startFestive() !== true) return false;
+            startSearchComes(name);
+            return true;
+        },
+        extra: (deathmatchIcon, soloJuggernaut) => {
+            const root = document.documentElement;
+            const on = [deathmatchIcon !== null ? 'dm' : '', soloJuggernaut ? 'sjg' : ''].filter((key) => key !== '').join(' ');
+            if ((root.getAttribute(EXTRA_MARK) ?? '') === on) return;
+            if (deathmatchIcon !== null) root.style.setProperty('--kasp-deathmatch-icon', `url(${JSON.stringify(deathmatchIcon)})`);
+            if (on === '') root.removeAttribute(EXTRA_MARK);
+            else root.setAttribute(EXTRA_MARK, on);
+            rowEdges?.();
+        },
+    };
     // Switched off: the game's own lobby look again, and nothing of ours left half done (the box has taken its listeners, frames,
     // timers and watchers away).
     feature.onOff(() => {
         for (const stop of [...waits]) stop();
-        for (const mark of ['data-kasp-lobby-ui', TRIP_MARK, CALM_MARK, SWAP_MARK, CLOSING_MARK, 'data-kasp-pm-unread']) document.documentElement.removeAttribute(mark);
+        for (const mark of ['data-kasp-lobby-ui', TRIP_MARK, CALM_MARK, SWAP_MARK, CLOSING_MARK, EXTRA_MARK, 'data-kasp-pm-unread']) document.documentElement.removeAttribute(mark);
         document.documentElement.style.removeProperty('--kasp-pm-unread');
         for (const ours of document.querySelectorAll('.kasp-modes, .kasp-modes-arrow, .kasp-dock-tabs, .kasp-pm, .kasp-pm-empty')) ours.remove();
         block.remove();

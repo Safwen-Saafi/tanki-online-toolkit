@@ -348,7 +348,7 @@ export const SWITCHES: readonly SwitchEntry[] = [
         },
         needs: 'kasp_lobby',
     },
-    // Read by lobby_ui.ts when the game starts: the lobby's parts on the right in glass, the 8 mode tiles and the glass top bar of the lobby and every other screen (26d1,
+    // Read by lobby_ui.ts when the game starts: the lobby's parts on the right in glass, the faces on PLAY (51), the mode tiles and the glass top bar of the lobby and every other screen (26d1,
     // 26d2, a change needs a reload).
     {
         key: 'kasp_lobbyui',
@@ -357,8 +357,8 @@ export const SWITCHES: readonly SwitchEntry[] = [
         live: false,
         label: { EN: 'Lobby buttons', RU: 'Кнопки лобби' },
         hint: {
-            EN: "The lobby's buttons in one glass column on the right: PLAY with 8 battle mode tiles that start a search in one click, the menu tiles, and news, chat and friends in one dock at the bottom left.",
-            RU: 'Кнопки лобби в одной стеклянной колонке справа: ИГРАТЬ с 8 плитками режимов, которые начинают поиск одним нажатием, плитки меню, а новости, чат и друзья в одной панели слева внизу.',
+            EN: "The lobby's buttons in one glass column on the right: PLAY, which the mouse wheel turns to Pro battles or Festive mode, battle mode tiles that start a search in one click, the menu tiles, and news, chat and friends in one dock at the bottom left.",
+            RU: 'Кнопки лобби в одной стеклянной колонке справа: кнопка ИГРАТЬ, на которой колесо мыши выбирает быстрый бой, PRO-битвы или праздничный режим, плитки режимов, которые начинают поиск одним нажатием, плитки меню, а новости, чат и друзья в одной панели слева внизу.',
         },
         clip: { EN: 'The lobby screen, clicking a mode tile, opening the chat dock', RU: 'Экран лобби, нажатие плитки режима, открытие панели чата' },
     },

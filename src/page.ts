@@ -30,6 +30,7 @@ import './modules/garage/battle_protections';
 import './modules/garage/combos';
 import './modules/garage/combo_parts';
 import './modules/lobby/lobby_ui';
+import './modules/lobby/play_faces';
 import './modules/garage/combos_screen';
 import './modules/garage/garage_buttons';
 import './modules/garage/battle_tiles';
