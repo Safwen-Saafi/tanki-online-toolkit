@@ -1,0 +1,21 @@
+Kill, grenade, weapon and end of battle sounds. All of them were supplied by the owner of the extension in October 2026. None of them is
+claimed as his own work.
+
+striker-shot-1.ogg, striker-shot-2.ogg
+                      = made from "katyusha rocket single" (Pixabay file 114499, by kuiycb), Pixabay Content License
+                      (https://pixabay.com/service/license-summary/); the source is read from the file's name (Pixabay's naming).
+                      Changes: cut to the launch, then rebuilt in length and level.
+
+gauss-power-shot.ogg, gauss-power-shot-layer.ogg, gauss-power-shot-far.ogg, gauss-shot.ogg, gauss-secondary.ogg, gauss-lock.ogg,
+gauss-lost.ogg, gauss-complete.ogg
+                      = made from "05 weaponry extraterrestrial railgun dynamic firing" (Pixabay file 343788, by snoops_audio), Pixabay
+                      Content License; the source is read from the file's name (Pixabay's naming).
+                      Changes: cut into parts, with echo, reverb, a stronger start and new levels.
+
+magnum-shot.ogg, magnum-shot-far.ogg
+KillingSpree.mp3, Rampage.mp3, GodLike.mp3, WickedSick.mp3, HolySht.mp3, Massacre.ogg
+multi-1.ogg to multi-4.ogg
+death-1a.ogg to death-1d.ogg, death-2.ogg, death-3.ogg, death-5.ogg
+grenade-throw.mp3, grenade-kill.ogg
+battle-end.ogg
+                      = source and licence not recorded when they were added.

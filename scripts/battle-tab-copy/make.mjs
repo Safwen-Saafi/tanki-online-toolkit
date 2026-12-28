@@ -15,7 +15,7 @@ const PICTURES = path.join(ROOT, 'extension', 'battle_tab_copy');
 // The same address augments.ts reads. The sample box (owner, 2026-12-03): Excelsior, small (3 lines), in the enemy table, never over
 // the player's own row. It opens beside the one enemy augment icon that shows Nanotech shells (a Thunder), whose picture becomes
 // Excelsior's (every turret has Excelsior; the picture is in the probe file already, on other rows); its text is Thunder's Excelsior.
-const AUGMENTS = 'https://safwen-saafi.github.io/tanki-online-toolkit/augments.';
+const AUGMENTS = 'https://safwan-twizy.github.io/tanki-online-toolkit/augments.';
 const SAMPLE = { item: 'thunder', EN: 'Excelsior', RU: 'Эксельсиор', picture: 'nanotech_shells.', becomes: 'excelsior.' };
 // No real name reaches the copy: the probe replaced every nickname and clan tag with a made-up one before its file was made.
 const NAMED = 'BattleTabStatisticComponentStyle-';

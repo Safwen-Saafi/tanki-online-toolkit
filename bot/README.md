@@ -39,7 +39,7 @@ per-language JSON. It has its own `package.json` and lockfile; run these inside
   needs: Pages source "GitHub Actions", and `site` listed in the
   `github-pages` environment's deployment branches.
 - Published at (GitHub Pages, deployed by `deploy-pages.yml`, folder `/`):
-  `https://safwen-saafi.github.io/tanki-online-toolkit/augments.en.json` and
+  `https://safwan-twizy.github.io/tanki-online-toolkit/augments.en.json` and
   `.../augments.ru.json`. Both send `Access-Control-Allow-Origin: *`. The landing
   page at the same root is the `site` branch (see its `AGENTS.md`).
 - The file shape (`schemaVersion: 2`, `items`, item slugs, augment-name keys,

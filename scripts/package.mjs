@@ -12,8 +12,18 @@ function fail(error) {
     process.exit(1);
 }
 
+// The project's licence and the list of other people's files: they live at the repo's root and go into every zip.
+const NOTICES = ['LICENSE', 'THIRD-PARTY.md'];
+
+// What of extension/ stays out of the zip: _metadata/ is Chrome's own copy of the network rule, written into the folder when it is
+// loaded unpacked, and a source map holds the whole TypeScript source (the licence keeps it ours; DevTools needs it only here).
+export function staysHome(name) {
+    return name === '_metadata' || name.startsWith('_metadata/') || (name.startsWith('js/') && name.endsWith('.map'));
+}
+
 // What is wrong with a zip, from the files that went into it ({ name, size }, paths as in the zip): every file the manifest names
-// must be in it and not empty, and a "folder/*" resource needs at least one file of that folder. Plain sentences, none when all is well.
+// must be in it and not empty, a "folder/*" resource needs at least one file of that folder, and the notices are in it.
+// Plain sentences, none when all is well.
 export function zipProblems(manifest, entries) {
     const sizes = new Map(entries.map((entry) => [entry.name, entry.size]));
     const problems = [];
@@ -21,6 +31,7 @@ export function zipProblems(manifest, entries) {
         if (!sizes.has(file)) problems.push(`${file} (${what}) is not in the zip`);
         else if (sizes.get(file) === 0) problems.push(`${file} (${what}) is empty in the zip`);
     };
+    for (const notice of NOTICES) check(notice, 'a licence notice');
     for (const script of manifest.content_scripts ?? []) {
         for (const file of script.js ?? []) check(file, 'a content script');
         for (const file of script.css ?? []) check(file, 'a content stylesheet');
@@ -64,7 +75,7 @@ function main() {
         if (problems.length > 0) {
             fs.rmSync(zipPath, { force: true });
             for (const problem of problems) console.error(`[package] ${problem}`);
-            console.error(`[package] the zip was deleted: ${problems.length} file(s) the manifest names are missing or empty`);
+            console.error(`[package] the zip was deleted: ${problems.length} file(s) it needs are missing or empty`);
             process.exit(1);
         }
         console.log(`[package] wrote release/${zipName} (${archive.pointer()} bytes)`);
@@ -76,8 +87,8 @@ function main() {
     });
 
     archive.pipe(output);
-    // _metadata/ is Chrome's own copy of the network rule, written into the folder when it is loaded unpacked; never shipped
-    archive.directory(EXTENSION_DIR, false, (entry) => (entry.name === '_metadata' || entry.name.startsWith('_metadata/') ? false : entry));
+    archive.directory(EXTENSION_DIR, false, (entry) => (staysHome(entry.name) ? false : entry));
+    for (const notice of NOTICES) archive.file(path.join(ROOT, notice), { name: notice });
     archive.finalize().catch(fail);
 }
 

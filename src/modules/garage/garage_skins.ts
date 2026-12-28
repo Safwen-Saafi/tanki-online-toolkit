@@ -174,32 +174,25 @@ startBox('garage-skins', (box) => {
 
     // ---- painting ----
 
-    function updateGlobalCSS(savedSkins: SavedSkins, defaultImages: DefaultImagesMap): void {
-        let css = '';
+    // Every place that shows an item's picture: a tile's own picture, any other picture on a tile, the main screen's previews.
+    const PICTURE_PLACES = [TILE_MAIN_IMG_SELECTOR, `${TILE_SELECTOR} img`, MOUNTED_PREVIEW_SELECTOR];
 
-        for (const item of Object.keys(defaultImages)) {
-            const targetUrl = savedSkins[item];
-            if (!targetUrl) continue;
+    const paintSheet = document.createElement('style');
+    paintSheet.id = 'kasp-garage-skins';
 
-            const finalUrls = defaultImages[item].filter(url => url !== targetUrl);
+    // The rule that covers one item's stock pictures with its saved skin; none when there is no skin, or nothing to cover.
+    function skinRules(skin: string | undefined, stock: readonly string[]): string[] {
+        const covered = stock.filter((url) => url !== skin);
+        if (skin === undefined || covered.length === 0) return [];
+        const pictures = covered.flatMap((url) => PICTURE_PLACES.map((place) => `${place}[src="${url}"]`));
+        return [`${pictures.join(', ')} { content: url("${skin}") !important; object-fit: contain !important; pointer-events: none !important; }`];
+    }
 
-            if (finalUrls.length > 0) {
-                const selectors = finalUrls.map(url =>
-                    `${TILE_MAIN_IMG_SELECTOR}[src="${url}"], ${TILE_SELECTOR} img[src="${url}"], ${MOUNTED_PREVIEW_SELECTOR}[src="${url}"]`
-                ).join(',\n');
-                css += `${selectors} {\n    content: url("${targetUrl}") !important;\n    object-fit: contain !important;\n    pointer-events: none !important;\n}\n\n`;
-            }
-        }
-
-        let styleEl = document.getElementById('kasp-skins-global-css');
-        if (!styleEl) {
-            styleEl = document.createElement('style');
-            styleEl.id = 'kasp-skins-global-css';
-            document.head.appendChild(styleEl);
-        }
-        if (styleEl.textContent !== css) {
-            styleEl.textContent = css;
-        }
+    // Our sheet is written only when a rule changed: the tick calls this four times a second.
+    function paintSkins(skins: SavedSkins, stockPictures: DefaultImagesMap): void {
+        const rules = Object.entries(stockPictures).flatMap(([item, stock]) => skinRules(skins[item], stock)).join('\n');
+        if (!paintSheet.isConnected) document.head.append(paintSheet);
+        if (paintSheet.textContent !== rules) paintSheet.textContent = rules;
     }
 
     // Neither garage screen renders the equipped skin itself: the tiles and the
@@ -578,13 +571,13 @@ startBox('garage-skins', (box) => {
         switchedOn = on;
         // Turned off, what was painted goes at once, on any screen; turned on, the next tick paints it again.
         if (!on) {
-            updateGlobalCSS({}, {});
+            paintSkins({}, {});
             document.querySelectorAll('.kasp-unknown-skin').forEach((label) => label.remove());
         }
     }));
     // Switched off by its box: the paints go too, as with the switch off.
     box.onOff(() => {
-        updateGlobalCSS({}, {});
+        paintSkins({}, {});
         document.querySelectorAll('.kasp-unknown-skin').forEach((label) => label.remove());
     });
 
@@ -609,7 +602,7 @@ startBox('garage-skins', (box) => {
         }
 
         // Switched off, nothing is painted, while everything above still learns.
-        updateGlobalCSS(switchedOn ? savedSkins : {}, defaultImages);
+        paintSkins(switchedOn ? savedSkins : {}, defaultImages);
     }
 
     // The tick runs only while a garage screen or the Containers screen is on (audit 2026-11-30, F-76: it ran on every screen,
