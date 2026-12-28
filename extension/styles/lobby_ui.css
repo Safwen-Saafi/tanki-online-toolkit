@@ -3806,10 +3806,19 @@ html[data-kasp-search-mode="dm"] { --kasp-search-icon: var(--kasp-deathmatch-ico
 html[data-kasp-search-mode="festive"] { --kasp-search-icon: url("chrome-extension://__MSG_@@extension_id__/lobby/festive_mode.svg"); }
 
 /* the game leaves the name's line empty for that mode: the event's own name, as on PLAY (lobby_ui.ts), in the element and the letters of
-   the other names; the card and the capsule */
+   the other names. A long one ends in "...": after one line in the capsule, after two on the card (a third would reach the times) */
 html[data-kasp-lobby-ui][data-kasp-search-mode="festive"] .MatchmakingWaitComponentStyle-battleModeLabel > :empty::before {
     content: var(--kasp-search-name, none);
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
     text-transform: uppercase;
+}
+
+html[data-kasp-lobby-ui][data-kasp-search-mode="festive"][data-kasp-at-play]:not([data-kasp-at-loader]) .MatchmakingWaitComponentStyle-battleModeLabel > :empty::before {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
 }
 
 html[data-kasp-lobby-ui][data-kasp-at-play]:not([data-kasp-at-loader]) .MatchmakingWaitComponentStyle-contentContainer {
