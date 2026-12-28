@@ -96,7 +96,7 @@ does not.
   `extension/` folder into `release/tanki-online-toolkit-v<version>.zip`, with
   `manifest.json`, `js/`, `styles/`, `data/` and `icons/` at the zip root. There is no
   file list to maintain: a new file the manifest references just has to live
-  inside `extension/`. The script stops if `extension/js/` is missing. Once the zip is written it checks that every file the manifest names went in and is not empty; if not, it names them, deletes the zip and ends with an error.
+  inside `extension/`. The script stops if `extension/js/` is missing. Once the zip is written it checks that every file the manifest names went in and is not empty; if not, it names them, deletes the zip and ends with an error. The source maps stay out of the zip (they hold the whole source); `LICENSE` and `THIRD-PARTY.md` go into it from the repo's root. A new file made by someone else (a sound, a picture, a library) gets its line in `THIRD-PARTY.md` or in the credits file beside it.
 - Release: `npm run release -- <patch|minor|major|x.y.z> [--dry-run]
   [--notes-file <path>]`. Bumps the version in `extension/manifest.json` and
   `package.json`, commits, tags `v<version>`, and pushes. Refuses to run

@@ -41,7 +41,7 @@ startBox('augments', (feature) => {
     'use strict';
 
     const LOG = '[KI-test][augments]';
-    const BASE_URL = 'https://safwen-saafi.github.io/tanki-online-toolkit/';
+    const BASE_URL = 'https://safwan-twizy.github.io/tanki-online-toolkit/';
     const FILE_NAMES = { EN: 'augments.en.json', RU: 'augments.ru.json' } as const;
     const CACHE_KEY = 'kasp_augments_cache';
     const INFO_SWITCH_KEY = 'kasp_augments';

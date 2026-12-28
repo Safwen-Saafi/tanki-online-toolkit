@@ -13,7 +13,7 @@ export const SITES: readonly WikiSite[] = [
 ];
 
 export const USER_AGENT =
-    'tanki-online-toolkit-augments-bot/1.0 (+https://github.com/Safwen-Saafi/tanki-online-toolkit)';
+    'tanki-online-toolkit-augments-bot/1.0 (+https://github.com/safwan-twizy/tanki-online-toolkit)';
 
 const REQUEST_GAP_MS = 1000;
 const RETRY_BASE_MS = 2000;
