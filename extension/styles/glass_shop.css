@@ -1,0 +1,448 @@
+/* The game's Shop in our glass, all on one page (build-plan 35f, owner 2026-12-28, prototypes/shop/ideas.html, idea 1). While a section is
+   open the game draws its first page too (src/shop_screen.ts): the page glides to the left (src/modules/screens/shop_slide.ts) and the
+   section's cards stand on its right. Every rule waits for the "Lobby buttons" switch's mark (data-kasp-lobby-ui); without it the Shop is
+   the game's own. The colours are lobby_ui.css's (--kasp-lu-*), which follow the game colour.
+   The server sends the sections, their pictures and times, the offers and prices: new ones come with each season. The game draws them all
+   with the boxes named here, so no rule may name a section, a picture, a place in the list or a count (what stands two in a column, and how
+   many rows fit, follow from the boxes). The game's prices, red discounts, green and yellow buttons and key signs keep their look.
+   The right side's rules all start from the page being there beside it, so without the hook a section keeps the game's own page.
+   Measured on 2026-12-27 (blueprint/reference/missions-shop-probe.json, states 22 to 33); the Showcase, the kits' own list, a sold card and
+   a lone last section were not on the screen that day: read in the game's code (build main.ee3e6f05).
+   More: blueprint/context/shop-screen-research.md. */
+
+/* ---------- the first page ----------
+   One row of columns from 8.25em down to 2em above the bottom, 2em from both sides, 1em between the cards; the wheel glides it, no scroll
+   bar. A special section fills its column, the others share one, a lone last one fills it too. */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock {
+    position: absolute !important;
+    inset: 8.25em 0 2em !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+}
+
+/* The page ends at the right by its clip (what is behind it takes no mouse) and its mask (the soft end, 7em, past the clip unless a card
+   is cut there). scroll-padding-right is only a number for shop_slide.ts: how far from the right edge the open card comes to stand. On
+   closing, the room on the right goes slowly and the browser holds the page to its shrinking end, so it glides back by itself. */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 2em !important;
+    scroll-padding-right: 2em;
+    scrollbar-width: none !important;
+    clip-path: inset(0);
+    mask: linear-gradient(90deg, #000 calc(100% - 7em), transparent) 0 0 / calc(100% + 7em) 100% no-repeat;
+    transition: padding-right 0.55s cubic-bezier(0.2, 0.85, 0.25, 1), clip-path 0.55s cubic-bezier(0.2, 0.85, 0.25, 1), mask-size 0.55s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+/* a section is open: the page ends 41em from the right, its last card can come to stand 0.5em before that */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock:has(~ .NewShopCommonComponentStyle-commonContainer) .ShopSelectedSectionComponentStyle-scrollContainerShop {
+    padding-right: 41.5em !important;
+    scroll-padding-right: 41.5em;
+    clip-path: inset(0 41em 0 0);
+    mask-size: calc(100% - 34em) 100%;
+    transition: clip-path 0.55s cubic-bezier(0.2, 0.85, 0.25, 1), mask-size 0.55s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+/* (data-kasp-cut: shop_slide.ts, a card stands across that end) */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock:has(~ .NewShopCommonComponentStyle-commonContainer) .ShopSelectedSectionComponentStyle-scrollContainerShop[data-kasp-cut] {
+    mask-size: calc(100% - 41em) 100%;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop > div {
+    flex: none !important;
+    gap: 1em !important;
+    height: 100% !important;
+    margin: 0 1em 0 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop > div:last-child {
+    margin-right: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg {
+    flex: 1 1 0 !important;
+    box-sizing: border-box !important;
+    width: 22em !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    background: --kasp-tint(hsl(205 60% 5%)) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg > .-backgroundImageCover {
+    position: absolute !important;
+    inset: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    border-radius: 0 !important;
+    transition: transform 0.35s ease-out, opacity 0.35s !important;
+}
+
+/* the shade under the name (the game has one on the special sections only) */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .ShopSelectedSectionComponentStyle-gradientCategory {
+    display: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg::before {
+    content: "" !important;
+    inset: 40% 0 0 !important;
+    z-index: 2 !important;
+    background: linear-gradient(0deg, --kasp-tint(hsl(205 60% 5%)) 8%, --kasp-tint(hsl(205 60% 5% / 0))) !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    pointer-events: none !important;
+}
+
+/* the edge: white under the mouse, green on the open section */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg::after {
+    content: "" !important;
+    inset: 0 !important;
+    z-index: 3 !important;
+    border-radius: inherit !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge) !important;
+    pointer-events: none !important;
+    transition: box-shadow 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg:hover::after {
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge-hover) !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg.kasp-open-section::after {
+    box-shadow: inset 0 0 0 2px rgb(118 255 51 / 0.75) !important;
+}
+
+/* the name at the bottom left (in em of its own 1.5em), over the time left when there is one */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg > span {
+    inset: auto 0.75em 0.83em 0.92em !important;
+    width: auto !important;
+    margin: 0 !important;
+    font-size: 1.5em !important;
+    line-height: 1.15 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    transition: opacity 0.35s !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg > .TimeLeftComponentStyle-timeLeftContainer ~ span {
+    bottom: 2em !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-scrollContainerShop .cardImg > .TimeLeftComponentStyle-timeLeftContainer {
+    inset: auto auto 1.25em 1.38em !important;
+    z-index: 3 !important;
+    transition: opacity 0.35s !important;
+}
+
+/* a time left, here and on the cards at the right: gold, no yellow box */
+html[data-kasp-lobby-ui] :is(.ShopSelectedSectionComponentStyle-scrollContainerShop, .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer) .SpecialItemComponentStyle-timeOffersSP {
+    min-width: 0 !important;
+    padding: 0 !important;
+    background: none !important;
+}
+
+html[data-kasp-lobby-ui] :is(.ShopSelectedSectionComponentStyle-scrollContainerShop, .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer) .SpecialItemComponentStyle-timeOffersSP span {
+    position: static !important;
+    color: var(--kasp-lu-gold) !important;
+    text-transform: uppercase !important;
+    text-shadow: 0 0 0.4em rgb(0 0 0 / 0.6) !important;
+}
+
+/* while a section is open the others step back, and light up under the mouse */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock:has(~ .NewShopCommonComponentStyle-commonContainer) .cardImg:not(.kasp-open-section) > .-backgroundImageCover {
+    opacity: 0.45 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock:has(~ .NewShopCommonComponentStyle-commonContainer) .cardImg:not(.kasp-open-section) > :is(span, .TimeLeftComponentStyle-timeLeftContainer) {
+    opacity: 0.6 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock:has(~ .NewShopCommonComponentStyle-commonContainer) .cardImg:not(.kasp-open-section):hover > :is(.-backgroundImageCover, span, .TimeLeftComponentStyle-timeLeftContainer) {
+    opacity: 0.9 !important;
+}
+
+/* ---------- Report: out of the game's bar at the bottom, up beside the back arrow, in the arrow's look (owner 2026-12-28) ----------
+   The bar itself and its long small line go. The arrow's numbers (--kasp-tb-*) and look are lobby_ui.css's. */
+html[data-kasp-lobby-ui] .ShopFooterComponentStyle-mainContainer {
+    inset: var(--kasp-tb-top) auto auto calc(var(--kasp-tb-right) + var(--kasp-tb-btn) + 0.8em) !important;
+    width: auto !important;
+    height: var(--kasp-tb-btn) !important;
+    border: none !important;
+    background: none !important;
+    backdrop-filter: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopFooterComponentStyle-buttonAndTextContainer {
+    height: 100% !important;
+    margin: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopFooterComponentStyle-exclamation {
+    display: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopFooterComponentStyle-reportButton {
+    box-sizing: border-box !important;
+    min-width: 0 !important;
+    height: 100% !important;
+    padding: 0 1.4em !important;
+    background: var(--kasp-lu-glass) !important;
+    border: 2px solid var(--kasp-lu-edge) !important;
+    border-radius: 1em !important;
+    box-shadow: inset 0 0.064em 0 var(--kasp-lu-inner) !important;
+}
+
+html[data-kasp-lobby-ui] .ShopFooterComponentStyle-reportButton:hover {
+    background: var(--kasp-lu-glass-hover) !important;
+    border-color: var(--kasp-lu-edge-hover) !important;
+}
+
+/* ---------- the open section ----------
+   Its own page lies over the first page, clear, and takes no mouse but on its cards. Its menu and its big picture are not shown (the first
+   page is the menu now); the menu stays in the page, with its keys. */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer {
+    position: absolute !important;
+    z-index: 4 !important;
+    inset: 6em 0 0 !important;
+    justify-content: flex-end !important;
+    width: auto !important;
+    height: auto !important;
+    max-height: none !important;
+    background: none !important;
+    pointer-events: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > :is(.NewShopCommonComponentStyle-commonBlockMenuShop, :has(> .NewShopCommonComponentStyle-gradient)) {
+    display: none !important;
+}
+
+/* The cards' box, one of five: as high as the first page, 38.5em of cards and 2em to the screen's edge. That 2em is inside the box, so
+   the cards come in from the screen's edge and not from an edge of the box. */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > :is(.ShopCategoryOfferSectionStyle-containerItem, .ShopCategoryOfferSectionStyle-containerCoin, .ShopCategoryOfferSectionStyle-containerKitOffers, .ShopCategoryOfferSectionStyle-containerLimitOffers, .LargeSingleCardComponentStyle-largeCardContainer) {
+    flex: none !important;
+    box-sizing: border-box !important;
+    width: 40.5em !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 2.25em 0 2em !important;
+    padding: 0 2em 0 0 !important;
+    pointer-events: auto !important;
+}
+
+/* The two notices, small under the cards: a Showcase click buys at once (it is beside the cards' box, which gives it 3.25em when it is
+   there), and the bonus Tankoins (inside that box, so it only goes last). */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer:has(> .NewShopCommonComponentStyle-containerAnnouncement > *) > :is(.ShopCategoryOfferSectionStyle-containerItem, .ShopCategoryOfferSectionStyle-containerCoin, .ShopCategoryOfferSectionStyle-containerKitOffers, .ShopCategoryOfferSectionStyle-containerLimitOffers, .LargeSingleCardComponentStyle-largeCardContainer) {
+    margin-bottom: 5.25em !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer :is(.NewShopCommonComponentStyle-containerAnnouncement, .ShopCategoryComponentStyle-bonusContainer) {
+    box-sizing: border-box !important;
+    height: 2.5em !important;
+    padding: 0 !important;
+    background: none !important;
+    backdrop-filter: none !important;
+    pointer-events: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > .NewShopCommonComponentStyle-containerAnnouncement {
+    position: absolute !important;
+    inset: auto 2em 2em auto !important;
+    width: 38.5em !important;
+    margin: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .ShopCategoryComponentStyle-bonusContainer {
+    position: static !important;
+    order: 1;
+    flex: none !important;
+    width: auto !important;
+    margin: 0.75em 2em 0 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer :is(.NewShopCommonComponentStyle-containerAnnouncement, .ShopCategoryComponentStyle-bonusContainer) > div {
+    flex: none !important;
+    opacity: 0.6 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer :is(.NewShopCommonComponentStyle-containerAnnouncement, .ShopCategoryComponentStyle-bonusContainer) > span {
+    margin: 0 0 0 0.75em !important;
+    color: var(--kasp-lu-muted) !important;
+    font-size: 0.875em !important;
+    line-height: 1.25 !important;
+    white-space: normal !important;
+}
+
+/* no click while they come in: a Showcase click buys at once (shop_slide.ts) */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > [data-kasp-coming] {
+    pointer-events: none !important;
+}
+
+/* ---------- the shelf: Showcase, Keys, Premium account, Crystals, Stars, Tankoins ----------
+   Two columns, three rows on the screen; with more, the fourth shows its top edge and the wheel glides them. */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > :is(.ShopCategoryOfferSectionStyle-containerItem, .ShopCategoryOfferSectionStyle-containerCoin, .ShopCategoryOfferSectionStyle-containerKitOffers) {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0 !important;
+    padding: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > :is(.ShopCategoryOfferSectionStyle-containerItem, .ShopCategoryOfferSectionStyle-containerCoin, .ShopCategoryOfferSectionStyle-containerKitOffers) > .-flexStartAlignStart {
+    display: grid !important;
+    flex: 1 1 0 !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-auto-rows: calc((100% - 2em) / 3) !important;
+    align-content: start !important;
+    align-items: stretch !important;
+    gap: 1em !important;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 2em 0 0 !important;
+    overflow: hidden auto !important;
+    scrollbar-width: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > :is(.ShopCategoryOfferSectionStyle-containerItem, .ShopCategoryOfferSectionStyle-containerCoin, .ShopCategoryOfferSectionStyle-containerKitOffers) > .-flexStartAlignStart:has(> :nth-child(7)) {
+    grid-auto-rows: calc((100% - 3em) / 3.2) !important;
+}
+
+/* a card, on the shelf and in the list of offers */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer :is(.shop-item-component, .ShopCategoryOfferSectionStyle-containerLimitOffers > div) {
+    width: 100% !important;
+    background: var(--kasp-lu-glass) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge) !important;
+    transition: background 0.2s, box-shadow 0.2s !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer :is(.shop-item-component, .ShopCategoryOfferSectionStyle-containerLimitOffers > div):hover {
+    background: var(--kasp-lu-glass-hover) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge-hover) !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .shop-item-component {
+    height: 100% !important;
+    min-height: 0 !important;
+}
+
+/* its picture: the room between the amount and the price */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .shop-item-component > .-backgroundImageContain {
+    inset: 2.9em 12% 2.7em !important;
+    width: auto !important;
+    height: auto !important;
+    transform: none !important;
+    transition: scale 0.3s ease-out !important;
+}
+
+/* (the Showcase's is an img in the middle of the card) */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .shop-item-component > img {
+    max-height: 60% !important;
+    object-fit: contain !important;
+    transition: scale 0.3s ease-out !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .shop-item-component:hover > :is(.-backgroundImageContain, img) {
+    scale: 1.07;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .ShopItemComponentStyle-amountCategoryItem {
+    top: 0.85em !important;
+    left: 1.1em !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .shop-item-component > .-flexEndAlignCenter {
+    right: 1.1em !important;
+    bottom: 0.85em !important;
+}
+
+/* sold */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .ShowcaseItemComponentStyle-disabledBackground {
+    border-radius: var(--kasp-lu-radius) !important;
+}
+
+/* our Buy all button (shop_quick_buy.ts) under the Showcase's cards, as wide as them */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .kasp-buyall {
+    position: static;
+    flex: none;
+    width: auto;
+    height: 3.5em;
+    margin: 1em 2em 0 0;
+    border-radius: 0.85em;
+}
+
+/* ---------- the offers of an event, one under the other; the third shows its upper half ---------- */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > .ShopCategoryOfferSectionStyle-containerLimitOffers {
+    gap: 1em !important;
+    overflow: hidden auto !important;
+    scrollbar-width: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > .ShopCategoryOfferSectionStyle-containerLimitOffers > div {
+    flex: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer :is(.SpecialItemComponentStyle-bigSizePreviewItem, .SpecialItemComponentStyle-smallSizePreviewItem) {
+    background-color: rgb(255 255 255 / 0.07) !important;
+    border-radius: 0.7em !important;
+}
+
+/* ---------- a section with one big card (the Daily Ruby Pass): its picture takes the room its button leaves ---------- */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .LargeSingleCardComponentStyle-commonBlock {
+    box-sizing: border-box !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    height: 100% !important;
+    padding: 0 !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .LargeSingleCardComponentStyle-commonBlock > .-flexCenterAlignCenterColumn {
+    flex: 1 1 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge) !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .LargeSingleCardComponentStyle-commonBlock > .-flexCenterAlignCenter {
+    flex: none !important;
+    width: 100% !important;
+    height: 4.5em !important;
+    border-radius: 0.85em !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .LargeSingleCardComponentStyle-commonBlock > h4 {
+    flex: none !important;
+    margin: 0 !important;
+    color: var(--kasp-lu-muted) !important;
+}
+
+/* ---------- the promocode box ---------- */
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer > .ShopCategoryOfferSectionStyle-containerItem > .ShopCategoryOfferSectionStyle-promoCodesItemsContainer {
+    display: block !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer .PromoCodesComponentStyle-controlsWrapper {
+    box-sizing: border-box !important;
+    width: 100% !important;
+    height: auto !important;
+    background: var(--kasp-lu-glass) !important;
+    border-radius: var(--kasp-lu-radius) !important;
+    box-shadow: inset 0 0 0 2px var(--kasp-lu-edge) !important;
+    backdrop-filter: none !important;
+}
+
+html[data-kasp-lobby-ui] .ShopSelectedSectionComponentStyle-commonBlock ~ .NewShopCommonComponentStyle-commonContainer :is(.ShopCategoryOfferSectionStyle-widthSearchInput, .ShopCategoryOfferSectionStyle-widthSearchInput > div, .ShopCategoryOfferSectionStyle-widthSearchInput input, .PromoCodesComponentStyle-sendButton) {
+    width: 100% !important;
+}

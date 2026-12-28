@@ -586,4 +586,9 @@ interface Window {
     // Called by each showcase card the game unmounts (takes the Buy all button out, the game reuses its grid for the other shop tabs).
     __kaspShopCardGone?: () => void;
     __kaspShopDialogShown?: () => void;
+    // MAIN world only, made by src/shop_screen.ts (build-plan 35f) and asked by the game's patched Shop: drawn() at each of its drawings,
+    // with the Shop's screen object and whether a section is open, answers whether the first page is drawn beside that section; open: it is
+    // now; canClose: the section was opened from the first page, so the game's back closes it. shown(): the open section's card says its id
+    // at each of its own drawings, kept in section. changed is shop_slide.ts's: called by both, in the middle of the game's drawing.
+    __kaspShop?: { open: boolean; canClose: boolean; section: string; changed: (() => void) | null; drawn(screen: object, open: boolean): boolean; shown(section: unknown): void };
 }
