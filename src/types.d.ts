@@ -1,5 +1,18 @@
 type KaspLanguageCode = "EN" | "RU";
 
+// What the game's screen of 4 tiles would show this player now (build-plan 51, src/play_wheel.ts). pro: null while the server has Pro
+// battles off; rank is the rank it needs, with the game's picture of it, crystals and xp what can still be earned there (null: the
+// server has not said yet). festive: null while this player cannot start it; end in ms since 1970, null when the game gives none.
+// modesOff: the game's names of the battle modes the server has off, null until it has sent them. deathmatchIcon: the game's own file.
+interface KaspPlayState {
+    readonly rank: number;
+    readonly inGroup: boolean;
+    readonly pro: { readonly rank: number; readonly rankPicture: string | null; readonly picture: string | null; readonly crystals: number | null; readonly xp: number | null } | null;
+    readonly festive: { readonly name: string; readonly picture: string | null; readonly end: number | null } | null;
+    readonly modesOff: readonly string[] | null;
+    readonly deathmatchIcon: string | null;
+}
+
 // One action of the game's battle log, posted by src/injector.ts.
 interface KaspUserActionMessage {
     readonly type: "kasp:useraction";
@@ -591,4 +604,9 @@ interface Window {
     // now; canClose: the section was opened from the first page, so the game's back closes it. shown(): the open section's card says its id
     // at each of its own drawings, kept in section. changed is shop_slide.ts's: called by both, in the middle of the game's drawing.
     __kaspShop?: { open: boolean; canClose: boolean; section: string; changed: (() => void) | null; drawn(screen: object, open: boolean): boolean; shown(section: unknown): void };
+    // MAIN world only, made by src/play_wheel.ts (build-plan 51): the game's own Festive mode and Pro battles started without its screen of
+    // 4 tiles, only from a player's click (false: the game would not, or it could not), and what those tiles would show now (null: it
+    // cannot be read). game() is called by the game's patched code when it starts: ready is true from then on, and changed, which is
+    // play_faces.ts's, is called; without the hook neither happens.
+    __kaspPlay?: { ready: boolean; changed: (() => void) | null; game(own: unknown): void; startFestive(): boolean; openPro(): boolean; state(): KaspPlayState | null; searching(): string | null };
 }

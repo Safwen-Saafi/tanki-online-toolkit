@@ -37,6 +37,7 @@ import { damageTotal, type DamageNames } from './damage_total';
 import { panelPicture } from './panel_picture';
 import { patchClanReturn } from './clan_return';
 import { patchMissionsClick, patchMissionsSections } from './missions_screen';
+import { patchPlayWheel } from './play_wheel';
 import { patchShopPage } from './shop_screen';
 
 (function () {
@@ -4260,6 +4261,7 @@ import { patchShopPage } from './shop_screen';
             if (addGroup('private-chat', found?.edits ?? null)) privateChat = found;
             addGroup('chat-address', patchChatAddress(code));
             addGroup('lobby-modes', patchLobbyModes(code));
+            addGroup('play-wheel', patchPlayWheel(code, borderBetween, (line) => warn(`${LOG} ${line}`)));
             addGroup('friends-over-lobby', patchFriendsOverLobby(code));
             addGroup('friends-invite', patchFriendsInvite(code));
             addGroup('answer-box-key', patchAnswerBoxKey(code));
