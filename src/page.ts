@@ -4,6 +4,7 @@ import './modules/core/box';
 import './modules/core/status';
 import './modules/core/page_marks';
 import './modules/screens/full_screen';
+import './modules/battle/hud_page_sheet';
 import './modules/core/glide';
 import './modules/core/sound';
 import './modules/garage/game_objects';

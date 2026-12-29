@@ -1,0 +1,37 @@
+// The battle screen's parts that are elements of the game's page (build-plan 52e): puts the player's style sheet for them on the page, once,
+// when the game loads. The sheet itself is made in src/hud_page.ts, from what the editor's page saved (hud_editor.ts).
+// Nothing changed: nothing is put on the page. In a battle no code of ours runs for them.
+import { HUD_KEY, readHudChoices } from '../../hud_choices';
+import { hudSheet } from '../../hud_page';
+import type { HudPaint } from '../../hud_page';
+import { startBox } from '../core/box';
+
+startBox('hud-page-sheet', () => {
+    'use strict';
+
+    const SVG = 'http://www.w3.org/2000/svg';
+    const drawing = (tag: string, about: Readonly<Record<string, string>>): SVGElement => {
+        const made = document.createElementNS(SVG, tag);
+        for (const [name, value] of Object.entries(about)) made.setAttribute(name, value);
+        return made;
+    };
+
+    // one colour in the shape of the picture it is put on
+    function filter({ id, colour, solid }: HudPaint): SVGElement {
+        const made = drawing('filter', { id, x: '0', y: '0', width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' });
+        made.append(drawing('feFlood', { 'flood-color': colour, 'flood-opacity': String(solid) }), drawing('feComposite', { in2: 'SourceAlpha', operator: 'in' }));
+        return made;
+    }
+
+    const sheet = hudSheet(readHudChoices(window.__kaspPage?.choice(HUD_KEY) ?? null));
+    if (sheet === null) return;
+    const style = document.createElement('style');
+    style.id = 'kasp-hud-sheet';
+    style.textContent = sheet.rules.join('\n');
+    document.documentElement.append(style);
+    if (sheet.paints.length === 0) return;
+    // (an element with no size, and not `display: none`: a filter in one of those paints nothing)
+    const paints = drawing('svg', { id: 'kasp-hud-paints', width: '0', height: '0', 'aria-hidden': 'true', style: 'position: absolute' });
+    paints.append(...sheet.paints.map(filter));
+    document.documentElement.append(paints);
+});
