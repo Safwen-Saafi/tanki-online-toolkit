@@ -27,7 +27,7 @@
 //   what is saved shows from the next time the game loads.
 import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
-import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, isOnPage, readHudChoices, rgbaOf, sideColour, staysOn, writeHudChoices } from '../../hud_choices';
+import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
@@ -385,14 +385,18 @@ startBox('hud-editor', (feature) => {
 
     function onMove(event: PointerEvent): void {
         if (page === null || draft === null || pull === null || event.pointerId !== pull.id) return;
-        const dx = event.clientX - pull.x;
-        const dy = event.clientY - pull.y;
+        const names = namesOf(picked);
+        const placed = names.some(isPlaced);
+        // (what only the game places is not dragged. It grows from its middle: twice as much, and its corner stays at the mouse)
+        if (!placed && !pull.corner) return;
+        const by = placed ? 1 : 2;
+        const dx = (event.clientX - pull.x) * by;
+        const dy = (event.clientY - pull.y) * by;
         if (!pull.moving) {
             if (Math.hypot(dx, dy) < STILL) return;
             pull.moving = true;
             page.veil.classList.add('kasp-hud-moving');
         }
-        const names = namesOf(picked);
         const from = pickedNow(pull.from);
         const on = stageOf(picked?.name);
         let next = withPlaces(draft, names, pull.corner ? pulledPlaces(from, dx, dy, on) : movedPlaces(from, dx, dy, on), on);

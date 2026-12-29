@@ -1,9 +1,10 @@
-// The pictures of the battle screen's buttons, effects and kill log in the player's colours (src/hud_pictures.ts, build-plan 52c and 52d), from the saved colours to what
+// The pictures of the battle screen's buttons, effects, kill log and lock marks in the player's colours (src/hud_pictures.ts, build-plan 52c, 52d and 52f), from the saved colours to what
 // the game is given to draw. A small made-up game with the real one's shapes hands on small made-up pictures; the edits are the built ones.
 // The saved game files are searched for these shapes in hud-parts.test.mjs.
 import { test, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { LOCKS } from './hud-game.mjs';
 import { ROOT, openPage } from './page.mjs';
 
 let hud;
@@ -31,7 +32,7 @@ class Canvas {
 }
 
 before(async () => {
-    const contents = "export * from './src/hud_pictures'; export { patchHudEffectsGround } from './src/hud_tank'; export { patchHudLogMarks } from './src/hud_log'; export { patchHudTeamPictures } from './src/hud_teams'; export { readHudChoices } from './src/hud_choices';";
+    const contents = "export * from './src/hud_pictures'; export { patchHudEffectsGround } from './src/hud_tank'; export { patchHudLogMarks } from './src/hud_log'; export { patchHudTeamPictures } from './src/hud_teams'; export { patchHudLockMarks } from './src/hud_aim'; export { readHudChoices } from './src/hud_choices';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
     globalThis.document = { createElement: () => new Canvas() };
@@ -121,6 +122,8 @@ const GAME = [
     'function made(t,n){return function(){var i=t?new Held(n):loose(n);return mine.form(i)}}var Ld={load:function(t,n,i){return new List(t.a.map(function(t){return made(!1,files[t.p])()}).concat((files.flash||[]).map(function(t){return made(!1,t)()})))}};function pairs(t,n){return t.a.map(function(t,i){return[""+t,n.a[i]]})}function map(t){return new Map(t)}',
     'function Job(t){this.hold=t,this.step=0}Job.prototype.go=function(){var t;t:for(;;)switch(this.step){case 0:for(var n=all(),i=list(count(n,10)),r=n.each();r.more();){var e=r.next();i.add(new Ask(Fl.path(e),none,e.packed))}var u=i;if(this.step=1,(t=Ld.load(u,sizes(),this))===wait())return t;continue t;case 1:var s=t;return this.hold.kept=map(pairs(all(),s)),Unit}};',
     'return function(){var t={};return new Job(t).go(),t.kept}}();',
+    // the three marks: each loaded once, and given on with a battle's own step
+    `var None;function shelf(){return{file:tex}}${LOCKS}var locks={striker:striker,gauss:gauss,terminator:terminator};`,
 ].join('');
 
 // an effect: a round ground, fainter at its rim, with a bar for each colour of the sign, each with a soft left and lower edge; one of two
@@ -153,7 +156,15 @@ const mark = (colour) => (x, y) => {
     return faded(seen, colour[3]);
 };
 
+// a lock mark: lines of one red with a soft glow, which goes from half of it to nothing; one of them has a white line in it, as Gauss's has
+const LOCK_RED = [255, 49, 49, 1];
+const lockOf = (colour, white = false) => pictureOf([(x, y) => {
+    if (white && y === 6 && x > 3 && x < 8) return faded(WHITE, 0.6 * colour[3]);
+    return faded(colour, x < 2 || x > 9 ? 0 : y === 2 || y === 9 ? 1 : y < 6 ? 0.5 / (y + 1) : 0.08);
+}]);
+
 const FILES = () => ({
+    striker: lockOf(LOCK_RED), gauss: lockOf(LOCK_RED, true), terminator: lockOf(LOCK_RED),
     sheet: sheetOf(), turret: pictureOf([cell(NONE, WHITE)]), hull: pictureOf([cell(NONE, WHITE)]), back: pictureOf([cell(DARK, NONE)]), sign: pictureOf([cell(WHITE, NONE)]),
     emoji: pictureOf([cell(NONE, WHITE)]), emojiGround: pictureOf([cell(DARK, NONE)]), emojiKey: pictureOf([cell(WHITE, NONE)]), drive: pictureOf([cell([26, 26, 26, 0.25], NONE)]),
     shield: effectOf([[234, 220, 153, 1]]), star: effectOf([[255, 0, 0, 1], [128, 128, 128, 1], WHITE]), drop: effectOf([[255, 0, 0, 1], [0, 180, 255, 1]]),
@@ -163,7 +174,7 @@ const FILES = () => ({
 });
 
 const chosen = (parts) => hud.readHudChoices(JSON.stringify({ v: 1, parts }));
-const PATCHES = ['patchHudRowPictures', 'patchHudEmojiPictures', 'patchHudOverdriveGround', 'patchHudScoreGrounds', 'patchHudEffectsGround', 'patchHudLogMarks', 'patchHudTeamPictures'];
+const PATCHES = ['patchHudRowPictures', 'patchHudEmojiPictures', 'patchHudOverdriveGround', 'patchHudScoreGrounds', 'patchHudEffectsGround', 'patchHudLogMarks', 'patchHudTeamPictures', 'patchHudLockMarks'];
 
 // the small game, edited for these colours and running
 function start(parts, { code = GAME, files = FILES(), names = [] } = {}) {
@@ -172,7 +183,7 @@ function start(parts, { code = GAME, files = FILES(), names = [] } = {}) {
     const edits = made.flatMap((one) => one ?? []).sort((a, b) => b.at - a.at);
     const edited = edits.reduce((text, { at, length, text: ours }) => text.slice(0, at) + ours + text.slice(at + length), code);
     const window = { __kaspHudPictures: hud.hudPictures(hud.findHudImage(code, warn), choices, warn) };
-    const game = new Function('window', 'files', 'names', `${edited};return{row:row,World:World,puts:puts,emoji:[emoji1,emoji2,emoji3],drive:drive,score:score,pic:pic,Battle:Battle,own:own,loads:loads,signs:X.p9,fac:fac,battle:BAT}`)(window, files, names);
+    const game = new Function('window', 'files', 'names', `${edited};return{row:row,World:World,puts:puts,emoji:[emoji1,emoji2,emoji3],drive:drive,score:score,pic:pic,Battle:Battle,own:own,loads:loads,signs:X.p9,fac:fac,battle:BAT,locks:locks}`)(window, files, names);
     const drawn = (held) => held.im;
     return { made, edited, files, game, drawn, window, row: (...types) => game.row(types, new game.World()) };
 }
@@ -211,7 +222,7 @@ test('the grenade is three buttons of the sheet, a white icon is lit up with a d
 
 test("the ground three buttons share is repainted for the ones he changed, and the game's own stays for the others", () => {
     const { row, game, files, drawn, made } = start({ nuclear: { colours: { ground: '#ff0000' } }, hull: { colours: { ground: '#0000ff80', icon: '#00ff00' } } });
-    assert.deepEqual(made.map((one) => one?.length ?? null), [2, null, null, null, null, null, null]);
+    assert.deepEqual(made.map((one) => one?.length ?? null), [2, null, null, null, null, null, null, null]);
     const all = row('NUCLEAR', 'WEAPON_DEVICE', 'HULL_DEVICE', 'MINE');
     const [nuclear, turret, hull, mine] = all.map(({ ground }) => drawn(ground.of));
     same(nuclear, pictureOf([cell([255, 0, 0, 1], NONE)]), 'nuclear');
@@ -230,7 +241,7 @@ test("the ground three buttons share is repainted for the ones he changed, and t
 
 test("the emoji button's three pictures and the overdrive's ground", () => {
     const { game, drawn, made } = start({ emoji: { colours: { icon: '#ff0000', ground: '#00ff0080', key: '#0000ff' } }, overdrive: { colours: { ground: '#ff00ff' } } });
-    assert.deepEqual(made.map((one) => one?.length ?? null), [null, 3, 1, null, null, null, null]);
+    assert.deepEqual(made.map((one) => one?.length ?? null), [null, 3, 1, null, null, null, null, null]);
     const [icon, ground, key] = game.emoji.map((draw) => drawn(draw().drawn.held()));
     same(icon, pictureOf([cell(NONE, [255, 0, 0, 1])]), 'icon');
     same(ground, pictureOf([cell([0, 255, 0, HALF], NONE)]), 'ground');
@@ -244,7 +255,7 @@ test("the emoji button's three pictures and the overdrive's ground", () => {
 
 test("the score's grounds: two pictures that both sides share, repainted for the parts he changed alone", () => {
     const { game, files, drawn, made } = start({ scoreBlue: { colours: { ground: '#ff0000' } }, barRed: { colours: { ground: '#0000ff80' } } });
-    assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, 2, null, null, null]);
+    assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, 2, null, null, null, null]);
     const { b: blue, r: red } = game.score(new game.World());
     same(drawn(blue.score.of), pictureOf([cell([255, 0, 0, 1], NONE), cell([255, 0, 0, 1], NONE)]), "the blue score's");
     same(drawn(red.bar.of), pictureOf([cell([0, 0, 255, HALF], NONE)]), "the red bar's");
@@ -267,7 +278,7 @@ test("the score's grounds: two pictures that both sides share, repainted for the
 test("what is behind the player's active effects: the sign keeps its colours, the rim stays fainter, and the other tanks' keep the game's", () => {
     for (const [colour, ground] of [['#003a7a', [0, 58, 122, 1]], ['#c800c880', [200, 0, 200, HALF]], ['#ffffff00', NONE], ['#1a1a1a', INKY]]) {
         const { game, files, drawn, made } = start({ effects: { colours: { ground: colour } } });
-        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, 1, null, null]);
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, 1, null, null, null]);
         const battle = new game.Battle();
         const own = game.own(battle);
         same(drawn(own.get('shield').held()), effectOf([[234, 220, 153, 1]], ground), `the shield on ${colour}`);
@@ -288,7 +299,7 @@ test("what is behind the player's active effects: the sign keeps its colours, th
 test("the kill log's weapon signs: the white ones take the colour, their dark edge stays, and nothing else of the sheet changes", () => {
     for (const [colour, wanted] of [['#ff4fd8', [255, 79, 216, 1]], ['#ff4fd840', [255, 79, 216, 64 / 255]], ['#80808080', [128, 128, 128, HALF]], ['#00000000', NONE]]) {
         const { game, files, drawn, made } = start({ log: { colours: { mark: colour } } });
-        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, 1, null]);
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, 1, null, null]);
         const sheet = game.signs().sheet.t;
         const [ours, theirs] = [drawn(sheet.held()), files.marks];
         // (the mine is in the list twice and has a second name, and is painted once)
@@ -318,7 +329,7 @@ test("the signs of a side take its colour where the game loads them, the white a
     const [teal, pink] = [[32, 144, 144, 1], [255, 0, 200, 1]];
     for (const [parts, blue, red] of [[teamsOf('#209090', '#ff00c8'), teal, pink], [teamsOf('#209090', null), teal, ENEMY], [teamsOf(null, '#ff00c8'), ALLY, pink], [teamsOf('#ff6666', '#33bbff'), ENEMY, ALLY]]) {
         const { game, drawn, made } = start(parts, { files: { ...FILES(), ...own }, names });
-        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, 1, 1]);
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, 1, 1, null]);
         const pictures = game.battle();
         assert.deepEqual([...pictures.keys()], names);
         for (const [i, one] of wanted(blue, red).entries()) same(drawn(pictures.get(names[i]).held()), one, `${names[i]} ${JSON.stringify(parts)}`);
@@ -397,6 +408,33 @@ test("the kill log's flags and letters take their side's colour, with the weapon
     }
 });
 
+test("the three lock marks take the colour, their glow as soft as it was and a white line white, and in the game's own colour they are the same pictures", () => {
+    const loaded = [];
+    const world = { load: (picture, none, name) => (loaded.push(name), picture) };
+    for (const [colour, own] of [['#40e0d0', [64, 224, 208, 1]], ['#ff4fd880', [255, 79, 216, HALF]], ['#000000', [0, 0, 0, 1]], ['#ffffff', WHITE], ['#ffffff00', NONE]]) {
+        const { game, drawn, made } = start({ lock: { colours: { target: colour, ring: '#123456' } } });
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, null, null, 3]);
+        for (const name of ['striker', 'gauss', 'terminator']) {
+            const look = game.locks[name](world);
+            same(drawn(look.pic.held()), lockOf(own, name === 'gauss'), `${name} in ${colour}`);
+            assert.equal(game.locks[name](world).pic, look.pic, 'painted again for the next battle');
+            // the sizes and the ring are not the pictures' business
+            assert.deepEqual([look.side, look.across, look.thick, look.full.g.toFixed(2), look.rest.o], [100, 50, 3, '0.74', 0.5]);
+        }
+        assert.deepEqual(said, []);
+    }
+    assert.deepEqual(loaded.slice(0, 2), ['striker aim hud', 'striker aim hud']);
+    const { game, files, drawn } = start({ lock: { colours: { target: '#ff3131' } } });
+    for (const name of ['striker', 'gauss', 'terminator']) assert.deepEqual(drawn(game.locks[name](world).pic.held()).data, files[name].data, name);
+    // one that cannot be painted stays the game's, said once for the three of them
+    const { createElement } = document;
+    document.createElement = () => assert.fail('no canvas');
+    const lost = start({ lock: { colours: { target: '#40e0d0' } } });
+    for (const name of ['striker', 'gauss', 'striker']) assert.equal(lost.drawn(lost.game.locks[name](world).pic.held()), lost.files[name]);
+    document.createElement = createElement;
+    assert.equal(said.length, 1);
+});
+
 test("an effect or a sheet that cannot be painted, or not handed back, stays the game's, said once for all of them", () => {
     const parts = { effects: { colours: { ground: '#ff0000' } }, log: { colours: { mark: '#ff0000' } } };
     const lost = (change, files) => {
@@ -421,8 +459,8 @@ test("an effect or a sheet that cannot be painted, or not handed back, stays the
 });
 
 test('nothing recoloured, or a part that is off: not one edit, and no picture is looked for', () => {
-    const colours = { icon: '#ff0000', ground: '#ff0000', key: '#ff0000', mark: '#ff0000' };
-    for (const parts of [{}, { mine: { colours: { key: '#ff0000', count: '#ff0000' } }, overdrive: { colours: { ring: '#ff0000' } }, effects: { colours: { harm: '#ff0000' } }, log: { solid: 50 } }, Object.fromEntries(['mine', 'nuclear', 'turret', 'emoji', 'overdrive', 'scoreBlue', 'barRed', 'effects', 'log'].map((name) => [name, { off: true, colours }]))]) {
+    const colours = { icon: '#ff0000', ground: '#ff0000', key: '#ff0000', mark: '#ff0000', target: '#ff0000' };
+    for (const parts of [{}, { lock: { solid: 50, colours: { ring: '#ff0000', rest: '#ff0000' } } }, { mine: { colours: { key: '#ff0000', count: '#ff0000' } }, overdrive: { colours: { ring: '#ff0000' } }, effects: { colours: { harm: '#ff0000' } }, log: { solid: 50 } }, Object.fromEntries(['mine', 'nuclear', 'turret', 'emoji', 'overdrive', 'scoreBlue', 'barRed', 'effects', 'log', 'lock'].map((name) => [name, { off: true, colours }]))]) {
         const { made, edited } = start(parts, { code: GAME });
         assert.deepEqual([made, edited === GAME], [PATCHES.map(() => null), true]);
         for (const name of PATCHES) assert.equal(hud[name]('other code', chosen(parts), warn), null);
@@ -431,8 +469,8 @@ test('nothing recoloured, or a part that is off: not one edit, and no picture is
 });
 
 test("game code that changed, or a picture that cannot be painted, leaves the game's own there, said once", () => {
-    const parts = { mine: { colours: { icon: '#ff0000' } }, turret: { colours: { icon: '#ff0000', ground: '#0000ff' } }, emoji: { colours: { icon: '#ff0000' } }, overdrive: { colours: { ground: '#ff0000' } }, barBlue: { colours: { ground: '#ff0000' } }, effects: { colours: { ground: '#ff0000' } }, log: { colours: { mark: '#ff0000' } }, teams: { colours: { allies: '#ff0000' } } };
-    for (const [from, to, ...lost] of [['flash(T),d,p,m)', 'flash(T),p,d,m)', 0], ['rdy(),use(ek())', 'use(ek())', 1], ['"Empty texture data"', '"other"', 1, 4, 5, 6], ['new Held(r),h=', 'new Held(r,1),h=', 1, 4, 5, 6], ['pairs(all(),s)', 'pairs(s,all())', 6], ['?new Held(n):loose(n)', '?loose(n):new Held(n)', 6], ['col(-4608)', 'col(-4609)', 2], ['n,o,_),this.k=0', 'n,_,o),this.k=0', 3], ['return i}(t.world()', 'return i}(n.world()', 4], ['en(n,"railgun")', 'en(n,"rail")', 5]]) {
+    const parts = { mine: { colours: { icon: '#ff0000' } }, turret: { colours: { icon: '#ff0000', ground: '#0000ff' } }, emoji: { colours: { icon: '#ff0000' } }, overdrive: { colours: { ground: '#ff0000' } }, barBlue: { colours: { ground: '#ff0000' } }, effects: { colours: { ground: '#ff0000' } }, log: { colours: { mark: '#ff0000' } }, teams: { colours: { allies: '#ff0000' } }, lock: { colours: { target: '#ff0000' } } };
+    for (const [from, to, ...lost] of [['flash(T),d,p,m)', 'flash(T),p,d,m)', 0], ['rdy(),use(ek())', 'use(ek())', 1], ['"Empty texture data"', '"other"', 1, 4, 5, 6, 7], ['new Held(r),h=', 'new Held(r,1),h=', 1, 4, 5, 6, 7], ['"gauss aim hud"),100,50,3', '"gauss aim hud"),100,50,4', 7], ['pairs(all(),s)', 'pairs(s,all())', 6], ['?new Held(n):loose(n)', '?loose(n):new Held(n)', 6], ['col(-4608)', 'col(-4609)', 2], ['n,o,_),this.k=0', 'n,_,o),this.k=0', 3], ['return i}(t.world()', 'return i}(n.world()', 4], ['en(n,"railgun")', 'en(n,"rail")', 5]]) {
         said.length = 0;
         assert.ok(GAME.includes(from), from);
         const { made } = start(parts, { code: GAME.replace(from, to) });
@@ -472,5 +510,6 @@ test('the built injector puts the edits in for a recoloured picture only', async
     assert.deepEqual(await given({ scoreRed: { colours: { ground: '#ff000080' } }, clock: { solid: 50 } }), [['hud-score-grounds'], 1, 0]);
     assert.deepEqual(await given({ effects: { colours: { ground: '#ff000080' } }, log: { colours: { mark: '#ff0000' } } }), [['hud-effects-ground', 'hud-log-marks'], 2, 0]);
     assert.deepEqual(await given({ teams: { colours: { allies: '#ff0000' } } }), [['hud-log-marks', 'hud-team-pictures'], 2, 0]);
+    assert.deepEqual(await given({ lock: { colours: { target: '#ff000080' } } }), [['hud-lock-marks'], 3, 0]);
     assert.deepEqual(await given({ health: { colours: { fill: '#ff0000' } } }), [[], 0, 0]);
 });

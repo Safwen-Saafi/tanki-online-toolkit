@@ -4,13 +4,13 @@
 // when the game makes a part the player changed, one call of ours gives that part's pictures their own. The shared classes are never
 // edited, a part that is not changed gets no edit, and a picture that is not ours runs the game's code alone.
 // What hangs on a button (its key sign, its number, its rings) and their colours are in src/hud_buttons.ts, the score's edit is in
-// src/hud_score.ts, the kill log's are in src/hud_log.ts, the two bars' and the effects' in src/hud_tank.ts, and the chat's and the
-// fund's in src/hud_moments.ts.
+// src/hud_score.ts, the kill log's are in src/hud_log.ts, the two bars' and the effects' in src/hud_tank.ts, the chat's and the fund's in
+// src/hud_moments.ts, and the lock mark's and Magnum's in src/hud_aim.ts.
 // Built into js/injector.js; the game's edited code reaches it as window.__kaspHud.
 import type { KaspEdit } from './patch_edits';
 import { findShape } from './patch_search';
 import { NO_LOOKS, dressButton, dressEffect, dressTexts, hangsChanged, type HudGrown, type HudKind, type HudLooks } from './hud_buttons';
-import { HUD_POINTS, acrossOf, type HudChoice, type HudChoices, type HudPartName, type HudPlace } from './hud_choices';
+import { HUD_POINTS, acrossOf, isPlaced, type HudChoice, type HudChoices, type HudPartName, type HudPlace } from './hud_choices';
 
 // The names this build of the game gives to what we read and write (they change with the game's updates).
 export interface HudNames {
@@ -71,6 +71,9 @@ const CLOCK = { wide: 64, high: 30 };
 // The kill log's own rectangle is a share of the window: the whole part is only as high as the lines it has room for, 7 at most, each 22
 // high with 13 to the next.
 const LOG = { line: 22, gap: 13, most: 7 };
+// Magnum's angle and power stand on the line through the screen's middle, two quarters of a ring that are 55 high and end 205 from it. The
+// picture they are on has no size of its own.
+const MAGNUM = { wide: 410, high: 56 };
 
 // The game's readable names of what the row's buttons are for, and the kind of button each is. The flag and the ball stand in the
 // grenade's place while the player carries one; nothing hangs on the devices.
@@ -89,7 +92,7 @@ const SUPPLIES: ReadonlyMap<string, readonly [HudPartName, HudKind | null]> = ne
     ['HULL_DEVICE', ['hull', null]],
 ]);
 
-// Whether a choice needs a call of ours where the game makes the part; the two bars' and the chat's colours are numbers in the game's code.
+// Whether a choice needs a call of ours where the game makes the part; some parts' colours are numbers in the game's code (src/hud_buttons.ts).
 export const changesParts = (name: HudPartName, choice: HudChoice): boolean => (choice.place ?? choice.solid ?? choice.off) !== undefined || hangsChanged(name, choice);
 
 const nothing = (): void => undefined;
@@ -156,6 +159,13 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
         whole[height] = (lines * each - LOG.gap) * scale;
     };
 
+    const asMagnum: Fit = (whole, scale, screen) => {
+        whole[width] = MAGNUM.wide * scale;
+        whole[height] = MAGNUM.high * scale;
+        whole[x] = (screen[width] - whole[width]) / 2;
+        whole[y] = screen[height] / 2 - whole[height];
+    };
+
     // The effects' row is as long as the effects that run, so the whole part is only the line it is laid out from: the screen's middle, or
     // its first or last picture's outer edge when it hangs on a side (the pictures stand out of the row by one pixel; patchHudEffects
     // makes the row start or end there).
@@ -164,6 +174,8 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
         whole[x] = screen[width] / 2 + (2 * across - 1) * scale;
         whole[width] = 0;
     };
+
+    const FITS: Readonly<Partial<Record<HudPartName, Fit>>> = { log: asLog, magnum: asMagnum };
 
     // Grows the rectangle the game has just worked out for a sign or a number from the middle of the edge it hangs by. Before `move`, so
     // the button's own size and place count on top.
@@ -234,7 +246,7 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
             return picture;
         }
         const grown = kind === null ? [] : dress(name, () => dressButton(kind, picture, chosen, looks, remove));
-        const chosenPlace = stays && (point === null || chosen.place?.size === 100) ? undefined : chosen.place;
+        const chosenPlace = !isPlaced(name) || (stays && (point === null || chosen.place?.size === 100)) ? undefined : chosen.place;
         const whole = chosenPlace !== undefined || chosen.solid !== undefined;
         if (!whole && grown.length === 0) return picture;
         let moved: Sum = nothing;
@@ -302,7 +314,7 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
     return {
         part(name, picture, stays = false, texts = []) {
             if (texts.length > 0) dress(name, (chosen) => dressTexts(texts, chosen, looks));
-            return change(name, name === 'emoji' || name === 'overdrive' ? name : null, picture, stays, name === 'log' ? asLog : null);
+            return change(name, name === 'emoji' || name === 'overdrive' ? name : null, picture, stays, FITS[name] ?? null);
         },
         supply(type, picture) {
             const [name, kind] = SUPPLIES.get(String(type)) ?? [];

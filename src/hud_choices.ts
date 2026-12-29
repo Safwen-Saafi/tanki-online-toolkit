@@ -43,12 +43,15 @@ interface HudPart {
     readonly signs: readonly HudSignName[];
     // it cannot be turned off
     readonly always?: true;
+    // the game alone places it: of its place only the size counts
+    readonly follows?: true;
 }
 
 // The colours: `key` is the sign's box and `letter` the key on it, `count` the number under a button, `wait` the seconds counted down on
 // it, `icon` and `ground` its picture and what is behind it. A ring's or a bar's `rest` is the part of it that is still empty. The effects'
 // `ring` is that of one that helps, `harm` of one that harms. The kill log's `mark` is its white weapon signs, the chat's `system` the game's
-// own lines in it. The XP numbers' `next` is what the next rank needs.
+// own lines in it. The XP numbers' `next` is what the next rank needs. Magnum's `angle` and `power` are two quarters of a ring, with the numbers
+// (`text`) in them. The lock mark's `target` is the mark itself, round its `ring`.
 const SUPPLY = { colours: ['key', 'letter', 'count', 'wait', 'icon', 'ground'], signs: ['key', 'count'] } as const satisfies HudPart;
 const DEVICE = { colours: ['icon', 'ground'], signs: [] } as const satisfies HudPart;
 const SCORE = { colours: ['ground'], signs: [] } as const satisfies HudPart;
@@ -96,6 +99,9 @@ export const HUD_PARTS = {
     // the messages of the chat, and the fund of a valuable pro battle
     chat: { colours: ['text', 'system'], signs: [] },
     fund: { colours: ['text', 'ground'], signs: [] },
+    // Magnum's angle and power, and the mark on the enemy that Striker, Gauss and Terminator lock on
+    magnum: { colours: ['angle', 'power', 'rest', 'text'], signs: [] },
+    lock: { colours: ['target', 'ring', 'rest'], signs: [], follows: true },
 } as const satisfies Readonly<Record<string, HudPart>>;
 export type HudPartName = keyof typeof HUD_PARTS;
 
@@ -114,6 +120,7 @@ export type HudSavedName = HudPartName | 'teams';
 const SAVED: Readonly<Record<HudSavedName, HudPart>> = { ...HUD_PARTS, teams: { colours: HUD_SIDE_NAMES, signs: [] } };
 const SAVED_NAMES = Object.keys(SAVED) as readonly HudSavedName[];
 export const staysOn = (name: HudSavedName): boolean => SAVED[name].always === true;
+export const isPlaced = (name: HudSavedName): boolean => SAVED[name].follows !== true;
 
 // From a point of the screen to the same point of the part, right and down, in the game's interface pixels (they grow with the game's
 // interface size, as the game's own places do); size is a percent of the game's. The left and the right points are the game's own sides

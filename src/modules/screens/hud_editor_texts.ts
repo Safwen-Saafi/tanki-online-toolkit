@@ -21,6 +21,7 @@ export const TEXT = {
         tank: 'Your tank',
         buttons: 'Buttons',
         chat: 'Chat and messages',
+        moments: 'Now and then',
         teams: 'Team colours',
     } satisfies Readonly<Record<HudTabName, string>>,
     undo: 'Undo',
@@ -76,6 +77,9 @@ export const TEXT = {
         mark: 'Weapon signs',
         next: 'Next rank',
         system: 'Game messages',
+        angle: 'Angle',
+        power: 'Power',
+        target: 'Mark',
     } as Readonly<Record<string, string>>,
     seeThrough: 'How solid this colour is: 0% is see-through',
     signs: { key: 'Key sign', count: 'Number' } satisfies Readonly<Record<HudSignName, string>>,
@@ -110,6 +114,8 @@ export const TEXT = {
         news: 'Two samples: in battle a message comes when something happens, for example when a flag is taken, and goes away by itself. They stand at the left, in the middle or at the right, where you put them. At the bottom of the screen new ones come over the old ones.',
         chat: 'Samples: in battle the newest line is at the bottom, and a line goes away by itself. The names and what is said to your team have the team colours. The lines always start at the left side of the chat.',
         fund: "It shows only in a valuable pro battle. Its two small pictures are drawings of ours here, so in battle it can be a little wider or narrower.",
+        magnum: 'It shows only when you play with Magnum: on the left how high its gun points, on the right how strong the shot will be. The numbers are samples.',
+        lock: "It shows only when you play with Striker, Gauss or Terminator, while they lock on an enemy. The game keeps it on that enemy, so you can change its size but not its place. This is Striker's: the two others have a mark of their own, which takes the same size and colours. The thin white line in the mark of Gauss stays white.",
     } as Readonly<Partial<Record<HudPartName, string>>>,
     // ... and of a whole row
     rowNotes: {
@@ -120,7 +126,7 @@ export const TEXT = {
         rates: RATE,
     } as Readonly<Partial<Record<HudRowName, string>>>,
 
-    groups: { you: 'Rank and XP', rates: 'FPS and ping', screen: 'Screen buttons', radar: 'Radar and kill log', tank: 'Your tank', score: 'Score and time', left: 'Left buttons', overdrive: 'Round button', supplies: 'Supplies', chat: 'Chat and messages' } satisfies Readonly<Record<HudGroupName, string>>,
+    groups: { you: 'Rank and XP', rates: 'FPS and ping', screen: 'Screen buttons', radar: 'Radar and kill log', tank: 'Your tank', score: 'Score and time', left: 'Left buttons', overdrive: 'Round button', supplies: 'Supplies', chat: 'Chat and messages', aim: 'Aiming' } satisfies Readonly<Record<HudGroupName, string>>,
     parts: {
         radar: 'Radar',
         health: 'Health bar',
@@ -157,6 +163,8 @@ export const TEXT = {
         news: 'Battle messages',
         chat: 'Chat messages',
         fund: 'Battle fund',
+        magnum: 'Magnum angle and power',
+        lock: 'Lock mark',
     } satisfies Readonly<Record<HudPartName, string>>,
     points: {
         'top-left': 'Top left',

@@ -697,7 +697,7 @@ test('each part has a box for every colour the battle draws, with its words, in 
     const wanted = {
         Rank: [[]], 'Your name': [['Text']], 'XP bar': [['Bar', 'Empty part']], 'XP numbers': [['Text', 'Next rank', 'Picture']],
         'Full screen button': [['Text', 'Picture', 'Background']], 'Menu button': [['Text', 'Picture', 'Background']], 'Battle table button': [['Text', 'Picture', 'Background']], FPS: [[]], Ping: [[]],
-        'Chat box': [['Background']], 'Battle messages': [['Background']], 'Chat messages': [['Text', 'Game messages']], 'Battle fund': [['Text', 'Background']], Radar: [[]], 'Kill log': [['Weapon signs']], Clock: [['Text']], 'Blue score': [['Background']], 'Red bar': [['Background']], 'Health bar': [['Bar', 'Empty part']], 'Reload bar': [['Bar', 'Empty part']], 'Active effects': [['Ring', 'Harmful ring', 'Background']], 'Repair kit': supply, Mine: supply, 'Gold box': supply, Grenade: supply,
+        'Chat box': [['Background']], 'Battle messages': [['Background']], 'Chat messages': [['Text', 'Game messages']], 'Battle fund': [['Text', 'Background']], 'Magnum angle and power': [['Angle', 'Power', 'Empty part', 'Text']], 'Lock mark': [['Mark', 'Ring', 'Empty part']], Radar: [[]], 'Kill log': [['Weapon signs']], Clock: [['Text']], 'Blue score': [['Background']], 'Red bar': [['Background']], 'Health bar': [['Bar', 'Empty part']], 'Reload bar': [['Bar', 'Empty part']], 'Active effects': [['Ring', 'Harmful ring', 'Background']], 'Repair kit': supply, Mine: supply, 'Gold box': supply, Grenade: supply,
         'Nuclear charge': [['Countdown', 'Ring', 'Picture', 'Background'], ['Number', 'Colour']], 'Turret device': device, 'Hull device': device,
         'Emoji button': [['Countdown', 'Picture', 'Background'], ['Key sign', 'Box', 'Letter']], Overdrive: [['Ring', 'Empty part', 'Percent', 'Background'], ['Key sign', 'Box', 'Letter']],
     };
@@ -1046,11 +1046,11 @@ test('the list of parts brings a hidden part back, and Esc closes the list first
     assert.equal(list_.hidden, true);
     press(bar('List of parts'));
     assert.equal(list_.hidden, false);
-    assert.equal(all(list_, '.kasp-hud-row').length, 35);
-    // two groups under one another in the first columns, so the list is no wider
-    assert.deepEqual(list_.children.map((column) => all(column, 'h4').length), [2, 2, 2, 2, 1, 1]);
+    assert.equal(all(list_, '.kasp-hud-row').length, 37);
+    // two groups under one another in most columns, so the list is no wider
+    assert.deepEqual(list_.children.map((column) => all(column, 'h4').length), [2, 2, 2, 2, 1, 2]);
     const titles = all(list_, 'h4');
-    assert.deepEqual(titles.map((one) => (one.children[0] ?? one).textContent), ['Score and time', 'Radar and kill log', 'Rank and XP', 'FPS and ping', 'Screen buttons', 'Your tank', 'Left buttons', 'Round button', 'Supplies', 'Chat and messages']);
+    assert.deepEqual(titles.map((one) => (one.children[0] ?? one).textContent), ['Score and time', 'Radar and kill log', 'Rank and XP', 'FPS and ping', 'Screen buttons', 'Your tank', 'Left buttons', 'Round button', 'Supplies', 'Chat and messages', 'Aiming']);
     // the title of a row picks all of it; the overdrive is no button of the left one
     for (const [i, words] of [[0, 'Score and time'], [2, 'Rank and XP'], [3, 'FPS and ping'], [4, 'Screen buttons'], [5, 'Your tank'], [6, 'Left buttons'], [8, 'Supplies']]) {
         press(titles[i].children[0]);
@@ -1182,12 +1182,13 @@ const TABS = {
     'Your tank': ['Active effects', 'Health bar', 'Reload bar'],
     Buttons: ['Nuclear charge', 'Grenade', 'Turret device', 'Hull device', 'Emoji button', 'Overdrive', 'Repair kit', 'Double armour', 'Double damage', 'Speed boost', 'Mine', 'Gold box'],
     'Chat and messages': ['Chat messages', 'Chat box', 'Battle messages', 'Battle fund'],
+    'Now and then': ['Magnum angle and power', 'Lock mark'],
     'Team colours': [],
 };
 test('each tab has its own parts: only these can be picked, dragged and listed, the others are faint', () => {
     press(icon());
     assert.deepEqual([all(veil(), '.kasp-hud-tab').map((one) => one.textContent), openTabs()], [['Everything', ...Object.keys(TABS)], ['Everything']]);
-    assert.deepEqual([everyPart.length, partNames((one) => one.names.has('kasp-hud-still') || one.names.has('kasp-hud-faint'))], [35, []]);
+    assert.deepEqual([everyPart.length, partNames((one) => one.names.has('kasp-hud-still') || one.names.has('kasp-hud-faint'))], [37, []]);
     // a part by its words, from the list of all
     const words = new Map(everyPart.map((name) => {
         drag(part(name), 0, 0);
@@ -1244,7 +1245,7 @@ test('what is picked stays so in a tab that has it too, the list closes with the
     assert.deepEqual([openTabs(), rowNames()], [['Your tank'], TABS['Your tank']]);
     press(closeButton());
     press(icon());
-    assert.deepEqual([openTabs(), rowNames().length], [['Everything'], 35]);
+    assert.deepEqual([openTabs(), rowNames().length], [['Everything'], 37]);
     assert.deepEqual(failures, []);
 });
 
@@ -1372,6 +1373,72 @@ test("the chat's messages and the battle fund: where the game has them, moved, s
         press(backButton());
         assert.deepEqual([spot(name), part(name).style.opacity, part(name).hidden, shown()], [home, '1', false, [game, theirs]], name);
     }
+    press(bar('Save'));
+    assert.equal(store.has('kasp_hud'), false);
+    assert.deepEqual(failures, []);
+});
+
+test("the lock mark and Magnum's angle and power: drawn in the middle, sized, faded, coloured and turned off, and only Magnum's moved", () => {
+    press(icon());
+    press(tab('Now and then'));
+    const homes = { magnum: [755, 484, 410, 56], lock: [910, 490, 100, 100] };
+    assert.deepEqual([part('magnum').children.map((one) => one.textContent), part('lock').children.length, part('lock').querySelector('.kasp-hud-ring').parentElement], [['', '45°', '', '70%'], 1, part('lock')]);
+    for (const [name, words, says, colours] of [
+        ['magnum', 'Magnum angle and power', /only when you play with Magnum/, { angle: '#a2ff6a', power: '#ffdd2c', rest: '#00000080', text: '#ffffff' }],
+        ['lock', 'Lock mark', /Striker, Gauss or Terminator.*its size but not its place/, { target: '#ff3131', ring: '#ffbc09', rest: '#00000080' }],
+    ]) {
+        const home = homes[name];
+        press(row(words).children[0]);
+        assert.deepEqual([title(), spot(name), card().querySelector('.kasp-hud-place').hidden], [words, home, name === 'lock']);
+        assert.match(card().querySelector('p').textContent, says);
+        const shown = () => Object.fromEntries(Object.keys(colours).map((colour) => [colour, part(name).style[`--kasp-hud-${colour}`]]));
+        assert.deepEqual(shown(), colours);
+        // each colour alone, and see-through
+        const [first] = Object.keys(colours);
+        setOn(tint(first), '#4060d0', 'input', 'change');
+        setOn(solidOf(first), '50', 'input', 'change');
+        assert.deepEqual(shown(), { ...colours, [first]: '#4060d080' });
+        set(1, 40, 'input', 'change');
+        press(row(words).children[1]);
+        assert.deepEqual([part(name).style.opacity, part(name).hidden], ['0.4', true]);
+        press(bar('Save'));
+        assert.deepEqual(saved()[name], { solid: 40, off: true, colours: { [first]: '#4060d080' } });
+        press(backButton());
+        assert.deepEqual([shown(), part(name).hidden, spot(name)], [colours, false, home]);
+    }
+    press(bar('Save'));
+
+    // the lock mark: no drag and no key moves it, not even as a change
+    const { lock } = homes;
+    drag(part('lock'), 200, 100);
+    key('ArrowLeft');
+    key('ArrowDown', { shiftKey: true });
+    assert.deepEqual([title(), spot('lock'), closeButton().textContent, part('lock').style['--kasp-hud-px']], ['Lock mark', lock, 'Close', '1px']);
+    // ... and while it is pulled no gold line shows and the bar stays
+    send(part('lock'), 'pointerdown', { clientX: 500, clientY: 500 });
+    send(veil().querySelector('.kasp-hud-field'), 'pointermove', { clientX: 560, clientY: 540 });
+    assert.deepEqual([all(veil(), '.kasp-hud-line').map((one) => one.hidden), veil().names.has('kasp-hud-moving')], [[true, true], false]);
+    send(veil().querySelector('.kasp-hud-field'), 'pointerup');
+    // it grows from its middle, by its corner (which stays at the mouse), the wheel and the slider
+    drag(body.querySelector('.kasp-hud-corner'), 25, 25);
+    assert.deepEqual(spot('lock'), [885, 465, 150, 150]);
+    send(part('lock'), 'wheel', { deltaY: -100 });
+    assert.deepEqual(spot('lock').slice(2), [155, 155]);
+    set(0, 200, 'input', 'change');
+    assert.deepEqual(spot('lock'), [860, 440, 200, 200]);
+    press(bar('Save'));
+    assert.deepEqual(saved(), { lock: { place: { at: 'middle', x: 0, y: 0, size: 200 } } });
+    set(0, 100, 'input', 'change');
+    assert.deepEqual(spot('lock'), lock);
+
+    // Magnum's two go anywhere, as one
+    drag(part('magnum').children[1], -300, 250, { altKey: true });
+    assert.deepEqual([title(), spot('magnum')], ['Magnum angle and power', [455, 734, 410, 56]]);
+    set(0, 50, 'input', 'change');
+    assert.deepEqual(spot('magnum').slice(2), [205, 28]);
+    press(bar('Save'));
+    assert.deepEqual(Object.keys(saved()), ['magnum']);
+    press(backButton());
     press(bar('Save'));
     assert.equal(store.has('kasp_hud'), false);
     assert.deepEqual(failures, []);

@@ -46,6 +46,8 @@ export const GAME_COLOURS: { readonly [P in HudPartName]: Readonly<Record<(typeo
     effects: { ring: '#ffffff', harm: '#ff3350', ground: '#1a1a1a' },
     chat: { text: '#ffffff', system: '#ffbc09' },
     fund: { text: '#00d4ff', ground: '#1a1a1abf' },
+    magnum: { angle: '#a2ff6a', power: '#ffdd2c', rest: '#00000080', text: '#ffffff' },
+    lock: { target: '#ff3131', ring: '#ffbc09', rest: '#00000080' },
     ...HUD_PAGE_COLOURS,
 };
 
@@ -220,6 +222,9 @@ const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
     chat,
     // its sign, a crystal and the number
     fund: () => holding('', element('i', ''), element('b', '', ':'), element('i', 'kasp-hud-crystal'), element('b', 'kasp-hud-sum', '25 000')),
+    // the angle on the left, half way up, and the power on the right
+    magnum: () => holding('', element('i', ''), element('span', '', '45°'), element('i', 'kasp-hud-power'), element('span', 'kasp-hud-power', '70%')),
+    lock: () => holding('', element('i', 'kasp-hud-ring')),
 };
 
 export function drawPart(name: HudPartName): HTMLElement {

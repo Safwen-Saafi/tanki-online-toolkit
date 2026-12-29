@@ -1,5 +1,5 @@
 // The pictures of the battle screen's buttons in the player's colours (build-plan 52c): the icon, what is behind it, and the box of the
-// emoji button's key sign; and what is behind the scores, their bars and the effects, the kill log's weapon signs and every sign in a team's colour (52d). The game draws all of them from flat pictures: one sheet with the supplies' buttons, small ones for the others.
+// emoji button's key sign; and what is behind the scores, their bars and the effects, the kill log's weapon signs and every sign in a team's colour (52d), and the lock mark (52f). The game draws all of them from flat pictures: one sheet with the supplies' buttons, small ones for the others.
 // Where it hands such a picture on to be drawn, one call of ours gives it a repainted copy in its place. That happens once for each
 // picture, when a battle's buttons are first made; nothing of it runs while the game draws. A picture nobody recoloured gets no call.
 // Built into js/injector.js; the game's edited code reaches it as window.__kaspHudPictures.
@@ -172,6 +172,19 @@ export function repaintMark(data: Pixels, colour: Rgba): void {
     }
 }
 
+// A lock mark: lines in one red with a soft glow of it round them, on Gauss's a thin white line too. What it has of that red becomes the
+// player's, so the glow stays as soft as it is and white stays white; all of it is made as solid as the colour says.
+const LOCK_RED = [255, 49, 49] as const;
+export function repaintLock(data: Pixels, colour: Rgba): void {
+    for (let i = 0; i < data.length; i += 4) {
+        const [red, green, blue] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
+        // (the faintest pixels of the glow are rounded to a redder red)
+        const share = Math.min(1, (Math.max(red, green, blue) - Math.min(red, green, blue)) / (LOCK_RED[0] - LOCK_RED[1]));
+        for (const c of [0, 1, 2] as const) data[i + c] = (data[i + c] ?? 0) + share * (colour[c] - LOCK_RED[c]);
+        data[i + 3] = (data[i + 3] ?? 0) * colour[3];
+    }
+}
+
 // A sign of a side: flat in the game's blue or red, with white, dark or nothing on it. What it has of that colour becomes the player's, so
 // white and grey stay as they are and dark stays dark, unless it could not be seen on his colour (redrawn). A picture is of the side it has
 // most of; null for a side keeps the game's colour.
@@ -290,6 +303,8 @@ export interface HudPictures {
     // `make` its own steps to the holder in it and back. `map` says where each sign is, a line for each, and `names` which are the weapons'.
     readonly effect: <T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
     readonly marks: <T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, map: string, names: readonly string[]) => T;
+    // One of the three lock marks, in the same way.
+    readonly lock: <T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
     // One of all the battle screen's pictures, by the game's name of it: a sign of a side in the player's colour of that side.
     readonly team: <T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, name: unknown) => T;
 }
@@ -299,7 +314,7 @@ export interface HudPictures {
 const SIDE_PICTURE = /Blue|Red(?![a-z])/;
 const SIDE_MARK = /^(?:blue|red)[-_]/;
 
-export const colourOf = (choices: HudChoices, name: HudSavedName, part: Part | 'mark'): Rgba | null => {
+export const colourOf = (choices: HudChoices, name: HudSavedName, part: Part | 'mark' | 'target'): Rgba | null => {
     const { off, colours } = choices.get(name) ?? {};
     const colour = off === true ? undefined : colours?.[part];
     return colour === undefined ? null : rgbaOf(colour);
@@ -368,6 +383,15 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
         on.putImageData(pixels, 0, 0);
     };
 
+    // a picture that is painted as a whole, all of it by one rule
+    const whole =
+        (repaint: (data: Pixels, width: number) => void): Parameters<typeof copy>[2] =>
+        (on, w, h) => {
+            const pixels = on.getImageData(0, 0, w, h);
+            repaint(pixels.data, w);
+            on.putImageData(pixels, 0, 0);
+        };
+
     const picture: HudPictures['picture'] = (name, part, held) => {
         const colour = colourOf(choices, name, part);
         return colour === null ? held : copy(held, `the ${name} part's ${part}`, (on, w, h) => flat(on, w, h, colour, part === 'ground'));
@@ -408,11 +432,11 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
         effect: (game, open, make) => {
             const colour = colourOf(choices, 'effects', 'ground');
             if (colour === null) return game;
-            return reload(game, open, make, "the effects' ground", (on, w, h) => {
-                const pixels = on.getImageData(0, 0, w, h);
-                repaintBehind(pixels.data, w, colour);
-                on.putImageData(pixels, 0, 0);
-            });
+            return reload(game, open, make, "the effects' ground", whole((data, w) => repaintBehind(data, w, colour)));
+        },
+        lock: (game, open, make) => {
+            const colour = colourOf(choices, 'lock', 'target');
+            return colour === null ? game : reload(game, open, make, 'the lock mark', whole((data) => repaintLock(data, colour)));
         },
         marks: (game, open, make, map, names) => {
             const colour = colourOf(choices, 'log', 'mark');
@@ -438,11 +462,7 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
         },
         team: (game, open, make, name) => {
             if (!hasSides || !SIDE_PICTURE.test(String(name))) return game;
-            return reload(game, open, make, 'the signs of the teams', (on, w, h) => {
-                const pixels = on.getImageData(0, 0, w, h);
-                repaintSide(pixels.data, w, sides);
-                on.putImageData(pixels, 0, 0);
-            });
+            return reload(game, open, make, 'the signs of the teams', whole((data, w) => repaintSide(data, w, sides)));
         },
     };
 }
@@ -471,7 +491,7 @@ export function findHudSteps(code: string): { readonly held: string; readonly ma
 }
 
 // A loaded picture of the game's own, given to one of our calls with both steps.
-export const handOver = (call: 'effect' | 'marks' | 'team', game: string, { held, make }: { readonly held: string; readonly make: string }, more = ''): string =>
+export const handOver = (call: 'effect' | 'marks' | 'team' | 'lock', game: string, { held, make }: { readonly held: string; readonly make: string }, more = ''): string =>
     `${HOOK}.${call}(${game},function(t){return t.${held}()},function(t){return ${make}(t)}${more})`;
 
 // The row's buttons: the sheet, the two devices' icons and the ground of three of them. The edits, or null: with nothing to paint, or (with

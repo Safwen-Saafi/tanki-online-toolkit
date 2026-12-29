@@ -98,6 +98,8 @@ html[data-kasp-hud-editor] #modal-root {
     z-index: 1;
     display: grid;
     gap: 0.6em;
+    box-sizing: border-box;
+    max-width: calc(100% - 1.6em);
     padding: 0.7em 0.9em;
     background: var(--kasp-lu-glass);
     border: 2px solid var(--kasp-lu-edge);
@@ -123,9 +125,10 @@ html[data-kasp-hud-editor] #modal-root {
     gap: 0.5em;
 }
 
-/* a tab for each area of the battle screen; the open one is lit */
+/* a tab for each area of the battle screen; the open one is lit. In a narrow window they take a second line. */
 .kasp-hud-tabs {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.2em;
     padding: 0.2em;
     border-radius: 0.8em;
@@ -1062,6 +1065,52 @@ html[data-kasp-hud-editor] #modal-root {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 1l5.5 6L7 17 1.5 7z' fill='%2300d4ff'/%3E%3Cpath d='M7 1l5.5 6H1.5z' fill='%23a6f1ff'/%3E%3C/svg%3E");
 }
 
+/* Magnum's angle and power: two quarters of a ring of 110, 5 thick, up from the line through the screen's middle. The angle fills from the
+   left up to the top, the power from the right. */
+.kasp-hud-magnum i {
+    left: 0;
+    bottom: 0;
+    width: calc(55 * var(--kasp-hud-px));
+    height: calc(55 * var(--kasp-hud-px));
+    background: conic-gradient(from 270deg at 100% 100%, var(--kasp-hud-angle) 45deg, var(--kasp-hud-rest) 0);
+    mask: radial-gradient(circle at 100% 100%, transparent calc(50 * var(--kasp-hud-px)), #000 calc(50 * var(--kasp-hud-px) + 0.5px), #000 calc(55 * var(--kasp-hud-px) - 0.5px), transparent calc(55 * var(--kasp-hud-px)));
+}
+
+.kasp-hud-magnum i.kasp-hud-power {
+    left: auto;
+    right: 0;
+    background: conic-gradient(at 0 100%, var(--kasp-hud-rest) 27deg, var(--kasp-hud-power) 0);
+    mask-image: radial-gradient(circle at 0 100%, transparent calc(50 * var(--kasp-hud-px)), #000 calc(50 * var(--kasp-hud-px) + 0.5px), #000 calc(55 * var(--kasp-hud-px) - 0.5px), transparent calc(55 * var(--kasp-hud-px)));
+}
+
+.kasp-hud-magnum span {
+    inset: auto auto 0 calc(20 * var(--kasp-hud-px));
+    font: normal calc(22 * var(--kasp-hud-px)) / 1 BaseFontMedium, FallbackFontMedium, sans-serif;
+}
+
+.kasp-hud-magnum span.kasp-hud-power {
+    inset: auto calc(20 * var(--kasp-hud-px)) 0 auto;
+}
+
+/* the lock mark: Striker's, with its soft glow, and the ring in it, which fills up from its bottom. (It is picked, but not moved.) */
+.kasp-hud-lock {
+    cursor: pointer;
+}
+
+.kasp-hud-lock::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-hud-target);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/lock.webp") center / 100% 100% no-repeat;
+}
+
+.kasp-hud-lock .kasp-hud-ring {
+    --kasp-hud-thick: 3;
+    inset: calc(25 * var(--kasp-hud-px));
+    background: conic-gradient(from 180deg, var(--kasp-hud-ring) 60%, var(--kasp-hud-rest) 0);
+}
+
 /* the two bars are painted alike */
 :is(.kasp-hud-health, .kasp-hud-reload) {
     box-sizing: border-box;
@@ -1323,9 +1372,12 @@ html[data-kasp-hud-editor] #modal-root {
 
 .kasp-hud-clock span {
     inset: 0;
-    color: var(--kasp-hud-text);
     font: normal calc(24 * var(--kasp-hud-px)) / calc(30 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
     text-align: center;
+}
+
+:is(.kasp-hud-clock, .kasp-hud-magnum) span {
+    color: var(--kasp-hud-text);
     white-space: nowrap;
     -webkit-text-stroke: calc(2 * var(--kasp-hud-px)) rgb(from var(--kasp-hud-text) 0 0 0 / calc(alpha * 0.5));
     paint-order: stroke fill;

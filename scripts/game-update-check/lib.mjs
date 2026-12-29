@@ -48,6 +48,8 @@ const STORAGE = {
             log: { place: { at: 'left', x: 24, y: 0, size: 100 }, solid: 50, colours: { mark: '#ff4fd8' } },
             chat: { place: { at: 'left', x: 24, y: 0, size: 150 }, solid: 50, colours: { text: '#ff4fd880', system: '#ff4fd880' } },
             fund: { solid: 50, colours: { text: '#ff4fd8', ground: '#ff4fd880' } },
+            lock: { place: { at: 'middle', x: 0, y: 0, size: 150 }, solid: 50, colours: { target: '#ff4fd8', ring: '#ff4fd8', rest: '#2b105280' } },
+            magnum: { solid: 50, colours: { angle: '#ff4fd8', power: '#ff4fd8', rest: '#2b105280', text: '#ff4fd880' } },
             teams: { colours: { allies: '#ff4fd8', enemies: '#40e0d0' } },
         },
     }),

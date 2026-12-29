@@ -97,6 +97,15 @@ export const GAME = [
     'window.game={size:size,batch:batch,black:black,blue:blue,drawn:drawn,Kind:Kind,health:health,reload:reload,shared:shared,effects:effects,white:white,red:red,Team:T,Pic:Pic,Rect:Rect,dot:dot,row:row,ring:ring,emoji:emoji,drive:drive,radar:radar,score:score,points:points,log:log,shaders:shaders,screen:screen};',
 ].join('');
 
+// The marks of the three turrets that lock on an enemy, as the real game makes their looks: each its picture, its sizes and the two colours of
+// the ring they share. A game that takes it in has `shelf()`, which gives a picture by its name, and `None`.
+export const LOCKS = [
+    'function Shade(t,n,i,r){this.r=t,this.g=n,this.b=i,this.o=r}function tint(t){return new Shade((t>>16&255)/255,(t>>8&255)/255,(255&t)/255,1)}function Look(t,n,i,r,e,u){this.pic=t,this.side=n,this.across=i,this.thick=r,this.full=e,this.rest=u}var readied=!1,goldOf,darkOf;',
+    'function lockFile1(){return"striker"}function lockFile2(){return"gauss"}function lockFile3(){return"terminator"}function lockFull(){return lockReady(),goldOf}function lockRest(){return lockReady(),darkOf}',
+    ...['striker', 'gauss', 'terminator'].map((name, i) => `function ${name}(t){lockReady();var n=shelf().file(lockFile${i + 1}());return new Look(t.load(n,None,"${name} aim hud"),100,50,3,lockFull(),lockRest())}`),
+    'function lockReady(){readied||(readied=!0,goldOf=tint(-17399),darkOf=new Shade(0,0,0,.5))}',
+].join('');
+
 export const layout = (parts) => JSON.stringify({ v: 1, parts });
 
 // The small game, edited for this saved layout and running. `code`: the game with more in it.

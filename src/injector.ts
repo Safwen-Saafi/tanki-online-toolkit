@@ -39,6 +39,7 @@ import { findHudLooks } from './hud_buttons';
 import { HUD_KEY, HUD_PART_NAMES, isOnPage, readHudChoices } from './hud_choices';
 import { findHudImage, hudPictures, patchHudEmojiPictures, patchHudOverdriveGround, patchHudRowPictures, patchHudScoreGrounds } from './hud_pictures';
 import { patchHudLog, patchHudLogMarks, patchHudLogRows, patchHudLogSolid } from './hud_log';
+import { patchHudLock, patchHudLockMarks, patchHudLockRing, patchHudMagnum, patchHudMagnumColours } from './hud_aim';
 import { patchHudChat, patchHudChatColours, patchHudChatSolid, patchHudFund, patchHudFundGround } from './hud_moments';
 import { changesParts, findHudNames, findHudPoint, HUD_SUPPLIES, hudParts, patchHudEmoji, patchHudNuclear, patchHudOverdrive, patchHudRadar, patchHudSupplies } from './hud_parts';
 import { patchHudScore } from './hud_score';
@@ -4312,11 +4313,15 @@ import { patchShopPage } from './shop_screen';
             if (addGroup('hud-log', patchHudLog(code, log, hudWarn))) addGroup('hud-log-rows', patchHudLogRows(code, log, hudWarn), ['hud-log']);
             addGroup('hud-chat', patchHudChat(code, hudChoices.get('chat'), hudNames, hudWarn));
             if (hudChanged.has('fund')) addGroup('hud-fund', patchHudFund(code, hudChoices.get('fund'), hudWarn));
+            if (hudChanged.has('lock')) addGroup('hud-lock', patchHudLock(code, hudChoices.get('lock'), hudWarn));
+            if (hudChanged.has('magnum')) addGroup('hud-magnum', patchHudMagnum(code, hudChoices.get('magnum'), hudWarn));
         }
         addGroup('hud-log-solid', patchHudLogSolid(code, hudChoices.get('log'), hudWarn));
         addGroup('hud-chat-solid', patchHudChatSolid(code, hudChoices.get('chat'), hudWarn));
         addGroup('hud-chat-colours', patchHudChatColours(code, hudChoices.get('chat'), hudWarn));
         addGroup('hud-fund-ground', patchHudFundGround(code, hudChoices.get('fund'), hudWarn));
+        addGroup('hud-lock-ring', patchHudLockRing(code, hudChoices.get('lock'), hudWarn));
+        addGroup('hud-magnum-colours', patchHudMagnumColours(code, hudChoices.get('magnum'), hudWarn));
         // their pictures in the player's colours: nothing is searched or edited when he recoloured none
         const hudPainted = [
             ['hud-pictures', patchHudRowPictures(code, hudChoices, hudWarn)],
@@ -4325,6 +4330,7 @@ import { patchShopPage } from './shop_screen';
             ['hud-score-grounds', patchHudScoreGrounds(code, hudChoices, hudWarn)],
             ['hud-effects-ground', patchHudEffectsGround(code, hudChoices, hudWarn)],
             ['hud-log-marks', patchHudLogMarks(code, hudChoices, hudWarn)],
+            ['hud-lock-marks', patchHudLockMarks(code, hudChoices, hudWarn)],
             ['hud-team-pictures', patchHudTeamPictures(code, hudChoices, hudWarn)],
         ] as const;
         const hudImage = hudPainted.some(([, edits]) => edits !== null) ? findHudImage(code, hudWarn) : null;

@@ -5,7 +5,7 @@
 // What the player sees is bigger where something hangs out of it (the button's key sign and number): the frame, the edges and the
 // snapping go by that one.
 // What is picked on the page is one part or a whole row of buttons (52c): the sums that move and size take all of it and move it as one.
-import { HUD_PARTS, HUD_POINTS, acrossOf, isOnPage, rgbaOf, sideOf, writeHudChoices } from '../../hud_choices';
+import { HUD_PARTS, HUD_POINTS, acrossOf, isOnPage, isPlaced, rgbaOf, sideOf, writeHudChoices } from '../../hud_choices';
 import type { HudChoice, HudChoices, HudPageName, HudPartName, HudPlace, HudPoint, HudSavedName, HudSign, HudSignName } from '../../hud_choices';
 import { HUD_PAGE_HOMES } from '../../hud_page';
 
@@ -84,6 +84,10 @@ const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | HudPageName>,
     effects: { place: { at: 'bottom', x: 0, y: -81, size: 100 }, w: 106, h: 32 },
     // (its place is the game's own numbers; how big it is, about: that goes by its two pictures and its number)
     fund: { place: { at: 'bottom-right', x: -70, y: -154, size: 100 }, w: 112, h: 28 },
+    // (on the line through the middle, as the engine has it)
+    magnum: { place: { at: 'middle', x: 0, y: -28, size: 100 }, w: 410, h: 56 },
+    // (in battle it is on an enemy; here it stands in the middle)
+    lock: { place: { at: 'middle', x: 0, y: 0, size: 100 }, w: 100, h: 100 },
 };
 
 // The kill log's place is a share of the window (its numbers are in the game's code): from 70% to 98% across, from 20% down, as high as the
@@ -122,18 +126,20 @@ export const HUD_GROUPS = {
     radar: ['radar', 'log'],
     overdrive: ['overdrive'],
     chat: ['chat', 'chatBox', 'news', 'fund'],
+    aim: ['magnum', 'lock'],
 } as const satisfies Readonly<Record<string, readonly HudPartName[]>>;
 export type HudGroupName = keyof typeof HUD_GROUPS;
 
 // The tabs of the page (the owner's wish, 2026-12-29), each with its groups, a column of the list for each line here. Only the open tab's
 // parts can be picked. `all` has every part and `teams`, the two team colours, none; each part is in one of the others.
 export const HUD_TABS = {
-    all: [['score', 'radar'], ['you', 'rates'], ['screen', 'tank'], ['left', 'overdrive'], ['supplies'], ['chat']],
+    all: [['score', 'radar'], ['you', 'rates'], ['screen', 'tank'], ['left', 'overdrive'], ['supplies'], ['chat', 'aim']],
     score: [['score'], ['radar']],
     corners: [['you'], ['screen'], ['rates']],
     tank: [['tank']],
     buttons: [['left', 'overdrive'], ['supplies']],
     chat: [['chat']],
+    moments: [['aim']],
     teams: [],
 } as const satisfies Readonly<Record<string, readonly (readonly HudGroupName[])[]>>;
 export type HudTabName = keyof typeof HUD_TABS;
@@ -165,7 +171,12 @@ export const MOST_SIZE = 200;
 const clamp = (n: number, least: number, most: number): number => Math.max(least, Math.min(most, n));
 const wholeSize = (size: number): number => clamp(Math.round(size), LEAST_SIZE, MOST_SIZE);
 
-export const placeOf = (choices: HudChoices, name: HudPartName, stage: HudStage): HudPlace => choices.get(name)?.place ?? homeOf(name, stage).place;
+// (of the place of a part that the game alone places, only the size counts)
+const placed = (name: HudPartName, place: HudPlace, stage: HudStage): HudPlace => (isPlaced(name) ? place : { ...homeOf(name, stage).place, size: place.size });
+export function placeOf(choices: HudChoices, name: HudPartName, stage: HudStage): HudPlace {
+    const saved = choices.get(name)?.place;
+    return saved === undefined ? homeOf(name, stage).place : placed(name, saved, stage);
+}
 
 // What the sums need to know of a part: its own size, and how far its drawing goes past it (left, up, right, down), in interface pixels
 // at 100%.
@@ -463,7 +474,7 @@ export function withPlaces(draft: HudDraft, names: readonly HudPartName[], place
     let next = draft;
     names.forEach((name, i) => {
         const home = homeOf(name, stage).place;
-        const place = places[i] ?? home;
+        const place = placed(name, places[i] ?? home, stage);
         // (where it stands, as the point it hangs on is only the nearest one: the kill log's own is another in some windows)
         const shape = shapeOf(draft.choices, name, stage);
         const [is, was] = [boxOf(shape, place, stage), boxOf(shape, home, stage)];

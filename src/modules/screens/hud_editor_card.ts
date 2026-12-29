@@ -5,7 +5,7 @@
 // For a whole row it shows what its first button has, and what it changes goes on every button that has it: a colour, a sign. The row's
 // place and size are those of all its buttons together. What only one button has (the nuclear charge's ring) stays on that one's card.
 import { element } from '../../dom';
-import { HUD_PARTS, HUD_POINTS, staysOn } from '../../hud_choices';
+import { HUD_PARTS, HUD_POINTS, isPlaced, staysOn } from '../../hud_choices';
 import type { HudChoice, HudPartName, HudPoint, HudSignName } from '../../hud_choices';
 import type { KaspBox } from '../core/box';
 import { GAME_COLOURS } from './hud_editor_drawings';
@@ -268,6 +268,7 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLIn
         for (const { whole, made } of choose) made.setAttribute('aria-checked', String(whole === pick.whole));
         head.title.textContent = pickedWords(pick);
         head.onOff.hidden = names.every(staysOn);
+        place.hidden = !names.some(isPlaced);
         head.set(names.some((name) => isOn(draft, name)));
         size.set(sizeOf(parts));
         solid.set(draft.choices.get(firstOf(draft, names) ?? pick.name)?.solid ?? 100);
