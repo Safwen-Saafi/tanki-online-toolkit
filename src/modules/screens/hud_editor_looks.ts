@@ -11,7 +11,7 @@ import type { KaspBox } from '../core/box';
 import { hudButton } from './hud_editor_card';
 import { HUD_GROUPS, HUD_ROWS, boxOf, placeOf, sameDraft, shapeOf } from './hud_editor_sums';
 import type { HudDraft, HudGroupName } from './hud_editor_sums';
-import { TEXT } from './hud_editor_texts';
+import { texts } from './hud_editor_texts';
 
 type Part = readonly [name: HudPartName, choice: HudChoice];
 
@@ -136,7 +136,7 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
     box.hidden = true;
     const ready = element('div', 'kasp-hud-shelf');
     const own = element('div', 'kasp-hud-shelf');
-    box.append(element('h4', '', TEXT.looks.ready), ready, element('h4', '', TEXT.looks.own), own, element('p', '', TEXT.looks.note));
+    box.append(element('h4', '', texts().looks.ready), ready, element('h4', '', texts().looks.own), own, element('p', '', texts().looks.note));
 
     // By its name or its key: the button that puts a look on, with what the photo would then show, and the one that keeps the photo there.
     const worn = new Map<string, { readonly made: HTMLElement; readonly next: (from: HudDraft) => HudDraft }>();
@@ -177,22 +177,22 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
         const render = (asking: 'overwrite' | 'remove' | null, back = false): void => {
             const choices = readHudChoices(window.__kaspPage?.choice(key) ?? null);
             const empty = choices.size === 0;
-            const wearIt = wearButton(key, choices, empty ? `${words} · ${TEXT.looks.empty}` : words, '', (from) => ({ ...from, choices }));
+            const wearIt = wearButton(key, choices, empty ? `${words} · ${texts().looks.empty}` : words, '', (from) => ({ ...from, choices }));
             wearIt.disabled = empty;
             // (the photo with nothing changed is not an empty place)
             if (empty) worn.delete(key);
             const row = element('div', 'kasp-hud-tier');
             made.replaceChildren(wearIt, row);
             if (asking !== null) {
-                const yes = small(TEXT.looks.yes, asking === 'overwrite' ? save : () => keep(null));
-                row.append(element('span', '', TEXT.looks[asking]), yes, small(TEXT.looks.no, () => render(null, true)));
+                const yes = small(texts().looks.yes, asking === 'overwrite' ? save : () => keep(null));
+                row.append(element('span', '', texts().looks[asking]), yes, small(texts().looks.no, () => render(null, true)));
                 keepers.delete(key);
                 yes.focus();
             } else {
-                const keeper = small(empty ? TEXT.looks.save : TEXT.looks.again, empty ? save : () => render('overwrite'));
+                const keeper = small(empty ? texts().looks.save : texts().looks.again, empty ? save : () => render('overwrite'));
                 keepers.set(key, keeper);
                 row.append(keeper);
-                if (!empty) row.append(small(TEXT.looks.away, () => render('remove')));
+                if (!empty) row.append(small(texts().looks.away, () => render('remove')));
                 if (back) keeper.focus();
             }
             const from = now();
@@ -203,8 +203,8 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
     }
 
     function fill(): void {
-        ready.replaceChildren(...HUD_LOOK_NAMES.map((name) => wearButton(name, HUD_LOOKS[name], TEXT.looks.names[name], TEXT.looks.lines[name], (from) => withLook(from, name))));
-        own.replaceChildren(...HUD_OWN_LOOKS.map((key, i) => ownPlace(key, `${TEXT.looks.mine} ${i + 1}`)));
+        ready.replaceChildren(...HUD_LOOK_NAMES.map((name) => wearButton(name, HUD_LOOKS[name], texts().looks.names[name], texts().looks.lines[name], (from) => withLook(from, name))));
+        own.replaceChildren(...HUD_OWN_LOOKS.map((key, i) => ownPlace(key, `${texts().looks.mine} ${i + 1}`)));
     }
     function show(draft: HudDraft): void {
         if (box.hidden) return;

@@ -1522,14 +1522,84 @@ test('a lock mark is picked for each turret, one goes to all three by one button
     assert.deepEqual(failures, []);
 });
 
-test('the turrets of the lock marks have their Russian names in a Russian game', () => {
+// every word on the page: what stands on it, what the mouse says over it and what is read out
+const wordsOn = (from) => [from.textContent, from.title, from.attributes.get('aria-label'), ...from.children.flatMap(wordsOn)].filter((words) => (words ?? '') !== '');
+// the English ones among them that are no key, no FPS and ping as the game writes them, no letter of a point or a side, no PRO battle
+const NOT_WORDS = new Set(['FPS', 'Ping', 'PRO', 'F11', 'P', 'TAB', 'L', 'Shift', 'X', 'Y']);
+const englishIn = (said) => [...new Set(said.flatMap((words) => words.match(/[A-Za-z][A-Za-z0-9]*/g) ?? []))].filter((word) => word.length > 1 && !NOT_WORDS.has(word));
+
+test('in a Russian game there is no English word on the page, wherever he goes on it, and its icon has a Russian name', () => {
     language = 'RU';
-    press(icon());
-    press(tab('Now and then'));
-    press(row('Lock mark').children[0]);
-    const names = turrets().children.map((one) => one.textContent);
+    try {
+        // (the icon is made again, as in a game that starts in Russian)
+        icon().remove();
+        screens['lobby-bar'](list.parentElement);
+        assert.equal(icon().title, 'Боевой интерфейс');
+        store.set('kasp_hudlook_1', JSON.stringify({ v: 1, parts: { radar: { off: true } } }));
+        press(icon());
+        const said = [];
+        const hear = () => said.push(...wordsOn(veil()));
+        hear();
+        assert.deepEqual([veil().attributes.get('lang'), veil().attributes.get('aria-label')], ['ru', 'Боевой интерфейс']);
+        // every part and every row, with its card and its marks
+        const picks = all(veil().querySelector('.kasp-hud-list'), '.kasp-hud-row').map((one) => one.children[0].textContent);
+        assert.equal(picks.length, everyPart.length);
+        for (const name of picks) {
+            press(row(name).children[0]);
+            hear();
+            const both = all(card(), '.kasp-hud-two').at(-1);
+            if (both.children.some((one) => one.textContent === 'Весь ряд')) {
+                press(both.children.find((one) => one.textContent === 'Весь ряд'));
+                hear();
+            }
+        }
+        assert.ok(said.includes('Стр и Ско') && said.includes('Джаггернаут') && said.includes('Разорванные кольца') && said.includes('Прямые шкалы'));
+        // the looks with a kept one and both its questions, the two colours, what became of Save, and of one the browser refused
+        press(bar('Наборы'));
+        hear();
+        for (const words of ['Перезаписать', 'Удалить']) {
+            press(all(veil().querySelector('.kasp-hud-looks'), '.kasp-hud-small').find((one) => one.textContent === words));
+            hear();
+            press(all(veil().querySelector('.kasp-hud-looks'), '.kasp-hud-small').find((one) => one.textContent === 'Нет'));
+        }
+        press(tab('Цвета команд'));
+        hear();
+        press(tab('Всё'));
+        drag(part('radar'), 300, 200);
+        hear();
+        assert.equal(bar('Закрыть').textContent, 'Закрыть без сохранения');
+        full = true;
+        press(bar('Сохранить'));
+        full = false;
+        hear();
+        press(bar('Сохранить'));
+        hear();
+        assert.ok(said.includes('Браузер не дал сохранить изменения. Они никуда не делись: попробуйте ещё раз.') && said.includes('Сохранено. В бою вы увидите это после следующей загрузки игры.'));
+        assert.deepEqual([englishIn(said), failures], [[], []]);
+    } finally {
+        full = false;
+        press(bar('Закрыть'));
+        language = 'EN';
+    }
+});
+
+test('each text is in both languages, no Russian line is left in English, and each says the same numbers', async () => {
+    const made = await build({ entryPoints: [path.join(ROOT, 'src/modules/screens/hud_editor_texts.ts')], bundle: true, write: false, format: 'esm' });
+    const { texts } = await import(`data:text/javascript;base64,${Buffer.from(made.outputFiles[0].text).toString('base64')}`);
+    const lines = (from, name = '') => Object.entries(from).flatMap(([key, value]) => (typeof value === 'string' ? [[`${name}${key}`, value]] : lines(value, `${name}${key}.`)));
+    const english = lines(texts());
+    language = 'RU';
+    const russian = lines(texts());
     language = 'EN';
-    assert.deepEqual([names, failures], [['Стр и Ско', 'Гаусс', 'Джаггернаут'], []]);
+    assert.deepEqual(russian.map(([name]) => name).sort(), english.map(([name]) => name).sort());
+    const inRussian = new Map(russian);
+    // the same in both: a picture, and the word the Russian game has too
+    assert.deepEqual(english.filter(([name, words]) => inRussian.get(name) === words).map(([name]) => name), ['chat.emoji', 'parts.fps']);
+    const numbers = (words) => (words.match(/\d+/g) ?? []).join();
+    assert.deepEqual(english.filter(([name, words]) => numbers(words) !== numbers(inRussian.get(name))).map(([name]) => name), []);
+    assert.deepEqual(englishIn(russian.map(([, words]) => words)), []);
+    // the letters of the two alphabets that look the same are never mixed in one word
+    assert.deepEqual(russian.filter(([, words]) => /[A-Za-z][А-Яа-яЁё]|[А-Яа-яЁё][A-Za-z]/.test(words)), []);
 });
 
 test("a design of Magnum's angle and power: drawn whole in its own box, kept where the player moved it, saved and shown again", () => {

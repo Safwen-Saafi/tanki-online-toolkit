@@ -43,22 +43,13 @@ import { HUD_GROUPS, HUD_TABS, HUD_TAB_NAMES, boxOf, cardSpot, changedIn, hudSte
 import type { HudBox, HudDraft, HudGroupName, HudPick, HudRowName, HudSnap, HudStage, HudTabName } from './hud_editor_sums';
 import { hudTeams } from './hud_editor_teams';
 import type { HudTeams } from './hud_editor_teams';
-import { TEXT } from './hud_editor_texts';
+import { texts } from './hud_editor_texts';
 
 startBox('hud-editor', (feature) => {
     'use strict';
 
     // its own switch (52g); and the icon is on the restyled lobby's bar, and the page wears its glass
     if (![HUD_SWITCH, 'kasp_lobbyui'].every((key) => window.__kaspPage?.isOn(key) ?? true)) return;
-
-    // the photos, by the names hud_editor.css knows, in the order of their small copies
-    const PHOTOS = [
-        ['sunny', 'Sunny'],
-        ['snow', 'Snow'],
-        ['city', 'City'],
-        ['night', 'Night'],
-        ['night-2', 'Night 2'],
-    ] as const;
 
     const root = document.documentElement;
     const OPEN = 'data-kasp-hud-editor';
@@ -124,7 +115,7 @@ startBox('hud-editor', (feature) => {
     let page: Page | null = null;
     // the player's work, kept when the page closes by itself; null: start from what is saved
     let draft: HudDraft | null = null;
-    let photo: (typeof PHOTOS)[number][0] = 'sunny';
+    let photo = 'sunny';
     // Undo and Redo, kept and dropped with the draft
     let steps = hudSteps();
     let picked: HudPick | null = null;
@@ -244,7 +235,7 @@ startBox('hud-editor', (feature) => {
         const { saved, game } = page.stored;
         page.reset.disabled = sameDraft(draft, game);
         page.save.disabled = sameDraft(draft, saved);
-        page.close.textContent = page.save.disabled ? TEXT.close : TEXT.drop;
+        page.close.textContent = page.save.disabled ? texts().close : texts().drop;
     }
 
     function placeCard(): void {
@@ -367,14 +358,14 @@ startBox('hud-editor', (feature) => {
             else localStorage.setItem(HUD_KEY, text);
         } catch {
             // a full or closed storage: what was saved before is still there, and so are the changes
-            say(TEXT.refused);
+            say(texts().refused);
             return;
         }
         holding = null;
         page.stored = readStored();
         draft = page.stored.saved;
         openBox(null);
-        say(TEXT.saved);
+        say(texts().saved);
         draw();
     }
 
@@ -382,7 +373,7 @@ startBox('hud-editor', (feature) => {
         if (page === null) return;
         page.said.hidden = words === null;
         page.words.textContent = words ?? '';
-        page.restart.hidden = words !== TEXT.saved;
+        page.restart.hidden = words !== texts().saved;
     }
 
     // ---- moving and sizing the picked part ----
@@ -510,8 +501,8 @@ startBox('hud-editor', (feature) => {
     function photoRow(veil: HTMLElement): HTMLElement {
         const row = element('div', 'kasp-hud-photos');
         row.setAttribute('role', 'radiogroup');
-        row.setAttribute('aria-label', TEXT.photos);
-        const buttons = PHOTOS.map(([name, words], place) => {
+        row.setAttribute('aria-label', texts().photos);
+        const buttons = Object.entries(texts().photoNames).map(([name, words], place) => {
             const made = element('button', 'kasp-hud-photo');
             made.title = words;
             made.setAttribute('role', 'radio');
@@ -539,12 +530,12 @@ startBox('hud-editor', (feature) => {
         let titles: { readonly row: HudRowName; readonly made: HTMLElement }[] = [];
         const group = (column: HTMLElement, of: HudGroupName) => {
             const names: readonly HudPartName[] = HUD_GROUPS[of];
-            const words = TEXT.groups[of];
+            const words = texts().groups[of];
             const title = element('h4', '', isRow(of) ? '' : words);
             const [first] = names;
             if (isRow(of) && first !== undefined) {
                 const made = hudButton(feature, 'kasp-hud-title', words, () => pick({ name: first, whole: true }));
-                made.append(element('span', '', TEXT.whole));
+                made.append(element('span', '', texts().whole));
                 title.append(made);
                 titles.push({ row: of, made });
             }
@@ -554,11 +545,11 @@ startBox('hud-editor', (feature) => {
                 const eye = hudButton(feature, 'kasp-hud-eye', '', () => {
                     if (draft !== null) change(withPart(draft, name, { off: draft.choices.get(name)?.off === true ? undefined : true }));
                 });
-                eye.title = TEXT.showOrHide;
+                eye.title = texts().showOrHide;
                 eye.setAttribute('role', 'switch');
-                eye.setAttribute('aria-label', `${TEXT.showOrHide}: ${TEXT.parts[name]}`);
+                eye.setAttribute('aria-label', `${texts().showOrHide}: ${texts().parts[name]}`);
                 eye.hidden = staysOn(name);
-                row.append(hudButton(feature, 'kasp-hud-pick', TEXT.parts[name], () => pick({ name, whole: false })), eye);
+                row.append(hudButton(feature, 'kasp-hud-pick', texts().parts[name], () => pick({ name, whole: false })), eye);
                 column.append(row);
                 return { name, row, eye };
             });
@@ -595,7 +586,9 @@ startBox('hud-editor', (feature) => {
 
         const veil = element('div', 'kasp-hud-page');
         veil.setAttribute('role', 'dialog');
-        veil.setAttribute('aria-label', TEXT.title);
+        veil.setAttribute('aria-label', texts().title);
+        // for the browser's reader, and hud_editor.css: some Russian words need more room
+        veil.setAttribute('lang', window.__kaspPage?.language() === 'RU' ? 'ru' : 'en');
         veil.tabIndex = -1;
         const field = element('div', 'kasp-hud-field');
         const parts = new Map(HUD_PART_NAMES.map((name) => [name, drawPart(name)] as const));
@@ -610,21 +603,21 @@ startBox('hud-editor', (feature) => {
         const list = partList();
         const small = (words: string, press: () => void): HTMLButtonElement => hudButton(feature, 'kasp-hud-small', words, press);
         const teams = hudTeams(feature, () => draft, change, released);
-        const listButton = small(TEXT.list, () => openBox(list.box.hidden ? 'list' : null));
-        const looks = hudLooks(feature, () => draft, change, () => say(TEXT.refused));
-        const looksButton = small(TEXT.looks.open, () => (looks.box.hidden ? openLooks() : openBox(null)));
-        const undoButton = small(TEXT.undo, undo);
-        const redoButton = small(TEXT.redo, redo);
-        const reset = small(TEXT.reset, () => change(page?.stored.game ?? stored.game));
-        const saveButton = small(TEXT.save, save);
+        const listButton = small(texts().list, () => openBox(list.box.hidden ? 'list' : null));
+        const looks = hudLooks(feature, () => draft, change, () => say(texts().refused));
+        const looksButton = small(texts().looks.open, () => (looks.box.hidden ? openLooks() : openBox(null)));
+        const undoButton = small(texts().undo, undo);
+        const redoButton = small(texts().redo, redo);
+        const reset = small(texts().reset, () => change(page?.stored.game ?? stored.game));
+        const saveButton = small(texts().save, save);
         saveButton.classList.add('kasp-hud-save');
-        const close = small(TEXT.close, leave);
+        const close = small(texts().close, leave);
         close.classList.add('kasp-hud-close');
         const bar = element('div', 'kasp-hud-tier');
         bar.append(photoRow(veil), looksButton, undoButton, redoButton, reset, saveButton, close);
         const tabs = new Map(
             HUD_TAB_NAMES.map((name) => {
-                const made = hudButton(feature, 'kasp-hud-tab', TEXT.tabs[name], () => openTab(name));
+                const made = hudButton(feature, 'kasp-hud-tab', texts().tabs[name], () => openTab(name));
                 made.setAttribute('role', 'tab');
                 return [name, made] as const;
             }),
@@ -638,7 +631,7 @@ startBox('hud-editor', (feature) => {
         const said = element('div', 'kasp-hud-said');
         said.setAttribute('role', 'status');
         const words = element('span', '');
-        const restart = small(TEXT.restart, () => window.location.reload());
+        const restart = small(texts().restart, () => window.location.reload());
         said.append(words, restart);
         said.hidden = true;
         const setWhole = (whole: boolean): void => {
@@ -721,7 +714,7 @@ startBox('hud-editor', (feature) => {
         item = document.createElement(sample.tagName);
         const cell = sample.classList.contains(MENU) ? item : item.appendChild(element('div', ''));
         cell.classList.add(MENU, 'kasp-hud-item');
-        cell.title = TEXT.title;
+        cell.title = texts().title;
         cell.append(element('div', ''));
         feature.onElement(item, 'click', open);
         list.append(item);

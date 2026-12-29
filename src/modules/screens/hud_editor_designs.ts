@@ -9,7 +9,7 @@ import { GAME_GAUGES, LOCK_DESIGNS, LOCK_GLOW, LOCK_SIDE, MAGNUM_DESIGNS } from 
 import type { HudArc, HudGauges, HudNumber, HudStrokes } from '../../hud_designs';
 import type { KaspBox } from '../core/box';
 import { tint } from './hud_editor_drawings';
-import { TEXT } from './hud_editor_texts';
+import { texts } from './hud_editor_texts';
 
 // flat shapes in a box of these pixels (left, top, width, height), as a mask that fills an element
 function mask(box: readonly number[], shapes: string): string {
@@ -129,11 +129,11 @@ export function hudDesigns(feature: KaspBox, pick: (slots: readonly string[], de
     turrets.setAttribute('role', 'radiogroup');
     const samples = element('div', 'kasp-hud-samples');
     samples.setAttribute('role', 'radiogroup');
-    samples.setAttribute('aria-label', TEXT.design);
+    samples.setAttribute('aria-label', texts().design);
     let shown = '';
     let picked: string | undefined;
     const toAll = button('kasp-hud-small', () => pick(slotsOf('lock'), picked));
-    toAll.textContent = TEXT.toAll;
+    toAll.textContent = texts().toAll;
     box.append(turrets, samples, toAll);
 
     // made when another part is picked
@@ -142,7 +142,7 @@ export function hudDesigns(feature: KaspBox, pick: (slots: readonly string[], de
     let ways: readonly { readonly design: string | undefined; readonly made: HTMLElement; readonly sample: HTMLElement }[] = [];
     function makeFor(name: HudPartName, { room, size }: Designed): void {
         of = name;
-        const words = TEXT.turrets[window.__kaspPage?.language() ?? 'EN'];
+        const words = texts().turrets;
         turns = slotsOf(name).map((slot) => {
             const made = radio(button('', () => turn(slot)));
             made.textContent = words[slot] ?? '';
@@ -152,7 +152,7 @@ export function hudDesigns(feature: KaspBox, pick: (slots: readonly string[], de
         turrets.hidden = toAll.hidden = turns.length === 1;
         ways = [undefined, ...(Object.values(designsOf(name))[0] ?? [])].map((design) => {
             const made = radio(button('', () => pick([shown], design)));
-            const words = design === undefined ? TEXT.games : (TEXT.designs[design] ?? '');
+            const words = design === undefined ? texts().games : (texts().designs[design] ?? '');
             made.title = words;
             made.setAttribute('aria-label', words);
             const { w, h } = size(design);

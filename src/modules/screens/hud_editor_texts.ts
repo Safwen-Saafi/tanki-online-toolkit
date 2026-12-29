@@ -1,4 +1,6 @@
-// Every text of the battle screen editor's page (build-plan 52b), English only until 52g but for the lock marks' turrets: read by hud_editor.ts and hud_editor_card.ts.
+// Every text of the battle screen editor's page (build-plan 52b), in the game's two languages (52g), and texts(), which gives the ones of the
+// game's language to the page's files. The Russian ones say the game's own words (the official Russian manual, its settings and its news):
+// blueprint/context/russian-texts.md.
 import type { HudPartName, HudPoint, HudSide, HudSignName } from '../../hud_choices';
 import type { HudLookName } from './hud_editor_looks';
 import type { HudGroupName, HudRowName, HudTabName } from './hud_editor_sums';
@@ -10,9 +12,11 @@ const CENTRED = "In the game's centred layout";
 const KEYS = "With the button off, its key goes on working. The key in brackets shows only when that is on in the game's settings.";
 const RATE = "It shows only when it is on in the game's settings. The game turns the number green, yellow or red by itself, so it has no colour here.";
 
-export const TEXT = {
+const EN = {
     title: 'Battle HUD',
     photos: 'Battle photo',
+    // the photos, by the names hud_editor.css knows, in the order of their small copies
+    photoNames: { sunny: 'Sunny', snow: 'Snow', city: 'City', night: 'Night', 'night-2': 'Night 2' },
     list: 'List of parts',
     // the tabs: each has its own parts, the last one the two team colours
     tabs: {
@@ -63,7 +67,8 @@ export const TEXT = {
     sides: { allies: 'Allies', enemies: 'Enemies' } satisfies Readonly<Record<HudSide, string>>,
     teamsNote: 'Each colour goes on everything in battle that shows this side. You see all of it on the photo: the score, its bars and signs, the kill log, the radar, the chat, the messages, the names and health bars over the tanks, and the signs over the map: bases, flags, balls and points.',
     drawnNote: 'On a very light or very dark colour, what is drawn on a sign turns dark or white, so you can always see it.',
-    // the samples on the photo that show the two colours
+    // the players of the kill log, then the samples on the photo that show the two colours
+    killers: { allies: 'Blue player', enemies: 'Red player' } satisfies Readonly<Record<HudSide, string>>,
     samples: { allies: 'Ally player', enemies: 'Enemy player' } satisfies Readonly<Record<HudSide, string>>,
     // the lines of the chat
     chat: {
@@ -107,7 +112,7 @@ export const TEXT = {
         target: 'Mark',
         stripes: 'Stripes',
         glow: 'Shade',
-    } as Readonly<Record<string, string>>,
+    },
     seeThrough: 'How solid this colour is: 0% is see-through',
     signs: { key: 'Key sign', count: 'Number' } satisfies Readonly<Record<HudSignName, string>>,
     back: "Back to the game's",
@@ -119,10 +124,7 @@ export const TEXT = {
     toAll: 'Use this one for all of them',
     // (Scorpion has Striker's own mark in the game: three letters of each, the owner's wish, 2026-12-29. The game's code still says terminator
     // for Juggernaut)
-    turrets: {
-        EN: { striker: 'Str & Sco', gauss: 'Gauss', terminator: 'Juggernaut' },
-        RU: { striker: 'Стр и Ско', gauss: 'Гаусс', terminator: 'Джаггернаут' },
-    } as Readonly<Record<KaspLanguageCode, Readonly<Record<string, string>>>>,
+    turrets: { striker: 'Str & Sco', gauss: 'Gauss', terminator: 'Juggernaut' },
     designs: {
         corners: 'Corners',
         sight: 'Round sight',
@@ -138,7 +140,7 @@ export const TEXT = {
         cut: 'Cut corners',
         dials: 'Round dials',
         fans: 'Filled fans',
-    } as Readonly<Record<string, string>>,
+    },
 
     // under the controls of these parts
     notes: {
@@ -172,7 +174,7 @@ export const TEXT = {
         lock: "It shows only when you play with Striker, Scorpion, Gauss or Juggernaut, while they lock on an enemy. The game keeps it on that enemy, so you can change its size but not its place. Pick the turret, then its mark: Striker and Scorpion have the same one in the game, so they share it here too. The size and the colours are the same for all of them. The thin white line in the game's own mark of Gauss stays white.",
         alert: 'Four samples: Striker, Gauss, Juggernaut and Scorpion. In battle there is one for each enemy whose turret is locking on you, and its frame blinks when the lock is complete. On the left of the screen the row grows to the right, on the right to the left. With it off you still hear its sound.',
         destroy: 'They show only while your tank destroys itself. They are always as wide as the screen: the size changes how high they are, and they have no other place. On the tab with everything they are faint until you pick them.',
-    } as Readonly<Partial<Record<HudPartName, string>>>,
+    } satisfies Readonly<Partial<Record<HudPartName, string>>>,
     // ... and of a whole row
     rowNotes: {
         score: `${BAR} Without one it puts the scores beside the clock. Once you move the row or change its size it does not. In Control Points the letters of the points go along.`,
@@ -180,7 +182,7 @@ export const TEXT = {
         left: 'In battle this row closes up when you do not have one of these buttons. Once you move the row or change its size it does not: a button you do not have leaves an empty place.',
         screen: KEYS,
         rates: RATE,
-    } as Readonly<Partial<Record<HudRowName, string>>>,
+    } satisfies Readonly<Partial<Record<HudRowName, string>>>,
 
     groups: { you: 'Rank and XP', rates: 'FPS and ping', screen: 'Screen buttons', radar: 'Radar and kill log', tank: 'Your tank', score: 'Score and time', left: 'Left buttons', overdrive: 'Round button', supplies: 'Supplies', chat: 'Chat and messages', aim: 'Aiming', alarm: 'Warnings' } satisfies Readonly<Record<HudGroupName, string>>,
     parts: {
@@ -236,3 +238,237 @@ export const TEXT = {
         'bottom-right': 'Bottom right',
     } satisfies Readonly<Record<HudPoint, string>>,
 };
+
+const ROW_RU = 'В бою ряд смыкается, если какой-то из этих кнопок у вас нет. Кнопка, которую вы передвинули, остаётся на своём месте.';
+const BAR_RU = 'Игра показывает эти две шкалы только в бою с лимитом очков.';
+const SCORE_RU = 'В бою без лимита очков игра ставит счёт рядом со временем. Если вы передвинули его или изменили размер, он останется там, куда вы его поставили. В режиме «Каждый за себя» это ваш счёт и лучший счёт боя. В «Контроле точек» буквы точек, которые держит команда, стоят рядом с её счётом и двигаются вместе с ним: оставьте для них место.';
+const CENTRED_RU = 'С настройкой игры «Боевой интерфейс в центре экрана»';
+const KEYS_RU = 'Если убрать кнопку, её клавиша продолжит работать. Клавиша в скобках видна, только если это включено в настройках игры.';
+const RATE_RU = 'Это видно, только если включено в настройках игры. Игра сама красит число в зелёный, жёлтый или красный, поэтому выбрать цвет здесь нельзя.';
+
+// The same lines in Russian: one that is missing does not build.
+const RU: typeof EN = {
+    title: 'Боевой интерфейс',
+    photos: 'Фото боя',
+    photoNames: { sunny: 'Солнечно', snow: 'Снег', city: 'Город', night: 'Ночь', 'night-2': 'Ночь 2' },
+    list: 'Список элементов',
+    tabs: {
+        all: 'Всё',
+        score: 'Счёт и радар',
+        corners: 'Верхние углы',
+        tank: 'Ваш танк',
+        buttons: 'Кнопки',
+        chat: 'Чат и сообщения',
+        moments: 'По ситуации',
+        teams: 'Цвета команд',
+    },
+    undo: 'Отменить',
+    redo: 'Вернуть',
+    reset: 'Сбросить всё',
+    save: 'Сохранить',
+    saved: 'Сохранено. В бою вы увидите это после следующей загрузки игры.',
+    refused: 'Браузер не дал сохранить изменения. Они никуда не делись: попробуйте ещё раз.',
+    restart: 'Перезагрузить сейчас',
+    close: 'Закрыть',
+    drop: 'Закрыть без сохранения',
+
+    looks: {
+        open: 'Наборы',
+        ready: 'Готовые наборы',
+        own: 'Мои наборы',
+        note: 'Нажмите на набор, и он появится на фото; «Отменить» вернёт всё как было. В бою вы увидите его после сохранения. Готовый набор оставляет ваши цвета команд, а в вашем наборе они свои.',
+        names: { clean: 'Чистый экран', close: 'Ближе к танку', big: 'Крупный', neon: 'Неон' },
+        lines: {
+            clean: 'Без звания, никнейма, опыта, кнопок справа вверху и значков клавиш: сами клавиши продолжают работать. Радар стоит в углу. Радар, лог битвы, FPS и пинг немного прозрачные.',
+            close: 'Кнопки и овердрайв стоят по обе стороны от двух ваших полос. На месте кнопки, которой у вас нет, будет пусто.',
+            big: 'Кнопки, овердрайв и радар — 140%, две ваши полосы — 130%. На месте кнопки, которой у вас нет, будет пусто. Если «Размер боевого интерфейса» в настройках игры почти на максимуме, некоторые элементы соприкасаются.',
+            neon: 'Розовый и фиолетовый, всё стоит там же, где в игре. Картинки припасов и предупреждений цвет не меняют.',
+        },
+        mine: 'Мой набор',
+        empty: 'пусто',
+        save: 'Сохранить сюда',
+        again: 'Перезаписать',
+        away: 'Удалить',
+        overwrite: 'Перезаписать?',
+        remove: 'Удалить?',
+        yes: 'Да',
+        no: 'Нет',
+    },
+
+    sides: { allies: 'Союзники', enemies: 'Противники' },
+    teamsNote: 'В выбранный цвет красится всё, что относится к этой стороне в бою. На фото всё это видно: счёт, его шкалы и значки, лог битвы, радар, чат, сообщения, никнеймы и полосы здоровья над танками и значки над картой: базы, флаги, мячи и точки.',
+    drawnNote: 'На очень светлом или очень тёмном цвете рисунок значка становится тёмным или белым, чтобы его всегда было видно.',
+    killers: { allies: 'Синий игрок', enemies: 'Красный игрок' },
+    samples: { allies: 'Союзник', enemies: 'Противник' },
+    chat: {
+        shot: 'хороший выстрел',
+        thanks: 'спасибо!',
+        game: 'Сообщение от самой игры',
+        close: 'чуть не слился',
+        flag: 'кто возьмёт флаг?',
+        team: 'прикройте, мяч у меня',
+        emoji: '\u{1F600}',
+        end: 'хорошо сыграли',
+    },
+    typing: { to: 'Команде:', words: 'прикройте меня' },
+    news: { allies: 'Союзник взял флаг', enemies: 'Противник взял флаг' },
+
+    one: 'Только этот',
+    whole: 'Весь ряд',
+    onOff: 'Вкл. или выкл.',
+    size: 'Размер',
+    solid: 'Плотность',
+    spots: 'Прижать к краю или к углу',
+    colours: {
+        fill: 'Полоса',
+        rest: 'Пустая часть',
+        key: 'Фон',
+        letter: 'Буква',
+        count: 'Цвет',
+        wait: 'Обратный отсчёт',
+        ring: 'Кольцо',
+        harm: 'Вредный эффект',
+        percent: 'Проценты',
+        icon: 'Картинка',
+        ground: 'Фон',
+        text: 'Текст',
+        mark: 'Значки оружия',
+        next: 'Следующее звание',
+        system: 'Сообщения игры',
+        angle: 'Угол',
+        power: 'Мощность',
+        target: 'Метка',
+        stripes: 'Полосы',
+        glow: 'Затемнение',
+    },
+    seeThrough: 'Плотность этого цвета: 0% — полностью прозрачный',
+    signs: { key: 'Значок клавиши', count: 'Количество' },
+    back: 'Вернуть как в игре',
+    showOrHide: 'Показать или скрыть',
+
+    design: 'Дизайн',
+    games: 'Как в игре',
+    toAll: 'Поставить такой же всем',
+    turrets: { striker: 'Стр и Ско', gauss: 'Гаусс', terminator: 'Джаггернаут' },
+    designs: {
+        corners: 'Уголки',
+        sight: 'Круглый прицел',
+        arrows: 'Стрелки',
+        diamond: 'Ромб',
+        brackets: 'Скобки по бокам',
+        cross: 'Крест с засечками',
+        claws: 'Три когтя',
+        rings: 'Разорванные кольца',
+        round: 'Вокруг прицела',
+        bars: 'Прямые шкалы',
+        lines: 'Линии под прицелом',
+        cut: 'Срезанные углы',
+        dials: 'Круглые шкалы',
+        fans: 'Сплошные веера',
+    },
+
+    notes: {
+        health: `${CENTRED_RU} эта полоса следует за вашим танком: её размер меняется и там, а место — нет.`,
+        reload: `${CENTRED_RU} эта полоса следует за вашим танком: её размер меняется и там, а место — нет.`,
+        effects: `Это три примера: в бою длина ряда зависит от того, сколько на вас эффектов. В левой части экрана ряд растёт вправо, в правой — влево. ${CENTRED_RU} эффекты следуют за вашим танком: их размер меняется и там, а место — нет.`,
+        nuclear: ROW_RU,
+        grenade: `${ROW_RU} Пока вы везёте флаг или мяч, на месте гранаты стоит его кнопка.`,
+        turret: ROW_RU,
+        hull: ROW_RU,
+        emoji: `${ROW_RU} Эту кнопку видно, только если в настройках игры включены эмоции.`,
+        scoreBlue: SCORE_RU,
+        barBlue: BAR_RU,
+        barRed: BAR_RU,
+        scoreRed: SCORE_RU,
+        clock: 'В «Контроле точек» буквы свободных точек стоят под временем и двигаются вместе с ним.',
+        rank: 'Ваше звание сейчас. Это картинка игры, в ней много цветов, поэтому выбрать цвет здесь нельзя.',
+        name: 'Если нажать на него в бою, откроется его меню, куда бы вы его ни поставили.',
+        xpBar: 'Заполнена она для примера. Пока вы её не передвинули и не изменили размер, с длинным никнеймом она становится длиннее.',
+        log: 'В левой части экрана его строки начинаются слева, а посередине экрана стоят по центру. В бою строка появляется с каждым убийством и сама исчезает.',
+        fullscreen: KEYS_RU,
+        pause: KEYS_RU,
+        table: KEYS_RU,
+        fps: RATE_RU,
+        ping: RATE_RU,
+        chatBox: 'Его видно, только пока вы пишете. Когда вы пишете команде, рамка цвета команды, а когда всем — белая. Убрать его нельзя: вы не увидите, что пишете.',
+        news: 'Это два примера: в бою сообщение появляется, когда что-то произошло, например взяли флаг, и само исчезает. Сообщения стоят слева, по центру или справа, смотря куда вы их поставите. Внизу экрана новые появляются над старыми.',
+        chat: 'Это примеры: в бою новая строка появляется внизу, а старые сами исчезают. Никнеймы и сообщения своей команде цвета команд. Строки всегда начинаются у левого края чата.',
+        fund: 'Его видно только в PRO-битве с фондом. Две маленькие картинки здесь нарисовали мы, поэтому в бою он может быть чуть шире или уже.',
+        magnum: 'Их видно, только когда вы играете с Магнумом: слева — насколько высоко поднят ствол, справа — какой мощности будет выстрел. Числа здесь для примера. У каждого дизайна своё место вокруг прицела, а если вы его передвинули, он останется там, куда вы его поставили.',
+        lock: 'Её видно, только когда вы играете со Страйкером, Скорпионом, Гауссом или Джаггернаутом и захватываете цель. Игра держит метку на противнике, поэтому изменить можно её размер, но не место. Выберите пушку, а потом её метку: у Страйкера и Скорпиона метка в игре одна и та же, поэтому и здесь она у них общая. Размер и цвета у всех одинаковые. Тонкая белая линия в игровой метке Гаусса остаётся белой.',
+        alert: 'Это четыре примера: Страйкер, Гаусс, Джаггернаут и Скорпион. В бою здесь по значку на каждого противника, который вас захватывает, а когда захват завершён, рамка значка мигает. В левой части экрана ряд растёт вправо, в правой — влево. Если его убрать, звук предупреждения останется.',
+        destroy: 'Эти полосы видно, только пока ваш танк самоуничтожается. Они всегда во всю ширину экрана: размер меняет их высоту, а передвинуть их нельзя. На вкладке «Всё» они бледные, пока вы их не выберете.',
+    },
+    rowNotes: {
+        score: `${BAR_RU} Без лимита она ставит счёт рядом со временем, но если вы передвинули ряд или изменили его размер, всё остаётся на своих местах. В «Контроле точек» буквы точек двигаются вместе с рядом.`,
+        tank: `${CENTRED_RU} эти три элемента следуют за вашим танком: их размер меняется и там, а место — нет.`,
+        left: 'В бою ряд смыкается, если какой-то из этих кнопок у вас нет. Если вы передвинули ряд или изменили его размер, он больше не смыкается: на месте такой кнопки будет пусто.',
+        screen: KEYS_RU,
+        rates: RATE_RU,
+    },
+
+    groups: { you: 'Звание и опыт', rates: 'FPS и пинг', screen: 'Кнопки в углу', radar: 'Радар и лог битвы', tank: 'Ваш танк', score: 'Счёт и время', left: 'Кнопки слева', overdrive: 'Круглая кнопка', supplies: 'Припасы', chat: 'Чат и сообщения', aim: 'Прицеливание', alarm: 'Предупреждения' },
+    parts: {
+        radar: 'Радар',
+        health: 'Полоса здоровья',
+        repair: 'Ремкомплект',
+        armour: 'Повышенная защита',
+        damage: 'Повышенный урон',
+        speed: 'Ускорение',
+        mine: 'Мина',
+        gold: 'Золотой ящик',
+        nuclear: 'Ядерная энергия',
+        grenade: 'Граната',
+        turret: 'Устройство пушки',
+        hull: 'Устройство корпуса',
+        emoji: 'Кнопка эмоций',
+        overdrive: 'Овердрайв',
+        scoreBlue: 'Счёт синих',
+        barBlue: 'Шкала синих',
+        clock: 'Время боя',
+        barRed: 'Шкала красных',
+        scoreRed: 'Счёт красных',
+        log: 'Лог битвы',
+        reload: 'Полоса перезарядки',
+        effects: 'Активные эффекты',
+        rank: 'Звание',
+        name: 'Ваш никнейм',
+        xpBar: 'Полоса опыта',
+        xpText: 'Очки опыта',
+        fullscreen: 'Полный экран',
+        pause: 'Кнопка меню',
+        table: 'Кнопка таблицы боя',
+        fps: 'FPS',
+        ping: 'Пинг',
+        chatBox: 'Поле ввода чата',
+        news: 'Сообщения о бое',
+        chat: 'Сообщения чата',
+        fund: 'Фонд битвы',
+        magnum: 'Шкалы Магнума',
+        lock: 'Метка захвата',
+        alert: 'Сигнал о захвате',
+        destroy: 'Самоуничтожение',
+    },
+    points: {
+        'top-left': 'Слева вверху',
+        top: 'Вверху',
+        'top-right': 'Справа вверху',
+        left: 'Слева',
+        middle: 'По центру',
+        right: 'Справа',
+        'bottom-left': 'Слева внизу',
+        bottom: 'Внизу',
+        'bottom-right': 'Справа внизу',
+    },
+};
+
+// What the page's files read: some lines are asked for by a name that may have none.
+interface HudTexts extends Omit<typeof EN, 'colours' | 'turrets' | 'designs' | 'notes' | 'rowNotes'> {
+    readonly colours: Readonly<Record<string, string>>;
+    readonly turrets: Readonly<Record<string, string>>;
+    readonly designs: Readonly<Record<string, string>>;
+    readonly notes: Readonly<Partial<Record<HudPartName, string>>>;
+    readonly rowNotes: Readonly<Partial<Record<HudRowName, string>>>;
+}
+const TEXTS: Readonly<Record<KaspLanguageCode, HudTexts>> = { EN, RU };
+export const texts = (): HudTexts => TEXTS[window.__kaspPage?.language() ?? 'EN'];

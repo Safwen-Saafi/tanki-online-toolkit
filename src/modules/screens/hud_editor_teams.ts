@@ -8,7 +8,7 @@ import type { KaspBox } from '../core/box';
 import { hudButton } from './hud_editor_card';
 import { withColour, withPart } from './hud_editor_sums';
 import type { HudDraft } from './hud_editor_sums';
-import { TEXT } from './hud_editor_texts';
+import { texts } from './hud_editor_texts';
 
 export interface HudTeams {
     readonly box: HTMLElement;
@@ -29,16 +29,16 @@ export function hudTeams(feature: KaspBox, now: () => HudDraft | null, change: (
         });
         feature.onElement(made, 'change', released);
         const row = element('label', '');
-        row.append(made, element('span', '', TEXT.sides[side]));
+        row.append(made, element('span', '', texts().sides[side]));
         return { side, made, row };
     });
     const both = element('div', 'kasp-hud-sides');
     both.append(...rows.map(({ row }) => row));
-    const back = hudButton(feature, 'kasp-hud-small', TEXT.back, () => {
+    const back = hudButton(feature, 'kasp-hud-small', texts().back, () => {
         const draft = now();
         if (draft !== null) change(withPart(draft, 'teams', { colours: undefined }));
     });
-    box.append(both, element('p', '', TEXT.teamsNote), element('p', '', TEXT.drawnNote), back);
+    box.append(both, element('p', '', texts().teamsNote), element('p', '', texts().drawnNote), back);
     return {
         box,
         show: (draft) => {

@@ -224,6 +224,19 @@ html[data-kasp-hud-editor] #modal-root {
     min-width: 12em;
 }
 
+/* a few Russian words are longer than the room the English ones have (52g, measured with the game's own font) */
+.kasp-hud-page[lang="ru"] .kasp-hud-close {
+    min-width: 14.2em;
+}
+
+.kasp-hud-page[lang="ru"] .kasp-hud-slide {
+    grid-template-columns: 5.4em 1fr 3.4em;
+}
+
+.kasp-hud-page[lang="ru"] .kasp-hud-look {
+    width: 16.2em;
+}
+
 /* a long card or list on a low window: the page's wheel lets it scroll (hud_editor.ts) */
 .kasp-hud-scroll {
     overflow-y: auto;

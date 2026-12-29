@@ -13,7 +13,7 @@ import { GAME_CLASS, dot } from '../../game_classes';
 import { HUD_PARTS } from '../../hud_choices';
 import type { HudPartName, HudSide } from '../../hud_choices';
 import { HUD_PAGE_COLOURS } from '../../hud_page';
-import { TEXT } from './hud_editor_texts';
+import { texts } from './hud_editor_texts';
 
 const GROUND = '#1a1a1a80';
 const SIGN = { key: '#ffffff', letter: '#000000' };
@@ -117,7 +117,7 @@ const [BLUE, RED] = ['kasp-hud-blue', 'kasp-hud-red'];
 // a line of the kill log: who, with what (an icon of the page's own small sheet), whom
 function kill(team: string, weapon: number, other: string): HTMLElement {
     const made = element('div', 'kasp-hud-kill');
-    const player = (side: string): HTMLElement => element('b', side, side === BLUE ? 'Blue player' : 'Red player');
+    const player = (side: string): HTMLElement => element('b', side, texts().killers[side === BLUE ? 'allies' : 'enemies']);
     const icon = element('div', 'kasp-hud-weapon');
     icon.style.setProperty('--kasp-hud-cell', String(weapon));
     made.append(player(team), icon, player(other));
@@ -153,7 +153,7 @@ function rank(): HTMLElement {
     return holding('', made);
 }
 // A text in one piece, as wide as it is: hud_editor.ts measures it.
-const name = (): HTMLElement => holding('', element('span', '', document.querySelector(dot(GAME_CLASS.progress))?.firstElementChild?.textContent?.trim() || TEXT.parts.name));
+const name = (): HTMLElement => holding('', element('span', '', document.querySelector(dot(GAME_CLASS.progress))?.firstElementChild?.textContent?.trim() || texts().parts.name));
 // the numbers with their sign: what the player has, and after the slash what the next rank needs
 function numbers(): HTMLElement {
     const theirs = document.querySelector(`${dot(GAME_CLASS.xpText)} ${dot(GAME_CLASS.xpValue)}`)?.textContent ?? '';
@@ -170,24 +170,24 @@ const rate = (words: string, number: string): HTMLElement => holding('kasp-hud-r
 
 // the box one types in, as it is when he types to his team: the round button that changes to whom, to whom, his words
 function typing(): HTMLElement {
-    const made = holding(`kasp-hud-typing ${BLUE}`, element('i', ''), element('b', '', TEXT.typing.to), element('b', '', TEXT.typing.words));
+    const made = holding(`kasp-hud-typing ${BLUE}`, element('i', ''), element('b', '', texts().typing.to), element('b', '', texts().typing.words));
     // ... and beside it the button of the chat's history
     return holding('', made, element('i', ''));
 }
 // the battle messages: one of each side, in one piece that is as wide as they are (hud_editor.ts measures it)
 function news(): HTMLElement {
     const lines = element('span', '');
-    lines.append(element('b', BLUE, TEXT.news.allies), element('b', RED, TEXT.news.enemies));
+    lines.append(element('b', BLUE, texts().news.allies), element('b', RED, texts().news.enemies));
     return holding('', lines);
 }
 
 // A line of the chat: the name in its side's colour, with what is said to the team, then what is said to all.
 const line = (side: string, toTeam: string, ...toAll: readonly HTMLElement[]): HTMLElement =>
-    holding(side, element('b', '', `${TEXT.samples[side === BLUE ? 'allies' : 'enemies']}: ${toTeam}`), ...toAll);
+    holding(side, element('b', '', `${texts().samples[side === BLUE ? 'allies' : 'enemies']}: ${toTeam}`), ...toAll);
 const said = (side: string, words: string): HTMLElement => line(side, '', element('span', '', words));
 // as many as the game shows at most, one of each kind among them: a line of the game's own, one to the team, and an emoji
 function chat(): HTMLElement {
-    const { shot, thanks, game, close, flag, team, emoji, end } = TEXT.chat;
+    const { shot, thanks, game, close, flag, team, emoji, end } = texts().chat;
     return holding(
         '',
         said(RED, shot),
@@ -289,7 +289,7 @@ export function drawScene(): HTMLElement {
     const made = holding(
         'kasp-hud-scene',
         ...SIGNS.map(([side, sign, x, y]) => hung(mapSign(side, sign), x, y)),
-        ...NAMES.map(([side, x, y]) => hung(holding(`kasp-hud-who ${LOOKS[side]}`, element('b', '', TEXT.samples[side]), element('i', '')), x, y)),
+        ...NAMES.map(([side, x, y]) => hung(holding(`kasp-hud-who ${LOOKS[side]}`, element('b', '', texts().samples[side]), element('i', '')), x, y)),
     );
     // (samples, with nothing to press)
     made.setAttribute('aria-hidden', 'true');

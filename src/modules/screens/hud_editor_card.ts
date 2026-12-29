@@ -12,7 +12,7 @@ import { hudDesigns } from './hud_editor_designs';
 import { GAME_COLOURS } from './hud_editor_drawings';
 import { LEAST_SIZE, MOST_SIZE, membersOf, namesOf, nudgedPlaces, rowOf, seenOf, sizeOf, sizedPlaces, solidColour, solidOf, spotPlaces, withColour, withDesign, withPart, withPlaces, withSign } from './hud_editor_sums';
 import type { HudDraft, HudMember, HudPick, HudStage } from './hud_editor_sums';
-import { TEXT } from './hud_editor_texts';
+import { texts } from './hud_editor_texts';
 
 export interface HudCard {
     readonly box: HTMLElement;
@@ -52,7 +52,7 @@ export const HELD = 'kasp-hud-held';
 // the name of what is picked
 export function pickedWords({ name, whole }: HudPick): string {
     const row = whole ? rowOf(name) : null;
-    return row === null ? TEXT.parts[name] : TEXT.groups[row];
+    return row === null ? texts().parts[name] : texts().groups[row];
 }
 
 export function hudButton(feature: KaspBox, className: string, words: string, press: () => void): HTMLButtonElement {
@@ -136,7 +136,7 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
         const row = element('div', 'kasp-hud-head');
         const title = element('b', '', words);
         const onOff = hudButton(feature, 'kasp-hud-switch', '', () => ask(next));
-        onOff.title = TEXT.onOff;
+        onOff.title = texts().onOff;
         onOff.setAttribute('role', 'switch');
         row.append(title, onOff);
         return { row, title, onOff, set: (on) => onOff.setAttribute('aria-checked', String(on)) };
@@ -147,8 +147,8 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
         const having = ({ names }: Shown): readonly HudPartName[] => names.filter((name) => signsOf(name).includes(sign));
         const shows = (shown: Shown): boolean => having(shown).some((name) => shown.draft.choices.get(name)?.signs?.[sign]?.off !== true);
         const block = element('div', 'kasp-hud-block');
-        const top = headOf(TEXT.signs[sign], (shown) => withSign(shown.draft, shown.names, sign, { off: shows(shown) ? true : undefined }, shown.stage));
-        const pull = slider(TEXT.size, LEAST_SIZE, MOST_SIZE, (value, { names, draft, stage }) => withSign(draft, names, sign, { size: value === 100 ? undefined : value }, stage));
+        const top = headOf(texts().signs[sign], (shown) => withSign(shown.draft, shown.names, sign, { off: shows(shown) ? true : undefined }, shown.stage));
+        const pull = slider(texts().size, LEAST_SIZE, MOST_SIZE, (value, { names, draft, stage }) => withSign(draft, names, sign, { size: value === 100 ? undefined : value }, stage));
         const own = element('div', 'kasp-hud-colours');
         const rest = element('div', 'kasp-hud-rest');
         rest.append(pull.row, own);
@@ -172,21 +172,21 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
     const two = element('div', 'kasp-hud-two');
     two.setAttribute('role', 'radiogroup');
     const choose = [false, true].map((whole) => {
-        const made = hudButton(feature, '', whole ? TEXT.whole : TEXT.one, () => setWhole(whole));
+        const made = hudButton(feature, '', whole ? texts().whole : texts().one, () => setWhole(whole));
         made.setAttribute('role', 'radio');
         two.append(made);
         return { whole, made };
     });
 
-    const size = slider(TEXT.size, LEAST_SIZE, MOST_SIZE, (value, { names, parts, draft, stage }) => withPlaces(draft, names, sizedPlaces(parts, value, stage), stage));
-    const solid = slider(TEXT.solid, LEAST_SOLID, 100, (value, { names, draft }) => withEach(draft, names, { solid: value === 100 ? undefined : value }));
+    const size = slider(texts().size, LEAST_SIZE, MOST_SIZE, (value, { names, parts, draft, stage }) => withPlaces(draft, names, sizedPlaces(parts, value, stage), stage));
+    const solid = slider(texts().solid, LEAST_SOLID, 100, (value, { names, draft }) => withEach(draft, names, { solid: value === 100 ? undefined : value }));
 
     const spots = element('div', 'kasp-hud-spots');
-    spots.title = TEXT.spots;
+    spots.title = texts().spots;
     for (const point of Object.keys(HUD_POINTS) as HudPoint[]) {
         const spot = hudButton(feature, '', '', () => ask(({ names, parts, draft, stage }) => withPlaces(draft, names, spotPlaces(parts, point, stage), stage)));
-        spot.title = TEXT.points[point];
-        spot.setAttribute('aria-label', TEXT.points[point]);
+        spot.title = texts().points[point];
+        spot.setAttribute('aria-label', texts().points[point]);
         spots.append(spot);
     }
     const sides = [side('X', 'x'), side('Y', 'y')];
@@ -205,9 +205,9 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
     const blocks = [signBlock('key'), signBlock('count')];
     const signs = element('div', 'kasp-hud-signs');
     // the way to the two colours that are on more than this part
-    const teams = hudButton(feature, 'kasp-hud-small', TEXT.tabs.teams, openTeams);
+    const teams = hudButton(feature, 'kasp-hud-small', texts().tabs.teams, openTeams);
     const note = element('p', '');
-    const back = hudButton(feature, 'kasp-hud-small', TEXT.back, () => ask(({ names, draft }) => withEach(draft, names, { place: undefined, solid: undefined, off: undefined, signs: undefined, colours: undefined, designs: undefined })));
+    const back = hudButton(feature, 'kasp-hud-small', texts().back, () => ask(({ names, draft }) => withEach(draft, names, { place: undefined, solid: undefined, off: undefined, signs: undefined, colours: undefined, designs: undefined })));
     box.append(head.row, two, designs.box, size.row, solid.row, place, note, colours, teams, signs, back);
 
     // the colour boxes and the blocks of the signs, made when something else is picked
@@ -230,10 +230,10 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
             feature.onElement(made, 'input', () => ask(({ draft }) => next(draft, (had) => solidColour(made.value, solidOf(had))), made));
             feature.onElement(made, 'change', released);
             const { pulled, says, set } = percent(0, 100, (value, { draft }) => next(draft, (had) => solidColour(had, value)));
-            pulled.title = TEXT.seeThrough;
-            pulled.setAttribute('aria-label', `${TEXT.colours[colour]}: ${TEXT.seeThrough}`);
+            pulled.title = texts().seeThrough;
+            pulled.setAttribute('aria-label', `${texts().colours[colour]}: ${texts().seeThrough}`);
             const label = element('label', '');
-            label.append(made, element('span', '', TEXT.colours[colour]));
+            label.append(made, element('span', '', texts().colours[colour]));
             const row = element('div', 'kasp-hud-colour');
             row.dataset['colour'] = colour;
             row.append(label, pulled, says);
@@ -270,7 +270,7 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
         now = { names, parts, draft, stage };
         const row = rowOf(pick.name);
         const ofRow = pick.whole ? row : null;
-        if (names.join() !== ofNames) makeFor(names, ofRow === null ? TEXT.notes[pick.name] : TEXT.rowNotes[ofRow]);
+        if (names.join() !== ofNames) makeFor(names, ofRow === null ? texts().notes[pick.name] : texts().rowNotes[ofRow]);
         two.hidden = row === null;
         designs.show(pick.name, draft.choices, turret);
         teams.hidden = !names.some((name) => SHOWS_SIDES.has(name));
