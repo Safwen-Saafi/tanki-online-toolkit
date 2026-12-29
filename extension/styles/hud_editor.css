@@ -1132,7 +1132,8 @@ html[data-kasp-hud-editor] #modal-root {
 }
 
 /* a ring that fills up from its top: the overdrive's empty part has a colour of its own, the nuclear charge's is not drawn */
-.kasp-hud-ring {
+.kasp-hud-ring,
+.kasp-hud-points b::before {
     border-radius: 50%;
     mask: radial-gradient(closest-side, transparent calc(100% - var(--kasp-hud-thick) * var(--kasp-hud-px)), #000 calc(100% - var(--kasp-hud-thick) * var(--kasp-hud-px) + 0.5px));
 }
@@ -1225,6 +1226,7 @@ html[data-kasp-hud-editor] #modal-root {
     --kasp-hud-on-dark: var(--kasp-hud-allies-dark);
     --kasp-hud-words: var(--kasp-hud-allies-words);
     --kasp-hud-frame: var(--kasp-hud-allies-frame);
+    --kasp-hud-taken: var(--kasp-hud-allies-taken);
 }
 
 .kasp-hud-red {
@@ -1233,6 +1235,7 @@ html[data-kasp-hud-editor] #modal-root {
     --kasp-hud-on-dark: var(--kasp-hud-enemies-dark);
     --kasp-hud-words: var(--kasp-hud-enemies-words);
     --kasp-hud-frame: var(--kasp-hud-enemies-frame);
+    --kasp-hud-taken: var(--kasp-hud-enemies-taken);
 }
 
 :is(.kasp-hud-score, .kasp-hud-bar) {
@@ -1264,6 +1267,48 @@ html[data-kasp-hud-editor] #modal-root {
 
 .kasp-hud-score.kasp-hud-red span {
     inset: 0 calc(12 * var(--kasp-hud-px)) 0 0;
+}
+
+/* the points of Control Points, each 24: a letter on a round of 16 in its side's colour, white for a free one, and a ring round that. Those of
+   a side are 6 from its score, the free ones 4 under the clock. */
+.kasp-hud-points {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 6 * var(--kasp-hud-px));
+    display: flex;
+}
+
+.kasp-hud-red .kasp-hud-points {
+    right: auto;
+    left: calc(100% + 6 * var(--kasp-hud-px));
+}
+
+.kasp-hud-clock .kasp-hud-points {
+    --kasp-hud-team: #ffffff;
+    --kasp-hud-on-dark: #001926;
+    top: calc(100% + 4 * var(--kasp-hud-px));
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.kasp-hud-points b {
+    position: relative;
+    flex: none;
+    width: calc(24 * var(--kasp-hud-px));
+    height: calc(24 * var(--kasp-hud-px));
+    background: radial-gradient(circle, var(--kasp-hud-team) calc(8 * var(--kasp-hud-px)), transparent calc(8 * var(--kasp-hud-px) + 0.5px));
+    color: var(--kasp-hud-on-dark);
+    font: normal calc(12 * var(--kasp-hud-px)) / calc(24 * var(--kasp-hud-px)) BaseFontBold, FallbackFontBold, sans-serif;
+    text-align: center;
+}
+
+.kasp-hud-points b::before {
+    --kasp-hud-thick: 3;
+    content: '';
+    position: absolute;
+    inset: calc(1 * var(--kasp-hud-px));
+    background: conic-gradient(var(--kasp-hud-taken) var(--kasp-hud-left), transparent 0);
 }
 
 .kasp-hud-bar i {

@@ -1,6 +1,9 @@
 // Where the game puts the score on the battle screen (build-plan 52d): one class for every mode, with a half on each side of the clock.
 // A half and the clock put their pictures there one by one, once, when the battle starts. One call of ours before that hands the parts
 // the player changed to the engine (src/hud_parts.ts); the game's own code there stays as it is.
+// With them go the signs of the points (52f), a letter with a ring round it: in Control Points one row beside each half with the points
+// its side holds, and one under the clock with the free ones; a mode with one point at a time has only that last row. The game makes a
+// sign for each of the eight letters of each row before the score itself, and shows the ones it needs.
 import type { KaspEdit } from './patch_edits';
 import { findShape } from './patch_search';
 import type { HudPartName } from './hud_choices';
@@ -55,6 +58,39 @@ export function patchHudScore(code: string, changed: ReadonlySet<HudPartName>, w
         if (time === null || count === null) return skip('the clock');
         pictures.set('clock', [time.names['minutes'], time.names['seconds'], count.names['number']].map((one) => `this.${clock}.${one}`));
     }
-    const calls = parts.map((name) => `window.__kaspHud.score("${name}",[${pictures.get(name)?.join() ?? ''}]);`);
-    return [{ at: score.at + score.text.indexOf('{') + 1, length: 0, text: calls.join('') }];
+    // (nothing goes along with a bar)
+    const withSigns = parts.some((name) => name !== 'barBlue' && name !== 'barRed');
+    const signs = withSigns ? pointSigns(code, score.names) : null;
+    if (withSigns && signs === null) warn("could not find the signs of the points in this bundle, they stay at the game's place");
+    const calls = parts.map((name) => {
+        const row = signs?.rows[name];
+        return `window.__kaspHud.score("${name}",[${pictures.get(name)?.join() ?? ''}]${row === undefined ? '' : `,kaspSigns(${row})`});`;
+    });
+    return [{ at: score.at + score.text.indexOf('{') + 1, length: 0, text: (signs?.list ?? '') + calls.join('') }];
+}
+
+// The points' signs, by the names of the score's class: `list` makes a function that gives all of a row's, which the game keeps by their
+// letters, and `rows` is the row that goes with each part, nothing in a mode without points. Null when this build has other code there.
+//     y$(HGn).m4q=function(t,n){y$(KGn).m4q.call(this,t,n),this.o1hm_1.m4q(this.n1hk_1.c1hq_1,n),this.p1hm_1.m4q(this.o1hk_1.c1hq_1,n),this.q1hm_1.m4q(this.p1hk_1.p1hq(),n)}
+function pointSigns(code: string, known: Readonly<Record<string, string>>): { readonly list: string; readonly rows: Readonly<Partial<Record<HudPartName, string>>> } | null {
+    const start = '=function(t,n){«proto»(«score»).«lay».call(this,t,n),';
+    const free = '.«lay»(this.«clock».«under»(),n)}';
+    const three = findShape(
+        code,
+        `«proto»(«points»).«lay»${start}this.«blue».«lay»(this.«left».«beside»,n),this.«red».«lay»(this.«right».«beside»,n),this.«free»${free}`,
+        known
+    );
+    const one = three === null ? null : findShape(code, `«proto»(«point»).«lay»${start}this.«only»${free}`, { ...known, lay: three.names.lay, under: three.names.under });
+    const row = findShape(
+        code,
+        '«proto»(«row»).«show»=function(t){for(var n=this.«signs».«all»().«walk»();n.«more»();)n.«next»().«seen»(t)},' +
+            '«proto»(«row»).«fill»=function(t,n,i){var r=«of»(this.«signs»,new «letter»(t));r.«share»=n,r.«speed»=i}',
+        known
+    );
+    if (three === null || one === null || row === null) return null;
+    const { signs, all, walk, more, next } = row.names;
+    return {
+        list: `var kaspSigns=function(t){var n=[];if(t)for(var i=t.${signs}.${all}().${walk}();i.${more}();)n.push(i.${next}());return n};`,
+        rows: { scoreBlue: `this.${three.names.blue}`, scoreRed: `this.${three.names.red}`, clock: `this.${three.names.free}||this.${one.names.only}` },
+    };
 }

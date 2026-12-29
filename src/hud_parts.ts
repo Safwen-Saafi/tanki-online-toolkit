@@ -56,8 +56,9 @@ export interface HudParts {
     // The same for the ring round the nuclear charge, which the game makes apart from its button.
     readonly ring: (picture: Picture) => Picture;
     // The same for a part of the score, pictures that the game puts on the battle screen one by one: the first is as big as the whole
-    // part (the clock has a size of its own, see CLOCK). One that this battle does not have is passed over.
-    readonly score: (name: HudPartName, pictures: readonly (Picture | null | undefined)[]) => void;
+    // part (the clock has a size of its own, see CLOCK). One that this battle does not have is passed over. `signs`: those of the points
+    // that stand beside it or under it, which go along with it.
+    readonly score: (name: HudPartName, pictures: readonly (Picture | null | undefined)[], signs?: readonly Picture[]) => void;
     // The same for each of the active effects, which the game makes all at once when a battle starts and shows when they run: its picture
     // and the ring round it. `disc`: it has a disc over its picture in the ring's place, which keeps its colour.
     readonly effect: (icon: Picture, ring: Picture, stays: boolean, disc: boolean) => void;
@@ -308,11 +309,11 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
             return name === undefined ? picture : change(name, kind ?? null, picture, false, null);
         },
         ring: (picture) => change('nuclear', 'ring', picture, false, onButton),
-        score(name, pictures) {
+        score(name, pictures, signs = []) {
             const there = pictures.filter((one): one is Picture => one !== null && one !== undefined);
             if (name === 'clock') dress(name, (chosen) => dressTexts(there, chosen, looks));
             const [first, ...more] = there;
-            if (first !== undefined) change(name, null, first, false, name === 'clock' ? asClock : null, more);
+            if (first !== undefined) change(name, null, first, false, name === 'clock' ? asClock : null, [...more, ...signs]);
         },
         // (its solidity goes on its two pictures only: when an effect is about to end, the game reads the whole effect's and writes it on them)
         effect(icon, ring, stays, disc) {

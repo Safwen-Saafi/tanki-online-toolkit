@@ -4,7 +4,7 @@ import type { HudGroupName, HudRowName, HudTabName } from './hud_editor_sums';
 
 const ROW = 'In battle this row closes up when you do not have one of these buttons. A button you moved stays where you put it.';
 const BAR = 'The game shows the two bars only in a battle with a score limit.';
-const SCORE = 'In a battle with no score limit the game puts the scores beside the clock. One you moved or sized stays where you put it. In deathmatch they are yours and the best one.';
+const SCORE = 'In a battle with no score limit the game puts the scores beside the clock. One you moved or sized stays where you put it. In deathmatch they are yours and the best one. In Control Points the letters of the points a team holds stand beside its score and go along with it: leave room for them.';
 const CENTRED = "In the game's centred layout";
 const KEYS = "With the button off, its key goes on working. The key in brackets shows only when that is on in the game's settings.";
 const RATE = "It shows only when it is on in the game's settings. The game turns the number green, yellow or red by itself, so it has no colour here.";
@@ -96,6 +96,7 @@ export const TEXT = {
         barBlue: BAR,
         barRed: BAR,
         scoreRed: SCORE,
+        clock: 'In Control Points the letters of the free points stand under it and go along with it.',
         rank: 'Your rank now. It is a picture of the game with many colours, so it has no colour here.',
         name: 'A click on it in battle opens its menu, wherever you put it.',
         xpBar: 'How far it is filled is a sample. When it is not moved or sized, a long name makes it longer.',
@@ -112,7 +113,7 @@ export const TEXT = {
     } as Readonly<Partial<Record<HudPartName, string>>>,
     // ... and of a whole row
     rowNotes: {
-        score: `${BAR} Without one it puts the scores beside the clock. Once you move the row or change its size it does not.`,
+        score: `${BAR} Without one it puts the scores beside the clock. Once you move the row or change its size it does not. In Control Points the letters of the points go along.`,
         tank: `${CENTRED} these three follow your tank: their size works there, their place does not.`,
         left: 'In battle this row closes up when you do not have one of these buttons. Once you move the row or change its size it does not: a button you do not have leaves an empty place.',
         screen: KEYS,

@@ -403,7 +403,8 @@ test('the score: five parts where the game has them, each changed alone, or all 
         drag(part(name), 0, 0);
         assert.equal(title(), words);
         const said = card().querySelector('p');
-        assert.deepEqual([/only in a battle with a score limit/.test(said.textContent), /beside the clock/.test(said.textContent), said.hidden], [name.startsWith('bar'), name.startsWith('score'), name === 'clock'], name);
+        assert.deepEqual([/only in a battle with a score limit/.test(said.textContent), /beside the clock/.test(said.textContent), said.hidden], [name.startsWith('bar'), name.startsWith('score'), false], name);
+        assert.equal(/Control Points/.test(said.textContent), !name.startsWith('bar'), name);
         // Size, Solid, X, Y, and its one colour with how solid that is
         assert.equal(all(card(), 'input').length, 6, name);
         drag(part(name), 40, 300, { altKey: true });
@@ -1376,18 +1377,30 @@ test("the chat's messages and the battle fund: where the game has them, moved, s
     assert.deepEqual(failures, []);
 });
 
-test("the messages' words and the chat box's frame have the game's own two pairs of colours, and the player's when he picks one", () => {
+test('the points of Control Points stand on the score and under the clock, those of a side in its colour, with how much of each is taken', () => {
+    press(icon());
+    const points = (name) => all(part(name), 'b').map((one) => [one.textContent, one.style['--kasp-hud-left']]);
+    assert.deepEqual(['scoreBlue', 'barBlue', 'clock', 'barRed', 'scoreRed'].map(points), [[['A', '100%'], ['B', '60%']], [], [['D', '0%']], [], [['C', '100%']]]);
+    for (const name of ['scoreBlue', 'clock', 'scoreRed']) assert.equal(part(name).querySelector('.kasp-hud-points').parentElement, part(name));
+    // the mouse takes the part by them too
+    drag(part('scoreRed').querySelector('.kasp-hud-points').children[0], 0, 0);
+    assert.equal(title(), 'Red score');
+    assert.deepEqual(failures, []);
+});
+
+test("the messages' words, the chat box's frame and the points' rings have the game's own three pairs of colours, and the player's when he picks one", () => {
     press(icon());
     const field = veil().querySelector('.kasp-hud-field');
-    const seen = () => ['allies', 'enemies'].flatMap((side) => ['words', 'frame'].map((what) => field.style[`--kasp-hud-${side}-${what}`]));
-    assert.deepEqual(seen(), ['#50b6ff', '#00d4ff', '#ff7c7c', '#fe6666']);
+    const seen = () => ['allies', 'enemies'].flatMap((side) => ['words', 'frame', 'taken'].map((what) => field.style[`--kasp-hud-${side}-${what}`]));
+    const game = ['#50b6ff', '#00d4ff', '#00d7ff', '#ff7c7c', '#fe6666', '#ff7c7c'];
+    assert.deepEqual(seen(), game);
     assert.deepEqual(part('news').children[0].children.map((line) => [line.matches('.kasp-hud-blue'), line.textContent]), [[true, 'Ally player took the flag'], [false, 'Enemy player took the flag']]);
     assert.ok(part('chatBox').querySelector('.kasp-hud-typing').names.has('kasp-hud-blue'));
     const [allies] = all(veil().querySelector('.kasp-hud-teams'), 'input');
     setOn(allies, '#40e0d0', 'input', 'change');
-    assert.deepEqual(seen(), ['#40e0d0', '#40e0d0', '#ff7c7c', '#fe6666']);
+    assert.deepEqual(seen(), ['#40e0d0', '#40e0d0', '#40e0d0', '#ff7c7c', '#fe6666', '#ff7c7c']);
     press(bar('Undo'));
-    assert.deepEqual(seen(), ['#50b6ff', '#00d4ff', '#ff7c7c', '#fe6666']);
+    assert.deepEqual(seen(), game);
     assert.deepEqual(failures, []);
 });
 

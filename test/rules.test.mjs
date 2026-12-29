@@ -394,6 +394,23 @@ test('no stylesheet rule makes a change in a battle restyle the whole page', asy
     assert.deepEqual(wide, [], `write a class before the :has(), or one above the last part outside the :is(): ${wide.join(' | ')}`);
 });
 
+// Chrome leaves such a part out without a word: the rule then styles only the others in the brackets (2026-12-29: the rings round the
+// points on the battle screen editor's page were full squares).
+test('no ::before or other part made by the style stands inside the brackets of an :is(), :where(), :not() or :has()', () => {
+    const inside = (style) => {
+        const code = style.replace(/\/\*[\s\S]*?\*\//g, '');
+        return [...code.matchAll(/:(?:is|where|not|has)\(/g)].map(({ index }) => {
+            let end = code.indexOf('(', index);
+            for (let open = 1; open > 0 && end < code.length; ) open += { '(': 1, ')': -1 }[code[++end]] ?? 0;
+            return code.slice(index, end + 1);
+        }).filter((brackets) => brackets.includes('::'));
+    };
+    assert.deepEqual(inside('/* :is(a::before) */ :is(.a, .b:not(.c)) b::before, :is(.a, .b:not(.c) i::after) {}'), [':is(.a, .b:not(.c) i::after)']);
+    const files = filesUnder(path.join(EXTENSION, 'styles')).filter((file) => file.endsWith('.css'));
+    assert.ok(files.length > 10);
+    for (const file of files) assert.deepEqual(inside(readText(`extension/styles/${file}`)), [], file);
+});
+
 test('no any type in src', () => {
     const found = [];
     for (const file of filesUnder(SRC).filter((name) => name.endsWith('.ts'))) {

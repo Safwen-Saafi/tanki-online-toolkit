@@ -630,6 +630,99 @@ test('only the parts of the score he changed are handed over, and one that canno
     assert.deepEqual(await lost({ ...bar, ...clock, radar: RADAR }, 'this.c.take(t)};', 'this.c.take(t,1)};'), [['hud-radar'], 1]);
 });
 
+// each row of the points by the part it goes with, the last one alone in a mode with one point at a time
+const ROWS = { scoreBlue: 'br', scoreRed: 'rr', clock: 'fr' };
+const LETTERS = 'abcdefgh';
+const held = (count) => ({ blue: LETTERS.slice(0, count), red: LETTERS.slice(0, count), free: LETTERS.slice(0, count) });
+// the signs of a row that show (the game's list is of the stand-in page's own kind)
+const shown = (made, field) => Array.from(made[field].on);
+
+test("the points beside the score and under the clock go along with their part, one to eight of them, and the others stay the game's", async () => {
+    const plain = await startGame(null);
+    // (as the real game: 24 from one to the next, 6 from the score; the last ally's and the first enemy's are the near ones)
+    const three = plain.game.points(held(3), 960);
+    const back = [three.l.back, three.r.back].map(plain.where);
+    assert.deepEqual(Object.values(ROWS).map((field) => shown(three, field).map(plain.where)), [
+        [78, 54, 30].map((n) => [back[0][0] - n, 19, 24, 24]), [68, 92, 116].map((n) => [back[1][0] + n, 19, 24, 24]), [924, 948, 972].map((n) => [n, 50, 24, 24]),
+    ]);
+    for (const [part, field] of Object.entries(ROWS)) {
+        for (const [at, across, down, percent] of [['top', 0.5, 0, 200], ['middle', 0.5, 0.5, 100], ['bottom-right', 1, 1, 50]]) {
+            const { game, screen, where, hooked, warnings } = await startGame({ [part]: { place: { at, x: 30, y: -20, size: percent } } });
+            assert.deepEqual(hooked, ['hud-score']);
+            const times = percent / 100;
+            for (const [wide, high, size] of [[1920, 1080, 1], [1280, 720, 0.8]]) {
+                for (const one of [plain, { game, screen }]) {
+                    Object.assign(one.screen, { c: wide, d: high });
+                    one.game.size.now = size;
+                }
+                for (let count = 1; count <= 8; count++) {
+                    const [ours, theirs] = [game, plain.game].map((one) => one.points(held(count), wide / 2));
+                    for (const other of Object.values(ROWS).filter((name) => name !== field)) {
+                        assert.deepEqual(shown(ours, other).map((one) => [own(one), where(one)]), shown(theirs, other).map((one) => [[], plain.where(one)]), `${part} ${other}`);
+                    }
+                    const [x, y, w, h] = part === 'clock' ? [wide / 2 - 32 * size, 16 * size, 64 * size, 30 * size] : plain.where(theirs[part === 'scoreBlue' ? 'l' : 'r'].back);
+                    const [left, top] = [wide * across + 30 * size - w * times * across, high * down - 20 * size - h * times * down];
+                    assert.equal(shown(ours, field).length, count);
+                    shown(ours, field).forEach((sign, i) => {
+                        // the sign, its letter and its two rings
+                        const was = shown(theirs, field)[i];
+                        for (const [one, game] of [[sign, was], ...[0, 1, 2].map((k) => [child(sign, k), child(was, k)])]) {
+                            const before = plain.where(game);
+                            const wanted = [left + (before[0] - x) * times, top + (before[1] - y) * times, before[2] * times, before[3] * times];
+                            where(one).forEach((n, k) => assert.ok(Math.abs(n - wanted[k]) < 0.01, `${part}, ${count} points, ${at}: ${where(one)} for ${wanted}`));
+                        }
+                    });
+                }
+            }
+            assert.deepEqual(warnings(), []);
+        }
+    }
+});
+
+test('the points are as faint as their part and gone with it, also a point that changes sides later and the only one of a mode', async () => {
+    const { game, draw, where, warnings } = await startGame({ scoreBlue: { solid: 50 }, scoreRed: { off: true }, clock: { solid: 20 } });
+    const made = game.points({ blue: 'a', red: 'b', free: 'c' }, 960);
+    // B goes from the enemies to nobody, then to the allies
+    made.fr.show('b', made.hud);
+    made.br.show('b', made.hud);
+    made.lay(960, 58);
+    const drawn = new Map(draw(made.hud.top));
+    const solid = (sign) => [sign, ...sign.kids.l].map((one) => drawn.get(one));
+    assert.deepEqual([...shown(made, 'br'), ...shown(made, 'fr')].map(solid), [Array(4).fill(0.5), Array(4).fill(0.5), Array(4).fill(0.2), Array(4).fill(0.2)]);
+    assert.deepEqual(shown(made, 'rr').map((sign) => [solid(sign), where(sign)]), [[Array(4).fill(undefined), [-1, -1, 0, 0]]]);
+    // hidden by the game with everything: as the game has it
+    made.br.see(false);
+    assert.equal(draw(made.hud.top).some(([one]) => one === made.br.on[0]), false);
+    const [only] = shown(game.points({ one: 'd' }, 960), 'sole');
+    assert.deepEqual([only.solid(), where(only)], [0.2, [948, 50, 24, 24]]);
+    // a mode with no points
+    game.score(true, true, 960);
+    assert.deepEqual(warnings(), []);
+});
+
+test("the points get no method of ours with a part they do not go with, and stay the game's when they are not found", async () => {
+    const rows = (made) => Object.values(ROWS).flatMap((field) => shown(made, field));
+    for (const parts of [{ barBlue: { solid: 50 }, barRed: { place: RADAR.place } }, { clock: { colours: { text: '#ff0000' } } }, { radar: RADAR }]) {
+        const { game, run, page } = await startGame(parts);
+        const signs = rows(game.points(held(8), 960));
+        // (they are no texts of the clock: its colour is not even tried on them)
+        assert.deepEqual([signs.length, signs.flatMap(own), page.lines.warn.filter((line) => /could not be changed/.test(line))], [24, [], []]);
+        assert.equal(run.patchedCode.includes('kaspSigns'), parts.clock !== undefined);
+    }
+    const both = { scoreBlue: { solid: 50 }, clock: { solid: 50 } };
+    for (const [from, to] of [
+        ['this.rr.lay(this.r.beside,n)', 'this.rr.lay(this.r.beside,n,1)'],
+        ['this.sole.lay(this.c.under(),n)', 'this.sole.lay(this.c.under(),n,1)'],
+        ['r.share=n,r.speed=i', 'r.share=n;r.speed=i'],
+    ]) {
+        assert.ok(GAME.includes(from), from);
+        const { game, page, hooked } = await startGame(both, GAME.replace(from, to));
+        const made = game.points(held(2), 960);
+        assert.deepEqual([hooked, page.lines.warn.filter((line) => /signs of the points/.test(line)).length], [['hud-score'], 1], from);
+        assert.deepEqual([rows(made).flatMap(own), made.l.back.solid(), made.c.mm.solid()], [[], 0.5, 0.5], from);
+    }
+});
+
 test("the clock's texts in the player's colour, their dark edge as faint as they are, and no other text", async () => {
     for (const [colour, wanted, edge] of [['#ff0000', [1, 0, 0, 1], 0.6], ['#00ff0033', [0, 1, 0, 0.2], 0.12]]) {
         const { game, hooked, warnings } = await startGame({ clock: { colours: { text: colour } } });
@@ -804,10 +897,12 @@ test('every name and every place is found in every saved game file', { skip: fil
         const names = hud.findHudNames(code, (line) => warnings.push(line));
         const warn = (line) => warnings.push(line);
         const edits = [hud.patchHudRadar(code, warn), hud.patchHudSupplies(code, warn), hud.patchHudHealth(code, warn), hud.patchHudNuclear(code, warn), hud.patchHudOverdrive(code, warn)];
-        // the score's five parts: 4 pictures, 2, the clock's 3 fields, 2 and 4, all the score's own
+        // the score's five parts: 4 pictures, 2, the clock's 3 fields, 2 and 4, all the score's own, and the rows of the points: one with each
+        // number, and one of two with the clock
         const [score, ...others] = hud.patchHudScore(code, new Set(hud.HUD_SCORE), warn);
         assert.deepEqual([others.length, score.length, /=function\(t\)\{$/.test(code.slice(0, score.at))], [0, 0, true], file);
-        assert.deepEqual([...score.text.matchAll(/score\("(\w+)",\[((?:this(?:\.[\w$]+){2},?)+)\]\);/g)].map(([, name, fields]) => [name, new Set(fields.split(',')).size]), [['scoreBlue', 4], ['barBlue', 2], ['clock', 3], ['barRed', 2], ['scoreRed', 4]], file);
+        assert.deepEqual([...score.text.matchAll(/score\("(\w+)",\[((?:this(?:\.[\w$]+){2},?)+)\](,kaspSigns\((?:this\.[\w$]+(?:\|\|)?)+\))?\);/g)].map(([, name, fields, signs]) => [name, new Set(fields.split(',')).size, new Set(signs?.match(/this\.[\w$]+/g)).size]), [['scoreBlue', 4, 1], ['barBlue', 2, 0], ['clock', 3, 2], ['barRed', 2, 0], ['scoreRed', 4, 1]], file);
+        assert.match(score.text, /^var kaspSigns=function\(t\)\{var n=\[\];if\(t\)for\(var i=t(?:\.[\w$]+(?:\(\))?){3};i\.[\w$]+\(\);\)n\.push\(i\.[\w$]+\(\)\);return n\};window\./, file);
         // the kill log: where it is added, its lines' start, its two shaders; the score's four grounds
         const log = { place: { at: 'left', x: 0, y: 0, size: 100 }, solid: 50 };
         const logs = [hud.patchHudLog(code, log, warn), hud.patchHudLogRows(code, log, warn), hud.patchHudLogSolid(code, log, warn)];

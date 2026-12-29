@@ -1,8 +1,9 @@
 // How each part of the battle screen looks on the editor's page (build-plan 52b, hud_editor.ts): plain boxes and the game's own
 // pictures, sized and coloured by styles/hud_editor.css in the part's own pixels (--kasp-hud-px: one of the game's interface pixels, with
 // the size the player gave the part in it). hud_editor.ts gives each part its place; the parts' measures are in hud_editor_sums.ts. The
-// tanks on the radar, the numbers, the keys, the health, how far a ring or a bar has gone, the time, the mode's sign, the lines of the kill
-// log and of the chat and the devices' pictures are samples: the page shows no battle. The fund's two small signs are drawings of ours.
+// tanks on the radar, the numbers, the keys, the health, how far a ring or a bar has gone, the time, the mode's sign, the points, the lines
+// of the kill log and of the chat and the devices' pictures are samples: the page shows no battle. The fund's two small signs and the
+// points' letters are drawings of ours.
 // Behind the parts is what else shows a side in battle (drawScene, the owner's wish, 2026-12-29): the signs that float over the map, and a
 // name with its health bar over a tank. It is there to see the team colours on, and is no part: nothing on it is picked.
 // The rank block shows the player's own rank, name and XP: the lobby's top bar has the same block, read when the page opens. The keys on the
@@ -48,11 +49,12 @@ export const GAME_COLOURS: { readonly [P in HudPartName]: Readonly<Record<(typeo
     ...HUD_PAGE_COLOURS,
 };
 
-// The game has two more blues and reds for the sides: the words of the battle messages and of the box one types in, and that box's frame.
-// With a team colour of the player's all of them are his.
+// The game has three more blues and reds for the sides: the words of the battle messages and of the box one types in, that box's frame, and
+// the rings round the points beside the score. With a team colour of the player's all of them are his.
 export const GAME_SIDES = {
     words: { allies: '#50b6ff', enemies: '#ff7c7c' },
     frame: { allies: '#00d4ff', enemies: '#fe6666' },
+    taken: { allies: '#00d7ff', enemies: '#ff7c7c' },
 } as const satisfies Readonly<Record<string, Readonly<Record<HudSide, string>>>>;
 
 const POSITIONS = ['--kasp-hud-x', '--kasp-hud-y'] as const;
@@ -86,8 +88,18 @@ function supply(place: number, key: string, left: string): HTMLElement {
     return made;
 }
 
+// The points of Control Points, which go along with the score: those a side holds stand beside it, the free ones under the clock. Each
+// has a letter, and a ring that says how much of it is taken, in percent.
+function points(...held: readonly (readonly [letter: string, taken: number])[]): HTMLElement {
+    const letters = held.map(([letter, taken]) => {
+        const made = element('b', '', letter);
+        made.style.setProperty('--kasp-hud-left', `${taken}%`);
+        return made;
+    });
+    return holding('kasp-hud-points', ...letters);
+}
 // a side's score: the mode's sign and the number, in its team's colour (hud_editor.css), and its bar, which fills away from the clock
-const score = (side: string, points: string): HTMLElement => holding(`kasp-hud-score ${side}`, element('i', ''), element('span', '', points));
+const score = (side: string, number: string, held: HTMLElement): HTMLElement => holding(`kasp-hud-score ${side}`, element('i', ''), element('span', '', number), held);
 const bar = (side: string): HTMLElement => holding(`kasp-hud-bar ${side}`, element('i', ''));
 const [BLUE, RED] = ['kasp-hud-blue', 'kasp-hud-red'];
 
@@ -186,11 +198,11 @@ const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
     hull: () => button(),
     emoji: () => button(sign('E'), wait()),
     overdrive: () => holding('', element('i', 'kasp-hud-ring'), element('span', 'kasp-hud-percent', '70%'), sign('L Shift')),
-    scoreBlue: () => score(BLUE, '12'),
+    scoreBlue: () => score(BLUE, '12', points(['A', 100], ['B', 60])),
     barBlue: () => bar(BLUE),
-    clock: () => holding('', element('span', '', '12:04')),
+    clock: () => holding('', element('span', '', '12:04'), points(['D', 0])),
     barRed: () => bar(RED),
-    scoreRed: () => score(RED, '9'),
+    scoreRed: () => score(RED, '9', points(['C', 100])),
     log: () => holding('', ...KILLS.map(([team, weapon, other]) => kill(team, weapon, other))),
     reload: () => holding('', element('i', '')),
     effects: () => holding('', effect(0, 70), effect(1, 45), effect(2, 60, true)),

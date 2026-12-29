@@ -31,6 +31,8 @@ const FRAMES = 'var Un=1;function bo(t,n){t.push(n)}function Li(t,n,i){this.c=i.
     'function Rv(t){return bo(t,new Li(px(2),so(),new He("#00D4FF"))),Un}function Pv(t){return bo(t,new Li(px(2),so(),new He("#FE6666"))),Un}function Mv(t){return bo(t,new Li(px(2),so(),new He("#FFCC00"))),Un}';
 const BUTTONS = 'function fade(c){return{c:c,ep:function(n){return[c,n]}}}var site={k1:fade("site blue"),k11:fade("site red"),u1:fade("site yellow"),e1:fade("site white")};function vi(){return site}function ke(t,n){t.push(n)}' +
     'function Lv(t){return ke(t,vi().k1.ep(.15)),Un}function Bv(t){return ke(t,vi().k11.ep(.15)),Un}function Uv(t){return ke(t,vi().u1.ep(.15)),Un}function Fv(t){return ke(t,vi().e1.ep(.15)),Un}';
+// the rings round the points beside the score
+const RINGS = 'function rings(){return new function(){this.oo=A(0,215,255),this.pp=A(255,124,124),this.qq=24}}';
 const GAME = [
     NAME,
     'function C(t){return t}function A(t,n,i){return Object.defineProperty([t,n,i],"ep",{value:function(n){return[this.join(),n]}})}function L(t){return t}function Lazy(t){return t}function P(){}',
@@ -40,6 +42,7 @@ const GAME = [
     WORDS,
     FRAMES,
     BUTTONS,
+    RINGS,
     'var other=[33904630,13390463,1.3390463,{n16737894:1}.n16737894,A(51,187,254)];',
 ].join('');
 const shows = (code) => {
@@ -51,6 +54,7 @@ const second = (code) => {
     const { made, looks } = new Function(`${code};var looks=function(f){var t=[];f(t);return t[0]};return{made:styles(),looks:{frames:[Rv,Pv,Mv].map(looks).map(function(l){return l.c}),buttons:[Lv,Bv,Uv,Fv].map(looks).map(function(l){return l.join("|")})}}`)();
     return { allies: [made.ww.join(), looks.frames[0], looks.buttons[0]], enemies: [made.vv.join(), looks.frames[1], looks.buttons[1]], rest: [made.xx.join(), looks.frames[2], ...looks.buttons.slice(2)] };
 };
+const ringsOf = (code) => new Function(`${code};var t=rings();return[t.oo.join(),t.pp.join(),t.qq]`)();
 const REST = [3158064, 3158064, [33904630, 13390463, 1.3390463, 1, [51, 187, 254]]];
 const edited = (code, edits) => [...edits].sort((a, b) => b.at - a.at).reduce((text, { at, length, text: ours }) => text.slice(0, at) + ours + text.slice(at + length), code);
 const BLUE = [0x33bbff, 0x33bbff, [51, 187, 255]];
@@ -93,6 +97,19 @@ test("the battle messages, the frame of the box one types in and its button take
     const words = GAME.replace('A(251,188,9)', 'A(251,188,8)');
     assert.deepEqual(second(edited(words, hud.patchHudTeams(words, both, warn))).allies, ['80,182,255', '#40e0d0', 'site blue|0.15']);
     assert.equal(said.length, 1);
+});
+
+test("the rings round the points beside the score take the side's colour too", () => {
+    assert.deepEqual(ringsOf(GAME), ['0,215,255', '255,124,124', 24]);
+    const after = (colours, game = GAME) => ringsOf(edited(game, hud.patchHudTeams(game, chosen(teamsOf(colours)), warn)));
+    assert.deepEqual(after({ allies: '#40e0d0', enemies: '#ff00c8' }), ['64,224,208', '255,0,200', 24]);
+    assert.deepEqual(after({ enemies: '#000000' }), ['0,215,255', '0,0,0', 24]);
+    assert.deepEqual(said, []);
+    // written another way in a new game file: said once, and the others still take it
+    const other = GAME.replace('this.qq=24}', 'this.qq=25}');
+    assert.deepEqual(after({ allies: '#40e0d0' }, other), ['0,215,255', '255,124,124', 25]);
+    assert.equal(said.length, 1);
+    assert.deepEqual(second(edited(other, hud.patchHudTeams(other, chosen(teamsOf({ allies: '#40e0d0' })), warn))).allies, ['64,224,208', '#40e0d0', '64,224,208|0.15']);
 });
 
 test('the names over the tanks, written as a text, keep the zeros a colour starts with', () => {
@@ -153,9 +170,9 @@ test('every place of both colours, and where the signs are loaded, is found in e
         const was = hud.patchHudTeams(code, choices, warn).map(({ at, length }) => code.slice(at, at + length));
         const count = (text) => was.filter((one) => one === text).length;
         // the score, the kill log, the radar, the names (two places), the health bars and the chat of the battle; a red more, for a battle with no teams; the chat's
-        assert.deepEqual([count('3390463'), count('16737894'), count('(51,187,255)'), count('(255,102,102)'), was.length], [7, 8, 1, 1, 23], file);
-        // the battle messages', the frame's, and the two of the site's that the box's button is painted with
-        assert.deepEqual([count('(80,182,255)'), count('(255,124,124)'), count('"#00D4FF"'), count('"#FE6666"'), was.filter((one) => /^[\w$]+\(\)\.[\w$]+\.$/.test(one)).length], [1, 1, 1, 1, 2], file);
+        assert.deepEqual([count('3390463'), count('16737894'), count('(51,187,255)'), count('(255,102,102)'), was.length], [7, 8, 1, 1, 25], file);
+        // the rings' round the points, the battle messages', the frame's, and the two of the site's that the box's button is painted with
+        assert.deepEqual([count('(0,215,255)'), count('(80,182,255)'), count('(255,124,124)'), count('"#00D4FF"'), count('"#FE6666"'), was.filter((one) => /^[\w$]+\(\)\.[\w$]+\.$/.test(one)).length], [1, 1, 2, 1, 1, 2], file);
         // a colour that starts with a zero has one place more, the names over the tanks
         assert.equal(hud.patchHudTeams(code, chosen(teamsOf({ allies: '#00ff00', enemies: '#ff00c8' })), warn).filter(({ text }) => text === '.padStart(6,"0")').length, 1, file);
         const [loaded, ...more] = hud.patchHudTeamPictures(code, choices, warn);

@@ -60,11 +60,15 @@ export function patchHudTeams(code: string, choices: HudChoices, warn: Warn): re
     const tint = (role: string): string => `function «of_${role}»(t){return «ground»(t,«site»().«${role}».«faded»(.15)),«unit»}`;
     const buttons = findShape(code, ['allies', 'enemies', 'watchers', 'all'].map(tint).join(''));
     if (words === null || frames === null || buttons === null) warn("could not find all team colours of the battle messages and the chat's box in this bundle, some stay the game's");
+    // ... and the rings round the points' signs beside the score (src/hud_score.ts). (The letters in them are pictures, as the other signs.)
+    const rings = findShape(code, 'this.«allies»=«colour»(0,215,255),this.«enemies»=«colour»(255,124,124),this.«side»=24}');
+    if (rings === null) warn("could not find the colours of the points' rings in this bundle, they stay the game's");
     const swap = (found: { readonly at: number; readonly text: string } | null, game: string, ours: string): void => {
         if (found !== null) edits.push({ at: found.at + found.text.indexOf(game), length: game.length, text: ours });
     };
     for (const { side, colour } of sides) {
         swap(words, { allies: '(80,182,255)', enemies: '(255,124,124)' }[side], parts(colour));
+        swap(rings, { allies: '(0,215,255)', enemies: '(255,124,124)' }[side], parts(colour));
         swap(frames, { allies: '"#00D4FF"', enemies: '"#FE6666"' }[side], `"${colour}"`);
         // (the site's colour, up to the call that fades it)
         if (words !== null && buttons !== null) swap(buttons, `${buttons.names['site']}().${buttons.names[side]}.`, `${words.names['colour']}${parts(colour)}.`);
