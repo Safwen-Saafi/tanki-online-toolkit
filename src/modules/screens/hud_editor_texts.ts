@@ -1,0 +1,141 @@
+// Every text of the battle screen editor's page (build-plan 52b), English only until 52g: read by hud_editor.ts and hud_editor_card.ts.
+import type { HudPartName, HudPoint, HudSide, HudSignName } from '../../hud_choices';
+import type { HudRowName } from './hud_editor_sums';
+
+const ROW = 'In battle this row closes up when you do not have one of these buttons. A button you moved stays where you put it.';
+const BAR = 'The game shows the two bars only in a battle with a score limit.';
+const SCORE = 'In a battle with no score limit the game puts the scores beside the clock. One you moved or sized stays where you put it. In deathmatch they are yours and the best one.';
+const CENTRED = "In the game's centred layout";
+const KEYS = "With the button off, its key goes on working. The key in brackets shows only when that is on in the game's settings.";
+const RATE = "It shows only when it is on in the game's settings. The game turns the number green, yellow or red by itself, so it has no colour here.";
+
+export const TEXT = {
+    title: 'Battle HUD',
+    photos: 'Battle photo',
+    list: 'All parts',
+    undo: 'Undo',
+    redo: 'Redo',
+    reset: 'Reset all',
+    save: 'Save',
+    saved: 'Saved. You see it in battle from the next time the game loads.',
+    refused: 'Your browser did not let us save. Your changes are still here: try again.',
+    restart: 'Restart now',
+    close: 'Close',
+    drop: 'Close without saving',
+
+    // the box of the two team colours
+    teams: 'Team colours',
+    sides: { allies: 'Allies', enemies: 'Enemies' } satisfies Readonly<Record<HudSide, string>>,
+    teamsNote: 'Each colour goes on everything in battle that shows this side. You see all of it on the photo: the score, its bars and signs, the kill log, the radar, the chat, the names and health bars over the tanks, and the signs over the map: bases, flags, balls and points.',
+    drawnNote: 'On a very light or very dark colour, what is drawn on a sign turns dark or white, so you can always see it.',
+    // the samples on the photo that show the two colours
+    samples: { allies: 'Ally player', enemies: 'Enemy player' } satisfies Readonly<Record<HudSide, string>>,
+    chat: { enemies: 'nice shot', allies: 'thanks!', team: 'cover me, I have the ball' },
+
+    // the card
+    one: 'This one',
+    whole: 'Whole row',
+    onOff: 'On or off',
+    size: 'Size',
+    solid: 'Solid',
+    spots: 'Stick it to an edge or a corner',
+    colours: {
+        fill: 'Bar',
+        rest: 'Empty part',
+        key: 'Box',
+        letter: 'Letter',
+        count: 'Colour',
+        wait: 'Countdown',
+        ring: 'Ring',
+        harm: 'Harmful ring',
+        percent: 'Percent',
+        icon: 'Picture',
+        ground: 'Background',
+        text: 'Text',
+        mark: 'Weapon signs',
+        next: 'Next rank',
+    } as Readonly<Record<string, string>>,
+    seeThrough: 'How solid this colour is: 0% is see-through',
+    signs: { key: 'Key sign', count: 'Number' } satisfies Readonly<Record<HudSignName, string>>,
+    back: "Back to the game's",
+    showOrHide: 'Show or hide',
+
+    // under the controls of these parts
+    notes: {
+        health: `${CENTRED} this bar follows your tank: its size works there, its place does not.`,
+        reload: `${CENTRED} this bar follows your tank: its size works there, its place does not.`,
+        effects: `Three samples: in battle the row is as long as your effects. On the left of the screen it grows to the right, on the right to the left. ${CENTRED} the effects follow your tank: their size works there, their place does not.`,
+        nuclear: ROW,
+        grenade: `${ROW} While you carry the flag or the ball, its button takes the place of the grenade.`,
+        turret: ROW,
+        hull: ROW,
+        emoji: `${ROW} This one shows only with emoji on in the game's settings.`,
+        scoreBlue: SCORE,
+        barBlue: BAR,
+        barRed: BAR,
+        scoreRed: SCORE,
+        rank: 'Your rank now. It is a picture of the game with many colours, so it has no colour here.',
+        name: 'A click on it in battle opens its menu, wherever you put it.',
+        xpBar: 'How far it is filled is a sample. When it is not moved or sized, a long name makes it longer.',
+        log: 'Its lines start at the left when you put it on the left of the screen, and stand in the middle when you put it there. In battle a line comes with each kill and goes away by itself.',
+        fullscreen: KEYS,
+        pause: KEYS,
+        table: KEYS,
+        fps: RATE,
+        ping: RATE,
+    } as Readonly<Partial<Record<HudPartName, string>>>,
+    // ... and of a whole row
+    rowNotes: {
+        score: `${BAR} Without one it puts the scores beside the clock. Once you move the row or change its size it does not.`,
+        tank: `${CENTRED} these three follow your tank: their size works there, their place does not.`,
+        left: 'In battle this row closes up when you do not have one of these buttons. Once you move the row or change its size it does not: a button you do not have leaves an empty place.',
+        screen: KEYS,
+        rates: RATE,
+    } as Readonly<Partial<Record<HudRowName, string>>>,
+
+    groups: { you: 'Rank and XP', rates: 'FPS and ping', screen: 'Screen buttons', radar: 'Radar and more', tank: 'Your tank', score: 'Score and time', left: 'Left buttons', supplies: 'Supplies' },
+    parts: {
+        radar: 'Radar',
+        health: 'Health bar',
+        repair: 'Repair kit',
+        armour: 'Double armour',
+        damage: 'Double damage',
+        speed: 'Speed boost',
+        mine: 'Mine',
+        gold: 'Gold box',
+        nuclear: 'Nuclear charge',
+        grenade: 'Grenade',
+        turret: 'Turret device',
+        hull: 'Hull device',
+        emoji: 'Emoji button',
+        overdrive: 'Overdrive',
+        scoreBlue: 'Blue score',
+        barBlue: 'Blue bar',
+        clock: 'Clock',
+        barRed: 'Red bar',
+        scoreRed: 'Red score',
+        log: 'Kill log',
+        reload: 'Reload bar',
+        effects: 'Active effects',
+        rank: 'Rank',
+        name: 'Your name',
+        xpBar: 'XP bar',
+        xpText: 'XP numbers',
+        fullscreen: 'Full screen button',
+        pause: 'Menu button',
+        table: 'Battle table button',
+        fps: 'FPS',
+        ping: 'Ping',
+    } satisfies Readonly<Record<HudPartName, string>>,
+    points: {
+        'top-left': 'Top left',
+        top: 'Top',
+        'top-right': 'Top right',
+        left: 'Left',
+        middle: 'Middle',
+        right: 'Right',
+        'bottom-left': 'Bottom left',
+        bottom: 'Bottom',
+        'bottom-right': 'Bottom right',
+    } satisfies Readonly<Record<HudPoint, string>>,
+};

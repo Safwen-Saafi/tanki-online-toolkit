@@ -1,0 +1,216 @@
+// The battle screen's parts that are elements of the game's page (src/hud_page.ts, build-plan 52e): the style sheet made from the player's
+// choices. Its sums are worked out here as a browser would and must give the box the editor's page shows (hud_editor_sums.ts); and the file
+// that puts it on the page (src/modules/battle/hud_page_sheet.ts) does it once, and only when there is something to change.
+import { before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { build } from 'esbuild';
+import { ROOT } from './page.mjs';
+
+let hud;
+
+const load = async (options) => (await build({ bundle: true, format: 'esm', write: false, ...options })).outputFiles[0].text;
+const run = (text) => import(`data:text/javascript;base64,${Buffer.from(text).toString('base64')}`);
+
+before(async () => {
+    const contents = "export * from './src/hud_page'; export * from './src/hud_choices'; export * from './src/modules/screens/hud_editor_sums';";
+    hud = await run(await load({ stdin: { contents, resolveDir: ROOT, loader: 'ts' } }));
+});
+
+const BATTLE = '.BattleHudComponentStyle-hudContainer';
+const BLOCK = `${BATTLE} .UserInfoContainerStyle-containerProgressMainScreen`;
+// one rem is 16 pixels at 1080 high; the game works it out from the window
+const WINDOWS = [[1920, 1080], [1920, 953], [2560, 1080], [1000, 900]].map(([w, h]) => ({ w, h, unit: Math.min((h * 1600) / 1080 / 100, w / 100) / 16, edge: true }));
+
+// a sheet as rules: what they are on, and what they say
+const rulesOf = (parts) => {
+    const sheet = hud.hudSheet(hud.readHudChoices(JSON.stringify({ v: 1, parts })));
+    return (sheet?.rules ?? []).map((text) => {
+        const [, on, lines] = /^(.+?) \{ (.+) \}$/.exec(text);
+        return { on, says: Object.fromEntries(lines.split(' !important;').map((line) => line.trim()).filter(Boolean).map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)])) };
+    });
+};
+
+// Where the browser draws a part with these rules: it stands where the game has it, `translate` moves it, `scale` grows it from its origin.
+function drawn(name, says, { w, h, unit }) {
+    const home = hud.HUD_PAGE_HOMES[name];
+    const own = { w: home.w * unit, h: home.h * unit };
+    const from = { x: home.at === 'top-right' ? w + home.x * unit - own.w : home.x * unit, y: home.y * unit };
+    const { translate = '', scale = '1', 'transform-origin': origin = '0% 0%' } = says;
+    const moves = [...translate.matchAll(/calc\((-?[\d.]+) \* \(100v([wh]) - 100%\) \+ (-?[\d.]+)rem\)/g)].map(([, share, side, rem]) => share * ({ w, h }[side] - own[side]) + rem * 16 * unit);
+    const [dx, dy] = moves.length === 0 ? [0, 0] : moves;
+    const [ox, oy] = origin.split(' ').map((share) => Number.parseFloat(share) / 100);
+    const size = Number(scale);
+    return { x: from.x + dx + own.w * ox * (1 - size), y: from.y + dy + own.h * oy * (1 - size), w: own.w * size, h: own.h * size };
+}
+const near = (a, b, what) => {
+    for (const side of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(a[side] - b[side]) < 0.05, `${what}: ${side} ${a[side]} and ${b[side]}`);
+};
+
+test('the battle draws each part where and as big as the editor shows it, on every point, in every window', () => {
+    for (const stage of WINDOWS) {
+        for (const name of hud.HUD_PAGE_NAMES) {
+            const shape = hud.shapeOf(new Map(), name, stage);
+            near(drawn(name, {}, stage), hud.boxOf(shape, hud.homeOf(name, stage).place, stage), `${name}, not changed`);
+            for (const at of Object.keys(hud.HUD_POINTS)) {
+                for (const size of [50, 100, 175]) {
+                    const place = { at, x: 37, y: -21, size, edge: true };
+                    const [{ says }] = rulesOf({ [name]: { place } });
+                    near(drawn(name, says, stage), hud.boxOf(shape, place, stage), `${name}, ${at}, ${size}%, ${stage.w} by ${stage.h}`);
+                }
+            }
+        }
+    }
+});
+
+test('a part of the page hangs on the window\'s own edges, so a moved one stays beside the others in any window', () => {
+    const [full, normal, wide] = WINDOWS;
+    const from = hud.membersOf(new Map(), ['xpBar'], full);
+    const [moved] = hud.movedPlaces(from, 0, 40, full);
+    assert.deepEqual(moved, { at: 'top-left', x: 95, y: 83, size: 100, edge: true });
+    for (const stage of [normal, wide]) assert.ok(Math.abs(hud.boxOf(from[0].shape, moved, stage).x - 95 * stage.unit) < 0.001);
+    // a spot of the window too: against its edge, not the canvas parts' side
+    assert.equal(hud.spotPlaces(hud.membersOf(new Map(), ['xpBar'], wide), 'left', wide)[0].x, 24);
+    // the rank and what stands beside it are moved and sized as one
+    const names = hud.HUD_ROWS.you;
+    assert.deepEqual(hud.namesOf({ name: 'name', whole: true }), names);
+    const row = hud.sizedPlaces(hud.membersOf(new Map(), names, full), 150, full);
+    assert.deepEqual(row.map(({ at, size, edge }) => [at, size, edge]), names.map(() => ['top-left', 150, true]));
+});
+
+test("the editor's measure of the player's name and numbers is their width", () => {
+    const stage = { ...WINDOWS[0], wide: { name: 260, xpText: 150 } };
+    assert.deepEqual(['name', 'xpText', 'xpBar', 'rank'].map((name) => hud.shapeOf(new Map(), name, stage).w), [260, 150, 200, 70]);
+});
+
+test('nothing changed is no sheet, and a part that is not changed has no rule', () => {
+    assert.equal(hud.hudSheet(hud.readHudChoices(null)), null);
+    assert.equal(hud.hudSheet(hud.readHudChoices(JSON.stringify({ v: 1, parts: { radar: { off: true }, teams: { colours: { allies: '#ffffff' } } } }))), null);
+    for (const name of hud.HUD_PAGE_NAMES) {
+        const on = rulesOf({ [name]: { solid: 50 } });
+        const others = hud.HUD_PAGE_NAMES.filter((other) => other !== name).map((other) => rulesOf({ [other]: { solid: 50 } })[0].on);
+        assert.ok(on.every((one) => !others.includes(one.on)), name);
+    }
+});
+
+test("every rule is inside the battle's own box, so the lobby's top bar stays as it is", () => {
+    const place = { at: 'middle', x: 0, y: 0, size: 120 };
+    const all = rulesOf({ rank: { place, solid: 40 }, name: { place, colours: { text: '#ff4fd8' } }, xpBar: { place, colours: { fill: '#ff4fd8', rest: '#00000080' } }, xpText: { place, colours: { text: '#ff4fd8', next: '#123456', icon: '#00ff00' } },
+        pause: { place, colours: { ground: '#ff4fd8', text: '#123456', icon: '#00ff00' } }, ping: { place } });
+    assert.equal(all.length, 13);
+    for (const { on } of all) for (const one of on.split(', ')) assert.ok(one.startsWith(`${BATTLE} `), one);
+});
+
+test('the bar and the name are found with the menu of the name open and closed', () => {
+    const [bar] = rulesOf({ xpBar: { off: true } });
+    const [name] = rulesOf({ name: { off: true } });
+    const [numbers] = rulesOf({ xpText: { off: true } });
+    assert.deepEqual([name.on, bar.on, numbers.on], [`${BLOCK} > :first-child`, `${BLOCK} > :nth-last-child(2)`, `${BLOCK} > .UserInfoContainerStyle-containerParameterProgress`]);
+});
+
+test('an off part is only hidden: it keeps its room, and the name can still be read by the kill sounds', () => {
+    for (const name of hud.HUD_PAGE_NAMES) {
+        const all = rulesOf({ [name]: { off: true, solid: 50, place: { at: 'top', x: 0, y: 0, size: 100 } } });
+        assert.deepEqual(all.map(({ says }) => says), [{ visibility: 'hidden' }], name);
+    }
+});
+
+test('each colour goes on its own piece, as solid as the player says, with the dark round the letters fading with them', () => {
+    const [name] = rulesOf({ name: { colours: { text: '#ff4fd880' } } });
+    assert.equal(name.on, `${BLOCK} > :first-child:not(:hover), ${BLOCK} > :first-child:not(:hover) *`);
+    assert.deepEqual(name.says, { color: '#ff4fd880', 'text-shadow': '0 0 0.25em rgb(0 0 0 / 0.25098)' });
+
+    const bar = rulesOf({ xpBar: { colours: { fill: '#ff4fd8' } } });
+    assert.deepEqual(bar, [{ on: `${BLOCK} > :nth-last-child(2)::after`, says: { 'background-color': '#ff4fd8' } }]);
+    assert.deepEqual(rulesOf({ xpBar: { colours: { rest: '#00000000' } } }), [{ on: `${BLOCK} > :nth-last-child(2)`, says: { 'background-color': '#00000000' } }]);
+
+    // the numbers: the game fades the whole of them and the second one again. The fades go, and what is not picked keeps its look.
+    const [box, has, next, sign] = rulesOf({ xpText: { colours: { text: '#ffffff' } } });
+    assert.deepEqual([box.says, has.says.color, has.says['text-shadow'], next.says.color, next.says.opacity, sign.says], [{ opacity: '1' }, '#ffffff', '0 0 0.25em rgb(0 0 0 / 0.5)', '#76ff337a', '1', { opacity: '0.8' }]);
+    assert.equal(rulesOf({ xpText: { solid: 30, colours: { text: '#ffffff' } } })[0].says.opacity, '0.3');
+    // ... and see-through letters leave no dark behind
+    assert.equal(rulesOf({ xpText: { colours: { text: '#ffffff00' } } })[1].says['text-shadow'], '0 0 0.25em rgb(0 0 0 / 0)');
+});
+
+test('the XP sign is painted by a filter only when it has a colour of its own', () => {
+    const paints = (colours) => hud.hudSheet(hud.readHudChoices(JSON.stringify({ v: 1, parts: { xpText: { colours } } }))).paints;
+    assert.deepEqual(paints({ text: '#ffffff' }), []);
+    assert.deepEqual(paints({ icon: '#ff4fd8' }), [{ id: 'kasp-hud-paint-xpText', colour: '#ff4fd8', solid: 1 }]);
+    assert.deepEqual(paints({ icon: '#ff4fd800' })[0].solid, 0);
+    assert.equal(rulesOf({ xpText: { colours: { icon: '#ff4fd8' } } }).at(-1).says.filter, 'url("#kasp-hud-paint-xpText")');
+});
+
+const HUD = 'BattleHudComponentStyle';
+const FPS = `${BATTLE} .BattleHudFpsComponentStyle-container`;
+
+test('the three buttons: each colour on its own piece of its own button, the pictures by a filter each', () => {
+    const places = { fullscreen: 'fullScreenButton', pause: 'pauseButton', table: 'tabButton' };
+    for (const [name, look] of Object.entries(places)) {
+        const on = `${BATTLE} .${HUD}-${look}`;
+        assert.deepEqual(rulesOf({ [name]: { solid: 40 } }), [{ on, says: { opacity: '0.4' } }]);
+        assert.deepEqual(rulesOf({ [name]: { colours: { ground: '#ff4fd880' } } }), [{ on, says: { 'background-color': '#ff4fd880' } }]);
+        // (the key may not be there: the game's setting. The full screen button's picture is another one in full screen)
+        assert.deepEqual(rulesOf({ [name]: { colours: { text: '#000000' } } }), [{ on: `${on} > :not(img)`, says: { color: '#000000' } }]);
+        assert.deepEqual(rulesOf({ [name]: { colours: { icon: '#00ff0080' } } }), [{ on: `${on} > img`, says: { filter: `url("#kasp-hud-paint-${name}")` } }]);
+    }
+    const colours = { icon: '#ff4fd8' };
+    const { paints } = hud.hudSheet(hud.readHudChoices(JSON.stringify({ v: 1, parts: { fullscreen: { colours }, pause: { colours: { icon: '#00ff0080' } }, table: { colours }, xpText: { colours } } })));
+    assert.deepEqual(paints.map(({ id, colour }) => [id.slice('kasp-hud-paint-'.length), colour]).sort(), [['fullscreen', '#ff4fd8'], ['pause', '#00ff00'], ['table', '#ff4fd8'], ['xpText', '#ff4fd8']]);
+});
+
+test("FPS and ping: moved, sized, faded and off, and never a colour of ours, whatever was saved", () => {
+    for (const [name, child] of [['fps', ':first-child'], ['ping', ':last-child']]) {
+        assert.deepEqual(rulesOf({ [name]: { solid: 50, colours: { text: '#ff4fd8', number: '#00ffff' } } }), [{ on: `${FPS} > ${child}`, says: { opacity: '0.5' } }]);
+        // (52e gave them colours for a day: one saved then is as if it were not there)
+        assert.equal(hud.hudSheet(hud.readHudChoices(JSON.stringify({ v: 1, parts: { [name]: { colours: { number: '#00ffff' } } } }))), null);
+    }
+});
+
+test('a moved row keeps the gaps the game has in it', () => {
+    const [stage] = WINDOWS;
+    for (const names of [hud.HUD_ROWS.you, hud.HUD_ROWS.screen, hud.HUD_ROWS.rates]) {
+        for (const [dx, dy] of [[-333, 217], [0, 40], [-1700, 700]]) {
+            const moves = hud.movedPlaces(hud.membersOf(new Map(), names, stage), names === hud.HUD_ROWS.you ? -dx : dx, dy, stage).map((place, i) => {
+                const [{ says }] = rulesOf({ [names[i]]: { place } });
+                const [was, is] = [drawn(names[i], {}, stage), drawn(names[i], says, stage)];
+                return [is.x - was.x, is.y - was.y];
+            });
+            for (const move of moves) move.forEach((n, i) => assert.ok(Math.abs(n - moves[0][i]) <= 0.5, `${names}: ${JSON.stringify(moves)}`));
+        }
+    }
+});
+
+test('a moved, sized or hidden button leaves the others where they are: nothing in its rules changes the column', () => {
+    const place = { at: 'bottom', x: 0, y: -200, size: 200, edge: true };
+    for (const name of ['fullscreen', 'pause', 'table', 'fps', 'ping']) {
+        const [{ says }] = rulesOf({ [name]: { place, solid: 70 } });
+        assert.deepEqual(Object.keys(says).sort(), ['opacity', 'scale', 'transform-origin', 'translate'], name);
+        assert.deepEqual(rulesOf({ [name]: { off: true } }).map((one) => one.says), [{ visibility: 'hidden' }]);
+    }
+});
+
+// ---- the file that puts it on the page ----
+
+async function started(saved) {
+    const made = (tag) => ({ tag, about: {}, held: [], setAttribute(name, value) { this.about[name] = value; }, append(...more) { this.held.push(...more); } });
+    const root = made('html');
+    const page = globalThis;
+    page.window = page;
+    page.document = { documentElement: root, createElement: made, createElementNS: (_, tag) => made(tag) };
+    page.__kaspPage = { isOn: () => true, choice: (key) => (key === 'kasp_hud' ? saved : null) };
+    // (a word of its own each time, or the second import would be the first one's)
+    await run(`${await load({ entryPoints: [path.join(ROOT, 'src/modules/battle/hud_page_sheet.ts')] })}\n// ${Math.random()}`);
+    return root.held;
+}
+
+test('the sheet is put on the page once, with its filters, and not at all with nothing to change', async () => {
+    assert.deepEqual(await started(null), []);
+    assert.deepEqual(await started('{"v":1,"parts":{"radar":{"off":true}}}'), []);
+    const plain = await started('{"v":1,"parts":{"rank":{"off":true}}}');
+    assert.deepEqual(plain.map(({ tag, textContent }) => [tag, textContent]), [['style', `${BATTLE} .UserInfoContainerStyle-titleRankIcon { visibility: hidden !important; }`]]);
+    const [, svg] = await started('{"v":1,"parts":{"xpText":{"colours":{"icon":"#ff4fd880"}}}}');
+    const [filter] = svg.held;
+    assert.deepEqual([svg.about.width, svg.about.height, svg.about.style], ['0', '0', 'position: absolute']);
+    assert.equal(filter.about.id, 'kasp-hud-paint-xpText');
+    assert.deepEqual(filter.held.map(({ tag, about }) => [tag, about]), [['feFlood', { 'flood-color': '#ff4fd8', 'flood-opacity': String(128 / 255) }], ['feComposite', { in2: 'SourceAlpha', operator: 'in' }]]);
+});

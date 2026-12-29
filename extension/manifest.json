@@ -69,6 +69,7 @@
         "styles/combos_screen.css",
         "styles/battle_tiles.css",
         "styles/lobby_combos.css",
+        "styles/hud_editor.css",
         "styles/glass_containers.css",
         "styles/glass_passes.css",
         "styles/glass_settings.css",
@@ -103,7 +104,8 @@
         "js/game_file.js",
         "js/containers_3d.js",
         "containers/*",
-        "containers/basis/*"
+        "containers/basis/*",
+        "hud_editor/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"

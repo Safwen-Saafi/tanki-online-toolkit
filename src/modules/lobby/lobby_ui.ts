@@ -1157,9 +1157,14 @@ export const kaspDock: KaspDock | undefined = (function () {
         return true;
     }
 
+    // the battle screen editor (hud_editor.ts) fills the window over the dock and has its own ways out
+    const atHudEditor = (): boolean => document.documentElement.hasAttribute('data-kasp-hud-editor');
+
     function onDockClick(event: MouseEvent): void {
         if (passing || !(event.target instanceof Element)) return;
         const target = event.target;
+        // its button on the bar opens it over whatever window is open
+        if (atHudEditor() || target.closest('.kasp-hud-item') !== null) return;
         const key = DOCK_KEYS.find((k) => k !== 'friends' && k !== 'combos' && target.classList.contains(DOCK[k].close));
         if (key !== undefined) {
             if (switchedByBar(event, key)) return;
@@ -1208,7 +1213,7 @@ export const kaspDock: KaspDock | undefined = (function () {
     }
 
     function onDockKey(event: KeyboardEvent): void {
-        if (event.key !== 'Escape' || passing) return;
+        if (event.key !== 'Escape' || passing || atHudEditor()) return;
         // the chat lies over the news (the game's layers), so it is the one Esc closes first
         const key = (['chat', 'news', 'friends', 'combos'] as const).find(isOpen);
         if (key === undefined) return;

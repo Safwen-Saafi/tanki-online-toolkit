@@ -1,0 +1,474 @@
+// The sums of the battle screen editor's page (build-plan 52b, hud_editor.ts): where the game has each part, a saved place turned into a
+// box on the window and back, sizes, edges, snapping, and undo. No browser call in here: the tests run it beside the engine that places
+// the real parts (src/hud_parts.ts) and compare the two.
+// Two boxes for a part. The engine places a part by its own rectangle (a supply button is 44 by 44): the saved numbers speak of that one.
+// What the player sees is bigger where something hangs out of it (the button's key sign and number): the frame, the edges and the
+// snapping go by that one.
+// What is picked on the page is one part or a whole row of buttons (52c): the sums that move and size take all of it and move it as one.
+import { HUD_PARTS, HUD_POINTS, acrossOf, isOnPage, rgbaOf, sideOf, writeHudChoices } from '../../hud_choices';
+import type { HudChoice, HudChoices, HudPageName, HudPartName, HudPlace, HudPoint, HudSavedName, HudSign, HudSignName } from '../../hud_choices';
+import { HUD_PAGE_HOMES } from '../../hud_page';
+
+export interface HudBox {
+    readonly x: number;
+    readonly y: number;
+    readonly w: number;
+    readonly h: number;
+}
+
+// The window, in pixels, and how many of them one interface pixel of the game is. The parts that are elements of the game's page
+// (src/hud_page.ts) have one of their own: its unit is without the interface size slider, they always hang on the window's own edges
+// (`edge`), and `wide` is how wide the player's own name and numbers are, in interface pixels. What is picked is all of one kind.
+export interface HudStage {
+    readonly w: number;
+    readonly h: number;
+    readonly unit: number;
+    readonly edge?: true;
+    readonly wide?: { readonly [P in HudPageName]?: number };
+}
+// how far the sides that parts hang on are from the window's edges
+const sideIn = ({ w, h, edge }: HudStage): number => (edge === true ? 0 : sideOf(w, h));
+
+// How much bigger than usual the game's interface size slider draws the battle screen: 0 to 100 gives 0.75 to 1.5, its middle 1 (read in
+// its code). Given each account's saved slider: none, or two that differ, and it is not known which one plays, so the usual size.
+export function interfaceScale(sliders: readonly string[]): number {
+    const [only, ...more] = new Set(sliders);
+    const slider = only === undefined || more.length > 0 ? NaN : Number.parseFloat(only);
+    if (!(slider >= 0 && slider <= 100)) return 1;
+    return slider < 50 ? 0.75 + slider / 200 : 1 + (slider - 50) / 100;
+}
+
+interface Home {
+    readonly place: HudPlace;
+    readonly w: number;
+    readonly h: number;
+    // how wide the box of its key sign is, when not as wide as high
+    readonly key?: number;
+    // how far its drawing goes past it, when the signs do not say (HudShape)
+    readonly out?: readonly [number, number, number, number];
+}
+
+// a supply button: x is its distance from the window's right edge
+const supply = (x: number): Home => ({ place: { at: 'bottom-right', x, y: -58, size: 100 }, w: 44, h: 44 });
+// a side's score or its bar: x is from the window's middle to its own
+const score = (x: number, w: number): Home => ({ place: { at: 'top', x, y: 19, size: 100 }, w, h: 24 });
+// one of the buttons on the left: x is its distance from the left edge
+const left = (x: number): Home => ({ place: { at: 'bottom-left', x, y: -58, size: 100 }, w: 44, h: 44 });
+
+// Where the game itself has each part, in its interface pixels (measured on the owner's battle photos, 1920 by 1080, 2026-12-28; the
+// emoji button's is the game's own sum). The game closes the left row up when a button of it is not there: here all of it shows. It puts
+// the score beside the clock's text, so a pixel or two aside as the text is longer or shorter. A new part of the editor starts with its
+// line here.
+const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | HudPageName>, Home>> = {
+    radar: { place: { at: 'top-left', x: 24, y: 100, size: 100 }, w: 150, h: 150 },
+    health: { place: { at: 'bottom', x: 0, y: -68, size: 100 }, w: 302, h: 8 },
+    repair: supply(-320),
+    armour: supply(-270),
+    damage: supply(-220),
+    speed: supply(-170),
+    mine: supply(-120),
+    gold: supply(-70),
+    nuclear: left(162),
+    grenade: left(212),
+    turret: left(262),
+    hull: left(312),
+    emoji: left(362),
+    overdrive: { place: { at: 'bottom-left', x: 70, y: -40, size: 100 }, w: 88, h: 88, key: 68 },
+    scoreBlue: score(-176, 62),
+    barBlue: score(-93, 100),
+    clock: { place: { at: 'top', x: 0, y: 16, size: 100 }, w: 64, h: 30 },
+    barRed: score(93, 100),
+    scoreRed: score(176, 62),
+    reload: { place: { at: 'bottom', x: 0, y: -59, size: 100 }, w: 302, h: 8 },
+    // (three of them, 37 from one to the next)
+    effects: { place: { at: 'bottom', x: 0, y: -81, size: 100 }, w: 106, h: 32 },
+};
+
+// The kill log's place is a share of the window (its numbers are in the game's code): from 70% to 98% across, from 20% down, as high as the
+// lines that fit until 50%, 7 at most, each 22 high with 13 to the next. (So the game does not bring it in with the parts on its sides.)
+function logHome({ w, h, unit }: HudStage): Home {
+    const lines = Math.max(1, Math.min(7, Math.floor((0.3 * h) / unit / 35)));
+    return { place: { at: 'top-right', x: (-0.02 * w) / unit, y: (0.2 * h) / unit, size: 100, edge: true }, w: (0.28 * w) / unit, h: lines * 35 - 13 };
+}
+function pageHome(name: HudPageName, { wide }: HudStage): Home {
+    const { at, x, y, w, h, out } = HUD_PAGE_HOMES[name];
+    return { place: { at, x, y, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
+}
+export const homeOf = (name: HudPartName, stage: HudStage): Home => (isOnPage(name) ? pageHome(name, stage) : name === 'log' ? logHome(stage) : HOMES[name]);
+
+// The parts that can be changed as one, from left to right (the ones round the tank and in the top corners from top to bottom). (The
+// overdrive is no button of the left row: it is bigger, and stays.)
+export const HUD_ROWS = {
+    you: ['rank', 'name', 'xpBar', 'xpText'],
+    screen: ['fullscreen', 'pause', 'table'],
+    rates: ['fps', 'ping'],
+    score: ['scoreBlue', 'barBlue', 'clock', 'barRed', 'scoreRed'],
+    tank: ['effects', 'health', 'reload'],
+    left: ['nuclear', 'grenade', 'turret', 'hull', 'emoji'],
+    supplies: ['repair', 'armour', 'damage', 'speed', 'mine', 'gold'],
+} as const satisfies Readonly<Record<string, readonly HudPartName[]>>;
+export type HudRowName = keyof typeof HUD_ROWS;
+
+// What is picked: a part, alone or with its whole row.
+export interface HudPick {
+    readonly name: HudPartName;
+    readonly whole: boolean;
+}
+export function rowOf(name: HudPartName): HudRowName | null {
+    for (const row of Object.keys(HUD_ROWS) as HudRowName[]) if ((HUD_ROWS[row] as readonly HudPartName[]).includes(name)) return row;
+    return null;
+}
+export function namesOf(pick: HudPick | null): readonly HudPartName[] {
+    if (pick === null) return [];
+    const row = pick.whole ? rowOf(pick.name) : null;
+    return row === null ? [pick.name] : HUD_ROWS[row];
+}
+
+export const LEAST_SIZE = 50;
+export const MOST_SIZE = 200;
+const clamp = (n: number, least: number, most: number): number => Math.max(least, Math.min(most, n));
+const wholeSize = (size: number): number => clamp(Math.round(size), LEAST_SIZE, MOST_SIZE);
+
+export const placeOf = (choices: HudChoices, name: HudPartName, stage: HudStage): HudPlace => choices.get(name)?.place ?? homeOf(name, stage).place;
+
+// What the sums need to know of a part: its own size, and how far its drawing goes past it (left, up, right, down), in interface pixels
+// at 100%.
+export interface HudShape {
+    readonly w: number;
+    readonly h: number;
+    readonly out: readonly [number, number, number, number];
+}
+
+// the key sign's box is 24 high and stands 6 over the button; the number's line is 20 high, hangs 4 under it and is about so wide
+const SIGN = { gap: 6, high: 24 } as const;
+const NUMBER = { gap: 4, high: 20, wide: 36 } as const;
+
+// A part with its signs as the player has them now: bigger, smaller or not there.
+export function shapeOf(choices: HudChoices, name: HudPartName, stage: HudStage): HudShape {
+    const { w, h, key: wide = SIGN.high, out } = homeOf(name, stage);
+    if (out !== undefined) return { w, h, out };
+    const has: readonly HudSignName[] = HUD_PARTS[name].signs;
+    const signs = choices.get(name)?.signs;
+    const share = (sign: HudSignName): number => (!has.includes(sign) || signs?.[sign]?.off === true ? 0 : (signs?.[sign]?.size ?? 100) / 100);
+    const [key, count] = [share('key'), share('count')];
+    const side = Math.max(0, (wide * key - w) / 2, (NUMBER.wide * count - w) / 2);
+    return { w, h, out: [side, key === 0 ? 0 : SIGN.gap + SIGN.high * key, side, count === 0 ? 0 : NUMBER.gap + NUMBER.high * count] };
+}
+
+// The part's own rectangle on the window, by the engine's sum.
+export function boxOf(shape: HudShape, place: HudPlace, stage: HudStage): HudBox {
+    const [across, down] = HUD_POINTS[place.at];
+    const grown = (stage.unit * place.size) / 100;
+    const w = shape.w * grown;
+    const h = shape.h * grown;
+    return { x: acrossOf(place, stage.w, stage.h) + place.x * stage.unit - w * across, y: stage.h * down + place.y * stage.unit - h * down, w, h };
+}
+
+// ... and with what hangs out of it.
+function withOut({ out }: HudShape, box: HudBox, size: number, stage: HudStage): HudBox {
+    const [left, up, right, below] = out.map((n) => (n * stage.unit * size) / 100) as [number, number, number, number];
+    return { x: box.x - left, y: box.y - up, w: box.w + left + right, h: box.h + up + below };
+}
+export const seenBoxOf = (shape: HudShape, place: HudPlace, stage: HudStage): HudBox => withOut(shape, boxOf(shape, place, stage), place.size, stage);
+
+// The point of the screen a part hangs on: the window in thirds, by the middle of the part. So a part near an edge stays near it when the
+// window has another size.
+function pointAt(x: number, y: number, stage: HudStage): HudPoint {
+    const third = (n: number, whole: number): number => (n < whole / 3 ? 0 : n > (whole * 2) / 3 ? 1 : 0.5);
+    const across = third(x, stage.w);
+    const down = third(y, stage.h);
+    for (const point of Object.keys(HUD_POINTS) as HudPoint[]) if (HUD_POINTS[point][0] === across && HUD_POINTS[point][1] === down) return point;
+    return 'middle';
+}
+
+// How far a box must go to be wholly on the window: against its left or top edge when it is too big for it.
+function backIn(from: number, length: number, whole: number): number {
+    if (from < 0 || length > whole) return -from;
+    return Math.min(0, whole - from - length);
+}
+
+// ---- moving and sizing what is picked ----
+
+// One of the picked parts. All of them go as one, and each sum gives their new places in the same order. A button that is off goes along,
+// but the box they make together is that of the others (of all of them when none is on): the player must see what he puts at an edge.
+export interface HudMember {
+    readonly shape: HudShape;
+    readonly place: HudPlace;
+    readonly off: boolean;
+}
+export const membersOf = (choices: HudChoices, names: readonly HudPartName[], stage: HudStage): readonly HudMember[] =>
+    names.map((name) => ({ shape: shapeOf(choices, name, stage), place: placeOf(choices, name, stage), off: choices.get(name)?.off === true }));
+
+function shown<T extends { readonly off: boolean }>(parts: readonly T[]): readonly T[] {
+    const on = parts.filter(({ off }) => !off);
+    return on.length === 0 ? parts : on;
+}
+function around(boxes: readonly HudBox[]): HudBox {
+    const x = Math.min(...boxes.map((box) => box.x));
+    const y = Math.min(...boxes.map((box) => box.y));
+    return { x, y, w: Math.max(...boxes.map((box) => box.x + box.w)) - x, h: Math.max(...boxes.map((box) => box.y + box.h)) - y };
+}
+
+// All of it on the window, as the player sees it, and its size: its biggest part's.
+export const seenOf = (parts: readonly HudMember[], stage: HudStage): HudBox => around(shown(parts).map(({ shape, place }) => seenBoxOf(shape, place, stage)));
+export const sizeOf = (parts: readonly HudMember[]): number => Math.max(...shown(parts).map(({ place }) => place.size));
+
+// a part on its way: its own rectangle on the window, and its size
+interface Going {
+    readonly shape: HudShape;
+    readonly off: boolean;
+    readonly box: HudBox;
+    readonly size: number;
+}
+
+// The places to save for parts that go here: whole on the window, in whole interface pixels, and all hung on one point of the screen, the
+// one of their middle, so a row stays a row in a window of another size. They hang on the game's sides, or on the window's edges when they
+// stand out of those. (Page elements always hang on the window's edges, as the game's own do: one the player moved stays beside the others
+// in any window.)
+function landed(parts: readonly Going[], stage: HudStage): readonly HudPlace[] {
+    const all = parts.map((part) => ({ ...part, seen: withOut(part.shape, part.box, part.size, stage) }));
+    const seen = around(shown(all).map((part) => part.seen));
+    const own = around(shown(all).map((part) => part.box));
+    const dx = backIn(seen.x, seen.w, stage.w);
+    const dy = backIn(seen.y, seen.h, stage.h);
+    const at = pointAt(own.x + dx + own.w / 2, own.y + dy + own.h / 2, stage);
+    const [across, down] = HUD_POINTS[at];
+    const side = sideIn(stage) - stage.unit / 2;
+    const out = stage.edge === true || (across === 0 ? own.x + dx < side : across === 1 && own.x + dx + own.w > stage.w - side);
+    const hung = { at, ...(out ? { edge: true as const } : {}) };
+    const from = acrossOf({ ...hung, x: 0, y: 0, size: 100 }, stage.w, stage.h);
+    return all.map(({ box, size, seen: mine }) => {
+        // (a button that is off, or one of a row longer than the window, is brought back alone)
+        const x = box.x + dx + backIn(mine.x + dx, mine.w, stage.w);
+        const y = box.y + dy + backIn(mine.y + dy, mine.h, stage.h);
+        return { ...hung, x: Math.round((x + box.w * across - from) / stage.unit), y: Math.round((y + box.h * down - stage.h * down) / stage.unit), size };
+    });
+}
+
+// Moved by so many window pixels, never off the window.
+export const movedPlaces = (parts: readonly HudMember[], dx: number, dy: number, stage: HudStage): readonly HudPlace[] =>
+    landed(
+        parts.map(({ shape, place, off }) => {
+            const box = boxOf(shape, place, stage);
+            return { shape, off, box: { ...box, x: box.x + dx, y: box.y + dy }, size: place.size };
+        }),
+        stage,
+    );
+
+// One interface pixel at a time, for the arrow keys: a move in window pixels could round back to where it was.
+export const nudgedPlaces = (parts: readonly HudMember[], x: number, y: number, stage: HudStage): readonly HudPlace[] => movedPlaces(parts, x * stage.unit, y * stage.unit, stage);
+
+// Another size for all of it, the gaps between its parts too, with this point of the window kept still. Parts of several sizes keep their
+// shares: it stops where the smallest or the biggest one does.
+function grown(parts: readonly HudMember[], size: number, x: number, y: number, stage: HudStage): readonly HudPlace[] {
+    const sizes = shown(parts).map(({ place }) => place.size);
+    const by = clamp(wholeSize(size) / sizeOf(parts), LEAST_SIZE / Math.min(...sizes), MOST_SIZE / Math.max(...sizes));
+    return landed(
+        parts.map(({ shape, place, off }) => {
+            const box = boxOf(shape, place, stage);
+            const next = wholeSize(place.size * by);
+            const share = (stage.unit * next) / 100;
+            return { shape, off, box: { x: x + (box.x - x) * by, y: y + (box.y - y) * by, w: shape.w * share, h: shape.h * share }, size: next };
+        }),
+        stage,
+    );
+}
+
+// By the slider and the wheel: the point it hangs on stays still, so what is at an edge stays at that edge.
+export function sizedPlaces(parts: readonly HudMember[], size: number, stage: HudStage): readonly HudPlace[] {
+    const own = around(shown(parts).map(({ shape, place }) => boxOf(shape, place, stage)));
+    const points = new Set(shown(parts).map(({ place }) => place.at));
+    const [only] = points;
+    const [across, down] = HUD_POINTS[only !== undefined && points.size === 1 ? only : pointAt(own.x + own.w / 2, own.y + own.h / 2, stage)];
+    return grown(parts, size, own.x + own.w * across, own.y + own.h * down, stage);
+}
+
+// By the corner of the frame: its top left corner stays still.
+export function pulledPlaces(parts: readonly HudMember[], dx: number, dy: number, stage: HudStage): readonly HudPlace[] {
+    const seen = seenOf(parts, stage);
+    const share = 1 + (dx * seen.w + dy * seen.h) / (seen.w * seen.w + seen.h * seen.h);
+    return grown(parts, sizeOf(parts) * share, seen.x, seen.y, stage);
+}
+
+// The same places, or the nearest ones with all of it on the window.
+export function keptPlaces(parts: readonly HudMember[], stage: HudStage): readonly HudPlace[] {
+    const seen = seenOf(parts, stage);
+    return backIn(seen.x, seen.w, stage.w) === 0 && backIn(seen.y, seen.h, stage.h) === 0 ? parts.map(({ place }) => place) : movedPlaces(parts, 0, 0, stage);
+}
+
+// from an edge of the window to a part put at it, in interface pixels: the game's own margin
+const MARGIN = 24;
+
+// One of the nine spots of the window: against the game's margins, or in its middle.
+export function spotPlaces(parts: readonly HudMember[], spot: HudPoint, stage: HudStage): readonly HudPlace[] {
+    const [across, down] = HUD_POINTS[spot];
+    const seen = seenOf(parts, stage);
+    const margin = MARGIN * stage.unit;
+    const to = (share: number, length: number, whole: number, side: number): number => side + margin + (whole - 2 * (side + margin) - length) * share;
+    return movedPlaces(parts, to(across, seen.w, stage.w, sideIn(stage)) - seen.x, to(down, seen.h, stage.h, 0) - seen.y, stage);
+}
+
+// ---- where the card stands ----
+
+// from the part to the card (the green frame and its corner are in there), and from the card to the window's edge, in window pixels
+const GAP = 24;
+const EDGE = 12;
+
+export const overlap = (a: HudBox, b: HudBox): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+// Beside the part, on its right or else its left; with room on neither side, over or under it. Always whole on the window, and under
+// the bar at the top (`tools`) where the two would meet, if the window is high enough for that.
+export function cardSpot(part: HudBox, card: { readonly w: number; readonly h: number }, tools: HudBox, stage: HudStage): { readonly x: number; readonly y: number } {
+    const inside = (n: number, length: number, whole: number): number => Math.max(EDGE, Math.min(whole - EDGE - length, n));
+    const right = part.x + part.w + GAP;
+    const left = part.x - GAP - card.w;
+    const beside = right + card.w + EDGE <= stage.w ? right : left >= EDGE ? left : null;
+    const x = beside ?? inside(part.x + (part.w - card.w) / 2, card.w, stage.w);
+    const over = part.y - GAP - card.h;
+    const under = part.y + part.h + GAP;
+    const y = inside(beside !== null ? part.y + (part.h - card.h) / 2 : over >= EDGE ? over : under, card.h, stage.h);
+    const clear = tools.y + tools.h + EDGE;
+    const meets = y < clear && x < tools.x + tools.w + EDGE && tools.x < x + card.w + EDGE;
+    return { x, y: meets && clear + card.h + EDGE <= stage.h ? clear : y };
+}
+
+// ---- snapping ----
+
+// how near is near, in window pixels
+const REACH = 6;
+
+export interface HudSnap {
+    readonly dx: number;
+    readonly dy: number;
+    // where the gold lines are drawn, null for none
+    readonly lineX: number | null;
+    readonly lineY: number | null;
+}
+
+// Each edge and the middle of the box against the margins (the game's and, in a wide window, the window's own too) and the window's
+// middle, and only where none of those is near, against the edges and the middles of the other parts: there are many, and one of them is
+// near almost everywhere.
+export function snapped(seen: HudBox, others: readonly HudBox[], stage: HudStage): HudSnap {
+    const nearest = (lines: readonly number[], spots: readonly number[]): { readonly by: number; readonly line: number } | null => {
+        let best: { readonly by: number; readonly line: number } | null = null;
+        for (const line of lines) {
+            for (const spot of spots) {
+                const by = line - spot;
+                if (Math.abs(by) <= REACH && (best === null || Math.abs(by) < Math.abs(best.by))) best = { by, line };
+            }
+        }
+        return best;
+    };
+    const margin = MARGIN * stage.unit;
+    const lineFor = (from: number, length: number, whole: number, side: number, theirs: readonly (readonly [number, number])[]): ReturnType<typeof nearest> => {
+        const spots = [from, from + length / 2, from + length];
+        return nearest([side + margin, margin, whole / 2, whole - margin, whole - side - margin], spots) ?? nearest(theirs.flatMap(([at, long]) => [at, at + long / 2, at + long]), spots);
+    };
+    const across = lineFor(seen.x, seen.w, stage.w, sideIn(stage), others.map(({ x, w }) => [x, w]));
+    const down = lineFor(seen.y, seen.h, stage.h, 0, others.map(({ y, h }) => [y, h]));
+    return { dx: across?.by ?? 0, dy: down?.by ?? 0, lineX: across?.line ?? null, lineY: down?.line ?? null };
+}
+
+// ---- what the player has changed, and undo ----
+
+// The player's work on the page. `others`: keep what the saved layout has that this version does not know; Reset all lets it go.
+export interface HudDraft {
+    readonly choices: HudChoices;
+    readonly others: boolean;
+}
+
+// The draft with one part changed; a field given as undefined, and a part, signs or colours with nothing left in them, go away.
+export function withPart(draft: HudDraft, name: HudSavedName, change: { readonly [F in keyof HudChoice]?: HudChoice[F] | undefined }): HudDraft {
+    const { place, solid, off, signs, colours } = { ...draft.choices.get(name), ...change };
+    const choice: HudChoice = {
+        ...(place === undefined ? {} : { place }),
+        ...(solid === undefined ? {} : { solid }),
+        ...(off === undefined ? {} : { off }),
+        ...(signs === undefined || Object.keys(signs).length === 0 ? {} : { signs }),
+        ...(colours === undefined || Object.keys(colours).length === 0 ? {} : { colours }),
+    };
+    const choices = new Map(draft.choices);
+    if (Object.keys(choice).length === 0) choices.delete(name);
+    else choices.set(name, choice);
+    return { ...draft, choices };
+}
+
+// How solid a colour is, a percent, and the same colour (#rrggbb of it) that solid. A whole one is saved short.
+export const solidOf = (colour: string): number => Math.round(rgbaOf(colour)[3] * 100);
+export const solidColour = (colour: string, percent: number): string =>
+    colour.slice(0, 7) + (percent >= 100 ? '' : Math.round((percent * 255) / 100).toString(16).padStart(2, '0'));
+
+// One colour of a part changed; undefined: the game's own again.
+export function withColour(draft: HudDraft, name: HudSavedName, colour: string, value: string | undefined): HudDraft {
+    const others = Object.fromEntries(Object.entries(draft.choices.get(name)?.colours ?? {}).filter(([other]) => other !== colour));
+    return withPart(draft, name, { colours: value === undefined ? others : { ...others, [colour]: value } });
+}
+
+// One sign changed on each of these buttons that has it; a field given as undefined goes away. A sign that grew over the window's edge
+// pushes them all in.
+export function withSign(draft: HudDraft, names: readonly HudPartName[], sign: HudSignName, change: { readonly [F in keyof HudSign]?: HudSign[F] | undefined }, stage: HudStage): HudDraft {
+    let next = draft;
+    for (const name of names) {
+        if (!(HUD_PARTS[name].signs as readonly HudSignName[]).includes(sign)) continue;
+        const signs = draft.choices.get(name)?.signs ?? {};
+        const { size, off } = { ...signs[sign], ...change };
+        const others = Object.fromEntries(Object.entries(signs).filter(([other]) => other !== sign));
+        const made: HudSign = { ...(size === undefined ? {} : { size }), ...(off === undefined ? {} : { off }) };
+        next = withPart(next, name, { signs: Object.keys(made).length === 0 ? others : { ...others, [sign]: made } });
+    }
+    return withPlaces(next, names, keptPlaces(membersOf(next.choices, names, stage), stage), stage);
+}
+
+// Parts put at these places, given in the order of their names. One exactly where the game has it, at the game's size, is not changed (a
+// saved place is in whole pixels, the kill log's own is not).
+export function withPlaces(draft: HudDraft, names: readonly HudPartName[], places: readonly HudPlace[], stage: HudStage): HudDraft {
+    let next = draft;
+    names.forEach((name, i) => {
+        const home = homeOf(name, stage).place;
+        const place = places[i] ?? home;
+        // (where it stands, as the point it hangs on is only the nearest one: the kill log's own is another in some windows)
+        const shape = shapeOf(draft.choices, name, stage);
+        const [is, was] = [boxOf(shape, place, stage), boxOf(shape, home, stage)];
+        const near = (a: number, b: number): boolean => Math.abs(a - b) < 0.51 * stage.unit;
+        const isHome = near(is.x, was.x) && near(is.y, was.y) && place.size === home.size;
+        next = withPart(next, name, { place: isHome ? undefined : place });
+    });
+    return next;
+}
+
+export const sameDraft = (a: HudDraft, b: HudDraft): boolean => a.others === b.others && writeHudChoices(null, a.choices) === writeHudChoices(null, b.choices);
+
+const MOST_STEPS = 60;
+
+// Undo and redo. A step is what the draft was before a change; a whole drag is one step.
+export interface HudSteps {
+    readonly keep: (before: HudDraft) => void;
+    readonly undo: (now: HudDraft) => HudDraft | null;
+    readonly redo: (now: HudDraft) => HudDraft | null;
+    readonly canUndo: () => boolean;
+    readonly canRedo: () => boolean;
+}
+
+export function hudSteps(): HudSteps {
+    const past: HudDraft[] = [];
+    let future: HudDraft[] = [];
+    return {
+        keep: (before) => {
+            past.push(before);
+            if (past.length > MOST_STEPS) past.shift();
+            future = [];
+        },
+        undo: (now) => {
+            const step = past.pop() ?? null;
+            if (step !== null) future.push(now);
+            return step;
+        },
+        redo: (now) => {
+            const step = future.pop() ?? null;
+            if (step !== null) past.push(now);
+            return step;
+        },
+        canUndo: () => past.length > 0,
+        canRedo: () => future.length > 0,
+    };
+}

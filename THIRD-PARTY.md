@@ -10,6 +10,7 @@ Tanki Online, its name, its pictures, its sounds, its 3D files and its texts bel
 
 - `old_pictures/`: the game's earlier augment pictures;
 - `battle_tab_copy/`: pictures of the game's battle tab;
+- `hud_editor/`: battle screenshots, and the game's button, effect and kill log icons, radar, team sign, map signs, XP sign and the pictures of the full screen, menu and battle table buttons;
 - `hangars/`: the pictures and 3D files of the game's event hangars;
 - `icons/` and `lobby/`: the game's icons, its logo and its battle mode pictures;
 - `showroom/floor.png`: the floor of the skins preview page on the game's website;

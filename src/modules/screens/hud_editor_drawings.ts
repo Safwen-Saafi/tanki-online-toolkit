@@ -1,0 +1,223 @@
+// How each part of the battle screen looks on the editor's page (build-plan 52b, hud_editor.ts): plain boxes and the game's own
+// pictures, sized and coloured by styles/hud_editor.css in the part's own pixels (--kasp-hud-px: one of the game's interface pixels, with
+// the size the player gave the part in it). hud_editor.ts gives each part its place; the parts' measures are in hud_editor_sums.ts. The
+// tanks on the radar, the numbers, the keys, the health, how far a ring or a bar has gone, the time, the mode's sign, the kill log's lines
+// and the devices' pictures are samples: the page shows no battle.
+// Behind the parts is what else shows a side in battle (drawScene, the owner's wish, 2026-12-29): the signs that float over the map, a
+// name with its health bar over a tank, and the chat. It is there to see the team colours on, and is no part: nothing on it is picked.
+// The rank block shows the player's own rank, name and XP: the lobby's top bar has the same block, read when the page opens. The keys on the
+// three buttons in the top right corner and the numbers of FPS and ping are samples.
+import { element } from '../../dom';
+import { GAME_CLASS, dot } from '../../game_classes';
+import type { HUD_PARTS, HudPartName, HudSide } from '../../hud_choices';
+import { HUD_PAGE_COLOURS } from '../../hud_page';
+import { TEXT } from './hud_editor_texts';
+
+const GROUND = '#1a1a1a80';
+const SIGN = { key: '#ffffff', letter: '#000000' };
+const NUMBERS = { count: '#ffffff', wait: '#bfd5ff' };
+const supplyColours = (icon: string) => ({ ...SIGN, ...NUMBERS, icon, ground: GROUND });
+
+// The game's own colours of the parts (read in its code, src/hud_parts.ts, and in its sheet of icons), drawn when the player has picked
+// none.
+export const GAME_COLOURS: { readonly [P in HudPartName]: Readonly<Record<(typeof HUD_PARTS)[P]['colours'][number], string>> } = {
+    radar: {},
+    health: { fill: '#33bbff', rest: '#303030' },
+    repair: supplyColours('#bfe500'),
+    armour: supplyColours('#eadc99'),
+    damage: supplyColours('#ff3333'),
+    speed: supplyColours('#ffff00'),
+    mine: supplyColours('#36b24a'),
+    gold: supplyColours('#ffbd00'),
+    nuclear: { ...NUMBERS, ring: '#fad12d', icon: '#ffcc00', ground: GROUND },
+    grenade: supplyColours('#ffffff'),
+    turret: { icon: '#ffffff', ground: GROUND },
+    hull: { icon: '#ffffff', ground: GROUND },
+    emoji: { ...SIGN, wait: NUMBERS.wait, icon: '#ffffff', ground: GROUND },
+    overdrive: { ...SIGN, ring: '#ffee00', rest: '#80770080', percent: '#ffffff', ground: '#1a1a1a40' },
+    scoreBlue: { ground: GROUND },
+    barBlue: { ground: GROUND },
+    clock: { text: '#ffffff' },
+    barRed: { ground: GROUND },
+    scoreRed: { ground: GROUND },
+    log: { mark: '#ffffff' },
+    reload: { fill: '#ffff00', rest: '#303030' },
+    effects: { ring: '#ffffff', harm: '#ff3350', ground: '#1a1a1a' },
+    ...HUD_PAGE_COLOURS,
+};
+
+const POSITIONS = ['--kasp-hud-x', '--kasp-hud-y'] as const;
+
+// a tank on the radar, from the radar's top left corner
+function tank(x: number, y: number, enemy = false): HTMLElement {
+    const made = element('i', enemy ? 'kasp-hud-tank kasp-hud-enemy' : 'kasp-hud-tank');
+    [x, y].forEach((n, i) => made.style.setProperty(POSITIONS[i] ?? '', String(n)));
+    return made;
+}
+
+// the sign with its key over a button, the number left under it
+const sign = (key: string): HTMLElement => element('i', 'kasp-hud-key', key);
+const count = (left: string): HTMLElement => element('span', 'kasp-hud-count', left);
+// the seconds counted down on a button, there only while the player picks their colour (hud_editor.css)
+const wait = (): HTMLElement => element('span', 'kasp-hud-wait', '12');
+
+// what stands on a part, in a box of this look
+function holding(look: string, ...on: readonly HTMLElement[]): HTMLElement {
+    const made = element('div', look);
+    made.append(...on);
+    return made;
+}
+// a button: its icon on its ground, with what hangs on it
+const button = (...on: readonly HTMLElement[]): HTMLElement => holding('kasp-hud-button', element('i', 'kasp-hud-icon'), ...on);
+// one whose icon is at this place of the sheet of icons
+function supply(place: number, key: string, left: string): HTMLElement {
+    const made = button(sign(key), count(left), wait());
+    made.classList.add('kasp-hud-supply');
+    made.style.setProperty('--kasp-hud-cell', String(place));
+    return made;
+}
+
+// a side's score: the mode's sign and the number, in its team's colour (hud_editor.css), and its bar, which fills away from the clock
+const score = (side: string, points: string): HTMLElement => holding(`kasp-hud-score ${side}`, element('i', ''), element('span', '', points));
+const bar = (side: string): HTMLElement => holding(`kasp-hud-bar ${side}`, element('i', ''));
+const [BLUE, RED] = ['kasp-hud-blue', 'kasp-hud-red'];
+
+// a line of the kill log: who, with what (an icon of the page's own small sheet), whom
+function kill(team: string, weapon: number, other: string): HTMLElement {
+    const made = element('div', 'kasp-hud-kill');
+    const player = (side: string): HTMLElement => element('b', side, side === BLUE ? 'Blue player' : 'Red player');
+    const icon = element('div', 'kasp-hud-weapon');
+    icon.style.setProperty('--kasp-hud-cell', String(weapon));
+    made.append(player(team), icon, player(other));
+    return made;
+}
+// as many as the game shows at most; in a low window the last ones do not fit there either
+const KILLS = [[BLUE, 0, RED], [RED, 1, BLUE], [BLUE, 2, RED], [BLUE, 1, RED], [RED, 2, BLUE], [RED, 0, BLUE], [BLUE, 2, RED]] as const;
+
+// an active effect: its sign, at this place of the page's own three, and the ring that shows how long it still runs
+function effect(place: number, left: number, harms = false): HTMLElement {
+    const made = holding(harms ? 'kasp-hud-effect kasp-hud-harm' : 'kasp-hud-effect', element('i', 'kasp-hud-ring'));
+    made.style.setProperty('--kasp-hud-cell', String(place));
+    made.style.setProperty('--kasp-hud-left', `${left}%`);
+    return made;
+}
+
+// The rank's picture, or a plain star when the lobby does not show it.
+function rank(): HTMLElement {
+    const theirs = document.querySelector(dot(GAME_CLASS.rankIcon));
+    if (!(theirs instanceof HTMLImageElement)) return holding('', element('i', ''));
+    const made = document.createElement('img');
+    made.src = theirs.src;
+    made.alt = '';
+    // (the browser's own drag of a picture would take the mouse from the page)
+    made.draggable = false;
+    return holding('', made);
+}
+// A text in one piece, as wide as it is: hud_editor.ts measures it.
+const name = (): HTMLElement => holding('', element('span', '', document.querySelector(dot(GAME_CLASS.progress))?.firstElementChild?.textContent?.trim() || TEXT.parts.name));
+// the numbers with their sign: what the player has, and after the slash what the next rank needs
+function numbers(): HTMLElement {
+    const theirs = document.querySelector(`${dot(GAME_CLASS.xpText)} ${dot(GAME_CLASS.xpValue)}`)?.textContent ?? '';
+    const [, has, next] = /^([^/]*\d)(\s*\/.*)$/s.exec(theirs) ?? ['', '180 500', ' / 200 000'];
+    const line = element('span', '');
+    line.append(element('i', ''), element('b', '', has), element('b', 'kasp-hud-next', next));
+    return holding('', line);
+}
+
+// a button of the top right corner: its key, then its picture
+const screen = (key: string): HTMLElement => holding('kasp-hud-screen', element('b', '', `[${key}]`), element('i', ''));
+// FPS or ping: its words, then the number
+const rate = (words: string, number: string): HTMLElement => holding('kasp-hud-rate', element('b', '', `${words}: `), element('b', 'kasp-hud-value', number));
+
+const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
+    radar: () => holding('', tank(85, 23, true), tank(121, 29), tank(73, 49), tank(68, 89)),
+    health: () => holding('', element('i', '')),
+    repair: () => supply(0, '1', '63k'),
+    armour: () => supply(1, '2', '28k'),
+    damage: () => supply(2, '3', '27k'),
+    speed: () => supply(3, '4', '101k'),
+    mine: () => supply(4, '5', '140k'),
+    gold: () => supply(5, '6', '3'),
+    nuclear: () => button(element('i', 'kasp-hud-ring'), count('103'), wait()),
+    grenade: () => supply(6, 'F', '63'),
+    turret: () => button(),
+    hull: () => button(),
+    emoji: () => button(sign('E'), wait()),
+    overdrive: () => holding('', element('i', 'kasp-hud-ring'), element('span', 'kasp-hud-percent', '70%'), sign('L Shift')),
+    scoreBlue: () => score(BLUE, '12'),
+    barBlue: () => bar(BLUE),
+    clock: () => holding('', element('span', '', '12:04')),
+    barRed: () => bar(RED),
+    scoreRed: () => score(RED, '9'),
+    log: () => holding('', ...KILLS.map(([team, weapon, other]) => kill(team, weapon, other))),
+    reload: () => holding('', element('i', '')),
+    effects: () => holding('', effect(0, 70), effect(1, 45), effect(2, 60, true)),
+    rank,
+    name,
+    xpBar: () => holding('', element('i', '')),
+    xpText: numbers,
+    fullscreen: () => screen('F11'),
+    pause: () => screen('P'),
+    table: () => screen('TAB'),
+    fps: () => rate('FPS', '120'),
+    ping: () => rate('Ping', '45'),
+};
+
+export function drawPart(name: HudPartName): HTMLElement {
+    const made = DRAWINGS[name]();
+    made.classList.add('kasp-hud-part', `kasp-hud-${name}`);
+    return made;
+}
+
+// ---- what is behind the parts ----
+
+const LOOKS = { allies: BLUE, enemies: RED } as const satisfies Readonly<Record<HudSide, string>>;
+// the signs with a white drawing, by their places on the page's small sheet of them; a point's is a dark letter in a round
+const [BASE, FLAG, BALL] = [0, 1, 2];
+// where each hangs, as a percent of the window: the allies' on the left and the enemies' on the right, beside the open box of the team
+// colours and clear of the parts' own places
+const SIGNS: readonly (readonly [side: HudSide, sign: number | string, x: number, y: number])[] = [
+    ['allies', BASE, 25, 29],
+    ['allies', FLAG, 34, 25],
+    ['allies', BALL, 20.5, 40],
+    ['allies', 'A', 32, 40],
+    ['enemies', BASE, 75, 29],
+    ['enemies', FLAG, 66, 25],
+    ['enemies', BALL, 79.5, 40],
+    ['enemies', 'B', 68, 40],
+];
+const NAMES = [['allies', 27, 52], ['enemies', 73, 52]] as const satisfies readonly (readonly [HudSide, number, number])[];
+
+function hung(made: HTMLElement, x: number, y: number): HTMLElement {
+    made.style.setProperty('left', `${x}%`);
+    made.style.setProperty('top', `${y}%`);
+    return made;
+}
+
+function mapSign(side: HudSide, sign: number | string): HTMLElement {
+    if (typeof sign === 'string') return element('i', `kasp-hud-sign kasp-hud-point ${LOOKS[side]}`, sign);
+    const made = element('i', `kasp-hud-sign ${LOOKS[side]}`);
+    made.style.setProperty('--kasp-hud-cell', String(sign));
+    return made;
+}
+
+// a line of the chat: to all it is white after the name, to the team all of it has the side's colour
+function chatLine(side: HudSide, words: string, toTeam = false): HTMLElement {
+    const made = element('div', LOOKS[side]);
+    made.append(element('b', '', `${TEXT.samples[side]}: ${toTeam ? words : ''}`));
+    if (!toTeam) made.append(element('span', '', words));
+    return made;
+}
+
+export function drawScene(): HTMLElement {
+    const chat = holding('kasp-hud-chat', chatLine('enemies', TEXT.chat.enemies), chatLine('allies', TEXT.chat.allies), chatLine('allies', TEXT.chat.team, true));
+    const made = holding(
+        'kasp-hud-scene',
+        ...SIGNS.map(([side, sign, x, y]) => hung(mapSign(side, sign), x, y)),
+        ...NAMES.map(([side, x, y]) => hung(holding(`kasp-hud-who ${LOOKS[side]}`, element('b', '', TEXT.samples[side]), element('i', '')), x, y)),
+        chat
+    );
+    // (samples, with nothing to press)
+    made.setAttribute('aria-hidden', 'true');
+    return made;
+}
