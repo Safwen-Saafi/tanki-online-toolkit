@@ -108,10 +108,10 @@ export const LOCKS = [
 
 export const layout = (parts) => JSON.stringify({ v: 1, parts });
 
-// The small game, edited for this saved layout and running. `code`: the game with more in it.
-export async function startGame(parts, code = GAME) {
+// The small game, edited for this saved layout and running. `code`: the game with more in it; `more`: other saved keys.
+export async function startGame(parts, code = GAME, more = {}) {
     // (null: he has saved none)
-    const page = await openPage(parts === null ? {} : { kasp_hud: typeof parts === 'string' ? parts : layout(parts) }, { scripts: 'run' });
+    const page = await openPage({ ...(parts === null ? {} : { kasp_hud: typeof parts === 'string' ? parts : layout(parts) }), ...more }, { scripts: 'run' });
     const run = await page.giveBundle(NAME, code);
     const { game } = page.page;
     const screen = game.screen(1920, 1080);

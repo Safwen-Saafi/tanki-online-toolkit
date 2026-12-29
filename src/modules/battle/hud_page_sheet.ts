@@ -1,7 +1,7 @@
 // The battle screen's parts that are elements of the game's page (build-plan 52e): puts the player's style sheet for them on the page, once,
 // when the game loads. The sheet itself is made in src/hud_page.ts, from what the editor's page saved (hud_editor.ts).
-// Nothing changed: nothing is put on the page. In a battle no code of ours runs for them.
-import { HUD_KEY, readHudChoices } from '../../hud_choices';
+// Nothing changed, or the editor switched off: nothing is put on the page. In a battle no code of ours runs for them.
+import { HUD_KEY, HUD_SWITCH, readHudChoices } from '../../hud_choices';
 import { hudSheet } from '../../hud_page';
 import type { HudPaint } from '../../hud_page';
 import { startBox } from '../core/box';
@@ -23,6 +23,7 @@ startBox('hud-page-sheet', () => {
         return made;
     }
 
+    if (!(window.__kaspPage?.isOn(HUD_SWITCH) ?? true)) return;
     const sheet = hudSheet(readHudChoices(window.__kaspPage?.choice(HUD_KEY) ?? null));
     if (sheet === null) return;
     const style = document.createElement('style');

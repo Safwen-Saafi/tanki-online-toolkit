@@ -970,3 +970,13 @@ test('every name and every place is found in every saved game file', { skip: fil
         assert.deepEqual(colours.map(({ at, length, text }) => [code.slice(at, at + length), text]), [['(3390463)', `(${0xff4fd8})`], ['(3158064)', `(${0x2b1052})`]], file);
     }
 });
+
+test("with the editor's switch off the battle is the game's own, whatever is saved, and on again it is the player's", async () => {
+    const parts = { radar: RADAR, repair: KIT, health: { colours: { fill: '#ff4fd8' } } };
+    const [off, never, on] = await Promise.all([startGame(parts, GAME, { kasp_hudedit: '0' }), startGame(null), startGame(parts, GAME, { kasp_hudedit: '1' })]);
+    assert.deepEqual([off.hooked, off.warnings()], [[], []]);
+    assert.equal(off.run.patchedCode, never.run.patchedCode);
+    assert.deepEqual([off, never, on].map(({ page }) => Object.hasOwn(page.page, '__kaspHud')), [false, false, true]);
+    assert.deepEqual([off.where(off.radar), on.where(on.radar)], [[24, 100, 150, 150], [1791, 487.5, 105, 105]]);
+    assert.deepEqual(on.hooked, ['hud-radar', 'hud-supplies', 'hud-health-colour']);
+});

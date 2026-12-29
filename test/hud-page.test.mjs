@@ -229,13 +229,13 @@ test('a moved, sized or hidden button leaves the others where they are: nothing 
 
 // ---- the file that puts it on the page ----
 
-async function started(saved) {
+async function started(saved, on = () => true) {
     const made = (tag) => ({ tag, about: {}, held: [], setAttribute(name, value) { this.about[name] = value; }, append(...more) { this.held.push(...more); } });
     const root = made('html');
     const page = globalThis;
     page.window = page;
     page.document = { documentElement: root, createElement: made, createElementNS: (_, tag) => made(tag) };
-    page.__kaspPage = { isOn: () => true, choice: (key) => (key === 'kasp_hud' ? saved : null) };
+    page.__kaspPage = { isOn: on, choice: (key) => (key === 'kasp_hud' ? saved : null) };
     // (a word of its own each time, or the second import would be the first one's)
     await run(`${await load({ entryPoints: [path.join(ROOT, 'src/modules/battle/hud_page_sheet.ts')] })}\n// ${Math.random()}`);
     return root.held;
@@ -251,4 +251,10 @@ test('the sheet is put on the page once, with its filters, and not at all with n
     assert.deepEqual([svg.about.width, svg.about.height, svg.about.style], ['0', '0', 'position: absolute']);
     assert.equal(filter.about.id, 'kasp-hud-paint-xpText');
     assert.deepEqual(filter.held.map(({ tag, about }) => [tag, about]), [['feFlood', { 'flood-color': '#ff4fd8', 'flood-opacity': String(128 / 255) }], ['feComposite', { in2: 'SourceAlpha', operator: 'in' }]]);
+});
+
+test("with the editor's switch off no sheet is put on the page, and no other switch takes it away", async () => {
+    const saved = '{"v":1,"parts":{"rank":{"off":true}}}';
+    assert.deepEqual(await started(saved, (key) => key !== 'kasp_hudedit'), []);
+    assert.equal((await started(saved, (key) => key === 'kasp_hudedit')).length, 1);
 });

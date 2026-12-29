@@ -11,6 +11,9 @@ import { isRecord } from './dom';
 import { GAME_GAUGES, LOCK_DESIGNS, MAGNUM_DESIGNS, type HudGauges, type HudStrokes } from './hud_designs';
 
 export const HUD_KEY = 'kasp_hud';
+// The editor's switch in our settings tab (52g). Off: no icon in the lobby, and what is saved under HUD_KEY stays there unread, so the battle
+// screen is the game's own: the injector, hud_page_sheet.ts and hud_editor.ts each ask it once, when the game loads.
+export const HUD_SWITCH = 'kasp_hudedit';
 const VERSION = 1;
 
 // The points of the screen a part can hang on, as shares of its width and height.

@@ -29,7 +29,7 @@
 //   what is saved shows from the next time the game loads.
 import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
-import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, writeHudChoices } from '../../hud_choices';
+import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, HUD_SWITCH, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
@@ -48,8 +48,8 @@ import { TEXT } from './hud_editor_texts';
 startBox('hud-editor', (feature) => {
     'use strict';
 
-    // the icon is on the restyled lobby's bar, and the page wears its glass
-    if (!(window.__kaspPage?.isOn('kasp_lobbyui') ?? true)) return;
+    // its own switch (52g); and the icon is on the restyled lobby's bar, and the page wears its glass
+    if (![HUD_SWITCH, 'kasp_lobbyui'].every((key) => window.__kaspPage?.isOn(key) ?? true)) return;
 
     // the photos, by the names hud_editor.css knows, in the order of their small copies
     const PHOTOS = [

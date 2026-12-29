@@ -36,7 +36,7 @@ import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, da
 import { damageTotal, type DamageNames } from './damage_total';
 import { panelPicture } from './panel_picture';
 import { findHudLooks } from './hud_buttons';
-import { HUD_KEY, HUD_PART_NAMES, isOnPage, readHudChoices } from './hud_choices';
+import { HUD_KEY, HUD_PART_NAMES, HUD_SWITCH, isOnPage, readHudChoices } from './hud_choices';
 import { findHudImage, hudPictures, patchHudEmojiPictures, patchHudOverdriveGround, patchHudRowPictures, patchHudScoreGrounds } from './hud_pictures';
 import { patchHudLog, patchHudLogMarks, patchHudLogRows, patchHudLogSolid } from './hud_log';
 import { patchHudLock, patchHudLockMarks, patchHudLockRing, patchHudMagnum, patchHudMagnumColours, patchHudMagnumDesign } from './hud_aim';
@@ -4291,7 +4291,7 @@ import { patchShopPage } from './shop_screen';
         if (isOn('kasp_dmgtotal')) addGroup('damage-total', patchDamageTotal(code));
         // the battle screen's parts at the player's places (build-plan 52a): read once, here, and only a part he changed gets an edit
         // (those that are page elements need none: hud_page.ts)
-        const hudChoices = readHudChoices(choice(HUD_KEY));
+        const hudChoices = readHudChoices(isOn(HUD_SWITCH) ? choice(HUD_KEY) : null);
         const hudWarn = (line: string): void => warn(`${LOG} ${line}`);
         const hudChanged = new Set(HUD_PART_NAMES.filter((name) => !isOnPage(name) && changesParts(name, hudChoices.get(name) ?? {})));
         const hudNames = hudChanged.size === 0 ? null : findHudNames(code, hudWarn);

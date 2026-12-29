@@ -124,6 +124,8 @@ let clock = 0;
 let full = false;
 let reloads = 0;
 let language = 'EN';
+let off = '';
+let startAgain;
 
 // an event on an element, then on what holds it; `said`: what the page did with it
 function send(target, type, more = {}) {
@@ -151,7 +153,7 @@ before(async () => {
     page.getComputedStyle = () => ({ fontSize: '16px' });
     page.addEventListener = (type, action) => heard.set(type, new Set(heard.get(type)).add(action));
     page.removeEventListener = (type, action) => heard.get(type)?.delete(action);
-    page.__kaspPage = { language: () => language, isOn: () => true, choice: (name) => store.get(name) ?? null };
+    page.__kaspPage = { language: () => language, isOn: (name) => name !== off, choice: (name) => store.get(name) ?? null };
     const made = await build({
         entryPoints: [path.join(ROOT, 'src/modules/screens/hud_editor.ts')], bundle: true, write: false, format: 'esm', logLevel: 'silent',
         plugins: [{ name: 'stand-ins', setup(b) {
@@ -164,7 +166,9 @@ before(async () => {
     // the box keeps the console's error function when it starts
     const { error } = console;
     console.error = (...said) => failures.push(said.map(String).join(' '));
-    await import(`data:text/javascript;base64,${Buffer.from(made.outputFiles[0].text).toString('base64')}`);
+    // (a word of its own each time, or the second import would be the first one's)
+    startAgain = () => import(`data:text/javascript;base64,${Buffer.from(`${made.outputFiles[0].text}\n// ${Math.random()}`).toString('base64')}`);
+    await startAgain();
     console.error = error;
 });
 
@@ -1951,4 +1955,36 @@ test('a look a hand has broken is an empty place, and a browser that refuses to 
     ownPress(0, 'Save here');
     assert.deepEqual(JSON.parse(store.get('kasp_hudlook_1')).parts, { mine: { off: true } });
     assert.deepEqual(failures, []);
+});
+
+// ---- the switch in our settings tab (52g) ----
+test('with its switch off, or with the lobby buttons off, the editor does not start and touches nothing that is saved', async () => {
+    const saved = JSON.stringify({ v: 1, parts: { mine: { off: true } } });
+    store.set('kasp_hud', saved);
+    store.set('kasp_hudlook_1', saved);
+    const before = { ...screens };
+    for (const name of ['kasp_hudedit', 'kasp_lobbyui']) {
+        for (const part of Object.keys(screens)) delete screens[part];
+        off = name;
+        await startAgain();
+        assert.deepEqual(Object.keys(screens), [], name);
+    }
+    off = 'kasp_aimmark';
+    await startAgain();
+    assert.deepEqual(Object.keys(screens).sort(), Object.keys(before).sort());
+    off = '';
+    Object.assign(screens, before);
+    assert.deepEqual([store.get('kasp_hud'), store.get('kasp_hudlook_1')], [saved, saved]);
+    assert.deepEqual(failures, []);
+});
+
+test('its switch stands under Interface, is asked for a reload, needs no other one, and says in both languages where the icon is', async () => {
+    const made = await build({ entryPoints: [path.join(ROOT, 'src/modules/screens/settings_lists.ts')], bundle: true, write: false, format: 'esm' });
+    const { SWITCHES } = await import(`data:text/javascript;base64,${Buffer.from(made.outputFiles[0].text).toString('base64')}`);
+    const [entry, ...more] = SWITCHES.filter((one) => one.key === 'kasp_hudedit');
+    assert.equal(more.length, 0);
+    assert.deepEqual([entry.group, entry.live, entry.needs], ['interface', false, undefined]);
+    // (the name of the other switch is as the list has it)
+    const lobby = SWITCHES.find((one) => one.key === 'kasp_lobbyui');
+    for (const words of ['EN', 'RU']) assert.ok(entry.hint[words].includes(lobby.label[words]), words);
 });
