@@ -696,7 +696,7 @@ test('each part has a box for every colour the battle draws, with its words, in 
     const wanted = {
         Rank: [[]], 'Your name': [['Text']], 'XP bar': [['Bar', 'Empty part']], 'XP numbers': [['Text', 'Next rank', 'Picture']],
         'Full screen button': [['Text', 'Picture', 'Background']], 'Menu button': [['Text', 'Picture', 'Background']], 'Battle table button': [['Text', 'Picture', 'Background']], FPS: [[]], Ping: [[]],
-        'Chat box': [['Background']], 'Battle messages': [['Background']], Radar: [[]], 'Kill log': [['Weapon signs']], Clock: [['Text']], 'Blue score': [['Background']], 'Red bar': [['Background']], 'Health bar': [['Bar', 'Empty part']], 'Reload bar': [['Bar', 'Empty part']], 'Active effects': [['Ring', 'Harmful ring', 'Background']], 'Repair kit': supply, Mine: supply, 'Gold box': supply, Grenade: supply,
+        'Chat box': [['Background']], 'Battle messages': [['Background']], 'Chat messages': [['Text', 'Game messages']], 'Battle fund': [['Text', 'Background']], Radar: [[]], 'Kill log': [['Weapon signs']], Clock: [['Text']], 'Blue score': [['Background']], 'Red bar': [['Background']], 'Health bar': [['Bar', 'Empty part']], 'Reload bar': [['Bar', 'Empty part']], 'Active effects': [['Ring', 'Harmful ring', 'Background']], 'Repair kit': supply, Mine: supply, 'Gold box': supply, Grenade: supply,
         'Nuclear charge': [['Countdown', 'Ring', 'Picture', 'Background'], ['Number', 'Colour']], 'Turret device': device, 'Hull device': device,
         'Emoji button': [['Countdown', 'Picture', 'Background'], ['Key sign', 'Box', 'Letter']], Overdrive: [['Ring', 'Empty part', 'Percent', 'Background'], ['Key sign', 'Box', 'Letter']],
     };
@@ -1045,7 +1045,7 @@ test('the list of parts brings a hidden part back, and Esc closes the list first
     assert.equal(list_.hidden, true);
     press(bar('List of parts'));
     assert.equal(list_.hidden, false);
-    assert.equal(all(list_, '.kasp-hud-row').length, 33);
+    assert.equal(all(list_, '.kasp-hud-row').length, 35);
     // two groups under one another in the first columns, so the list is no wider
     assert.deepEqual(list_.children.map((column) => all(column, 'h4').length), [2, 2, 2, 2, 1, 1]);
     const titles = all(list_, 'h4');
@@ -1116,7 +1116,7 @@ test('Team colours: one colour for each side on every drawing that shows it, kep
     assert.deepEqual(failures, []);
 });
 
-test('behind the parts the photo shows what else has the team colours: signs over the map, names over tanks and the chat, in the colours of now', () => {
+test('behind the parts the photo shows what else has the team colours: signs over the map and names over tanks, in the colours of now', () => {
     press(icon());
     const field = veil().querySelector('.kasp-hud-field');
     const scene = field.querySelector('.kasp-hud-scene');
@@ -1127,8 +1127,8 @@ test('behind the parts the photo shows what else has the team colours: signs ove
         assert.deepEqual(has('.kasp-hud-sign', side).map((sign) => sign.style['--kasp-hud-cell'] ?? sign.textContent), ['0', '1', '2', side === '.kasp-hud-blue' ? 'A' : 'B']);
         assert.equal(has('.kasp-hud-who', side).length, 1);
     }
-    const chat = all(scene, '.kasp-hud-chat')[0].children.map((line) => [line.matches('.kasp-hud-blue'), ...line.children.map((words) => words.textContent)]);
-    assert.deepEqual(chat, [[false, 'Enemy player: ', 'nice shot'], [true, 'Ally player: ', 'thanks!'], [true, 'Ally player: cover me, I have the ball']]);
+    // (the chat is a part)
+    assert.deepEqual([scene.children.length, all(scene, '.kasp-hud-chat')], [10, []]);
     // what a white and a dark drawing are drawn in on each side's colour
     const drawn = () => ['allies', 'enemies'].map((side) => ['white', 'dark'].map((own) => field.style[`--kasp-hud-${side}-${own}`]));
     const [WHITE, DARK] = ['#ffffff', '#001926'];
@@ -1154,7 +1154,7 @@ test('the tab of the team colours opens from the card of each part that shows a 
         press(row(words).children[0]);
         return !way().hidden;
     });
-    assert.deepEqual(showing.sort(), ['Battle messages', 'Blue bar', 'Blue score', 'Chat box', 'Kill log', 'Radar', 'Red bar', 'Red score']);
+    assert.deepEqual(showing.sort(), ['Battle messages', 'Blue bar', 'Blue score', 'Chat box', 'Chat messages', 'Kill log', 'Radar', 'Red bar', 'Red score']);
     press(row('Clock').children[0]);
     choose('Whole row');
     assert.equal(way().hidden, false);
@@ -1163,7 +1163,7 @@ test('the tab of the team colours opens from the card of each part that shows a 
     // it has no parts, so nothing is picked and there is nothing to list; the parts that show a side stay clear
     assert.deepEqual([teams.hidden, list_.hidden, bar('List of parts').disabled, card().hidden, rowNames()], [false, true, true, true, []]);
     assert.deepEqual(partNames((one) => !one.names.has('kasp-hud-still')), []);
-    assert.deepEqual(partNames((one) => !one.names.has('kasp-hud-faint')).sort(), ['barBlue', 'barRed', 'chatBox', 'log', 'news', 'radar', 'scoreBlue', 'scoreRed']);
+    assert.deepEqual(partNames((one) => !one.names.has('kasp-hud-faint')).sort(), ['barBlue', 'barRed', 'chat', 'chatBox', 'log', 'news', 'radar', 'scoreBlue', 'scoreRed']);
     assert.equal(veil().querySelector('.kasp-hud-scene').names.has('kasp-hud-faint'), false);
     drag(part('radar'), 100, 100);
     assert.deepEqual([teams.hidden, card().hidden, spot('radar'), closeButton().textContent], [false, true, [24, 100, 150, 150], 'Close']);
@@ -1180,13 +1180,13 @@ const TABS = {
     'Top corners': ['Rank', 'Your name', 'XP bar', 'XP numbers', 'Full screen button', 'Menu button', 'Battle table button', 'FPS', 'Ping'],
     'Your tank': ['Active effects', 'Health bar', 'Reload bar'],
     Buttons: ['Nuclear charge', 'Grenade', 'Turret device', 'Hull device', 'Emoji button', 'Overdrive', 'Repair kit', 'Double armour', 'Double damage', 'Speed boost', 'Mine', 'Gold box'],
-    'Chat and messages': ['Chat box', 'Battle messages'],
+    'Chat and messages': ['Chat messages', 'Chat box', 'Battle messages', 'Battle fund'],
     'Team colours': [],
 };
 test('each tab has its own parts: only these can be picked, dragged and listed, the others are faint', () => {
     press(icon());
     assert.deepEqual([all(veil(), '.kasp-hud-tab').map((one) => one.textContent), openTabs()], [['Everything', ...Object.keys(TABS)], ['Everything']]);
-    assert.deepEqual([everyPart.length, partNames((one) => one.names.has('kasp-hud-still') || one.names.has('kasp-hud-faint'))], [33, []]);
+    assert.deepEqual([everyPart.length, partNames((one) => one.names.has('kasp-hud-still') || one.names.has('kasp-hud-faint'))], [35, []]);
     // a part by its words, from the list of all
     const words = new Map(everyPart.map((name) => {
         drag(part(name), 0, 0);
@@ -1243,7 +1243,7 @@ test('what is picked stays so in a tab that has it too, the list closes with the
     assert.deepEqual([openTabs(), rowNames()], [['Your tank'], TABS['Your tank']]);
     press(closeButton());
     press(icon());
-    assert.deepEqual([openTabs(), rowNames().length], [['Everything'], 33]);
+    assert.deepEqual([openTabs(), rowNames().length], [['Everything'], 35]);
     assert.deepEqual(failures, []);
 });
 
@@ -1319,6 +1319,58 @@ test("the chat box and the battle messages: where the game has them, moved, size
     assert.equal(part('news').hidden, true);
     press(row('Battle messages').children[1]);
     press(backButton());
+    press(bar('Save'));
+    assert.equal(store.has('kasp_hud'), false);
+    assert.deepEqual(failures, []);
+});
+
+test("the chat's messages and the battle fund: where the game has them, moved, sized, faded, coloured and turned off", () => {
+    press(icon());
+    press(tab('Chat and messages'));
+    const lines = part('chat').children.map((line) => [line.matches('.kasp-hud-blue'), line.matches('.kasp-hud-red'), ...(line.children.length === 0 ? [line.textContent] : line.children.map((words) => words.textContent))]);
+    assert.deepEqual(lines, [
+        [false, true, 'Enemy player: ', 'nice shot'],
+        [true, false, 'Ally player: ', 'thanks!'],
+        [false, false, 'A message from the game itself'],
+        [false, true, 'Enemy player: ', 'that was close'],
+        [true, false, 'Ally player: ', 'who takes the flag?'],
+        [true, false, 'Ally player: cover me, I have the ball'],
+        [true, false, 'Ally player: ', '\u{1F600}'],
+        [false, true, 'Enemy player: ', 'good game'],
+    ]);
+    assert.deepEqual([part('chat').children[2].names.has('kasp-hud-system'), part('fund').children.map((one) => one.textContent)], [true, ['', ':', '', '25 000']]);
+    const homes = { chat: [18, 518, 480, 184], fund: [1738, 898, 112, 28] };
+    for (const [name, words, says, first, game, second, theirs] of [
+        ['chat', 'Chat messages', /newest line is at the bottom/, 'text', '#ffffff', 'system', '#ffbc09'],
+        ['fund', 'Battle fund', /only in a valuable pro battle/, 'text', '#00d4ff', 'ground', '#1a1a1abf'],
+    ]) {
+        const home = homes[name];
+        press(row(words).children[0]);
+        assert.deepEqual([title(), spot(name)], [words, home]);
+        assert.match(card().querySelector('p').textContent, says);
+        // Size, Solid, X, Y, two colours and how solid each of them is
+        assert.equal(all(card(), 'input').length, 8);
+        const shown = () => [first, second].map((colour) => part(name).style[`--kasp-hud-${colour}`]);
+        assert.deepEqual(shown(), [game, theirs]);
+        const [dx, dy] = name === 'chat' ? [300, -200] : [-300, -200];
+        drag(part(name), dx, dy, { altKey: true });
+        assert.ok([dx, dy].every((by, i) => Math.abs(spot(name)[i] - home[i] - by) <= 0.5), name);
+        set(0, 150, 'input', 'change');
+        set(1, 40, 'input', 'change');
+        setOn(tint(first), '#ff4fd8', 'input', 'change');
+        setOn(solidOf(first), '50', 'input', 'change');
+        assert.deepEqual(shown(), ['#ff4fd880', theirs], name);
+        setOn(tint(second), '#40e0d0', 'input', 'change');
+        const own = theirs.length > 7 ? '#40e0d0bf' : '#40e0d0';
+        assert.deepEqual([shown(), spot(name).slice(2), part(name).style.opacity, part(name).style['--kasp-hud-px']], [['#ff4fd880', own], [home[2] * 1.5, home[3] * 1.5], '0.4', '1.5px'], name);
+        press(row(words).children[1]);
+        assert.equal(part(name).hidden, true);
+        press(bar('Save'));
+        const { place, ...rest } = saved()[name];
+        assert.deepEqual([place.size, rest], [150, { solid: 40, off: true, colours: { [first]: '#ff4fd880', [second]: own } }], name);
+        press(backButton());
+        assert.deepEqual([spot(name), part(name).style.opacity, part(name).hidden, shown()], [home, '1', false, [game, theirs]], name);
+    }
     press(bar('Save'));
     assert.equal(store.has('kasp_hud'), false);
     assert.deepEqual(failures, []);

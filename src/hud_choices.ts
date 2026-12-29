@@ -46,8 +46,9 @@ interface HudPart {
 }
 
 // The colours: `key` is the sign's box and `letter` the key on it, `count` the number under a button, `wait` the seconds counted down on
-// it, `icon` and `ground` its picture and what is behind it. A ring's or a bar's `rest` is the part of it that is still empty. The effects' `ring` is that of one that
-// helps, `harm` of one that harms. The kill log's `mark` is its white weapon signs. The XP numbers' `next` is what the next rank needs.
+// it, `icon` and `ground` its picture and what is behind it. A ring's or a bar's `rest` is the part of it that is still empty. The effects'
+// `ring` is that of one that helps, `harm` of one that harms. The kill log's `mark` is its white weapon signs, the chat's `system` the game's
+// own lines in it. The XP numbers' `next` is what the next rank needs.
 const SUPPLY = { colours: ['key', 'letter', 'count', 'wait', 'icon', 'ground'], signs: ['key', 'count'] } as const satisfies HudPart;
 const DEVICE = { colours: ['icon', 'ground'], signs: [] } as const satisfies HudPart;
 const SCORE = { colours: ['ground'], signs: [] } as const satisfies HudPart;
@@ -92,6 +93,9 @@ export const HUD_PARTS = {
     // the box the player types a chat message in (with it off he would type blind), and the messages at the top of the battle
     chatBox: { colours: ['ground'], signs: [], always: true },
     news: { colours: ['ground'], signs: [] },
+    // the messages of the chat, and the fund of a valuable pro battle
+    chat: { colours: ['text', 'system'], signs: [] },
+    fund: { colours: ['text', 'ground'], signs: [] },
 } as const satisfies Readonly<Record<string, HudPart>>;
 export type HudPartName = keyof typeof HUD_PARTS;
 

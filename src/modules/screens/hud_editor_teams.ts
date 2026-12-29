@@ -1,7 +1,7 @@
 // The two team colours on the battle screen editor's page (the owner's wish, 2026-12-29; hud_editor.ts): one for the allies and one for the
 // enemies, for everything in battle that shows a side, so they are on no part's card but in a tab of their own, whose box is under the bar in
 // the place of the list of parts. The page's drawings take them from the variables that hud_editor.ts writes on the photo; what no part shows
-// (the signs over the map, the names over the tanks, the chat) has samples there (drawScene in hud_editor_drawings.ts).
+// (the signs over the map, the names over the tanks) has samples there (drawScene in hud_editor_drawings.ts).
 import { element } from '../../dom';
 import { HUD_SIDES, HUD_SIDE_NAMES, sideColour } from '../../hud_choices';
 import type { KaspBox } from '../core/box';

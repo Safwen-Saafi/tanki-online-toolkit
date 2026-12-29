@@ -4,7 +4,8 @@
 // when the game makes a part the player changed, one call of ours gives that part's pictures their own. The shared classes are never
 // edited, a part that is not changed gets no edit, and a picture that is not ours runs the game's code alone.
 // What hangs on a button (its key sign, its number, its rings) and their colours are in src/hud_buttons.ts, the score's edit is in
-// src/hud_score.ts, the kill log's are in src/hud_log.ts, and the two bars' and the effects' in src/hud_tank.ts.
+// src/hud_score.ts, the kill log's are in src/hud_log.ts, the two bars' and the effects' in src/hud_tank.ts, and the chat's and the
+// fund's in src/hud_moments.ts.
 // Built into js/injector.js; the game's edited code reaches it as window.__kaspHud.
 import type { KaspEdit } from './patch_edits';
 import { findShape } from './patch_search';
@@ -48,8 +49,8 @@ export interface Picture {
 export interface HudParts {
     // The part the game has just made: its pictures get their own methods when the player changed it. Gives back the picture, always,
     // also after an error of ours: the game goes on with what it gets. `stays` is true when the game moves the part by itself, with the
-    // tank: then its place is the game's, and its size grows from the tank.
-    readonly part: (name: HudPartName, picture: Picture, stays?: boolean) => Picture;
+    // tank: then its place is the game's, and its size grows from the tank. `texts`: those on it that take the part's `text` colour.
+    readonly part: (name: HudPartName, picture: Picture, stays?: boolean, texts?: readonly Picture[]) => Picture;
     // The same for a button of the row, by the game's own object for its supply.
     readonly supply: (type: unknown, picture: Picture) => Picture;
     // The same for the ring round the nuclear charge, which the game makes apart from its button.
@@ -87,7 +88,7 @@ const SUPPLIES: ReadonlyMap<string, readonly [HudPartName, HudKind | null]> = ne
     ['HULL_DEVICE', ['hull', null]],
 ]);
 
-// Whether a choice needs a call of ours where the game makes the part; the two bars' colours are numbers in the game's code.
+// Whether a choice needs a call of ours where the game makes the part; the two bars' and the chat's colours are numbers in the game's code.
 export const changesParts = (name: HudPartName, choice: HudChoice): boolean => (choice.place ?? choice.solid ?? choice.off) !== undefined || hangsChanged(name, choice);
 
 const nothing = (): void => undefined;
@@ -298,7 +299,10 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
     }
 
     return {
-        part: (name, picture, stays = false) => change(name, name === 'emoji' || name === 'overdrive' ? name : null, picture, stays, name === 'log' ? asLog : null),
+        part(name, picture, stays = false, texts = []) {
+            if (texts.length > 0) dress(name, (chosen) => dressTexts(texts, chosen, looks));
+            return change(name, name === 'emoji' || name === 'overdrive' ? name : null, picture, stays, name === 'log' ? asLog : null);
+        },
         supply(type, picture) {
             const [name, kind] = SUPPLIES.get(String(type)) ?? [];
             return name === undefined ? picture : change(name, kind ?? null, picture, false, null);

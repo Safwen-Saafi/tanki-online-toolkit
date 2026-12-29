@@ -43,7 +43,7 @@ const LEAST_SOLID = 10;
 const SIGN_COLOURS: Readonly<Record<HudSignName, readonly string[]>> = { key: ['key', 'letter'], count: ['count'] };
 const ON_SIGNS = Object.values(SIGN_COLOURS).flat();
 // the parts that show a side in its colour
-export const SHOWS_SIDES: ReadonlySet<HudPartName> = new Set(['radar', 'scoreBlue', 'barBlue', 'barRed', 'scoreRed', 'log', 'chatBox', 'news']);
+export const SHOWS_SIDES: ReadonlySet<HudPartName> = new Set(['radar', 'scoreBlue', 'barBlue', 'barRed', 'scoreRed', 'log', 'chatBox', 'news', 'chat']);
 // a slider the mouse took: the arrow keys go on moving the part. One reached with the Tab key keeps them.
 export const HELD = 'kasp-hud-held';
 

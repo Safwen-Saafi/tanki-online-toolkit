@@ -43,9 +43,10 @@ export interface HudLooks {
 export const NO_LOOKS: HudLooks = { on: new Map(), colours: null };
 
 // The colours done here. The others are painted into the pictures (src/hud_pictures.ts), also the box of the emoji button's sign, which is
-// not in the batch; the two bars' are plain numbers in the game's code (src/hud_tank.ts).
+// not in the batch; the two bars' and the chat's are plain numbers in the game's code (src/hud_tank.ts, src/hud_moments.ts).
 const COLOURS: readonly string[] = ['key', 'letter', 'count', 'wait', 'ring', 'rest', 'harm', 'percent', 'text'];
-const isHere = (name: HudPartName, colour: string): boolean => name !== 'health' && name !== 'reload' && COLOURS.includes(colour) && !(name === 'emoji' && colour === 'key');
+const IN_CODE: readonly HudPartName[] = ['health', 'reload', 'chat'];
+const isHere = (name: HudPartName, colour: string): boolean => !IN_CODE.includes(name) && COLOURS.includes(colour) && !(name === 'emoji' && colour === 'key');
 export const hangsChanged = (name: HudPartName, { signs, colours }: HudChoice): boolean => signs !== undefined || Object.keys(colours ?? {}).some((colour) => isHere(name, colour));
 
 // Each class lays out what is on it in one line, or adds it in one: with the names it calls, that line is only there.
@@ -86,10 +87,10 @@ const KIND_WORDS: Readonly<Record<HudKind, string>> = {
     ring: "the nuclear charge's ring",
 };
 
-// The kinds of button a changed part needs read: none for the clock and the effects, their texts and rings are handed over as they are. The flag and the ball stand in the grenade's
-// place.
+// The kinds of button a changed part needs read: none for the clock, the fund and the effects, their texts and rings are handed over as they
+// are. The flag and the ball stand in the grenade's place.
 function kindsOf(name: HudPartName, choice: HudChoice): readonly HudKind[] {
-    if (name === 'clock' || name === 'effects') return [];
+    if (name === 'clock' || name === 'fund' || name === 'effects') return [];
     if (name === 'nuclear') return choice.colours?.['ring'] === undefined ? ['nuclear'] : ['nuclear', 'ring'];
     if (name === 'grenade') return ['supply', 'flag'];
     return [name === 'emoji' || name === 'overdrive' ? name : 'supply'];
@@ -200,7 +201,7 @@ function painter({ r, g, b, a, text, edge }: ColourNames) {
     return { paint, write };
 }
 
-// The clock: its one or two texts in the player's colour.
+// The clock and the fund: their texts in the player's colour.
 export function dressTexts(texts: readonly Picture[], { colours }: HudChoice, { colours: names }: HudLooks): void {
     if (names === null) return;
     const { write } = painter(names);

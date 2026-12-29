@@ -46,6 +46,8 @@ const STORAGE = {
             barRed: { colours: { ground: '#ff4fd8' } },
             clock: { solid: 50, colours: { text: '#ff4fd880' } },
             log: { place: { at: 'left', x: 24, y: 0, size: 100 }, solid: 50, colours: { mark: '#ff4fd8' } },
+            chat: { place: { at: 'left', x: 24, y: 0, size: 150 }, solid: 50, colours: { text: '#ff4fd880', system: '#ff4fd880' } },
+            fund: { solid: 50, colours: { text: '#ff4fd8', ground: '#ff4fd880' } },
             teams: { colours: { allies: '#ff4fd8', enemies: '#40e0d0' } },
         },
     }),

@@ -1,10 +1,10 @@
 // How each part of the battle screen looks on the editor's page (build-plan 52b, hud_editor.ts): plain boxes and the game's own
 // pictures, sized and coloured by styles/hud_editor.css in the part's own pixels (--kasp-hud-px: one of the game's interface pixels, with
 // the size the player gave the part in it). hud_editor.ts gives each part its place; the parts' measures are in hud_editor_sums.ts. The
-// tanks on the radar, the numbers, the keys, the health, how far a ring or a bar has gone, the time, the mode's sign, the kill log's lines
-// and the devices' pictures are samples: the page shows no battle.
-// Behind the parts is what else shows a side in battle (drawScene, the owner's wish, 2026-12-29): the signs that float over the map, a
-// name with its health bar over a tank, and the chat. It is there to see the team colours on, and is no part: nothing on it is picked.
+// tanks on the radar, the numbers, the keys, the health, how far a ring or a bar has gone, the time, the mode's sign, the lines of the kill
+// log and of the chat and the devices' pictures are samples: the page shows no battle. The fund's two small signs are drawings of ours.
+// Behind the parts is what else shows a side in battle (drawScene, the owner's wish, 2026-12-29): the signs that float over the map, and a
+// name with its health bar over a tank. It is there to see the team colours on, and is no part: nothing on it is picked.
 // The rank block shows the player's own rank, name and XP: the lobby's top bar has the same block, read when the page opens. The keys on the
 // three buttons in the top right corner and the numbers of FPS and ping are samples.
 import { element } from '../../dom';
@@ -43,6 +43,8 @@ export const GAME_COLOURS: { readonly [P in HudPartName]: Readonly<Record<(typeo
     log: { mark: '#ffffff' },
     reload: { fill: '#ffff00', rest: '#303030' },
     effects: { ring: '#ffffff', harm: '#ff3350', ground: '#1a1a1a' },
+    chat: { text: '#ffffff', system: '#ffbc09' },
+    fund: { text: '#00d4ff', ground: '#1a1a1abf' },
     ...HUD_PAGE_COLOURS,
 };
 
@@ -149,6 +151,26 @@ function news(): HTMLElement {
     return holding('', lines);
 }
 
+// A line of the chat: the name in its side's colour, with what is said to the team, then what is said to all.
+const line = (side: string, toTeam: string, ...toAll: readonly HTMLElement[]): HTMLElement =>
+    holding(side, element('b', '', `${TEXT.samples[side === BLUE ? 'allies' : 'enemies']}: ${toTeam}`), ...toAll);
+const said = (side: string, words: string): HTMLElement => line(side, '', element('span', '', words));
+// as many as the game shows at most, one of each kind among them: a line of the game's own, one to the team, and an emoji
+function chat(): HTMLElement {
+    const { shot, thanks, game, close, flag, team, emoji, end } = TEXT.chat;
+    return holding(
+        '',
+        said(RED, shot),
+        said(BLUE, thanks),
+        element('div', 'kasp-hud-system', game),
+        said(RED, close),
+        said(BLUE, flag),
+        line(BLUE, team),
+        line(BLUE, '', element('i', '', emoji)),
+        said(RED, end),
+    );
+}
+
 const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
     radar: () => holding('', tank(85, 23, true), tank(121, 29), tank(73, 49), tank(68, 89)),
     health: () => holding('', element('i', '')),
@@ -183,6 +205,9 @@ const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
     ping: () => rate('Ping', '45'),
     chatBox: typing,
     news,
+    chat,
+    // its sign, a crystal and the number
+    fund: () => holding('', element('i', ''), element('b', '', ':'), element('i', 'kasp-hud-crystal'), element('b', 'kasp-hud-sum', '25 000')),
 };
 
 export function drawPart(name: HudPartName): HTMLElement {
@@ -223,21 +248,11 @@ function mapSign(side: HudSide, sign: number | string): HTMLElement {
     return made;
 }
 
-// a line of the chat: to all it is white after the name, to the team all of it has the side's colour
-function chatLine(side: HudSide, words: string, toTeam = false): HTMLElement {
-    const made = element('div', LOOKS[side]);
-    made.append(element('b', '', `${TEXT.samples[side]}: ${toTeam ? words : ''}`));
-    if (!toTeam) made.append(element('span', '', words));
-    return made;
-}
-
 export function drawScene(): HTMLElement {
-    const chat = holding('kasp-hud-chat', chatLine('enemies', TEXT.chat.enemies), chatLine('allies', TEXT.chat.allies), chatLine('allies', TEXT.chat.team, true));
     const made = holding(
         'kasp-hud-scene',
         ...SIGNS.map(([side, sign, x, y]) => hung(mapSign(side, sign), x, y)),
         ...NAMES.map(([side, x, y]) => hung(holding(`kasp-hud-who ${LOOKS[side]}`, element('b', '', TEXT.samples[side]), element('i', '')), x, y)),
-        chat
     );
     // (samples, with nothing to press)
     made.setAttribute('aria-hidden', 'true');

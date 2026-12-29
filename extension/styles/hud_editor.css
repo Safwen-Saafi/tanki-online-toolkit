@@ -749,21 +749,6 @@ html[data-kasp-hud-editor] #modal-root {
     opacity: 0.6;
 }
 
-/* the chat, where the battle has it: at the left, its lines of 23 end at 65% of the height, right over the box one types in */
-.kasp-hud-chat {
-    position: absolute;
-    left: 0.9375%;
-    bottom: 35%;
-    width: calc(480 * var(--kasp-hud-px));
-    font: normal calc(16 * var(--kasp-hud-px)) / calc(23 * var(--kasp-hud-px)) BaseFontRegular, FallbackFontRegular, sans-serif;
-    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
-}
-
-.kasp-hud-chat b {
-    color: var(--kasp-hud-team);
-    font-weight: normal;
-}
-
 /* ---------- the parts, measured on the owner's battle photos (2026-12-28) ---------- */
 .kasp-hud-part {
     position: absolute;
@@ -1010,6 +995,71 @@ html[data-kasp-hud-editor] #modal-root {
     color: var(--kasp-hud-words);
     font: normal calc(16 * var(--kasp-hud-px)) / calc(19 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
     text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
+}
+
+/* the messages of the chat: 8 lines of 23, each with the player's rank before his name; an emoji is 24 high, a little over its line */
+.kasp-hud-chat {
+    overflow: hidden;
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(23 * var(--kasp-hud-px)) BaseFontRegular, FallbackFontRegular, sans-serif;
+    white-space: nowrap;
+}
+
+.kasp-hud-chat div {
+    height: calc(23 * var(--kasp-hud-px));
+}
+
+.kasp-hud-chat b {
+    color: var(--kasp-hud-team);
+    font-weight: normal;
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
+}
+
+.kasp-hud-chat span {
+    position: static;
+    color: var(--kasp-hud-text);
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(from var(--kasp-hud-text) 0 0 0 / calc(alpha * 0.5));
+}
+
+.kasp-hud-chat i {
+    position: static;
+    font-size: calc(18 * var(--kasp-hud-px));
+}
+
+.kasp-hud-chat .kasp-hud-system {
+    color: var(--kasp-hud-system);
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(from var(--kasp-hud-system) 0 0 0 / calc(alpha * 0.5));
+}
+
+/* the fund of a valuable battle: its sign, a crystal and the number, 4 between two of them and round them all */
+.kasp-hud-fund {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(4 * var(--kasp-hud-px));
+    border-radius: calc(6 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+}
+
+.kasp-hud-fund b {
+    color: #fff;
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(20 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    white-space: nowrap;
+}
+
+.kasp-hud-fund .kasp-hud-sum {
+    color: var(--kasp-hud-text);
+}
+
+.kasp-hud-fund i {
+    position: static;
+    width: calc(18 * var(--kasp-hud-px));
+    height: calc(18 * var(--kasp-hud-px));
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='%23ffd24a' stroke='%237a5200' stroke-width='1'%3E%3Cellipse cx='9' cy='13' rx='7' ry='3'/%3E%3Cellipse cx='9' cy='9.5' rx='7' ry='3'/%3E%3Cellipse cx='9' cy='6' rx='7' ry='3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.kasp-hud-fund .kasp-hud-crystal {
+    width: calc(14 * var(--kasp-hud-px));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 1l5.5 6L7 17 1.5 7z' fill='%2300d4ff'/%3E%3Cpath d='M7 1l5.5 6H1.5z' fill='%23a6f1ff'/%3E%3C/svg%3E");
 }
 
 /* the two bars are painted alike */
@@ -1309,7 +1359,7 @@ html[data-kasp-hud-editor] #modal-root {
 }
 
 :is(.kasp-hud-kill, .kasp-hud-who) b::before,
-.kasp-hud-chat div::before {
+.kasp-hud-chat :is(.kasp-hud-blue, .kasp-hud-red)::before {
     content: '';
     display: inline-block;
     width: calc(22 * var(--kasp-hud-px));

@@ -39,6 +39,7 @@ import { findHudLooks } from './hud_buttons';
 import { HUD_KEY, HUD_PART_NAMES, isOnPage, readHudChoices } from './hud_choices';
 import { findHudImage, hudPictures, patchHudEmojiPictures, patchHudOverdriveGround, patchHudRowPictures, patchHudScoreGrounds } from './hud_pictures';
 import { patchHudLog, patchHudLogMarks, patchHudLogRows, patchHudLogSolid } from './hud_log';
+import { patchHudChat, patchHudChatColours, patchHudChatSolid, patchHudFund, patchHudFundGround } from './hud_moments';
 import { changesParts, findHudNames, findHudPoint, HUD_SUPPLIES, hudParts, patchHudEmoji, patchHudNuclear, patchHudOverdrive, patchHudRadar, patchHudSupplies } from './hud_parts';
 import { patchHudScore } from './hud_score';
 import { patchHudEffects, patchHudEffectsGround, patchHudHealth, patchHudHealthColours, patchHudReload, patchHudReloadColours } from './hud_tank';
@@ -4309,8 +4310,13 @@ import { patchShopPage } from './shop_screen';
             addGroup('hud-score', patchHudScore(code, hudChanged, hudWarn));
             const log = hudChoices.get('log');
             if (addGroup('hud-log', patchHudLog(code, log, hudWarn))) addGroup('hud-log-rows', patchHudLogRows(code, log, hudWarn), ['hud-log']);
+            addGroup('hud-chat', patchHudChat(code, hudChoices.get('chat'), hudNames, hudWarn));
+            if (hudChanged.has('fund')) addGroup('hud-fund', patchHudFund(code, hudChoices.get('fund'), hudWarn));
         }
         addGroup('hud-log-solid', patchHudLogSolid(code, hudChoices.get('log'), hudWarn));
+        addGroup('hud-chat-solid', patchHudChatSolid(code, hudChoices.get('chat'), hudWarn));
+        addGroup('hud-chat-colours', patchHudChatColours(code, hudChoices.get('chat'), hudWarn));
+        addGroup('hud-fund-ground', patchHudFundGround(code, hudChoices.get('fund'), hudWarn));
         // their pictures in the player's colours: nothing is searched or edited when he recoloured none
         const hudPainted = [
             ['hud-pictures', patchHudRowPictures(code, hudChoices, hudWarn)],

@@ -39,7 +39,17 @@ export const TEXT = {
     drawnNote: 'On a very light or very dark colour, what is drawn on a sign turns dark or white, so you can always see it.',
     // the samples on the photo that show the two colours
     samples: { allies: 'Ally player', enemies: 'Enemy player' } satisfies Readonly<Record<HudSide, string>>,
-    chat: { enemies: 'nice shot', allies: 'thanks!', team: 'cover me, I have the ball' },
+    // the lines of the chat
+    chat: {
+        shot: 'nice shot',
+        thanks: 'thanks!',
+        game: 'A message from the game itself',
+        close: 'that was close',
+        flag: 'who takes the flag?',
+        team: 'cover me, I have the ball',
+        emoji: '\u{1F600}',
+        end: 'good game',
+    },
     typing: { to: 'To team:', words: 'cover me' },
     news: { allies: 'Ally player took the flag', enemies: 'Enemy player took the flag' } satisfies Readonly<Record<HudSide, string>>,
 
@@ -65,6 +75,7 @@ export const TEXT = {
         text: 'Text',
         mark: 'Weapon signs',
         next: 'Next rank',
+        system: 'Game messages',
     } as Readonly<Record<string, string>>,
     seeThrough: 'How solid this colour is: 0% is see-through',
     signs: { key: 'Key sign', count: 'Number' } satisfies Readonly<Record<HudSignName, string>>,
@@ -96,6 +107,8 @@ export const TEXT = {
         ping: RATE,
         chatBox: 'It shows only while you type. To your team its frame has the team colour, to everyone it is white. You cannot turn it off: you would not see what you type.',
         news: 'Two samples: in battle a message comes when something happens, for example when a flag is taken, and goes away by itself. They stand at the left, in the middle or at the right, where you put them. At the bottom of the screen new ones come over the old ones.',
+        chat: 'Samples: in battle the newest line is at the bottom, and a line goes away by itself. The names and what is said to your team have the team colours. The lines always start at the left side of the chat.',
+        fund: "It shows only in a valuable pro battle. Its two small pictures are drawings of ours here, so in battle it can be a little wider or narrower.",
     } as Readonly<Partial<Record<HudPartName, string>>>,
     // ... and of a whole row
     rowNotes: {
@@ -141,6 +154,8 @@ export const TEXT = {
         ping: 'Ping',
         chatBox: 'Chat box',
         news: 'Battle messages',
+        chat: 'Chat messages',
+        fund: 'Battle fund',
     } satisfies Readonly<Record<HudPartName, string>>,
     points: {
         'top-left': 'Top left',

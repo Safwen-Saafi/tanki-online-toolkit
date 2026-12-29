@@ -59,7 +59,7 @@ const left = (x: number): Home => ({ place: { at: 'bottom-left', x, y: -58, size
 // emoji button's is the game's own sum). The game closes the left row up when a button of it is not there: here all of it shows. It puts
 // the score beside the clock's text, so a pixel or two aside as the text is longer or shorter. A new part of the editor starts with its
 // line here.
-const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | HudPageName>, Home>> = {
+const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | HudPageName>, Home>> = {
     radar: { place: { at: 'top-left', x: 24, y: 100, size: 100 }, w: 150, h: 150 },
     health: { place: { at: 'bottom', x: 0, y: -68, size: 100 }, w: 302, h: 8 },
     repair: supply(-320),
@@ -82,6 +82,8 @@ const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | HudPageName>, Home>> =
     reload: { place: { at: 'bottom', x: 0, y: -59, size: 100 }, w: 302, h: 8 },
     // (three of them, 37 from one to the next)
     effects: { place: { at: 'bottom', x: 0, y: -81, size: 100 }, w: 106, h: 32 },
+    // (its place is the game's own numbers; how big it is, about: that goes by its two pictures and its number)
+    fund: { place: { at: 'bottom-right', x: -70, y: -154, size: 100 }, w: 112, h: 28 },
 };
 
 // The kill log's place is a share of the window (its numbers are in the game's code): from 70% to 98% across, from 20% down, as high as the
@@ -90,11 +92,15 @@ function logHome({ w, h, unit }: HudStage): Home {
     const lines = Math.max(1, Math.min(7, Math.floor((0.3 * h) / unit / 35)));
     return { place: { at: 'top-right', x: (-0.02 * w) / unit, y: (0.2 * h) / unit, size: 100, edge: true }, w: (0.28 * w) / unit, h: lines * 35 - 13 };
 }
+// The chat's too: its left side is at 18 of 1920 across and its lower one at 65% down, and it grows up and to the right from there. It has
+// room for 8 lines of 23, the newest at the bottom.
+const chatHome = ({ w, h, unit }: HudStage): Home => ({ place: { at: 'bottom-left', x: ((18 / 1920) * w) / unit, y: (-0.35 * h) / unit, size: 100, edge: true }, w: 480, h: 184 });
 function pageHome(name: HudPageName, { h: high, unit, wide }: HudStage): Home {
     const { at, down = 0, x, y, w, h, out } = HUD_PAGE_HOMES[name];
     return { place: { at, x, y: y + (down * high) / unit, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
 }
-export const homeOf = (name: HudPartName, stage: HudStage): Home => (isOnPage(name) ? pageHome(name, stage) : name === 'log' ? logHome(stage) : HOMES[name]);
+export const homeOf = (name: HudPartName, stage: HudStage): Home =>
+    isOnPage(name) ? pageHome(name, stage) : name === 'log' ? logHome(stage) : name === 'chat' ? chatHome(stage) : HOMES[name];
 
 // The parts that can be changed as one, from left to right (the ones round the tank and in the top corners from top to bottom). (The
 // overdrive is no button of the left row: it is bigger, and stays.)
@@ -115,7 +121,7 @@ export const HUD_GROUPS = {
     ...HUD_ROWS,
     radar: ['radar', 'log'],
     overdrive: ['overdrive'],
-    chat: ['chatBox', 'news'],
+    chat: ['chat', 'chatBox', 'news', 'fund'],
 } as const satisfies Readonly<Record<string, readonly HudPartName[]>>;
 export type HudGroupName = keyof typeof HUD_GROUPS;
 

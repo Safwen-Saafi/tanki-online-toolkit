@@ -30,8 +30,8 @@ const withPlace = (draft, name, place, stage) => hud.withPlaces(draft, [name], [
 const withSign = (draft, name, ...rest) => hud.withSign(draft, [name], ...rest);
 
 // The game's own sum for the parts on its left and right sides (cut from its code, its letters made readable): in a window wider than 16:9,
-// such as a browser window that is not full screen, it brings them in from the edges. The parts in the middle and the kill log have others.
-const ON_SIDES = ['radar', 'overdrive', 'nuclear', 'grenade', 'turret', 'hull', 'emoji', 'repair', 'armour', 'damage', 'speed', 'mine', 'gold'];
+// such as a browser window that is not full screen, it brings them in from the edges. The parts in the middle, the kill log and the chat have others.
+const ON_SIDES = ['radar', 'overdrive', 'nuclear', 'grenade', 'turret', 'hull', 'emoji', 'repair', 'armour', 'damage', 'speed', 'mine', 'gold', 'fund'];
 function gameSide(t, n, size, i) {
     const r = t.w, e = t.h, u = r * (size - 1), s = e * (size - 1), o = n.x / r, _ = n.y / e, a = o - n.ax, h = _ - n.ay;
     const c = r / e, l = e * Math.min(c, 16 / 9), f = r - l, v = f / 2;
@@ -52,6 +52,8 @@ function engineBox(name, place, stage) {
     class Picture {
         put(screen, out) {
             if (name === 'log') return Object.assign(out, { x: 0.7 * screen.w, y: 0.2 * screen.h, w: 0.28 * screen.w, h: 0.3 * screen.h });
+            // the chat grows from its lower left corner, a share of the window
+            if (name === 'chat') return Object.assign(out, { x: (18 / 1920) * screen.w, y: 0.65 * screen.h - 184 * unit, w: 480 * unit, h: 184 * unit });
             if (ON_SIDES.includes(name)) {
                 const [x, y] = [screen.w * across + home.x - w * across, screen.h * down + home.y - h * down];
                 return gameSide(screen, { x, y, w, h, ax: across, ay: down }, unit, out);
@@ -131,7 +133,7 @@ function effectsBox(place, stage) {
 test('the page shows each part where and as big as the engine draws it, in every window and at every interface size', () => {
     // (the parts that are elements of the game's page are no pictures of the engine: hud-page.test.mjs)
     const names = hud.HUD_PART_NAMES.filter((name) => !hud.isOnPage(name));
-    assert.deepEqual([names.length, hud.HUD_PART_NAMES.length], [22, 33]);
+    assert.deepEqual([names.length, hud.HUD_PART_NAMES.length], [24, 35]);
     for (const name of names) {
         for (const stage of STAGES) {
             assert.deepEqual(round(hud.boxOf(shape(name, stage), hud.placeOf(EMPTY.choices, name, stage), stage)), engineBox(name, null, stage), `${name}, not changed`);
@@ -275,6 +277,8 @@ test('the parts the player has not touched stand where the owner measured them',
     assert.deepEqual(at('overdrive'), [70, 952, 88, 88]);
     // the score is as far from the middle on both sides
     assert.deepEqual(hud.HUD_ROWS.score.map(at), [[753, 19, 62, 24], [817, 19, 100, 24], [928, 16, 64, 30], [1003, 19, 100, 24], [1105, 19, 62, 24]]);
+    // the chat ends right over the box one types in, 16 from the window's side; the fund's right and lower sides are the game's own numbers
+    assert.deepEqual([at('chat'), at('fund')], [[18, 518, 480, 184], [1920 - 70 - 112, 1080 - 154 - 28, 112, 28]]);
     // the key sign over a button and the number under it
     assert.deepEqual(round(hud.seenBoxOf(shape('repair', FULL_HD), home('repair', FULL_HD), FULL_HD)), [1556, 948, 44, 98]);
     assert.deepEqual(['nuclear', 'emoji', 'hull', 'overdrive'].map((name) => round(hud.seenBoxOf(shape(name, FULL_HD), home(name, FULL_HD), FULL_HD))), [[162, 978, 44, 68], [362, 948, 44, 74], [312, 978, 44, 44], [70, 922, 88, 118]]);
@@ -287,6 +291,11 @@ test('the kill log is a share of the window, as high as the lines that fit, 7 at
     assert.deepEqual(at(1280, 720, 1), [896, 144, 358.4, 6 * 35 - 13]);
     // too low for one line: one all the same
     assert.deepEqual(at(400, 100, 1), [280, 20, 112, 22]);
+});
+
+test("the chat is at its share of the window, and is brought in from no side in a window wider than 16:9", () => {
+    const at = (w, h, unit) => round(hud.boxOf(shape('chat', { w, h, unit }), home('chat', { w, h, unit }), { w, h, unit }));
+    assert.deepEqual([at(1280, 720, 1), at(1920, 1080, 1.5), at(2560, 1080, 1)], [[12, 284, 480, 184], [18, 426, 720, 276], [24, 518, 480, 184]]);
 });
 
 test('a moved part lands where it was dropped, hangs on the nearest point, and its place is in whole numbers', () => {
@@ -314,7 +323,10 @@ test('a part can never leave the window, with its key sign and its number, nor b
                     const place = sizedPlace(shape(name, stage), movedPlace(shape(name, stage), home(name, stage), dx, dy, stage), size, stage);
                     const seen = hud.seenBoxOf(shape(name, stage), place, stage);
                     const far = stage.unit / 2 + 0.001;
-                    assert.ok(seen.x >= -far && seen.y >= -far && seen.x + seen.w <= stage.w + far && seen.y + seen.h <= stage.h + far, `${name} ${JSON.stringify(place)}`);
+                    // (the chat at its biggest can be wider than a small window: then it stands against the left edge)
+                    const [wide, bigger] = [seen.x + seen.w <= stage.w + far, seen.w > stage.w];
+                    assert.ok(seen.x >= -far && seen.y >= -far && (bigger ? seen.x <= far : wide) && seen.y + seen.h <= stage.h + far, `${name} ${JSON.stringify(place)}`);
+                    if (bigger) assert.deepEqual([name, size], ['chat', 200]);
                 }
             }
         }
@@ -455,10 +467,10 @@ test('the card is always whole on the window, never on the part when a side has 
                     const box = { ...at, ...card };
                     const what = `${name} ${size} ${spot} ${stage.w}`;
                     assert.ok(at.x >= 12 && at.y >= 12 && at.x + card.w <= stage.w - 12 && at.y + card.h <= stage.h - 12, `off the window: ${what}`);
-                    // (the kill log and the chat box at their biggest, in the middle of a small window, leave no room anywhere)
+                    // (the kill log, the chat and its box at their biggest, in the middle of a small window, leave no room anywhere)
                     const beside = Math.max(seen.x, stage.w - seen.x - seen.w) >= card.w + 40;
                     const above = Math.max(seen.y - tools.y - tools.h, stage.h - seen.y - seen.h) >= card.h + 40;
-                    const full = { log: ['top', 'middle', 'bottom'], chatBox: ['middle', 'bottom'] }[name]?.includes(spot) === true && size === 200 && stage.w === 1280;
+                    const full = { log: ['top', 'middle', 'bottom'], chatBox: ['middle', 'bottom'], chat: ['top', 'middle', 'bottom'] }[name]?.includes(spot) === true && size === 200 && stage.w === 1280;
                     assert.equal(beside || above, !full, what);
                     if (beside || above) assert.equal(hud.overlap(box, seen), false, `on the part: ${what}`);
                     assert.equal(hud.overlap(box, tools), false, `on the bar: ${what}`);
