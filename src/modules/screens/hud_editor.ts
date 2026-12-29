@@ -1,10 +1,14 @@
 // The battle screen editor's page (build-plan 52b; the owner's pick, idea B "Real size", 2026-12-28). An icon of ours, last in the
 // lobby's bottom bar, opens a page over the whole window: a photo of a battle with the parts of the battle screen drawn on it exactly
 // where and as big as the battle draws them. A part is dragged, sized by the green corner or the mouse wheel, moved by the arrow keys;
-// a card beside the picked one (hud_editor_card.ts) has the rest. The bar at the top: the photos, All parts (where a part that is off is
-// found again), Team colours (one for the allies, one for the enemies, hud_editor_teams.ts), Undo, Redo, Reset all, Save and Close. A whole drag, one pull of a slider and one run of the wheel are one Undo each.
+// a card beside the picked one (hud_editor_card.ts) has the rest. The bar, under the place of the battle messages: the photos, Undo, Redo,
+// Reset all, Save and Close, and under them the tabs. A whole drag, one pull of a slider and one run of the wheel are one Undo each.
+// - A tab for each area of the battle screen (the owner's wish, 2026-12-29: too much on one screen): its parts can be picked, the others are
+//   faint and let the mouse through. "Everything" has all of them, "Team colours" none: it opens the box of the two colours
+//   (hud_editor_teams.ts). The list of parts has those of the open tab, and is where a part that is off is found again. An Undo or a Redo
+//   of something that is in another tab opens that one, so the player sees what it did. Nothing about the tabs is saved.
 // - A row of buttons (the supplies, the left ones) can be picked as one: by "Whole row" on the card of one of them, or by the row's title in
-//   All parts. The frame is then round all of it and every change goes on all of it, one Undo each. It stays picked as one until another
+//   the list. The frame is then round all of it and every change goes on all of it, one Undo each. It stays picked as one until another
 //   part or "This one" is clicked. Nothing more is saved for it: each button has its own choice (52c).
 // - Only in the lobby (owner 2026-12-28): the icon is on its bar, and the page closes by itself when the lobby goes, a search starts or
 //   the player accepts an invite (page_marks.ts tells). What was changed is then kept until the game loads again: the page opens as it
@@ -23,15 +27,15 @@
 //   what is saved shows from the next time the game loads.
 import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
-import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, isOnPage, readHudChoices, rgbaOf, sideColour, writeHudChoices } from '../../hud_choices';
+import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, isOnPage, readHudChoices, rgbaOf, sideColour, staysOn, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
-import { HELD, hudButton, hudCard, pickedWords } from './hud_editor_card';
+import { HELD, SHOWS_SIDES, hudButton, hudCard, pickedWords } from './hud_editor_card';
 import type { HudCard } from './hud_editor_card';
-import { GAME_COLOURS, drawPart, drawScene } from './hud_editor_drawings';
-import { HUD_ROWS, boxOf, cardSpot, hudSteps, interfaceScale, membersOf, movedPlaces, namesOf, nudgedPlaces, overlap, placeOf, pulledPlaces, rowOf, sameDraft, seenBoxOf, seenOf, shapeOf, sizeOf, sizedPlaces, snapped, withPart, withPlaces } from './hud_editor_sums';
-import type { HudBox, HudDraft, HudPick, HudRowName, HudSnap, HudStage } from './hud_editor_sums';
+import { GAME_COLOURS, GAME_SIDES, drawPart, drawScene } from './hud_editor_drawings';
+import { HUD_GROUPS, HUD_TABS, HUD_TAB_NAMES, boxOf, cardSpot, changedIn, hudSteps, interfaceScale, isRow, membersOf, movedPlaces, namesOf, nudgedPlaces, overlap, partsOf, placeOf, pulledPlaces, rowOf, sameDraft, seenBoxOf, seenOf, shapeOf, sizeOf, sizedPlaces, snapped, tabOf, withPart, withPlaces } from './hud_editor_sums';
+import type { HudBox, HudDraft, HudGroupName, HudPick, HudRowName, HudSnap, HudStage, HudTabName } from './hud_editor_sums';
 import { hudTeams } from './hud_editor_teams';
 import type { HudTeams } from './hud_editor_teams';
 import { TEXT } from './hud_editor_texts';
@@ -50,21 +54,6 @@ startBox('hud-editor', (feature) => {
         ['night', 'Night'],
         ['night-2', 'Night 2'],
     ] as const;
-    // the list of parts, a column for each line here; the title of a row's picks all of it
-    interface Group {
-        readonly words: string;
-        readonly names: readonly HudPartName[];
-        readonly row?: HudRowName;
-    }
-    const rowGroup = (row: HudRowName): Group => ({ words: TEXT.groups[row], names: HUD_ROWS[row], row });
-    const COLUMNS: readonly (readonly Group[])[] = [
-        [rowGroup('you'), rowGroup('rates')],
-        [{ words: TEXT.groups.radar, names: ['radar', 'log', 'overdrive'] }, rowGroup('screen')],
-        [rowGroup('score')],
-        [rowGroup('tank')],
-        [rowGroup('left')],
-        [rowGroup('supplies')],
-    ];
 
     const root = document.documentElement;
     const OPEN = 'data-kasp-hud-editor';
@@ -89,9 +78,9 @@ startBox('hud-editor', (feature) => {
         readonly card: HudCard;
         readonly tools: HTMLElement;
         readonly list: PartList;
+        readonly listButton: HTMLButtonElement;
         readonly teams: HudTeams;
-        // the two boxes under the bar and the button of each: at most one is open
-        readonly boxes: readonly { readonly box: HTMLElement; readonly button: HTMLButtonElement }[];
+        readonly tabs: ReadonlyMap<HudTabName, HTMLButtonElement>;
         readonly undo: HTMLButtonElement;
         readonly redo: HTMLButtonElement;
         readonly reset: HTMLButtonElement;
@@ -111,6 +100,8 @@ startBox('hud-editor', (feature) => {
     }
     interface PartList {
         readonly box: HTMLElement;
+        // the parts of this tab
+        readonly fill: (tab: HudTabName) => void;
         readonly show: (draft: HudDraft) => void;
     }
     // what is under the mouse button: where the press was and what the draft was then
@@ -130,6 +121,9 @@ startBox('hud-editor', (feature) => {
     // Undo and Redo, kept and dropped with the draft
     let steps = hudSteps();
     let picked: HudPick | null = null;
+    // the open tab and its parts, the ones that can be picked
+    let tab: HudTabName = 'all';
+    let here = partsOf(tab);
     let pull: Pull | null = null;
     // what the last change came from: changes from the same one (a drag, a slider, a run of the wheel, an arrow key held down) are one step
     let holding: object | null = null;
@@ -156,7 +150,7 @@ startBox('hud-editor', (feature) => {
         stage = { w, h, unit: (size / 16) * interfaceScale(sliders) };
         const unit = (Number.parseFloat(getComputedStyle(root).fontSize) || size) / 16;
         const wide: { [P in HudPageName]?: number } = {};
-        for (const name of ['name', 'xpText'] as const) {
+        for (const name of ['name', 'xpText', 'news'] as const) {
             const made = page?.parts.get(name);
             made?.style.setProperty('--kasp-hud-px', `${unit}px`);
             const text = made?.firstElementChild?.getBoundingClientRect().width ?? 0;
@@ -180,11 +174,14 @@ startBox('hud-editor', (feature) => {
         const names = namesOf(picked);
         // each side's colour, and what the white and the dark drawings on its signs are drawn in, as in the battle
         for (const side of HUD_SIDE_NAMES) {
-            const colour = sideColour(draft.choices, side) ?? HUD_SIDES[side];
+            const own = sideColour(draft.choices, side);
+            const colour = own ?? HUD_SIDES[side];
             page.field.style.setProperty(`--kasp-hud-${side}`, colour);
+            for (const [what, game] of Object.entries(GAME_SIDES)) page.field.style.setProperty(`--kasp-hud-${side}-${what}`, own ?? game[side]);
             for (const own of ['white', 'dark'] as const) page.field.style.setProperty(`--kasp-hud-${side}-${own}`, HUD_DRAWN[drawnOn(rgbaOf(colour), own)]);
         }
         page.scene.style.setProperty('--kasp-hud-px', `${stage.unit}px`);
+        page.scene.classList.toggle('kasp-hud-faint', tab !== 'all' && tab !== 'teams');
         for (const [name, made] of page.parts) {
             const { solid, off, signs, colours } = draft.choices.get(name) ?? {};
             const on = stageOf(name);
@@ -204,6 +201,8 @@ startBox('hud-editor', (feature) => {
                 made.classList.toggle(`kasp-hud-no-${sign}`, signs?.[sign]?.off === true);
             }
             made.classList.toggle('kasp-hud-picked', names.includes(name));
+            made.classList.toggle('kasp-hud-still', !here.has(name));
+            made.classList.toggle('kasp-hud-faint', !here.has(name) && !(tab === 'teams' && SHOWS_SIDES.has(name)));
         }
 
         page.frame.hidden = picked === null;
@@ -273,10 +272,13 @@ startBox('hud-editor', (feature) => {
     }
 
     function stepTo(next: HudDraft | null): void {
-        if (next === null) return;
+        if (next === null || draft === null) return;
+        const changed = changedIn(draft, next);
         holding = null;
         draft = next;
         say(null);
+        const [first] = changed;
+        if (tab !== 'all' && first !== undefined && !changed.some((name) => tabOf(name) === tab)) openTab(tabOf(first));
         draw();
         placeCard();
     }
@@ -294,15 +296,25 @@ startBox('hud-editor', (feature) => {
         placeCard();
     }
 
-    // one of the two boxes under the bar, or none of them
-    function openBox(open: HTMLElement | null): void {
+    // the list of parts under the bar
+    function openList(open: boolean): void {
         if (page === null) return;
-        for (const { box, button } of page.boxes) {
-            box.hidden = box !== open;
-            button.setAttribute('aria-expanded', String(box === open));
-        }
-        // (they stand in the same place)
-        if (open !== null) say(null);
+        page.list.box.hidden = !open;
+        page.listButton.setAttribute('aria-expanded', String(open));
+        if (open) say(null);
+    }
+
+    function openTab(next: HudTabName): void {
+        if (page === null) return;
+        tab = next;
+        here = partsOf(tab);
+        openList(false);
+        page.list.fill(tab);
+        page.listButton.disabled = here.size === 0;
+        page.teams.box.hidden = tab !== 'teams';
+        for (const [name, made] of page.tabs) made.setAttribute('aria-selected', String(name === tab));
+        // what is picked stays so in a tab that has it too
+        pick(picked !== null && here.has(picked.name) ? picked : null);
     }
 
     // ---- saving ----
@@ -332,7 +344,7 @@ startBox('hud-editor', (feature) => {
         holding = null;
         page.stored = readStored();
         draft = page.stored.saved;
-        openBox(null);
+        openList(false);
         say(TEXT.saved);
         draw();
     }
@@ -350,14 +362,14 @@ startBox('hud-editor', (feature) => {
     function partAt(target: EventTarget | null): HudPartName | null {
         if (page === null || !(target instanceof Element)) return null;
         if (target.closest('.kasp-hud-corner') !== null) return picked?.name ?? null;
-        for (const [name, made] of page.parts) if (made.contains(target)) return name;
+        for (const [name, made] of page.parts) if (here.has(name) && made.contains(target)) return name;
         return null;
     }
 
     function onDown(event: PointerEvent): void {
         if (page === null || draft === null || event.button !== 0 || pull !== null) return;
         const name = partAt(event.target);
-        openBox(null);
+        openList(false);
         // a number still being typed on the card is for the part picked until now
         const typing = document.activeElement;
         if (typing instanceof HTMLElement && page.card.box.contains(typing)) typing.blur();
@@ -425,7 +437,7 @@ startBox('hud-editor', (feature) => {
         event.preventDefault();
         if (event.type !== 'keydown' || draft === null || pull !== null) return;
         if (event.key === 'Escape') {
-            if (page.boxes.some(({ box }) => !box.hidden)) openBox(null);
+            if (!page.list.box.hidden) openList(false);
             else if (sameDraft(draft, page.stored.saved)) leave();
             return;
         }
@@ -486,19 +498,21 @@ startBox('hud-editor', (feature) => {
         return row;
     }
 
-    // All parts: a click on a name picks the part, its eye shows or hides it
+    // The list of parts: a click on a name picks the part, on the title of a row all of it; the eye shows or hides a part.
     function partList(): PartList {
         const box = element('div', 'kasp-hud-list kasp-hud-scroll');
         box.hidden = true;
-        const titles: { readonly row: HudRowName; readonly made: HTMLElement }[] = [];
-        const group = (column: HTMLElement, { words, names, row: ofRow }: Group) => {
-            const title = element('h4', '', ofRow === undefined ? words : '');
+        let titles: { readonly row: HudRowName; readonly made: HTMLElement }[] = [];
+        const group = (column: HTMLElement, of: HudGroupName) => {
+            const names: readonly HudPartName[] = HUD_GROUPS[of];
+            const words = TEXT.groups[of];
+            const title = element('h4', '', isRow(of) ? '' : words);
             const [first] = names;
-            if (ofRow !== undefined && first !== undefined) {
+            if (isRow(of) && first !== undefined) {
                 const made = hudButton(feature, 'kasp-hud-title', words, () => pick({ name: first, whole: true }));
                 made.append(element('span', '', TEXT.whole));
                 title.append(made);
-                titles.push({ row: ofRow, made });
+                titles.push({ row: of, made });
             }
             column.append(title);
             return names.map((name) => {
@@ -509,16 +523,23 @@ startBox('hud-editor', (feature) => {
                 eye.title = TEXT.showOrHide;
                 eye.setAttribute('role', 'switch');
                 eye.setAttribute('aria-label', `${TEXT.showOrHide}: ${TEXT.parts[name]}`);
+                eye.hidden = staysOn(name);
                 row.append(hudButton(feature, 'kasp-hud-pick', TEXT.parts[name], () => pick({ name, whole: false })), eye);
                 column.append(row);
                 return { name, row, eye };
             });
         };
-        const rows = COLUMNS.flatMap((groups) => {
-            const column = element('div', '');
-            box.append(column);
-            return groups.flatMap((one) => group(column, one));
-        });
+        let rows: ReturnType<typeof group> = [];
+        const fill = (of: HudTabName): void => {
+            titles = [];
+            box.replaceChildren();
+            const columns: readonly (readonly HudGroupName[])[] = HUD_TABS[of];
+            rows = columns.flatMap((groups) => {
+                const column = element('div', '');
+                box.append(column);
+                return groups.flatMap((one) => group(column, one));
+            });
+        };
         const show = (from: HudDraft): void => {
             const now = namesOf(picked);
             for (const { row, made } of titles) made.classList.toggle('kasp-hud-on', picked?.whole === true && rowOf(picked.name) === row);
@@ -529,7 +550,7 @@ startBox('hud-editor', (feature) => {
                 eye.setAttribute('aria-checked', String(!off));
             }
         };
-        return { box, show };
+        return { box, fill, show };
     }
 
     function open(): void {
@@ -555,11 +576,7 @@ startBox('hud-editor', (feature) => {
         const list = partList();
         const small = (words: string, press: () => void): HTMLButtonElement => hudButton(feature, 'kasp-hud-small', words, press);
         const teams = hudTeams(feature, () => draft, change, released);
-        const boxes = ([[TEXT.list, list.box], [TEXT.teams, teams.box]] as const).map(([words, box]) => {
-            const button = small(words, () => openBox(box.hidden ? box : null));
-            button.setAttribute('aria-expanded', 'false');
-            return { box, button };
-        });
+        const listButton = small(TEXT.list, () => openList(list.box.hidden));
         const undoButton = small(TEXT.undo, undo);
         const redoButton = small(TEXT.redo, redo);
         const reset = small(TEXT.reset, () => change(page?.stored.game ?? stored.game));
@@ -567,7 +584,21 @@ startBox('hud-editor', (feature) => {
         saveButton.classList.add('kasp-hud-save');
         const close = small(TEXT.close, leave);
         close.classList.add('kasp-hud-close');
-        tools.append(photoRow(veil), ...boxes.map(({ button }) => button), undoButton, redoButton, reset, saveButton, close);
+        const bar = element('div', 'kasp-hud-tier');
+        bar.append(photoRow(veil), undoButton, redoButton, reset, saveButton, close);
+        const tabs = new Map(
+            HUD_TAB_NAMES.map((name) => {
+                const made = hudButton(feature, 'kasp-hud-tab', TEXT.tabs[name], () => openTab(name));
+                made.setAttribute('role', 'tab');
+                return [name, made] as const;
+            }),
+        );
+        const tabRow = element('div', 'kasp-hud-tabs');
+        tabRow.setAttribute('role', 'tablist');
+        tabRow.append(...tabs.values());
+        const second = element('div', 'kasp-hud-tier');
+        second.append(tabRow, listButton);
+        tools.append(bar, second);
         const said = element('div', 'kasp-hud-said');
         said.setAttribute('role', 'status');
         const words = element('span', '');
@@ -577,8 +608,11 @@ startBox('hud-editor', (feature) => {
         const setWhole = (whole: boolean): void => {
             if (picked !== null) pick({ name: picked.name, whole });
         };
-        const card = hudCard(feature, change, released, setWhole, () => openBox(teams.box));
-        veil.append(field, tools, card.box, list.box, teams.box, said);
+        const card = hudCard(feature, change, released, setWhole, () => openTab('teams'));
+        // the bar and what opens under it, one under the other
+        const top = element('div', 'kasp-hud-top');
+        top.append(tools, said, list.box, teams.box);
+        veil.append(field, top, card.box);
 
         feature.onElement(field, 'pointerdown', onDown);
         feature.onElement(field, 'pointermove', onMove);
@@ -600,11 +634,11 @@ startBox('hud-editor', (feature) => {
                 placeCard();
             })),
         ];
-        page = { veil, field, scene, parts, frame, label, lines, card, tools, list, teams, boxes, undo: undoButton, redo: redoButton, reset, save: saveButton, close, said, restart, words, stored, removers };
+        page = { veil, field, scene, parts, frame, label, lines, card, tools, list, listButton, teams, tabs, undo: undoButton, redo: redoButton, reset, save: saveButton, close, said, restart, words, stored, removers };
         document.body.append(veil);
         root.setAttribute(OPEN, '');
         measure();
-        draw();
+        openTab(tab);
         // the keys leave the chat's box, when one is open under the page
         veil.focus({ preventScroll: true });
     }
@@ -626,6 +660,7 @@ startBox('hud-editor', (feature) => {
         close();
         draft = null;
         steps = hudSteps();
+        tab = 'all';
     }
 
     // ---- the bottom bar's icon: the last item of the game's own list, built as lobby_combos.ts builds its own ----

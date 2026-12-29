@@ -21,7 +21,8 @@ html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-hud-item {
 
 /* ---------- the page ----------
    Its layers: the parts, the bar (1), the picked part (2, so one left on the bar can still be taken), the gold lines (3), the green
-   frame (4), the card (5), the open box under the bar and what became of Save (6).
+   frame (4), the card (5), the open box under the bar and what became of Save (6). The box round the bar and what is under it has no
+   layer of its own, or theirs would count only in it.
    Over the lobby's highest window (its bar at 103, a pop-up at 104) and under the game's answer box on the right (999). The game's
    pop-ups are at 60 inside #modal-root, which has no layer of its own: it gets one while the page is open, so they come over it. */
 .kasp-hud-page {
@@ -69,20 +70,34 @@ html[data-kasp-hud-editor] #modal-root {
     touch-action: none;
 }
 
+/* (over the display that a box has of its own, however its rule is written) */
 .kasp-hud-page [hidden] {
-    display: none;
+    display: none !important;
 }
 
-/* ---------- the bar at the top ---------- */
-.kasp-hud-tools {
+/* ---------- the bar, under the place of the battle messages (from 10% of the height), and what opens under it ---------- */
+.kasp-hud-top {
     position: absolute;
-    z-index: 1;
-    left: 50%;
-    top: 4.4em;
-    transform: translateX(-50%);
+    inset: calc(10vh + 5.5em) 0 1.2em;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 0.7em;
+    gap: 0.8em;
+    pointer-events: none;
+}
+
+.kasp-hud-top > * {
+    position: relative;
+    z-index: 6;
+    flex: none;
+    pointer-events: auto;
+}
+
+/* what the player does with everything, and under it the tabs */
+.kasp-hud-top > .kasp-hud-tools {
+    z-index: 1;
+    display: grid;
+    gap: 0.6em;
     padding: 0.7em 0.9em;
     background: var(--kasp-lu-glass);
     border: 2px solid var(--kasp-lu-edge);
@@ -96,9 +111,44 @@ html[data-kasp-hud-editor] #modal-root {
     opacity: 0.1;
 }
 
+.kasp-hud-tier {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.7em;
+}
+
 .kasp-hud-photos {
     display: flex;
     gap: 0.5em;
+}
+
+/* a tab for each area of the battle screen; the open one is lit */
+.kasp-hud-tabs {
+    display: flex;
+    gap: 0.2em;
+    padding: 0.2em;
+    border-radius: 0.8em;
+    background: rgb(0 0 0 / 0.3);
+}
+
+.kasp-hud-tab {
+    padding: 0.5em 0.9em;
+    border: 1px solid transparent;
+    border-radius: 0.65em;
+    background: none;
+    font: inherit;
+    white-space: nowrap;
+}
+
+.kasp-hud-tab:hover {
+    background: var(--kasp-lu-cell-hover);
+}
+
+.kasp-hud-tab[aria-selected="true"] {
+    border-color: var(--kasp-hud-green);
+    background: rgb(118 255 51 / 0.14);
+    color: var(--kasp-hud-green);
 }
 
 .kasp-hud-page button {
@@ -179,17 +229,13 @@ html[data-kasp-hud-editor] #modal-root {
     scrollbar-color: rgb(255 255 255 / 0.2) transparent;
 }
 
-/* ---------- All parts, under the bar: a column for each group or two, a name to pick the part, an eye to show or hide it ---------- */
-.kasp-hud-list {
-    position: absolute;
-    z-index: 6;
-    left: 50%;
-    top: 9.6em;
-    transform: translateX(-50%);
+/* ---------- the list of the open tab's parts: a column for each group or two, a name to pick the part, an eye to show or hide it ---------- */
+.kasp-hud-top > .kasp-hud-list {
     display: flex;
+    flex-shrink: 1;
     gap: 1.4em;
     box-sizing: border-box;
-    max-height: calc(100vh - 11em);
+    min-height: 0;
     padding: 1.1em;
     background: var(--kasp-lu-glass);
     border: 2px solid var(--kasp-lu-edge);
@@ -301,13 +347,8 @@ html[data-kasp-hud-editor] #modal-root {
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7zM4 20L20 4'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
 }
 
-/* ---------- the two team colours, in the list's place ---------- */
+/* ---------- the two team colours, in their tab ---------- */
 .kasp-hud-teams {
-    position: absolute;
-    z-index: 6;
-    left: 50%;
-    top: 9.6em;
-    transform: translateX(-50%);
     display: grid;
     gap: 1em;
     box-sizing: border-box;
@@ -329,13 +370,8 @@ html[data-kasp-hud-editor] #modal-root {
     line-height: 1.45;
 }
 
-/* ---------- what became of Save, in the list's place ---------- */
+/* ---------- what became of Save ---------- */
 .kasp-hud-said {
-    position: absolute;
-    z-index: 6;
-    left: 50%;
-    top: 9.6em;
-    transform: translateX(-50%);
     display: flex;
     align-items: center;
     gap: 1.1em;
@@ -713,11 +749,11 @@ html[data-kasp-hud-editor] #modal-root {
     opacity: 0.6;
 }
 
-/* the chat, where the battle has it: at the left, from 65% of the height, lines of 23 */
+/* the chat, where the battle has it: at the left, its lines of 23 end at 65% of the height, right over the box one types in */
 .kasp-hud-chat {
     position: absolute;
     left: 0.9375%;
-    top: 65%;
+    bottom: 35%;
     width: calc(480 * var(--kasp-hud-px));
     font: normal calc(16 * var(--kasp-hud-px)) / calc(23 * var(--kasp-hud-px)) BaseFontRegular, FallbackFontRegular, sans-serif;
     text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
@@ -732,6 +768,17 @@ html[data-kasp-hud-editor] #modal-root {
 .kasp-hud-part {
     position: absolute;
     cursor: move;
+}
+
+/* the parts of another tab than the open one: faint, and the mouse goes through them to what is under. (The two team colours have a tab with
+   no part to pick: those that show a side are not faint there.) */
+.kasp-hud-part.kasp-hud-still,
+.kasp-hud-part.kasp-hud-still * {
+    pointer-events: none;
+}
+
+.kasp-hud-faint {
+    filter: opacity(0.22);
 }
 
 /* the picked one lies over the others, so it is the one the mouse takes */
@@ -879,6 +926,90 @@ html[data-kasp-hud-editor] #modal-root {
 .kasp-hud-rate .kasp-hud-value {
     margin-left: calc(3 * var(--kasp-hud-px));
     color: #74ba3d;
+}
+
+/* the box one types in, as it is when he types to his team: 64 high, and the game keeps 16 under it */
+.kasp-hud-chatBox {
+    display: flex;
+    gap: calc(8 * var(--kasp-hud-px));
+}
+
+.kasp-hud-typing {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: calc(64 * var(--kasp-hud-px));
+    border: calc(2 * var(--kasp-hud-px)) solid var(--kasp-hud-frame);
+    border-radius: calc(8 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+    color: var(--kasp-hud-words);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(20 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    white-space: nowrap;
+}
+
+.kasp-hud-typing b {
+    margin-right: calc(12 * var(--kasp-hud-px));
+    font-weight: normal;
+}
+
+/* the button that changes to whom he writes */
+.kasp-hud-typing i {
+    position: static;
+    width: calc(64 * var(--kasp-hud-px));
+    height: 100%;
+    margin-right: calc(16 * var(--kasp-hud-px));
+    border-radius: calc(6 * var(--kasp-hud-px)) 0 0 calc(6 * var(--kasp-hud-px));
+    background: rgb(from var(--kasp-hud-frame) r g b / 0.15);
+}
+
+.kasp-hud-typing i::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--kasp-hud-frame);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/team.svg") center / calc(28 * var(--kasp-hud-px)) no-repeat;
+}
+
+/* the button of the chat's history beside it: a sample of ours */
+.kasp-hud-chatBox > i {
+    position: static;
+    width: calc(68 * var(--kasp-hud-px));
+    height: calc(64 * var(--kasp-hud-px));
+    background: rgb(255 255 255 / 0.8);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12h-8l-5 4v-4H4zM8 8.5h8M8 11.5h5'/%3E%3C/svg%3E") center / 60% no-repeat;
+}
+
+/* the battle messages: each as wide as its words, 8 between two, on the side they hang on; at the bottom they go up */
+.kasp-hud-news > span {
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(8 * var(--kasp-hud-px));
+    width: max-content;
+}
+
+.kasp-hud-news[data-at$="left"] > span {
+    align-items: flex-start;
+}
+
+.kasp-hud-news[data-at$="right"] > span {
+    align-items: flex-end;
+}
+
+.kasp-hud-news[data-at^="bottom"] > span {
+    flex-direction: column-reverse;
+}
+
+.kasp-hud-news b {
+    padding: calc(8 * var(--kasp-hud-px)) calc(13 * var(--kasp-hud-px));
+    border-radius: calc(4 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+    color: var(--kasp-hud-words);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(19 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
 }
 
 /* the two bars are painted alike */
@@ -1042,12 +1173,16 @@ html[data-kasp-hud-editor] #modal-root {
     --kasp-hud-team: var(--kasp-hud-allies);
     --kasp-hud-on-white: var(--kasp-hud-allies-white);
     --kasp-hud-on-dark: var(--kasp-hud-allies-dark);
+    --kasp-hud-words: var(--kasp-hud-allies-words);
+    --kasp-hud-frame: var(--kasp-hud-allies-frame);
 }
 
 .kasp-hud-red {
     --kasp-hud-team: var(--kasp-hud-enemies);
     --kasp-hud-on-white: var(--kasp-hud-enemies-white);
     --kasp-hud-on-dark: var(--kasp-hud-enemies-dark);
+    --kasp-hud-words: var(--kasp-hud-enemies-words);
+    --kasp-hud-frame: var(--kasp-hud-enemies-frame);
 }
 
 :is(.kasp-hud-score, .kasp-hud-bar) {
@@ -1128,8 +1263,10 @@ html[data-kasp-hud-editor] #modal-root {
     background: conic-gradient(var(--kasp-hud-harm) var(--kasp-hud-left), transparent 0);
 }
 
-/* the kill log: lines of 22 with 13 between two, on the side the whole log hangs on (hud_editor.ts writes it) */
+/* the kill log: lines of 22 with 13 between two, on the side the whole log hangs on (hud_editor.ts writes it). Its place is much wider than
+   its lines and reaches under the bar's end, so the mouse takes it by the lines, with the room between them, and never by the empty rest. */
 .kasp-hud-log {
+    pointer-events: none;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1146,6 +1283,8 @@ html[data-kasp-hud-editor] #modal-root {
 }
 
 .kasp-hud-kill {
+    position: relative;
+    pointer-events: auto;
     display: flex;
     flex: none;
     gap: calc(6 * var(--kasp-hud-px));
@@ -1155,6 +1294,12 @@ html[data-kasp-hud-editor] #modal-root {
     letter-spacing: 0.025em;
     text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
     white-space: nowrap;
+}
+
+.kasp-hud-kill::before {
+    content: '';
+    position: absolute;
+    inset: calc(-6.5 * var(--kasp-hud-px)) 0;
 }
 
 /* a name with the player's rank before it, then the weapon: the page's own four icons, 22 wide each */

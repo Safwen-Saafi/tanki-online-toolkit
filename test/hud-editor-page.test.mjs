@@ -98,10 +98,10 @@ class Element {
     get offsetTop() {
         return Number.parseFloat(this.style.top);
     }
-    // the bar at the top; a text is 10 pixels a letter
+    // the bar, under the place of the battle messages; a text is 10 pixels a letter
     getBoundingClientRect() {
         const letters = (one) => (one.tagName === 'I' ? 0 : one.textContent.length + one.children.reduce((sum, child) => sum + letters(child), 0));
-        return this.tagName === 'SPAN' ? { width: 10 * letters(this) } : { left: 525, top: 62, width: 870, height: 64 };
+        return this.tagName === 'SPAN' ? { width: 10 * letters(this) } : { left: 448, top: 196, width: 1024, height: 118 };
     }
     // (the card)
     offsetWidth = 330;
@@ -158,6 +158,8 @@ before(async () => {
             b.onLoad({ filter: /.*/, namespace: 'stand' }, () => ({ contents: 'export const onScreen = (part, action) => { hudScreens[part] = action; };' }));
         } }],
     });
+    const choices = await build({ entryPoints: [path.join(ROOT, 'src/hud_choices.ts')], bundle: true, write: false, format: 'esm' });
+    everyPart = (await import(`data:text/javascript;base64,${Buffer.from(choices.outputFiles[0].text).toString('base64')}`)).HUD_PART_NAMES;
     // the box keeps the console's error function when it starts
     const { error } = console;
     console.error = (...said) => failures.push(said.map(String).join(' '));
@@ -173,6 +175,12 @@ const press = (button) => send(button, 'click');
 const all = (from, selector) => from.children.flatMap((child) => [...(child.matches(selector) ? [child] : []), ...all(child, selector)]);
 const bar = (words) => all(veil().querySelector('.kasp-hud-tools'), '.kasp-hud-small').find((button) => button.textContent.startsWith(words));
 const closeButton = () => bar('Close');
+const tab = (words) => all(veil().querySelector('.kasp-hud-tools'), '.kasp-hud-tab').find((button) => button.textContent === words);
+const openTabs = () => all(veil(), '.kasp-hud-tab').filter((one) => one.attributes.get('aria-selected') === 'true').map((one) => one.textContent);
+// the parts whose drawing is as asked
+let everyPart;
+const partNames = (wanted) => everyPart.filter((name) => wanted(part(name)));
+const rowNames = () => all(veil().querySelector('.kasp-hud-list'), '.kasp-hud-row').map((one) => one.children[0].textContent);
 const card = () => veil().querySelector('.kasp-hud-card');
 // the card's own sliders and numbers, in their order: Size, Solid, X, Y, then the key sign's size and the number's; a colour by its name:
 // its box, or how solid it is
@@ -688,7 +696,7 @@ test('each part has a box for every colour the battle draws, with its words, in 
     const wanted = {
         Rank: [[]], 'Your name': [['Text']], 'XP bar': [['Bar', 'Empty part']], 'XP numbers': [['Text', 'Next rank', 'Picture']],
         'Full screen button': [['Text', 'Picture', 'Background']], 'Menu button': [['Text', 'Picture', 'Background']], 'Battle table button': [['Text', 'Picture', 'Background']], FPS: [[]], Ping: [[]],
-        Radar: [[]], 'Kill log': [['Weapon signs']], Clock: [['Text']], 'Blue score': [['Background']], 'Red bar': [['Background']], 'Health bar': [['Bar', 'Empty part']], 'Reload bar': [['Bar', 'Empty part']], 'Active effects': [['Ring', 'Harmful ring', 'Background']], 'Repair kit': supply, Mine: supply, 'Gold box': supply, Grenade: supply,
+        'Chat box': [['Background']], 'Battle messages': [['Background']], Radar: [[]], 'Kill log': [['Weapon signs']], Clock: [['Text']], 'Blue score': [['Background']], 'Red bar': [['Background']], 'Health bar': [['Bar', 'Empty part']], 'Reload bar': [['Bar', 'Empty part']], 'Active effects': [['Ring', 'Harmful ring', 'Background']], 'Repair kit': supply, Mine: supply, 'Gold box': supply, Grenade: supply,
         'Nuclear charge': [['Countdown', 'Ring', 'Picture', 'Background'], ['Number', 'Colour']], 'Turret device': device, 'Hull device': device,
         'Emoji button': [['Countdown', 'Picture', 'Background'], ['Key sign', 'Box', 'Letter']], Overdrive: [['Ring', 'Empty part', 'Percent', 'Background'], ['Key sign', 'Box', 'Letter']],
     };
@@ -837,13 +845,14 @@ test('the card stays in place while its slider is held, and goes beside the part
     press(icon());
     drag(part('radar'), 0, 0);
     const at = () => [card().offsetLeft, card().offsetTop];
-    assert.deepEqual(at(), [198, 138]);
+    assert.deepEqual(at(), [198, 326]);
     set(0, 105, 'input', 'change');
-    assert.deepEqual(at(), [198, 138]);
+    assert.deepEqual(at(), [198, 326]);
+    // (its left edge is over the card's, but it ends above it)
     set(0, 160, 'input');
-    assert.deepEqual(at(), [198, 138], 'it moved under the mouse');
+    assert.deepEqual(at(), [198, 326], 'it moved under the mouse');
     send(box(0), 'change');
-    assert.deepEqual(at(), [288, 138]);
+    assert.deepEqual(at(), [288, 326]);
     // a pull past the edge and back gives the place back; one that ends where it began does not undo what came after it
     set(0, 100, 'input', 'change');
     const home = spot('radar');
@@ -1030,24 +1039,24 @@ test("a whole row's see-through slider keeps each button's own colour, and what 
     assert.deepEqual(failures, []);
 });
 
-test('All parts brings a hidden part back, and Esc closes the list first', () => {
+test('the list of parts brings a hidden part back, and Esc closes the list first', () => {
     press(icon());
     const list_ = veil().querySelector('.kasp-hud-list');
     assert.equal(list_.hidden, true);
-    press(bar('All parts'));
+    press(bar('List of parts'));
     assert.equal(list_.hidden, false);
-    assert.equal(all(list_, '.kasp-hud-row').length, 31);
-    // two groups under one another in the first two columns, so the list is no wider
-    assert.deepEqual(list_.children.map((column) => all(column, 'h4').length), [2, 2, 1, 1, 1, 1]);
+    assert.equal(all(list_, '.kasp-hud-row').length, 33);
+    // two groups under one another in the first columns, so the list is no wider
+    assert.deepEqual(list_.children.map((column) => all(column, 'h4').length), [2, 2, 2, 2, 1, 1]);
     const titles = all(list_, 'h4');
-    assert.deepEqual(titles.map((one) => (one.children[0] ?? one).textContent), ['Rank and XP', 'FPS and ping', 'Radar and more', 'Screen buttons', 'Score and time', 'Your tank', 'Left buttons', 'Supplies']);
+    assert.deepEqual(titles.map((one) => (one.children[0] ?? one).textContent), ['Score and time', 'Radar and kill log', 'Rank and XP', 'FPS and ping', 'Screen buttons', 'Your tank', 'Left buttons', 'Round button', 'Supplies', 'Chat and messages']);
     // the title of a row picks all of it; the overdrive is no button of the left one
-    for (const [i, words] of [[0, 'Rank and XP'], [1, 'FPS and ping'], [3, 'Screen buttons'], [4, 'Score and time'], [5, 'Your tank'], [6, 'Left buttons'], [7, 'Supplies']]) {
+    for (const [i, words] of [[0, 'Score and time'], [2, 'Rank and XP'], [3, 'FPS and ping'], [4, 'Screen buttons'], [5, 'Your tank'], [6, 'Left buttons'], [8, 'Supplies']]) {
         press(titles[i].children[0]);
         assert.deepEqual([title(), titles.map((one) => one.children[0]?.names.has('kasp-hud-on') ?? false), row('Overdrive').names.has('kasp-hud-on')], [words, titles.map((_, n) => n === i), false]);
     }
     press(row('Gold box').children[0]);
-    assert.deepEqual([title(), titles[7].children[0].names.has('kasp-hud-on')], ['Gold box', false]);
+    assert.deepEqual([title(), titles[8].children[0].names.has('kasp-hud-on')], ['Gold box', false]);
     const [name, eye] = row('Mine').children;
     press(eye);
     assert.ok(row('Mine').names.has('kasp-hud-gone'));
@@ -1060,7 +1069,7 @@ test('All parts brings a hidden part back, and Esc closes the list first', () =>
     key('Escape');
     assert.equal(list_.hidden, true);
     assert.ok(veil() !== null);
-    press(bar('All parts'));
+    press(bar('List of parts'));
     drag(part('radar'), 0, 0);
     assert.equal(list_.hidden, true, 'a press on the photo left the list open');
     key('Escape');
@@ -1077,8 +1086,8 @@ test('Team colours: one colour for each side on every drawing that shows it, kep
     const [allies, enemies] = all(teams, 'input');
     const back = all(teams, '.kasp-hud-small')[0];
     assert.deepEqual([seen(), allies.value, enemies.value, back.disabled, teams.hidden], [game, ...game, true, true]);
-    press(bar('Team colours'));
-    assert.deepEqual([teams.hidden, bar('Team colours').attributes.get('aria-expanded')], [false, 'true']);
+    press(tab('Team colours'));
+    assert.deepEqual([teams.hidden, openTabs()], [false, ['Team colours']]);
     // a pull through many colours is one Undo
     setOn(allies, '#40e0d0', 'input');
     setOn(allies, '#40e0d1', 'input', 'change');
@@ -1089,7 +1098,8 @@ test('Team colours: one colour for each side on every drawing that shows it, kep
     setOn(enemies, '#ff00c8', 'input', 'change');
     press(bar('Save'));
     assert.deepEqual(saved(), { teams: { colours: { allies: '#40e0d1', enemies: '#ff00c8' } } });
-    assert.equal(teams.hidden, true);
+    // (it is a tab: Save leaves it open)
+    assert.equal(teams.hidden, false);
     press(closeButton());
     press(icon());
     const again = all(veil().querySelector('.kasp-hud-teams'), 'input').map((input) => input.value);
@@ -1135,7 +1145,7 @@ test('behind the parts the photo shows what else has the team colours: signs ove
     assert.deepEqual(failures, []);
 });
 
-test('the box of the team colours opens from the card of each part that shows a side, one box at a time, and Esc closes it first', () => {
+test('the tab of the team colours opens from the card of each part that shows a side, too', () => {
     press(icon());
     const teams = veil().querySelector('.kasp-hud-teams');
     const list_ = veil().querySelector('.kasp-hud-list');
@@ -1144,23 +1154,188 @@ test('the box of the team colours opens from the card of each part that shows a 
         press(row(words).children[0]);
         return !way().hidden;
     });
-    assert.deepEqual(showing.sort(), ['Blue bar', 'Blue score', 'Kill log', 'Radar', 'Red bar', 'Red score']);
+    assert.deepEqual(showing.sort(), ['Battle messages', 'Blue bar', 'Blue score', 'Chat box', 'Kill log', 'Radar', 'Red bar', 'Red score']);
     press(row('Clock').children[0]);
     choose('Whole row');
     assert.equal(way().hidden, false);
-    press(bar('All parts'));
+    press(bar('List of parts'));
     press(way());
-    assert.deepEqual([teams.hidden, list_.hidden], [false, true]);
-    press(bar('All parts'));
-    assert.deepEqual([teams.hidden, list_.hidden, bar('Team colours').attributes.get('aria-expanded')], [true, false, 'false']);
-    press(bar('Team colours'));
-    key('Escape');
-    assert.deepEqual([teams.hidden, veil() !== null], [true, true]);
-    press(bar('Team colours'));
-    drag(part('radar'), 0, 0);
-    assert.equal(teams.hidden, true, 'a press on the photo left the box open');
+    // it has no parts, so nothing is picked and there is nothing to list; the parts that show a side stay clear
+    assert.deepEqual([teams.hidden, list_.hidden, bar('List of parts').disabled, card().hidden, rowNames()], [false, true, true, true, []]);
+    assert.deepEqual(partNames((one) => !one.names.has('kasp-hud-still')), []);
+    assert.deepEqual(partNames((one) => !one.names.has('kasp-hud-faint')).sort(), ['barBlue', 'barRed', 'chatBox', 'log', 'news', 'radar', 'scoreBlue', 'scoreRed']);
+    assert.equal(veil().querySelector('.kasp-hud-scene').names.has('kasp-hud-faint'), false);
+    drag(part('radar'), 100, 100);
+    assert.deepEqual([teams.hidden, card().hidden, spot('radar'), closeButton().textContent], [false, true, [24, 100, 150, 150], 'Close']);
+    press(tab('Everything'));
+    assert.deepEqual([teams.hidden, bar('List of parts').disabled], [true, false]);
+    press(tab('Team colours'));
     key('Escape');
     assert.equal(veil(), null);
+    assert.deepEqual(failures, []);
+});
+
+const TABS = {
+    'Score and radar': ['Blue score', 'Blue bar', 'Clock', 'Red bar', 'Red score', 'Radar', 'Kill log'],
+    'Top corners': ['Rank', 'Your name', 'XP bar', 'XP numbers', 'Full screen button', 'Menu button', 'Battle table button', 'FPS', 'Ping'],
+    'Your tank': ['Active effects', 'Health bar', 'Reload bar'],
+    Buttons: ['Nuclear charge', 'Grenade', 'Turret device', 'Hull device', 'Emoji button', 'Overdrive', 'Repair kit', 'Double armour', 'Double damage', 'Speed boost', 'Mine', 'Gold box'],
+    'Chat and messages': ['Chat box', 'Battle messages'],
+    'Team colours': [],
+};
+test('each tab has its own parts: only these can be picked, dragged and listed, the others are faint', () => {
+    press(icon());
+    assert.deepEqual([all(veil(), '.kasp-hud-tab').map((one) => one.textContent), openTabs()], [['Everything', ...Object.keys(TABS)], ['Everything']]);
+    assert.deepEqual([everyPart.length, partNames((one) => one.names.has('kasp-hud-still') || one.names.has('kasp-hud-faint'))], [33, []]);
+    // a part by its words, from the list of all
+    const words = new Map(everyPart.map((name) => {
+        drag(part(name), 0, 0);
+        return [name, title()];
+    }));
+    assert.deepEqual([...words.values()].sort(), rowNames().sort());
+    const homes = new Map(everyPart.map((name) => [name, spot(name)]));
+    for (const [open, wanted] of Object.entries(TABS).slice(0, -1)) {
+        press(tab(open));
+        assert.deepEqual([openTabs(), rowNames()], [[open], wanted]);
+        const mine = everyPart.filter((name) => wanted.includes(words.get(name)));
+        assert.equal(mine.length, wanted.length, open);
+        for (const look of ['kasp-hud-still', 'kasp-hud-faint']) assert.deepEqual(partNames((one) => !one.names.has(look)), mine, `${open} ${look}`);
+        assert.equal(veil().querySelector('.kasp-hud-scene').names.has('kasp-hud-faint'), true, open);
+        for (const name of everyPart) {
+            const here = mine.includes(name);
+            drag(part(name), 0, 0);
+            assert.deepEqual([card().hidden, here ? title() : null], [!here, here ? words.get(name) : null], `${open} ${name}`);
+            if (!here) {
+                drag(part(name), 60, 60);
+                assert.deepEqual(spot(name), homes.get(name), `${open} ${name}`);
+            }
+        }
+    }
+    assert.equal(closeButton().textContent, 'Close');
+    assert.deepEqual(failures, []);
+});
+
+test('no look is shared by the drawings on the photo and the bar, the list or the card: each would get the other\'s', () => {
+    press(icon());
+    const looks = (from) => new Set([from, ...all(from, 'div'), ...['b', 'i', 'span', 'p', 'h4', 'label', 'button', 'input', 'img'].flatMap((tag) => all(from, tag))].flatMap((one) => [...one.names]));
+    const [field, ...ours] = veil().children;
+    assert.deepEqual([field.names.has('kasp-hud-field'), ours.length], [true, 2]);
+    press(row('Mine').children[0]);
+    const drawn = looks(field);
+    assert.ok(drawn.has('kasp-hud-typing') && drawn.has('kasp-hud-sign'));
+    assert.deepEqual(ours.flatMap((one) => [...looks(one)]).filter((name) => drawn.has(name)), []);
+    assert.deepEqual(failures, []);
+});
+
+test('what is picked stays so in a tab that has it too, the list closes with the tab, and the open tab is kept only when the page closes by itself', () => {
+    press(icon());
+    press(row('Mine').children[0]);
+    choose('Whole row');
+    press(bar('List of parts'));
+    press(tab('Buttons'));
+    assert.deepEqual([title(), card().hidden, veil().querySelector('.kasp-hud-list').hidden], ['Supplies', false, true]);
+    press(bar('List of parts'));
+    assert.equal(all(veil(), '.kasp-hud-title').find((one) => one.textContent === 'Supplies').names.has('kasp-hud-on'), true);
+    press(tab('Your tank'));
+    assert.deepEqual([card().hidden, veil().querySelector('.kasp-hud-frame').hidden], [true, true]);
+    screens['lobby-gone']();
+    press(icon());
+    assert.deepEqual([openTabs(), rowNames()], [['Your tank'], TABS['Your tank']]);
+    press(closeButton());
+    press(icon());
+    assert.deepEqual([openTabs(), rowNames().length], [['Everything'], 33]);
+    assert.deepEqual(failures, []);
+});
+
+test('Undo and Redo of what is in another tab open that tab, so the player sees what they did', () => {
+    press(icon());
+    press(tab('Score and radar'));
+    drag(part('radar'), 300, 200, { altKey: true });
+    press(tab('Team colours'));
+    const [allies] = all(veil().querySelector('.kasp-hud-teams'), 'input');
+    setOn(allies, '#40e0d0', 'input', 'change');
+    press(tab('Buttons'));
+    drag(part('mine'), 0, -100, { altKey: true });
+    // its own tab stays, with the part still picked
+    press(bar('Undo'));
+    assert.deepEqual([openTabs(), title()], [['Buttons'], 'Mine']);
+    press(bar('Undo'));
+    assert.deepEqual([openTabs(), allies.value, veil().querySelector('.kasp-hud-teams').hidden], [['Team colours'], '#33bbff', false]);
+    key('z', { ctrlKey: true });
+    assert.deepEqual([openTabs(), spot('radar')], [['Score and radar'], [24, 100, 150, 150]]);
+    press(bar('Redo'));
+    press(bar('Redo'));
+    assert.deepEqual(openTabs(), ['Team colours']);
+    press(bar('Redo'));
+    assert.deepEqual(openTabs(), ['Buttons']);
+    // Everything has all of it; and what changes in many tabs at once leaves one of them open
+    press(tab('Everything'));
+    for (let i = 0; i < 3; i++) press(bar('Undo'));
+    for (let i = 0; i < 3; i++) press(bar('Redo'));
+    assert.deepEqual(openTabs(), ['Everything']);
+    press(tab('Buttons'));
+    press(bar('Reset all'));
+    press(bar('Undo'));
+    assert.deepEqual([openTabs(), spot('radar')[0]], [['Buttons'], 324]);
+    assert.deepEqual(failures, []);
+});
+
+test("the chat box and the battle messages: where the game has them, moved, sized, faded, coloured, and only the messages turned off", () => {
+    // (what a hand could write in the saved text turns the chat box off no more than the page can)
+    store.set('kasp_hud', JSON.stringify({ v: 1, parts: { chatBox: { off: true } } }));
+    // (the interface size slider is not for these parts)
+    store.set('17_settings.battle..battle_ui_scale', '100');
+    press(icon());
+    press(tab('Chat and messages'));
+    // the messages are as wide as they are, here 10 pixels a letter, one tenth down the window and in its middle
+    const homes = { chatBox: [16, 702, 640, 80], news: [705, 108, 510, 78] };
+    assert.deepEqual([spot('chatBox'), spot('news'), part('chatBox').hidden, part('news').dataset.at], [homes.chatBox, homes.news, false, 'top']);
+    const turn = () => card().querySelector('.kasp-hud-switch');
+    for (const [name, words, says, ground, solid] of [['chatBox', 'Chat box', /only while you type/, '#000a0f', '50'], ['news', 'Battle messages', /goes away by itself/, '#1a1a1a', '50']]) {
+        press(row(words).children[0]);
+        const never = name === 'chatBox';
+        assert.deepEqual([title(), turn().hidden, row(words).children[1].hidden], [words, never, never]);
+        assert.match(card().querySelector('p').textContent, says);
+        assert.deepEqual([tint('ground').value, solidOf('ground').value, all(card(), 'input').length], [ground, solid, 6], name);
+        const home = homes[name];
+        drag(part(name), 200, 150, { altKey: true });
+        assert.ok([200, 150].every((by, i) => Math.abs(spot(name)[i] - home[i] - by) <= 0.5), name);
+        set(0, 150, 'input', 'change');
+        set(1, 40, 'input', 'change');
+        setOn(tint('ground'), '#ff4fd8', 'input', 'change');
+        assert.deepEqual([spot(name)[2], part(name).style.opacity, part(name).style['--kasp-hud-px'], part(name).style['--kasp-hud-ground']], [home[2] * 1.5, '0.4', '1.5px', '#ff4fd880'], name);
+        press(bar('Save'));
+        const { place, ...rest } = saved()[name];
+        assert.deepEqual([place.edge, place.size, rest], [true, 150, { solid: 40, colours: { ground: '#ff4fd880' } }], name);
+        press(backButton());
+        assert.deepEqual([spot(name), part(name).style.opacity], [home, '1'], name);
+    }
+    // to the right, and to the bottom: the side the messages stand on goes with them
+    for (const [spotted, at] of [[2, 'top-right'], [6, 'bottom-left']]) {
+        press(all(card(), '.kasp-hud-spots')[0].children[spotted]);
+        assert.equal(part('news').dataset.at, at);
+    }
+    press(turn());
+    assert.equal(part('news').hidden, true);
+    press(row('Battle messages').children[1]);
+    press(backButton());
+    press(bar('Save'));
+    assert.equal(store.has('kasp_hud'), false);
+    assert.deepEqual(failures, []);
+});
+
+test("the messages' words and the chat box's frame have the game's own two pairs of colours, and the player's when he picks one", () => {
+    press(icon());
+    const field = veil().querySelector('.kasp-hud-field');
+    const seen = () => ['allies', 'enemies'].flatMap((side) => ['words', 'frame'].map((what) => field.style[`--kasp-hud-${side}-${what}`]));
+    assert.deepEqual(seen(), ['#50b6ff', '#00d4ff', '#ff7c7c', '#fe6666']);
+    assert.deepEqual(part('news').children[0].children.map((line) => [line.matches('.kasp-hud-blue'), line.textContent]), [[true, 'Ally player took the flag'], [false, 'Enemy player took the flag']]);
+    assert.ok(part('chatBox').querySelector('.kasp-hud-typing').names.has('kasp-hud-blue'));
+    const [allies] = all(veil().querySelector('.kasp-hud-teams'), 'input');
+    setOn(allies, '#40e0d0', 'input', 'change');
+    assert.deepEqual(seen(), ['#40e0d0', '#40e0d0', '#ff7c7c', '#fe6666']);
+    press(bar('Undo'));
+    assert.deepEqual(seen(), ['#50b6ff', '#00d4ff', '#ff7c7c', '#fe6666']);
     assert.deepEqual(failures, []);
 });
 
@@ -1256,7 +1431,7 @@ test('Save writes what the player changed, says when he sees it, and is there ag
     press(bar('Undo'));
     press(bar('Save'));
     assert.equal(store.has('kasp_hud'), false, 'an empty layout was saved');
-    press(bar('All parts'));
+    press(bar('List of parts'));
     assert.equal(veil().querySelector('.kasp-hud-said').hidden, true);
     assert.deepEqual(failures, []);
 });

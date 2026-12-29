@@ -90,9 +90,9 @@ function logHome({ w, h, unit }: HudStage): Home {
     const lines = Math.max(1, Math.min(7, Math.floor((0.3 * h) / unit / 35)));
     return { place: { at: 'top-right', x: (-0.02 * w) / unit, y: (0.2 * h) / unit, size: 100, edge: true }, w: (0.28 * w) / unit, h: lines * 35 - 13 };
 }
-function pageHome(name: HudPageName, { wide }: HudStage): Home {
-    const { at, x, y, w, h, out } = HUD_PAGE_HOMES[name];
-    return { place: { at, x, y, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
+function pageHome(name: HudPageName, { h: high, unit, wide }: HudStage): Home {
+    const { at, down = 0, x, y, w, h, out } = HUD_PAGE_HOMES[name];
+    return { place: { at, x, y: y + (down * high) / unit, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
 }
 export const homeOf = (name: HudPartName, stage: HudStage): Home => (isOnPage(name) ? pageHome(name, stage) : name === 'log' ? logHome(stage) : HOMES[name]);
 
@@ -108,6 +108,36 @@ export const HUD_ROWS = {
     supplies: ['repair', 'armour', 'damage', 'speed', 'mine', 'gold'],
 } as const satisfies Readonly<Record<string, readonly HudPartName[]>>;
 export type HudRowName = keyof typeof HUD_ROWS;
+export const isRow = (group: HudGroupName): group is HudRowName => group in HUD_ROWS;
+
+// The groups of the list of parts: those rows, and parts that only stand together there.
+export const HUD_GROUPS = {
+    ...HUD_ROWS,
+    radar: ['radar', 'log'],
+    overdrive: ['overdrive'],
+    chat: ['chatBox', 'news'],
+} as const satisfies Readonly<Record<string, readonly HudPartName[]>>;
+export type HudGroupName = keyof typeof HUD_GROUPS;
+
+// The tabs of the page (the owner's wish, 2026-12-29), each with its groups, a column of the list for each line here. Only the open tab's
+// parts can be picked. `all` has every part and `teams`, the two team colours, none; each part is in one of the others.
+export const HUD_TABS = {
+    all: [['score', 'radar'], ['you', 'rates'], ['screen', 'tank'], ['left', 'overdrive'], ['supplies'], ['chat']],
+    score: [['score'], ['radar']],
+    corners: [['you'], ['screen'], ['rates']],
+    tank: [['tank']],
+    buttons: [['left', 'overdrive'], ['supplies']],
+    chat: [['chat']],
+    teams: [],
+} as const satisfies Readonly<Record<string, readonly (readonly HudGroupName[])[]>>;
+export type HudTabName = keyof typeof HUD_TABS;
+export const HUD_TAB_NAMES = Object.keys(HUD_TABS) as readonly HudTabName[];
+export function partsOf(tab: HudTabName): ReadonlySet<HudPartName> {
+    const columns: readonly (readonly HudGroupName[])[] = HUD_TABS[tab];
+    return new Set(columns.flat().flatMap((group): readonly HudPartName[] => HUD_GROUPS[group]));
+}
+// the tab of its own that a part or the team colours are in
+export const tabOf = (name: HudSavedName): HudTabName => HUD_TAB_NAMES.find((tab) => tab !== 'all' && name !== 'teams' && partsOf(tab).has(name)) ?? 'teams';
 
 // What is picked: a part, alone or with its whole row.
 export interface HudPick {
@@ -316,20 +346,22 @@ const EDGE = 12;
 
 export const overlap = (a: HudBox, b: HudBox): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-// Beside the part, on its right or else its left; with room on neither side, over or under it. Always whole on the window, and under
-// the bar at the top (`tools`) where the two would meet, if the window is high enough for that.
+// Beside the part, on its right or else its left; with room on neither side, over it or else under it. Always whole on the window, and under
+// the bar (`tools`) where the two would meet, if the window is high enough for that.
 export function cardSpot(part: HudBox, card: { readonly w: number; readonly h: number }, tools: HudBox, stage: HudStage): { readonly x: number; readonly y: number } {
     const inside = (n: number, length: number, whole: number): number => Math.max(EDGE, Math.min(whole - EDGE - length, n));
     const right = part.x + part.w + GAP;
     const left = part.x - GAP - card.w;
     const beside = right + card.w + EDGE <= stage.w ? right : left >= EDGE ? left : null;
     const x = beside ?? inside(part.x + (part.w - card.w) / 2, card.w, stage.w);
-    const over = part.y - GAP - card.h;
-    const under = part.y + part.h + GAP;
-    const y = inside(beside !== null ? part.y + (part.h - card.h) / 2 : over >= EDGE ? over : under, card.h, stage.h);
     const clear = tools.y + tools.h + EDGE;
-    const meets = y < clear && x < tools.x + tools.w + EDGE && tools.x < x + card.w + EDGE;
-    return { x, y: meets && clear + card.h + EDGE <= stage.h ? clear : y };
+    const clears = clear + card.h + EDGE <= stage.h && x < tools.x + tools.w + EDGE && tools.x < x + card.w + EDGE;
+    const settled = (from: number): number => {
+        const y = inside(from, card.h, stage.h);
+        return clears && y < clear && y + card.h + EDGE > tools.y ? clear : y;
+    };
+    const spots = (beside !== null ? [part.y + (part.h - card.h) / 2] : [part.y - GAP - card.h, part.y + part.h + GAP]).map(settled);
+    return { x, y: spots.find((y) => !overlap({ x, y, ...card }, part)) ?? spots[spots.length - 1] ?? clear };
 }
 
 // ---- snapping ----
@@ -435,6 +467,10 @@ export function withPlaces(draft: HudDraft, names: readonly HudPartName[], place
     });
     return next;
 }
+
+// What two drafts have differently: the parts, and `teams` for the team colours.
+export const changedIn = (a: HudDraft, b: HudDraft): readonly HudSavedName[] =>
+    [...new Set([...a.choices.keys(), ...b.choices.keys()])].filter((name) => JSON.stringify(a.choices.get(name)) !== JSON.stringify(b.choices.get(name)));
 
 export const sameDraft = (a: HudDraft, b: HudDraft): boolean => a.others === b.others && writeHudChoices(null, a.choices) === writeHudChoices(null, b.choices);
 

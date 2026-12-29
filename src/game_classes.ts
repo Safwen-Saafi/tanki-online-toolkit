@@ -58,6 +58,11 @@ export const GAME_CLASS = {
     // the start of the battle chat box's names (its input and the box round it)
     battleChatInput: 'BattleChatComponentStyle-input',
     battleChatInputBox: 'BattleChatComponentStyle-inputContainer',
+    // the place of that box on the battle screen, there also while nobody types
+    battleChatPlace: 'BattleChatComponentStyle-rootDesktop',
+    // the box of the battle messages, as big as the window, and one of them
+    battleNews: 'BattleMessagesComponentStyle-container',
+    battleNewsLine: 'BattleMessagesComponentStyle-message',
     // a player's name and rank (the kill line's own player)
     playerNameRank: 'UserInfoContainerStyle-userNameRank',
     // ... his rank's picture, and under his name the XP numbers with their sign (the lobby's top bar has the same ones)

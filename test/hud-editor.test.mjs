@@ -17,6 +17,8 @@ const FULL_HD = { w: 1920, h: 1080, unit: 1 };
 // (1920 by 953 is a browser window that is not full screen)
 const STAGES = [[1920, 1080], [1280, 720], [2560, 1080], [1920, 953], [1000, 900]].flatMap(([w, h]) => [0.75, 1, 1.5].map((unit) => ({ w, h, unit })));
 const round = (box) => [box.x, box.y, box.w, box.h].map((n) => Math.round(n * 1000) / 1000);
+// the same window for a part that is an element of the game's page: its unit is without the interface size slider (hud-page.test.mjs)
+const stageFor = (name, stage) => (hud.isOnPage(name) ? { ...stage, unit: Math.min((stage.h * 1600) / 1080, stage.w) / 1600, edge: true } : stage);
 const EMPTY = { choices: new Map(), others: true };
 // (the kill log's place is a share of the window: every sum is told which one)
 const shape = (name, stage, choices = EMPTY.choices) => hud.shapeOf(choices, name, stage);
@@ -129,7 +131,7 @@ function effectsBox(place, stage) {
 test('the page shows each part where and as big as the engine draws it, in every window and at every interface size', () => {
     // (the parts that are elements of the game's page are no pictures of the engine: hud-page.test.mjs)
     const names = hud.HUD_PART_NAMES.filter((name) => !hud.isOnPage(name));
-    assert.deepEqual([names.length, hud.HUD_PART_NAMES.length], [22, 31]);
+    assert.deepEqual([names.length, hud.HUD_PART_NAMES.length], [22, 33]);
     for (const name of names) {
         for (const stage of STAGES) {
             assert.deepEqual(round(hud.boxOf(shape(name, stage), hud.placeOf(EMPTY.choices, name, stage), stage)), engineBox(name, null, stage), `${name}, not changed`);
@@ -304,8 +306,9 @@ test('a moved part lands where it was dropped, hangs on the nearest point, and i
 });
 
 test('a part can never leave the window, with its key sign and its number, nor by growing', () => {
-    for (const stage of STAGES) {
+    for (const window of STAGES) {
         for (const name of hud.HUD_PART_NAMES) {
+            const stage = stageFor(name, window);
             for (const size of [50, 100, 200]) {
                 for (const [dx, dy] of [[-9999, -9999], [9999, 9999], [9999, -9999], [0, 9999]]) {
                     const place = sizedPlace(shape(name, stage), movedPlace(shape(name, stage), home(name, stage), dx, dy, stage), size, stage);
@@ -439,9 +442,12 @@ test('the nine spots put what the player sees against the margins or in the midd
 
 test('the card is always whole on the window, never on the part when a side has room, and clear of the bar at the top', () => {
     const card = { w: 330, h: 420 };
-    for (const stage of [FULL_HD, { w: 1280, h: 720, unit: 0.75 }]) {
-        const tools = { x: stage.w / 2 - 435, y: 62, w: 870, h: 64 };
+    for (const window of [FULL_HD, { w: 1280, h: 720, unit: 0.75 }]) {
+        // (under the battle messages, two rows high)
+        const [em, w] = [window.h / 67.5, window.w];
+        const tools = { x: w / 2 - 32 * em, y: 0.1 * window.h + 5.5 * em, w: 64 * em, h: 7.4 * em };
         for (const name of hud.HUD_PART_NAMES) {
+            const stage = stageFor(name, window);
             for (const size of [50, 100, 200]) {
                 for (const spot of Object.keys(hud.HUD_POINTS)) {
                     const seen = hud.seenBoxOf(shape(name, stage), spotPlace(shape(name, stage), { ...home(name, stage), size }, spot, stage), stage);
@@ -449,10 +455,11 @@ test('the card is always whole on the window, never on the part when a side has 
                     const box = { ...at, ...card };
                     const what = `${name} ${size} ${spot} ${stage.w}`;
                     assert.ok(at.x >= 12 && at.y >= 12 && at.x + card.w <= stage.w - 12 && at.y + card.h <= stage.h - 12, `off the window: ${what}`);
-                    // (the kill log at its biggest, in the middle of a small window, leaves no room anywhere)
+                    // (the kill log and the chat box at their biggest, in the middle of a small window, leave no room anywhere)
                     const beside = Math.max(seen.x, stage.w - seen.x - seen.w) >= card.w + 40;
-                    const above = Math.max(seen.y, stage.h - seen.y - seen.h) >= card.h + 40;
-                    assert.equal(beside || above, !(name === 'log' && size === 200 && stage.w === 1280 && /^(top|middle|bottom)$/.test(spot)), what);
+                    const above = Math.max(seen.y - tools.y - tools.h, stage.h - seen.y - seen.h) >= card.h + 40;
+                    const full = { log: ['top', 'middle', 'bottom'], chatBox: ['middle', 'bottom'] }[name]?.includes(spot) === true && size === 200 && stage.w === 1280;
+                    assert.equal(beside || above, !full, what);
                     if (beside || above) assert.equal(hud.overlap(box, seen), false, `on the part: ${what}`);
                     assert.equal(hud.overlap(box, tools), false, `on the bar: ${what}`);
                 }
@@ -462,6 +469,25 @@ test('the card is always whole on the window, never on the part when a side has 
     // a part as wide as the window: under it at the top, over it at the bottom
     const wide = (y) => hud.cardSpot({ x: 10, y, w: 1900, h: 30 }, card, { x: 0, y: 0, w: 0, h: 0 }, FULL_HD);
     assert.deepEqual([wide(20), wide(1000)], [{ x: 795, y: 74 }, { x: 795, y: 556 }]);
+});
+
+test('each part is in one tab of its own beside the one with all of them, and the team colours in theirs', () => {
+    assert.deepEqual([...hud.partsOf('all')].sort(), [...hud.HUD_PART_NAMES].sort());
+    assert.equal(hud.partsOf('teams').size, 0);
+    assert.equal(hud.tabOf('teams'), 'teams');
+    for (const name of hud.HUD_PART_NAMES) {
+        const tabs = hud.HUD_TAB_NAMES.filter((tab) => tab !== 'all' && hud.partsOf(tab).has(name));
+        assert.deepEqual([tabs.length, tabs[0]], [1, hud.tabOf(name)], name);
+        // ... with the whole of its row
+        const row = hud.rowOf(name);
+        if (row !== null) assert.ok(hud.namesOf({ name, whole: true }).every((other) => hud.partsOf(tabs[0]).has(other)), name);
+    }
+});
+
+test('what changed between two layouts is told by name, a part, the team colours or one that is gone', () => {
+    const one = hud.withPart(hud.withPart(EMPTY, 'radar', { solid: 40 }), 'mine', { off: true });
+    const two = hud.withColour(hud.withPart(one, 'radar', { solid: 50 }), 'teams', 'allies', '#40e0d0');
+    assert.deepEqual([hud.changedIn(one, one), hud.changedIn(EMPTY, one), hud.changedIn(one, EMPTY), hud.changedIn(one, two).toSorted()], [[], ['radar', 'mine'], ['radar', 'mine'], ['radar', 'teams']]);
 });
 
 test("one colour changes alone, and the game's own takes it away", () => {

@@ -8,13 +8,15 @@
 // - The game's interface size slider does not reach these parts, and they stand on the window's own edges in a wide window too.
 // - The rank block is the lobby's own component, so every rule starts with the battle's box. `!important`: some of the game's own rules
 //   are on the element itself.
-import { GAME_CLASS, dot } from './game_classes';
+import { GAME_CLASS, dot, having } from './game_classes';
 import { HUD_PAGE_NAMES, HUD_POINTS, rgbaOf, type HudChoice, type HudChoices, type HudPageName, type HudPlace } from './hud_choices';
 
 // Where the game has a part: the corner of the window it hangs on, how far its same corner is from there, and its size, in the game's
 // interface pixels (16 of them are one rem). Read in the game's code and measured on the owner's battle photos (2026-12-29).
 interface PageHome {
-    readonly at: 'top-left' | 'top-right';
+    readonly at: 'top-left' | 'top' | 'top-right';
+    // it starts at this share of the window's height
+    readonly down?: number;
     readonly x: number;
     readonly y: number;
     readonly w: number;
@@ -38,7 +40,13 @@ export const HUD_PAGE_HOMES: Readonly<Record<HudPageName, PageHome>> = {
     table: { at: 'top-right', x: -13, y: 92, w: 92, h: 33 },
     fps: { at: 'top-right', x: -26, y: 147, w: 74, h: 19 },
     ping: { at: 'top-right', x: -26, y: 166, w: 74, h: 19 },
+    // (the game keeps empty room under the box)
+    chatBox: { at: 'top-left', down: 0.65, x: 16, y: 0, w: 640, h: 80, out: [0, 0, 0, -16] },
+    // two messages under one another, each 35 high; as wide as the editor's two samples
+    news: { at: 'top', down: 0.1, x: 0, y: 0, w: 260, h: 78 },
 };
+// from one battle message to the next
+const NEWS_GAP = 8;
 
 // The game's own colours of them, as the editor shows and changes them. (The game fades the numbers with two rules of their own; here that
 // is in their colours, so a colour the player picks is as solid as he says.)
@@ -53,6 +61,8 @@ export const HUD_PAGE_COLOURS = {
     table: SCREEN_BUTTON,
     fps: {},
     ping: {},
+    chatBox: { ground: '#000a0f80' },
+    news: { ground: '#1a1a1a80' },
 } as const satisfies Readonly<Record<HudPageName, Readonly<Record<string, string>>>>;
 
 const BATTLE = dot(GAME_CLASS.battleHud);
@@ -72,6 +82,8 @@ const PARTS: Readonly<Record<HudPageName, string>> = {
     table: `${BATTLE} ${dot(GAME_CLASS.tabButton)}`,
     fps: `${ROWS} > :first-child`,
     ping: `${ROWS} > :last-child`,
+    chatBox: `${BATTLE} ${dot(GAME_CLASS.battleChatPlace)}`,
+    news: `${BATTLE} ${dot(GAME_CLASS.battleNews)}`,
 };
 
 // A picture of the game painted in one colour: the shape stays the game's own, whatever file it is.
@@ -96,8 +108,9 @@ function placed(name: HudPageName, { at, x, y, size }: HudPlace): readonly strin
     const home = HUD_PAGE_HOMES[name];
     const [across, down] = HUD_POINTS[at];
     const [homeAcross, homeDown] = HUD_POINTS[home.at];
+    const share = home.down === undefined ? '' : ` - ${short(home.down * 100)}vh`;
     return [
-        `translate: calc(${across - homeAcross} * (100vw - 100%) + ${short((x - home.x) / 16)}rem) calc(${down - homeDown} * (100vh - 100%) + ${short((y - home.y) / 16)}rem)`,
+        `translate: calc(${across - homeAcross} * (100vw - 100%) + ${short((x - home.x) / 16)}rem) calc(${down - homeDown} * (100vh - 100%)${share} + ${short((y - home.y) / 16)}rem)`,
         `scale: ${short(size / 100)}`,
         `transform-origin: ${across * 100}% ${down * 100}%`,
         // the game stretches these over the block: their own width, or their right side would be the block's
@@ -106,10 +119,27 @@ function placed(name: HudPageName, { at, x, y, size }: HudPlace): readonly strin
     ];
 }
 
+// The box of the battle messages is as big as the window, and they run down its middle, each as wide as its words. So the whole box is moved,
+// and they stand in it on the side it hangs on, as the lines of the kill log do. At the bottom of the window they go up from there.
+function placedNews({ at, x, y, size }: HudPlace): readonly string[] {
+    const { h, down: from = 0 } = HUD_PAGE_HOMES.news;
+    const [across, down] = HUD_POINTS[at];
+    const up = down === 1;
+    // from the box's first message to the place, the share of the window aside: under the first one of a row that goes up is the game's gap
+    const more = up ? NEWS_GAP : -h * down;
+    return [
+        `translate: ${short(x / 16)}rem calc(${short(((up ? 0 : down) - from) * 100)}vh + ${short((y + (more * size) / 100) / 16)}rem)`,
+        `scale: ${short(size / 100)}`,
+        `transform-origin: ${across * 100}% ${up ? 100 : 0}%`,
+        `align-items: ${across === 0 ? 'flex-start' : across === 1 ? 'flex-end' : 'center'}`,
+        ...(up ? ['flex-direction: column-reverse'] : []),
+    ];
+}
+
 function rulesOf(name: HudPageName, { place, solid, off, colours }: HudChoice, paints: HudPaint[]): readonly string[] {
     const part = PARTS[name];
     if (off === true) return [rule(part, ['visibility: hidden'])];
-    const own = [...(place === undefined ? [] : placed(name, place)), ...(solid === undefined ? [] : [`opacity: ${short(solid / 100)}`])];
+    const own = [...(place === undefined ? [] : name === 'news' ? placedNews(place) : placed(name, place)), ...(solid === undefined ? [] : [`opacity: ${short(solid / 100)}`])];
     const more: string[] = [];
     if (name === 'name' && colours?.['text'] !== undefined) {
         // (under the mouse it keeps the game's own colour: a click there opens the player's menu)
@@ -134,6 +164,10 @@ function rulesOf(name: HudPageName, { place, solid, off, colours }: HudChoice, p
         if (colours?.['ground'] !== undefined) own.push(`background-color: ${colours['ground']}`);
         if (colours?.['text'] !== undefined) more.push(rule(`${part} > :not(img)`, [`color: ${colours['text']}`]));
         if (colours?.['icon'] !== undefined) more.push(rule(`${part} > img`, [`filter: url("#${painted(name, colours['icon'], paints)}")`]));
+    }
+    if (name === 'chatBox' || name === 'news') {
+        const on = name === 'news' ? dot(GAME_CLASS.battleNewsLine) : having(GAME_CLASS.battleChatInputBox);
+        if (colours?.['ground'] !== undefined) more.push(rule(`${part} ${on}`, [`background-color: ${colours['ground']}`]));
     }
     return [...(own.length === 0 ? [] : [rule(part, own)]), ...more];
 }

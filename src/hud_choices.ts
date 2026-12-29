@@ -41,6 +41,8 @@ export type HudSignName = 'key' | 'count';
 interface HudPart {
     readonly colours: readonly string[];
     readonly signs: readonly HudSignName[];
+    // it cannot be turned off
+    readonly always?: true;
 }
 
 // The colours: `key` is the sign's box and `letter` the key on it, `count` the number under a button, `wait` the seconds counted down on
@@ -87,12 +89,15 @@ export const HUD_PARTS = {
     // (no colours: the game's own say how good they are, the owner's wish)
     fps: { colours: [], signs: [] },
     ping: { colours: [], signs: [] },
+    // the box the player types a chat message in (with it off he would type blind), and the messages at the top of the battle
+    chatBox: { colours: ['ground'], signs: [], always: true },
+    news: { colours: ['ground'], signs: [] },
 } as const satisfies Readonly<Record<string, HudPart>>;
 export type HudPartName = keyof typeof HUD_PARTS;
 
 // Those of them that are elements of the game's page: a style sheet changes them (hud_page.ts). The others are pictures in the battle's
 // canvas (src/hud_parts.ts).
-export const HUD_PAGE_NAMES = ['rank', 'name', 'xpBar', 'xpText', 'fullscreen', 'pause', 'table', 'fps', 'ping'] as const satisfies readonly HudPartName[];
+export const HUD_PAGE_NAMES = ['rank', 'name', 'xpBar', 'xpText', 'fullscreen', 'pause', 'table', 'fps', 'ping', 'chatBox', 'news'] as const satisfies readonly HudPartName[];
 export type HudPageName = (typeof HUD_PAGE_NAMES)[number];
 export const isOnPage = (name: HudPartName): name is HudPageName => (HUD_PAGE_NAMES as readonly HudPartName[]).includes(name);
 
@@ -104,6 +109,7 @@ export const HUD_SIDE_NAMES = Object.keys(HUD_SIDES) as readonly HudSide[];
 export type HudSavedName = HudPartName | 'teams';
 const SAVED: Readonly<Record<HudSavedName, HudPart>> = { ...HUD_PARTS, teams: { colours: HUD_SIDE_NAMES, signs: [] } };
 const SAVED_NAMES = Object.keys(SAVED) as readonly HudSavedName[];
+export const staysOn = (name: HudSavedName): boolean => SAVED[name].always === true;
 
 // From a point of the screen to the same point of the part, right and down, in the game's interface pixels (they grow with the game's
 // interface size, as the game's own places do); size is a percent of the game's. The left and the right points are the game's own sides
@@ -221,7 +227,7 @@ export function readHudChoices(text: string | null): HudChoices {
         const choice: HudChoice = {
             ...(place === null ? {} : { place }),
             ...(within(solid, 10, 100) ? { solid } : {}),
-            ...(part['off'] === true ? { off: true } : {}),
+            ...(part['off'] === true && !staysOn(name) ? { off: true } : {}),
             ...(isEmpty(signs) ? {} : { signs }),
             ...(isEmpty(colours) ? {} : { colours }),
         };

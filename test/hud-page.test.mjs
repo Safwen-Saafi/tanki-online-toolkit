@@ -32,16 +32,34 @@ const rulesOf = (parts) => {
 };
 
 // Where the browser draws a part with these rules: it stands where the game has it, `translate` moves it, `scale` grows it from its origin.
-function drawn(name, says, { w, h, unit }) {
+function drawn(name, says, stage) {
+    if (name === 'news') return drawnNews(says, stage);
+    const { w, h, unit } = stage;
     const home = hud.HUD_PAGE_HOMES[name];
     const own = { w: home.w * unit, h: home.h * unit };
-    const from = { x: home.at === 'top-right' ? w + home.x * unit - own.w : home.x * unit, y: home.y * unit };
+    const from = { x: home.at === 'top-right' ? w + home.x * unit - own.w : home.x * unit, y: (home.down ?? 0) * h + home.y * unit };
     const { translate = '', scale = '1', 'transform-origin': origin = '0% 0%' } = says;
-    const moves = [...translate.matchAll(/calc\((-?[\d.]+) \* \(100v([wh]) - 100%\) \+ (-?[\d.]+)rem\)/g)].map(([, share, side, rem]) => share * ({ w, h }[side] - own[side]) + rem * 16 * unit);
+    const moves = [...translate.matchAll(/calc\((-?[\d.]+) \* \(100v([wh]) - 100%\)(?: - ([\d.]+)vh)? \+ (-?[\d.]+)rem\)/g)].map(([, share, side, less = 0, rem]) => share * ({ w, h }[side] - own[side]) - (less * h) / 100 + rem * 16 * unit);
     const [dx, dy] = moves.length === 0 ? [0, 0] : moves;
     const [ox, oy] = origin.split(' ').map((share) => Number.parseFloat(share) / 100);
     const size = Number(scale);
     return { x: from.x + dx + own.w * ox * (1 - size), y: from.y + dy + own.h * oy * (1 - size), w: own.w * size, h: own.h * size };
+}
+// The battle messages' box is as big as the window and starts at 10% of its height (read in the game's code); its messages run down from its
+// top, or up from its bottom, each with 8 under it. The two samples: 35 high each, one of them as wide as the part.
+function drawnNews(says, { w, h, unit }) {
+    const { translate = '0rem calc(0vh + 0rem)', scale = '1', 'transform-origin': origin = '0% 0%', 'align-items': side = 'center', 'flex-direction': way = 'column' } = says;
+    const [, dx, share, dy] = /^(-?[\d.]+)rem calc\((-?[\d.]+)vh \+ (-?[\d.]+)rem\)$/.exec(translate).map(Number);
+    const [ox, oy] = origin.split(' ').map((part) => Number.parseFloat(part) / 100);
+    const size = Number(scale);
+    const wide = hud.HUD_PAGE_HOMES.news.w * unit;
+    const [high, gap] = [35 * unit, 8 * unit];
+    // in the box, before it is moved and grown
+    const x = { 'flex-start': 0, center: (w - wide) / 2, 'flex-end': w - wide }[side];
+    const y = way === 'column' ? 0 : h - 2 * (high + gap);
+    // (going up, the last gap is under the first message)
+    const tall = 2 * high + gap;
+    return { x: dx * 16 * unit + w * ox + (x - w * ox) * size, y: 0.1 * h + (share * h) / 100 + dy * 16 * unit + h * oy + (y - h * oy) * size, w: wide * size, h: tall * size };
 }
 const near = (a, b, what) => {
     for (const side of ['x', 'y', 'w', 'h']) assert.ok(Math.abs(a[side] - b[side]) < 0.05, `${what}: ${side} ${a[side]} and ${b[side]}`);
@@ -109,9 +127,29 @@ test('the bar and the name are found with the menu of the name open and closed',
 });
 
 test('an off part is only hidden: it keeps its room, and the name can still be read by the kill sounds', () => {
-    for (const name of hud.HUD_PAGE_NAMES) {
-        const all = rulesOf({ [name]: { off: true, solid: 50, place: { at: 'top', x: 0, y: 0, size: 100 } } });
-        assert.deepEqual(all.map(({ says }) => says), [{ visibility: 'hidden' }], name);
+    const off = (name) => rulesOf({ [name]: { off: true, solid: 50, place: { at: 'top', x: 0, y: 0, size: 100 } } }).map(({ says }) => says);
+    for (const name of hud.HUD_PAGE_NAMES) if (name !== 'chatBox') assert.deepEqual(off(name), [{ visibility: 'hidden' }], name);
+    // the box one types in is never off, whatever was saved: the player would type blind
+    assert.deepEqual([off('chatBox').length, off('chatBox')[0].visibility, off('chatBox')[0].opacity], [1, undefined, '0.5']);
+    assert.equal(hud.hudSheet(hud.readHudChoices(JSON.stringify({ v: 1, parts: { chatBox: { off: true } } }))), null);
+});
+
+test('the chat box and the battle messages: each in its own box of the battle screen, their background on the piece that has one', () => {
+    const ground = { colours: { ground: '#ff4fd880' } };
+    assert.deepEqual(rulesOf({ chatBox: { solid: 40, ...ground } }), [
+        { on: `${BATTLE} .BattleChatComponentStyle-rootDesktop`, says: { opacity: '0.4' } },
+        { on: `${BATTLE} .BattleChatComponentStyle-rootDesktop [class*="BattleChatComponentStyle-inputContainer"]`, says: { 'background-color': '#ff4fd880' } },
+    ]);
+    assert.deepEqual(rulesOf({ news: { solid: 40, ...ground } }), [
+        { on: `${BATTLE} .BattleMessagesComponentStyle-container`, says: { opacity: '0.4' } },
+        { on: `${BATTLE} .BattleMessagesComponentStyle-container .BattleMessagesComponentStyle-message`, says: { 'background-color': '#ff4fd880' } },
+    ]);
+});
+
+test('the battle messages stand on the side they hang on, and go up only at the bottom of the window', () => {
+    for (const [at, [across, down]] of Object.entries(hud.HUD_POINTS)) {
+        const [{ says }] = rulesOf({ news: { place: { at, x: 0, y: 0, size: 100, edge: true } } });
+        assert.deepEqual([says['align-items'], says['flex-direction']], [['flex-start', 'center', 'flex-end'][across * 2], down === 1 ? 'column-reverse' : undefined], at);
     }
 });
 

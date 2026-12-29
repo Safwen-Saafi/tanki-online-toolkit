@@ -1,8 +1,9 @@
 // One colour for the allies and one for the enemies, on everything of the battle that shows a side (the owner's wish, 2026-12-29): the
-// score, its bars and signs, the kill log, the radar, the names and the health bars over the tanks, the chat, and the signs of the flags,
-// the balls and the points. The game writes its blue and its red as plain numbers where each of these is made, so the player's go in their
-// place, once, while the game loads. The signs are pictures: they get one repainted copy each when the game has loaded them, in the one
-// place where it loads all the pictures of the battle screen (src/hud_pictures.ts). Nothing of it runs while the game draws.
+// score, its bars and signs, the kill log, the radar, the names and the health bars over the tanks, the chat and the box one types in, the
+// battle messages, and the signs of the flags, the balls and the points. The game writes its blue and its red as plain numbers where each
+// of these is made, so the player's go in their place, once, while the game loads. The signs are pictures: they get one repainted copy each
+// when the game has loaded them, in the one place where it loads all the pictures of the battle screen (src/hud_pictures.ts). Nothing of it
+// runs while the game draws.
 // The player's own health bar is the same blue, but it is a part with a colour of its own (src/hud_tank.ts).
 import type { KaspEdit } from './patch_edits';
 import { allOf, findShape } from './patch_search';
@@ -41,15 +42,32 @@ export function patchHudTeams(code: string, choices: HudChoices, warn: Warn): re
         if (name === null) warn('could not find the colour of the names over the tanks in this bundle, a colour that starts with a zero shows wrong there');
         else edits.push({ at: name.at + name.text.indexOf(',16)') + ',16)'.length, length: 0, text: '.padStart(6,"0")' });
     }
-    // the chat's are the only ones written as red, green and blue
+    const parts = (colour: string): string => `(${[1, 3, 5].map((i) => Number.parseInt(colour.slice(i, i + 2), 16)).join()})`;
+    // the chat's are the same two, written as red, green and blue
     const chat = findShape(code, 'this.«enemies»=«colour»(255,102,102),this.«allies»=«colour»(51,187,255)}');
     if (chat === null) warn("could not find the chat's team colours in this bundle, they stay the game's");
     else {
-        const parts = (colour: string): string => `(${[1, 3, 5].map((i) => Number.parseInt(colour.slice(i, i + 2), 16)).join()})`;
         for (const { side, colour } of sides) {
             const game = parts(HUD_SIDES[side]);
             edits.push({ at: chat.at + chat.text.indexOf(game), length: game.length, text: parts(colour) });
         }
+    }
+    // Two more pairs of blue and red. The words of the battle messages and of the box one types in, made in one place; and that box's frame
+    // and the round button in it, whose colour is one of the whole site's: only the button gets another.
+    const words = findShape(code, 'this.«enemies»=«colour»(255,124,124),this.«allies»=«colour»(80,182,255),this.«others»=«colour»(251,188,9);');
+    const edge = (role: string, colour: string): string => `function «${role}»(t){return «border»(t,new «line»(«px»(2),«solid»(),new «hex»("${colour}"))),«unit»}`;
+    const frames = findShape(code, edge('allies', '#00D4FF') + edge('enemies', '#FE6666'));
+    const tint = (role: string): string => `function «of_${role}»(t){return «ground»(t,«site»().«${role}».«faded»(.15)),«unit»}`;
+    const buttons = findShape(code, ['allies', 'enemies', 'watchers', 'all'].map(tint).join(''));
+    if (words === null || frames === null || buttons === null) warn("could not find all team colours of the battle messages and the chat's box in this bundle, some stay the game's");
+    const swap = (found: { readonly at: number; readonly text: string } | null, game: string, ours: string): void => {
+        if (found !== null) edits.push({ at: found.at + found.text.indexOf(game), length: game.length, text: ours });
+    };
+    for (const { side, colour } of sides) {
+        swap(words, { allies: '(80,182,255)', enemies: '(255,124,124)' }[side], parts(colour));
+        swap(frames, { allies: '"#00D4FF"', enemies: '"#FE6666"' }[side], `"${colour}"`);
+        // (the site's colour, up to the call that fades it)
+        if (words !== null && buttons !== null) swap(buttons, `${buttons.names['site']}().${buttons.names[side]}.`, `${words.names['colour']}${parts(colour)}.`);
     }
     return edits;
 }

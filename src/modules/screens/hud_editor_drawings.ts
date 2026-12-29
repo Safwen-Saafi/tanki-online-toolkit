@@ -46,6 +46,13 @@ export const GAME_COLOURS: { readonly [P in HudPartName]: Readonly<Record<(typeo
     ...HUD_PAGE_COLOURS,
 };
 
+// The game has two more blues and reds for the sides: the words of the battle messages and of the box one types in, and that box's frame.
+// With a team colour of the player's all of them are his.
+export const GAME_SIDES = {
+    words: { allies: '#50b6ff', enemies: '#ff7c7c' },
+    frame: { allies: '#00d4ff', enemies: '#fe6666' },
+} as const satisfies Readonly<Record<string, Readonly<Record<HudSide, string>>>>;
+
 const POSITIONS = ['--kasp-hud-x', '--kasp-hud-y'] as const;
 
 // a tank on the radar, from the radar's top left corner
@@ -129,6 +136,19 @@ const screen = (key: string): HTMLElement => holding('kasp-hud-screen', element(
 // FPS or ping: its words, then the number
 const rate = (words: string, number: string): HTMLElement => holding('kasp-hud-rate', element('b', '', `${words}: `), element('b', 'kasp-hud-value', number));
 
+// the box one types in, as it is when he types to his team: the round button that changes to whom, to whom, his words
+function typing(): HTMLElement {
+    const made = holding(`kasp-hud-typing ${BLUE}`, element('i', ''), element('b', '', TEXT.typing.to), element('b', '', TEXT.typing.words));
+    // ... and beside it the button of the chat's history
+    return holding('', made, element('i', ''));
+}
+// the battle messages: one of each side, in one piece that is as wide as they are (hud_editor.ts measures it)
+function news(): HTMLElement {
+    const lines = element('span', '');
+    lines.append(element('b', BLUE, TEXT.news.allies), element('b', RED, TEXT.news.enemies));
+    return holding('', lines);
+}
+
 const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
     radar: () => holding('', tank(85, 23, true), tank(121, 29), tank(73, 49), tank(68, 89)),
     health: () => holding('', element('i', '')),
@@ -161,6 +181,8 @@ const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
     table: () => screen('TAB'),
     fps: () => rate('FPS', '120'),
     ping: () => rate('Ping', '45'),
+    chatBox: typing,
+    news,
 };
 
 export function drawPart(name: HudPartName): HTMLElement {
@@ -175,18 +197,18 @@ const LOOKS = { allies: BLUE, enemies: RED } as const satisfies Readonly<Record<
 // the signs with a white drawing, by their places on the page's small sheet of them; a point's is a dark letter in a round
 const [BASE, FLAG, BALL] = [0, 1, 2];
 // where each hangs, as a percent of the window: the allies' on the left and the enemies' on the right, beside the open box of the team
-// colours and clear of the parts' own places
+// colours and clear of the bar and of the parts' own places
 const SIGNS: readonly (readonly [side: HudSide, sign: number | string, x: number, y: number])[] = [
-    ['allies', BASE, 25, 29],
-    ['allies', FLAG, 34, 25],
-    ['allies', BALL, 20.5, 40],
-    ['allies', 'A', 32, 40],
-    ['enemies', BASE, 75, 29],
-    ['enemies', FLAG, 66, 25],
-    ['enemies', BALL, 79.5, 40],
-    ['enemies', 'B', 68, 40],
+    ['allies', BASE, 25, 37],
+    ['allies', FLAG, 34, 34],
+    ['allies', BALL, 20.5, 44],
+    ['allies', 'A', 32, 46],
+    ['enemies', BASE, 75, 47],
+    ['enemies', FLAG, 66, 34],
+    ['enemies', BALL, 79.5, 53],
+    ['enemies', 'B', 68, 46],
 ];
-const NAMES = [['allies', 27, 52], ['enemies', 73, 52]] as const satisfies readonly (readonly [HudSide, number, number])[];
+const NAMES = [['allies', 30, 57], ['enemies', 71, 57]] as const satisfies readonly (readonly [HudSide, number, number])[];
 
 function hung(made: HTMLElement, x: number, y: number): HTMLElement {
     made.style.setProperty('left', `${x}%`);

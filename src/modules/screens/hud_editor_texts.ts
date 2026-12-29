@@ -1,6 +1,6 @@
 // Every text of the battle screen editor's page (build-plan 52b), English only until 52g: read by hud_editor.ts and hud_editor_card.ts.
 import type { HudPartName, HudPoint, HudSide, HudSignName } from '../../hud_choices';
-import type { HudRowName } from './hud_editor_sums';
+import type { HudGroupName, HudRowName, HudTabName } from './hud_editor_sums';
 
 const ROW = 'In battle this row closes up when you do not have one of these buttons. A button you moved stays where you put it.';
 const BAR = 'The game shows the two bars only in a battle with a score limit.';
@@ -12,7 +12,17 @@ const RATE = "It shows only when it is on in the game's settings. The game turns
 export const TEXT = {
     title: 'Battle HUD',
     photos: 'Battle photo',
-    list: 'All parts',
+    list: 'List of parts',
+    // the tabs: each has its own parts, the last one the two team colours
+    tabs: {
+        all: 'Everything',
+        score: 'Score and radar',
+        corners: 'Top corners',
+        tank: 'Your tank',
+        buttons: 'Buttons',
+        chat: 'Chat and messages',
+        teams: 'Team colours',
+    } satisfies Readonly<Record<HudTabName, string>>,
     undo: 'Undo',
     redo: 'Redo',
     reset: 'Reset all',
@@ -24,13 +34,14 @@ export const TEXT = {
     drop: 'Close without saving',
 
     // the box of the two team colours
-    teams: 'Team colours',
     sides: { allies: 'Allies', enemies: 'Enemies' } satisfies Readonly<Record<HudSide, string>>,
-    teamsNote: 'Each colour goes on everything in battle that shows this side. You see all of it on the photo: the score, its bars and signs, the kill log, the radar, the chat, the names and health bars over the tanks, and the signs over the map: bases, flags, balls and points.',
+    teamsNote: 'Each colour goes on everything in battle that shows this side. You see all of it on the photo: the score, its bars and signs, the kill log, the radar, the chat, the messages, the names and health bars over the tanks, and the signs over the map: bases, flags, balls and points.',
     drawnNote: 'On a very light or very dark colour, what is drawn on a sign turns dark or white, so you can always see it.',
     // the samples on the photo that show the two colours
     samples: { allies: 'Ally player', enemies: 'Enemy player' } satisfies Readonly<Record<HudSide, string>>,
     chat: { enemies: 'nice shot', allies: 'thanks!', team: 'cover me, I have the ball' },
+    typing: { to: 'To team:', words: 'cover me' },
+    news: { allies: 'Ally player took the flag', enemies: 'Enemy player took the flag' } satisfies Readonly<Record<HudSide, string>>,
 
     // the card
     one: 'This one',
@@ -83,6 +94,8 @@ export const TEXT = {
         table: KEYS,
         fps: RATE,
         ping: RATE,
+        chatBox: 'It shows only while you type. To your team its frame has the team colour, to everyone it is white. You cannot turn it off: you would not see what you type.',
+        news: 'Two samples: in battle a message comes when something happens, for example when a flag is taken, and goes away by itself. They stand at the left, in the middle or at the right, where you put them. At the bottom of the screen new ones come over the old ones.',
     } as Readonly<Partial<Record<HudPartName, string>>>,
     // ... and of a whole row
     rowNotes: {
@@ -93,7 +106,7 @@ export const TEXT = {
         rates: RATE,
     } as Readonly<Partial<Record<HudRowName, string>>>,
 
-    groups: { you: 'Rank and XP', rates: 'FPS and ping', screen: 'Screen buttons', radar: 'Radar and more', tank: 'Your tank', score: 'Score and time', left: 'Left buttons', supplies: 'Supplies' },
+    groups: { you: 'Rank and XP', rates: 'FPS and ping', screen: 'Screen buttons', radar: 'Radar and kill log', tank: 'Your tank', score: 'Score and time', left: 'Left buttons', overdrive: 'Round button', supplies: 'Supplies', chat: 'Chat and messages' } satisfies Readonly<Record<HudGroupName, string>>,
     parts: {
         radar: 'Radar',
         health: 'Health bar',
@@ -126,6 +139,8 @@ export const TEXT = {
         table: 'Battle table button',
         fps: 'FPS',
         ping: 'Ping',
+        chatBox: 'Chat box',
+        news: 'Battle messages',
     } satisfies Readonly<Record<HudPartName, string>>,
     points: {
         'top-left': 'Top left',

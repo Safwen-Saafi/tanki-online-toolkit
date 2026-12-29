@@ -5,7 +5,7 @@
 // For a whole row it shows what its first button has, and what it changes goes on every button that has it: a colour, a sign. The row's
 // place and size are those of all its buttons together. What only one button has (the nuclear charge's ring) stays on that one's card.
 import { element } from '../../dom';
-import { HUD_PARTS, HUD_POINTS } from '../../hud_choices';
+import { HUD_PARTS, HUD_POINTS, staysOn } from '../../hud_choices';
 import type { HudChoice, HudPartName, HudPoint, HudSignName } from '../../hud_choices';
 import type { KaspBox } from '../core/box';
 import { GAME_COLOURS } from './hud_editor_drawings';
@@ -43,7 +43,7 @@ const LEAST_SOLID = 10;
 const SIGN_COLOURS: Readonly<Record<HudSignName, readonly string[]>> = { key: ['key', 'letter'], count: ['count'] };
 const ON_SIGNS = Object.values(SIGN_COLOURS).flat();
 // the parts that show a side in its colour
-const SHOWS_SIDES: ReadonlySet<HudPartName> = new Set(['radar', 'scoreBlue', 'barBlue', 'barRed', 'scoreRed', 'log']);
+export const SHOWS_SIDES: ReadonlySet<HudPartName> = new Set(['radar', 'scoreBlue', 'barBlue', 'barRed', 'scoreRed', 'log', 'chatBox', 'news']);
 // a slider the mouse took: the arrow keys go on moving the part. One reached with the Tab key keeps them.
 export const HELD = 'kasp-hud-held';
 
@@ -130,14 +130,14 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLIn
     }
 
     // a name with its switch beside it
-    function headOf(words: string, next: (shown: Shown) => HudDraft): { readonly row: HTMLElement; readonly title: HTMLElement; readonly set: (on: boolean) => void } {
+    function headOf(words: string, next: (shown: Shown) => HudDraft): { readonly row: HTMLElement; readonly title: HTMLElement; readonly onOff: HTMLElement; readonly set: (on: boolean) => void } {
         const row = element('div', 'kasp-hud-head');
         const title = element('b', '', words);
         const onOff = hudButton(feature, 'kasp-hud-switch', '', () => ask(next));
         onOff.title = TEXT.onOff;
         onOff.setAttribute('role', 'switch');
         row.append(title, onOff);
-        return { row, title, set: (on) => onOff.setAttribute('aria-checked', String(on)) };
+        return { row, title, onOff, set: (on) => onOff.setAttribute('aria-checked', String(on)) };
     }
 
     // The sign over a button or the number under it: on or off, its size, its colours; the last two rest while it is off.
@@ -197,7 +197,7 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLIn
     const blocks = [signBlock('key'), signBlock('count')];
     const signs = element('div', 'kasp-hud-signs');
     // the way to the two colours that are on more than this part
-    const teams = hudButton(feature, 'kasp-hud-small', TEXT.teams, openTeams);
+    const teams = hudButton(feature, 'kasp-hud-small', TEXT.tabs.teams, openTeams);
     const note = element('p', '');
     const back = hudButton(feature, 'kasp-hud-small', TEXT.back, () => ask(({ names, draft }) => withEach(draft, names, { place: undefined, solid: undefined, off: undefined, signs: undefined, colours: undefined })));
     box.append(head.row, two, size.row, solid.row, place, note, colours, teams, signs, back);
@@ -267,6 +267,7 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLIn
         teams.hidden = !names.some((name) => SHOWS_SIDES.has(name));
         for (const { whole, made } of choose) made.setAttribute('aria-checked', String(whole === pick.whole));
         head.title.textContent = pickedWords(pick);
+        head.onOff.hidden = names.every(staysOn);
         head.set(names.some((name) => isOn(draft, name)));
         size.set(sizeOf(parts));
         solid.set(draft.choices.get(firstOf(draft, names) ?? pick.name)?.solid ?? 100);
