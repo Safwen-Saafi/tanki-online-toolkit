@@ -529,6 +529,10 @@ interface Window {
     // battle is a team one, written by the game's edited scoreboard updates (for the assist mark).
     __kaspDamage?: import('./damage_total').DamageTotal;
     __kaspTeam?: boolean;
+    // The battle screen's parts (src/hud_parts.ts), called by the game's edited code when it makes one the player changed.
+    __kaspHud?: import('./hud_parts').HudParts;
+    // Their pictures in his colours (src/hud_pictures.ts), called where the game hands one on to be drawn.
+    __kaspHudPictures?: import('./hud_pictures').HudPictures;
     // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
     // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows.
     __kaspCombosTab?: {

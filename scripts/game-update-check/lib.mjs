@@ -23,9 +23,33 @@ const WAIT_MS = 60000;
 // The first line of the injector's patched game code (its safety net): it runs only if the whole edited file compiles.
 const MARK_LINE = 'window.__kaspGameRan=1;';
 
-// The update check's storage. Every switch is on when its key is missing, so it has no keys, except the game colour: with the
-// game's own blue the colour edit does nothing, so a colour is set to make it run too.
-const STORAGE = { kasp_theme: 'pink' };
+// The update check's storage. Every switch is on when its key is missing, so it has no keys, except where nothing chosen means no
+// edit: a game colour, and a layout of the battle screen (src/hud_choices.ts) that puts every HUD edit in. A new HUD edit needs a part
+// here that asks for it.
+const STORAGE = {
+    kasp_theme: 'pink',
+    kasp_hud: JSON.stringify({
+        v: 1,
+        parts: {
+            radar: { place: { at: 'right', x: -24, y: 0, size: 70 } },
+            repair: { solid: 50 },
+            health: { off: true, colours: { fill: '#ff4fd8', rest: '#2b105280' } },
+            grenade: { signs: { key: { off: true }, count: { size: 150 } }, colours: { key: '#ff4fd8', letter: '#ffffff', count: '#ff4fd880', wait: '#ff4fd8', icon: '#ff4fd8' } },
+            nuclear: { solid: 50, colours: { count: '#ff4fd8', ring: '#ff4fd8', ground: '#ff4fd800' } },
+            turret: { colours: { icon: '#ff4fd8' } },
+            hull: { colours: { icon: '#ff4fd8' } },
+            emoji: { solid: 50, colours: { key: '#ff4fd8', letter: '#ff4fd8', icon: '#ff4fd8', ground: '#ff4fd8' } },
+            overdrive: { solid: 50, colours: { key: '#ff4fd8', ring: '#ff4fd8', rest: '#ff4fd8', percent: '#ff4fd8', ground: '#ff4fd8' } },
+            reload: { solid: 50, colours: { fill: '#ff4fd8', rest: '#2b105280' } },
+            effects: { place: { at: 'left', x: 24, y: 0, size: 150 }, colours: { ring: '#ff4fd8', harm: '#ff4fd880', ground: '#ff4fd8' } },
+            scoreBlue: { solid: 50, colours: { ground: '#ff4fd8' } },
+            barRed: { colours: { ground: '#ff4fd8' } },
+            clock: { solid: 50, colours: { text: '#ff4fd880' } },
+            log: { place: { at: 'left', x: 24, y: 0, size: 100 }, solid: 50, colours: { mark: '#ff4fd8' } },
+            teams: { colours: { allies: '#ff4fd8', enemies: '#40e0d0' } },
+        },
+    }),
+};
 
 // A stand-in for anything the injector reaches that this file does not answer on purpose: every property is another stand-in,
 // a call or `new` gives one back, and it reads as an empty text. It is never a promise (no `then`) and never iterates anything,
