@@ -11,7 +11,7 @@
 import type { KaspEdit } from './patch_edits';
 import { findShape } from './patch_search';
 import { NO_LOOKS, dressButton, dressEffect, dressTexts, hangsChanged, type HudGrown, type HudKind, type HudLooks } from './hud_buttons';
-import { HUD_POINTS, acrossOf, isPlaced, type HudChoice, type HudChoices, type HudPartName, type HudPlace } from './hud_choices';
+import { HUD_POINTS, acrossOf, gaugesOf, isPlaced, type HudChoice, type HudChoices, type HudPartName, type HudPlace } from './hud_choices';
 
 // The names this build of the game gives to what we read and write (they change with the game's updates).
 export interface HudNames {
@@ -72,9 +72,6 @@ const CLOCK = { wide: 64, high: 30 };
 // The kill log's own rectangle is a share of the window: the whole part is only as high as the lines it has room for, 7 at most, each 22
 // high with 13 to the next.
 const LOG = { line: 22, gap: 13, most: 7 };
-// Magnum's angle and power stand on the line through the screen's middle, two quarters of a ring that are 55 high and end 205 from it. The
-// picture they are on has no size of its own.
-const MAGNUM = { wide: 410, high: 56 };
 
 // The game's readable names of what the row's buttons are for, and the kind of button each is. The flag and the ball stand in the
 // grenade's place while the player carries one; nothing hangs on the devices.
@@ -163,11 +160,13 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
         whole[height] = (lines * each - LOG.gap) * scale;
     };
 
+    // Magnum's angle and power stand round the screen's middle, on a picture with no size of its own: their box goes by their design.
+    const gauges = gaugesOf(choices).box;
     const asMagnum: Fit = (whole, scale, screen) => {
-        whole[width] = MAGNUM.wide * scale;
-        whole[height] = MAGNUM.high * scale;
+        whole[width] = gauges.w * scale;
+        whole[height] = gauges.h * scale;
         whole[x] = (screen[width] - whole[width]) / 2;
-        whole[y] = screen[height] / 2 - whole[height];
+        whole[y] = screen[height] / 2 + gauges.top * scale;
     };
 
     // The effects' row is as long as the effects that run, so the whole part is only the line it is laid out from: the screen's middle, or

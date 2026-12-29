@@ -1,10 +1,12 @@
-// What the game shows while the player aims with some turrets (build-plan 52f): the mark on the enemy that Striker, Gauss and Terminator
+// What the game shows while the player aims with some turrets (build-plan 52f): the mark on the enemy that Striker, Scorpion, Gauss and Juggernaut
 // lock on, with a ring that fills round it, and Magnum's angle and power, two quarters of a ring with a number each, round the middle of the
-// screen. Their sizes and colours are numbers where the game makes them, changed once while it loads. Whether they are there and how solid
-// they are go through the engine (src/hud_parts.ts), as any part's, and so does the place of Magnum's two.
+// screen. Their sizes and colours are numbers where the game makes them, changed once while it loads, and so are the designs of ours that
+// Magnum's two can have (src/hud_designs.ts); a design of the mark is a picture in the place of the game's. Whether they are there and how
+// solid they are go through the engine (src/hud_parts.ts), as any part's, and so does the place of Magnum's two.
 import type { KaspEdit } from './patch_edits';
 import { findShape, instead } from './patch_search';
-import { rgbaOf, type HudChoice, type HudChoices } from './hud_choices';
+import { gaugesOf, lockDesign, rgbaOf, type HudChoice, type HudChoices } from './hud_choices';
+import type { HudArc } from './hud_designs';
 import { colourOf, findHudSteps, handOver } from './hud_pictures';
 
 type Warn = (line: string) => void;
@@ -18,7 +20,8 @@ const madeOf = (kind: string | undefined, colour: string): string => {
 
 // ---- the lock mark ----
 
-// The three turrets' marks: each its own picture, 100 by 100, with one ring for all three, 50 across and 3 thick, in gold on half a black.
+// The three marks: Striker's, which Scorpion has too (both call the same function), Gauss's, and Juggernaut's, which the game's code still
+// calls terminator: each its own picture, 100 by 100, with one ring for all three, 50 across and 3 thick, in gold on half a black.
 //     function $Jn(){return EJn(),r$}function jJn(){return EJn(),e$}
 //     function yJn(t){EJn();var n=RS().wq0(X0());return new t7t(t.c6h(n,A$,"striker aim hud"),100,50,3,$Jn(),jJn())}…
 //     function EJn(){u$||(u$=!0,r$=LC(-17399),e$=new CE(0,0,0,.5))}
@@ -77,18 +80,21 @@ export function patchHudLockRing(code: string, choice: HudChoice | undefined, wa
     ];
 }
 
-// Its three pictures in the player's colour: the edits, or null: with none, or (with a warning) when this build has other code there.
+// The pictures of the turrets whose mark he recoloured or gave a design: the edits, or null: with none, or (with a warning) when this build
+// has other code there.
 export function patchHudLockMarks(code: string, choices: HudChoices, warn: Warn): readonly KaspEdit[] | null {
-    if (colourOf(choices, 'lock', 'target') === null) return null;
+    const isColoured = colourOf(choices, 'lock', 'target') !== null;
+    const painted = LOCKS.filter((turret) => isColoured || lockDesign(choices, turret) !== null);
+    if (painted.length === 0 || choices.get('lock')?.off === true) return null;
     const [looks, steps] = [findLock(code), findHudSteps(code)];
     if (looks === null || steps === null) {
         warn("could not find the lock mark's pictures in this bundle, hud-lock-marks hook skipped");
         return null;
     }
     const { look, load } = looks.names;
-    return LOCKS.map((turret) => {
+    return painted.map((turret) => {
         const [picture, file, world] = ['Picture', 'File', 'World'].map((what) => String(looks.names[turret + what]));
-        return instead(looks, String(picture), handOver('lock', String(picture), steps), `${file}());return new ${look}(${world}.${load}(`);
+        return instead(looks, String(picture), handOver('lock', String(picture), steps, `,"${turret}"`), `${file}());return new ${look}(${world}.${load}(`);
     });
 }
 
@@ -132,6 +138,65 @@ export function patchHudMagnum(code: string, choice: HudChoice | undefined, warn
     const one = String(shown.names['one']);
     const texts = choice?.colours?.['text'] === undefined ? '' : `,!1,[${one}.${made.names['angleKept']},${one}.${made.names['powerKept']}]`;
     return [instead(shown, one, `window.__kaspHud.part("magnum",${one}${texts})`, `.${shown.names['add']}(`)];
+}
+
+// A design of ours for the four: where the game makes the two quarters, other numbers; on which side a number keeps its place when it gets
+// longer (the game's text has a third one for its middle, which nothing here uses, so it goes in as its place in the game's list); and where
+// the game lays them out, once for a window's size, our places. The edits, or null: with none picked, or (with a warning) when this build has
+// other code there.
+//     y$(_6t).y29=function(t,n){var i,r,e;i=this,r=t-tw.u1ax_1,e=n,sB(i.p1ax_1,r-tw.s1ax_1,e-tw.s1ax_1),aR(i.n1ax_1,i.p1ax_1,tw.t1ax_1),…
+//     switch(t.y67_1.k3_1){case 0:break;case 1:t.o4q(t.p4e()+(t.h29()-w)/2);break;case 2:t.o4q(t.p4e()+(t.h29()-w));break;default:…
+export function patchHudMagnumDesign(code: string, choices: HudChoices, warn: Warn): readonly KaspEdit[] | null {
+    const { designs, off } = choices.get('magnum') ?? {};
+    if (designs === undefined || off === true) return null;
+    const made = findMagnum(code);
+    const { indicator = '', sizes = '', outer = '', angleKept = '', powerKept = '', leftKept = '', rightKept = '' } = made?.names ?? {};
+    const laid =
+        made === null
+            ? null
+            : findShape(
+                  code,
+                  '«proto»(«indicator»).«lay»=function(t,n){var i,r,e;i=this,r=t-«sizes».«far»,e=n,«put»(i.«leftKept»,r-«sizes».«outer»,e-«sizes».«outer»),' +
+                      '«after»(i.«angleKept»,i.«leftKept»,«sizes».«pad»),i.«angleKept».«setY»(e-i.«angleKept».«tall»()),function(t,n,i){' +
+                      '«put»(t.«rightKept»,n-«sizes».«outer»,i-«sizes».«outer»),«before»(t.«powerKept»,t.«rightKept»,-«sizes».«pad»),' +
+                      't.«powerKept».«setY»(i-t.«powerKept».«tall»())}(this,t+«sizes».«far»,n)}',
+                  { indicator, sizes, outer, angleKept, powerKept, leftKept, rightKept },
+              );
+    const sides = findShape(
+        code,
+        'switch(t.«side».«nth»){case 0:break;case 1:t.«setX»(t.«x»()+(t.«wide»()-«long»)/2);break;case 2:t.«setX»(t.«x»()+(t.«wide»()-«long»));break;default:',
+    );
+    if (made === null || laid === null || sides === null) {
+        warn("could not find how Magnum's angle and power are laid out in this bundle, hud-magnum-design hook skipped");
+        return null;
+    }
+    const { angle, power, numbers } = gaugesOf(choices);
+    const { bytes, rgba, none, start, end, turned, inner, steps } = made.names;
+    const num = (n: number): string => String(Number(n.toFixed(7)));
+    const quarter = ({ inner: from, outer: to, from: first, to: last }: HudArc): string => [from, to, first, last].map(num).join();
+    // (the game softens a quarter of a ring's thickness on each side: of a thick one that is too much, so as wide as on its own thin one)
+    const rest = (arc: HudArc): string => `${arc.steps},${arc.back === true ? `${turned}()` : none},${num((arc.outer - arc.inner) / 1.25)})`;
+    const side = (one: 0 | 0.5 | 1): string => (one === 0.5 ? `{${sides.names['nth']}:1}` : `${one === 0 ? start : end}()`);
+    const own = `${sizes}.${inner},${sizes}.${outer},`;
+    const inPlace = [[angle, leftKept], [power, rightKept]] as const;
+    const written = [[numbers[0], angleKept], [numbers[1], powerKept]] as const;
+    const places = [
+        ...inPlace.map(([{ x, y, outer: out }, kept]) => `${laid.names['put']}(this.${kept},t+${num(x - out)},n+${num(y - out)})`),
+        ...written.map(([{ x, y, side: share }, kept]) => {
+            const [wide, tall] = [sides.names['wide'], laid.names['tall']].map((ask) => `this.${kept}.${ask}()`);
+            return `${laid.names['put']}(this.${kept},t+${num(x)}${share === 0 ? '' : `-${wide}*${share}`},n+${num(y)}-${tall}/2)`;
+        }),
+    ].join();
+    const body = laid.text.indexOf('{') + 1;
+    return [
+        instead(made, `${start}()`, side(numbers[0].side), `22,${none},`),
+        instead(made, `${end}()`, side(numbers[1].side), `22,${none},`),
+        instead(made, `${own}1.57079635,3.1415927`, quarter(angle)),
+        instead(made, `${sizes}.${steps})`, rest(angle), `${bytes}${ANGLE},new ${rgba}${EMPTY},`),
+        instead(made, `${own}-3.1415927,-1.57079635`, quarter(power)),
+        instead(made, `${sizes}.${steps},${turned}())`, rest(power), `${bytes}${POWER},new ${rgba}${EMPTY},`),
+        { at: laid.at + body, length: laid.text.length - body - 1, text: places },
+    ];
 }
 
 // The colours of its two quarters and of what is still empty of them: the edits, or null: with none, or (with a warning) when this build has

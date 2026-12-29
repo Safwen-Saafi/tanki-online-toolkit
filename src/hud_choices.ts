@@ -4,9 +4,11 @@
 //     { "v": 1, "parts": { "radar": { "place": { "at": "right", "x": -24, "y": 0, "size": 70 }, "solid": 50 }, "mine": { "off": true },
 //       "gold": { "place": { "at": "bottom-right", "x": -10, "y": -58, "size": 100, "edge": true } },
 //       "health": { "colours": { "fill": "#ff4fd8", "rest": "#2b1052" } }, "teams": { "colours": { "allies": "#40e0d0" } },
-//       "repair": { "signs": { "key": { "size": 150 }, "count": { "off": true } }, "colours": { "key": "#ff4fd8" } } } }
+//       "repair": { "signs": { "key": { "size": 150 }, "count": { "off": true } }, "colours": { "key": "#ff4fd8" } },
+//       "lock": { "designs": { "gauss": "corners" } } } }
 // A colour is #rrggbb, or #rrggbbaa when it can be seen through (aa: 00 is not there at all).
 import { isRecord } from './dom';
+import { GAME_GAUGES, LOCK_DESIGNS, MAGNUM_DESIGNS, type HudGauges, type HudStrokes } from './hud_designs';
 
 export const HUD_KEY = 'kasp_hud';
 const VERSION = 1;
@@ -41,11 +43,16 @@ export type HudSignName = 'key' | 'count';
 interface HudPart {
     readonly colours: readonly string[];
     readonly signs: readonly HudSignName[];
+    // what of it has other designs than the game's own (src/hud_designs.ts), each with their names
+    readonly designs?: Readonly<Record<string, readonly string[]>>;
     // it cannot be turned off
     readonly always?: true;
     // the game alone places it: of its place only the size counts
     readonly follows?: true;
 }
+
+// the designs a turret's lock mark can have
+const LOCK_NAMES = Object.keys(LOCK_DESIGNS);
 
 // The colours: `key` is the sign's box and `letter` the key on it, `count` the number under a button, `wait` the seconds counted down on
 // it, `icon` and `ground` its picture and what is behind it. A ring's or a bar's `rest` is the part of it that is still empty. The effects'
@@ -102,9 +109,9 @@ export const HUD_PARTS = {
     // the messages of the chat, and the fund of a valuable pro battle
     chat: { colours: ['text', 'system'], signs: [] },
     fund: { colours: ['text', 'ground'], signs: [] },
-    // Magnum's angle and power, and the mark on the enemy that Striker, Gauss and Terminator lock on
-    magnum: { colours: ['angle', 'power', 'rest', 'text'], signs: [] },
-    lock: { colours: ['target', 'ring', 'rest'], signs: [], follows: true },
+    // Magnum's angle and power, and the mark on the enemy that Striker (and Scorpion with it), Gauss and Juggernaut (terminator) lock on
+    magnum: { colours: ['angle', 'power', 'rest', 'text'], signs: [], designs: { gauges: Object.keys(MAGNUM_DESIGNS) } },
+    lock: { colours: ['target', 'ring', 'rest'], signs: [], designs: { striker: LOCK_NAMES, gauss: LOCK_NAMES, terminator: LOCK_NAMES }, follows: true },
     // the signs of the enemies whose turrets are locking on the player: the turret's `icon` on a triangle, its `ground`
     alert: { colours: ['icon', 'ground'], signs: [] },
 } as const satisfies Readonly<Record<string, HudPart>>;
@@ -126,6 +133,7 @@ const SAVED: Readonly<Record<HudSavedName, HudPart>> = { ...HUD_PARTS, teams: { 
 const SAVED_NAMES = Object.keys(SAVED) as readonly HudSavedName[];
 export const staysOn = (name: HudSavedName): boolean => SAVED[name].always === true;
 export const isPlaced = (name: HudSavedName): boolean => SAVED[name].follows !== true;
+export const designsOf = (name: HudSavedName): Readonly<Record<string, readonly string[]>> => SAVED[name].designs ?? {};
 
 // From a point of the screen to the same point of the part, right and down, in the game's interface pixels (they grow with the game's
 // interface size, as the game's own places do); size is a percent of the game's. The left and the right points are the game's own sides
@@ -153,12 +161,24 @@ export interface HudChoice {
     readonly off?: true;
     readonly signs?: HudSigns;
     readonly colours?: Readonly<Record<string, string>>;
+    // by what it is of; one that is not there has the game's own
+    readonly designs?: Readonly<Record<string, string>>;
 }
 
 export type HudChoices = ReadonlyMap<HudSavedName, HudChoice>;
 
 // the player's colour of a side, #rrggbb, or null for the game's own
 export const sideColour = (choices: HudChoices, side: HudSide): string | null => choices.get('teams')?.colours?.[side]?.slice(0, 7) ?? null;
+
+// The design he picked for one of the three lock marks, or null for the game's own, and Magnum's gauges, his or the game's own.
+export function lockDesign(choices: HudChoices, turret: string): HudStrokes | null {
+    const name = choices.get('lock')?.designs?.[turret];
+    return name === undefined ? null : LOCK_DESIGNS[name as keyof typeof LOCK_DESIGNS];
+}
+export function gaugesOf(choices: HudChoices): HudGauges {
+    const name = choices.get('magnum')?.designs?.['gauges'];
+    return name === undefined ? GAME_GAUGES : MAGNUM_DESIGNS[name as keyof typeof MAGNUM_DESIGNS];
+}
 
 // A colour as numbers: red, green and blue, 0 to 255, and how solid it is, 0 to 1.
 export type Rgba = readonly [red: number, green: number, blue: number, solid: number];
@@ -203,6 +223,16 @@ function readColours(value: unknown, names: readonly string[]): Record<string, s
     return colours;
 }
 
+function readDesigns(value: unknown, of: Readonly<Record<string, readonly string[]>>): Record<string, string> {
+    const designs: Record<string, string> = {};
+    if (!isRecord(value)) return designs;
+    for (const [one, names] of Object.entries(of)) {
+        const name = value[one];
+        if (typeof name === 'string' && names.includes(name)) designs[one] = name;
+    }
+    return designs;
+}
+
 function readSigns(value: unknown, names: readonly HudSignName[]): HudSigns {
     const signs: Partial<Record<HudSignName, HudSign>> = {};
     if (!isRecord(value)) return signs;
@@ -240,12 +270,14 @@ export function readHudChoices(text: string | null): HudChoices {
         const solid = part['solid'];
         const signs = readSigns(part['signs'], SAVED[name].signs);
         const colours = readColours(part['colours'], SAVED[name].colours);
+        const designs = readDesigns(part['designs'], designsOf(name));
         const choice: HudChoice = {
             ...(place === null ? {} : { place }),
             ...(within(solid, 10, 100) ? { solid } : {}),
             ...(part['off'] === true && !staysOn(name) ? { off: true } : {}),
             ...(isEmpty(signs) ? {} : { signs }),
             ...(isEmpty(colours) ? {} : { colours }),
+            ...(isEmpty(designs) ? {} : { designs }),
         };
         if (!isEmpty(choice)) choices.set(name, choice);
     }
@@ -256,17 +288,18 @@ const without = (from: unknown, names: readonly string[]): Record<string, unknow
     Object.fromEntries(Object.entries(isRecord(from) ? from : {}).filter(([name]) => !names.includes(name)));
 
 // The text to save for these choices, or null when nothing is changed (then the key is removed). What `before`, the text saved until
-// now, has that this version does not know (a part, a field, a sign, a colour) goes back in as it was, so an older version never deletes a
+// now, has that this version does not know (a part, a field, a sign, a colour, what has a design) goes back in as it was, so an older version never deletes a
 // newer one's work; null for `before` drops it.
 export function writeHudChoices(before: string | null, choices: HudChoices): string | null {
     const saved = savedParts(before);
     const parts = without(saved, SAVED_NAMES);
     for (const name of SAVED_NAMES) {
-        const { place, solid, off, signs, colours } = choices.get(name) ?? {};
+        const { place, solid, off, signs, colours, designs } = choices.get(name) ?? {};
         const { signs: signNames, colours: colourNames } = SAVED[name];
         const old = isRecord(saved[name]) ? saved[name] : {};
         const allColours = without(old['colours'], colourNames);
         for (const colour of colourNames) if (colours?.[colour] !== undefined) allColours[colour] = colours[colour];
+        const allDesigns = { ...without(old['designs'], Object.keys(designsOf(name))), ...designs };
         const oldSigns = isRecord(old['signs']) ? old['signs'] : {};
         const allSigns = without(oldSigns, signNames);
         for (const one of signNames) {
@@ -279,12 +312,13 @@ export function writeHudChoices(before: string | null, choices: HudChoices): str
             if (!isEmpty(sign)) allSigns[one] = sign;
         }
         const part = {
-            ...without(old, ['place', 'solid', 'off', 'signs', 'colours']),
+            ...without(old, ['place', 'solid', 'off', 'signs', 'colours', 'designs']),
             ...(place === undefined ? {} : { place: { ...place, x: Math.round(place.x), y: Math.round(place.y), size: Math.round(place.size) } }),
             ...(solid === undefined ? {} : { solid: Math.round(solid) }),
             ...(off === undefined ? {} : { off }),
             ...(isEmpty(allSigns) ? {} : { signs: allSigns }),
             ...(isEmpty(allColours) ? {} : { colours: allColours }),
+            ...(isEmpty(allDesigns) ? {} : { designs: allDesigns }),
         };
         if (!isEmpty(part)) parts[name] = part;
     }

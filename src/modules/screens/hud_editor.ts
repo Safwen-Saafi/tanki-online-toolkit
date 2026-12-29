@@ -33,7 +33,8 @@ import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
 import { HELD, SHOWS_SIDES, hudButton, hudCard, pickedWords } from './hud_editor_card';
 import type { HudCard } from './hud_editor_card';
-import { GAME_COLOURS, GAME_SIDES, drawPart, drawScene } from './hud_editor_drawings';
+import { dressPart, turretChanged } from './hud_editor_designs';
+import { GAME_SIDES, drawPart, drawScene, tint } from './hud_editor_drawings';
 import { HUD_GROUPS, HUD_TABS, HUD_TAB_NAMES, boxOf, cardSpot, changedIn, hudSteps, interfaceScale, isRow, membersOf, movedPlaces, namesOf, nudgedPlaces, overlap, partsOf, placeOf, pulledPlaces, rowOf, sameDraft, seenBoxOf, seenOf, shapeOf, sizeOf, sizedPlaces, snapped, tabOf, withPart, withPlaces } from './hud_editor_sums';
 import type { HudBox, HudDraft, HudGroupName, HudPick, HudRowName, HudSnap, HudStage, HudTabName } from './hud_editor_sums';
 import { hudTeams } from './hud_editor_teams';
@@ -121,6 +122,8 @@ startBox('hud-editor', (feature) => {
     // Undo and Redo, kept and dropped with the draft
     let steps = hudSteps();
     let picked: HudPick | null = null;
+    // which of the three lock marks shows
+    let turret = 'striker';
     // the open tab and its parts, the ones that can be picked
     let tab: HudTabName = 'all';
     let here = partsOf(tab);
@@ -195,10 +198,8 @@ startBox('hud-editor', (feature) => {
             made.style.setProperty('--kasp-hud-px', `${(on.unit * place.size) / 100}px`);
             made.style.opacity = String((solid ?? 100) / 100);
             made.hidden = off === true;
-            const game: Readonly<Record<string, string>> = GAME_COLOURS[name];
-            for (const colour of HUD_PARTS[name].colours) {
-                made.style.setProperty(`--kasp-hud-${colour}`, colours?.[colour] ?? game[colour] ?? '');
-            }
+            tint(made, name, colours);
+            dressPart(made, name, draft.choices, turret);
             for (const sign of HUD_PARTS[name].signs) {
                 made.style.setProperty(`--kasp-hud-${sign}-size`, String((signs?.[sign]?.size ?? 100) / 100));
                 made.classList.toggle(`kasp-hud-no-${sign}`, signs?.[sign]?.off === true);
@@ -222,7 +223,7 @@ startBox('hud-editor', (feature) => {
             page.frame.classList.toggle('kasp-hud-low', seen.y < 40);
             page.frame.classList.toggle('kasp-hud-far', seen.x + seen.w / 2 > stage.w / 2);
             page.frame.classList.toggle('kasp-hud-wide', picked.name === 'destroy');
-            page.card.show(picked, draft, on);
+            page.card.show(picked, draft, on, turret);
         }
         const [across, down] = page.lines;
         across.hidden = snap.lineX === null;
@@ -255,7 +256,7 @@ startBox('hud-editor', (feature) => {
 
     // ---- changes ----
 
-    // Every change of the player's comes through here. The card stays where it is while its own slider or colour box is held, and while a
+    // Every change of the player's comes through here. The card stays where it is while its own slider or colour box is held, for a design picked on it, and while a
     // part is dragged; any other change puts it beside the part again.
     function change(next: HudDraft, from: object = {}, snap: HudSnap = NO_LINES): void {
         if (draft === null) return;
@@ -266,10 +267,10 @@ startBox('hud-editor', (feature) => {
             say(null);
         }
         draw(snap);
-        if (pull === null && !(from instanceof HTMLInputElement)) placeCard();
+        if (pull === null && !(from instanceof HTMLElement)) placeCard();
     }
 
-    // a slider or a colour box let go: the card moves only if the part has grown under it
+    // a slider or a colour box let go, or a design picked: the card moves only if the part has grown under it
     function released(): void {
         holding = null;
         if (page === null || draft === null || picked === null) return;
@@ -280,6 +281,7 @@ startBox('hud-editor', (feature) => {
     function stepTo(next: HudDraft | null): void {
         if (next === null || draft === null) return;
         const changed = changedIn(draft, next);
+        turret = turretChanged(draft.choices, next.choices) ?? turret;
         holding = null;
         draft = next;
         say(null);
@@ -619,7 +621,11 @@ startBox('hud-editor', (feature) => {
         const setWhole = (whole: boolean): void => {
             if (picked !== null) pick({ name: picked.name, whole });
         };
-        const card = hudCard(feature, change, released, setWhole, () => openTab('teams'));
+        const turn = (next: string): void => {
+            turret = next;
+            draw();
+        };
+        const card = hudCard(feature, change, released, setWhole, () => openTab('teams'), turn);
         // the bar and what opens under it, one under the other
         const top = element('div', 'kasp-hud-top');
         top.append(tools, said, list.box, teams.box);

@@ -413,10 +413,11 @@ html[data-kasp-hud-editor] #modal-root {
     font: normal 1.4em BaseFontMedium, FallbackFontMedium, sans-serif;
 }
 
-/* one button, or its whole row */
+/* one button, or its whole row; and whose lock mark it is */
 .kasp-hud-two {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
     border: 1px solid var(--kasp-lu-edge);
     border-radius: 0.7em;
     background: var(--kasp-lu-cell);
@@ -593,6 +594,52 @@ html[data-kasp-hud-editor] #modal-root {
 :is(.kasp-hud-colour, .kasp-hud-sides) [type="color"]::-webkit-color-swatch {
     border: 0;
     border-radius: 0.5em;
+}
+
+/* the designs of the lock mark and of Magnum's two: the turrets, a small sample of each design, then the button for all of them */
+.kasp-hud-designs {
+    display: grid;
+    gap: 0.6em;
+}
+
+.kasp-hud-samples {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.4em;
+}
+
+.kasp-hud-samples[data-of="magnum"] {
+    grid-template-columns: 1fr 1fr;
+}
+
+.kasp-hud-samples[data-of="magnum"] button {
+    height: 4.4em;
+}
+
+/* (dark enough under them for white and for black) */
+.kasp-hud-samples button {
+    display: grid;
+    place-items: center;
+    height: 5.4em;
+    padding: 0;
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 0.7em;
+    background: #4b5a68;
+    font: inherit;
+}
+
+.kasp-hud-samples button:hover {
+    border-color: var(--kasp-lu-edge-hover);
+    background: #5a6a7a;
+}
+
+.kasp-hud-samples button[aria-checked="true"] {
+    border-color: var(--kasp-hud-green);
+}
+
+.kasp-hud-sample {
+    position: relative;
+    pointer-events: none;
 }
 
 /* the sign over a button and the number under it, each under a line of its own */
@@ -785,7 +832,7 @@ html[data-kasp-hud-editor] #modal-root {
     z-index: 2;
 }
 
-.kasp-hud-part :is(i, span) {
+:is(.kasp-hud-part, .kasp-hud-sample) :is(i, span) {
     position: absolute;
     font-style: normal;
 }
@@ -1076,44 +1123,49 @@ html[data-kasp-hud-editor] #modal-root {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 1l5.5 6L7 17 1.5 7z' fill='%2300d4ff'/%3E%3Cpath d='M7 1l5.5 6H1.5z' fill='%23a6f1ff'/%3E%3C/svg%3E");
 }
 
-/* Magnum's angle and power: two quarters of a ring of 110, 5 thick, up from the line through the screen's middle. The angle fills from the
-   left up to the top, the power from the right. */
+/* Magnum's angle and power: what is filled of each, what is still empty, and its number. Their shapes are masks and the numbers' places go by
+   the design (hud_editor_designs.ts). */
 .kasp-hud-magnum i {
-    left: 0;
-    bottom: 0;
-    width: calc(55 * var(--kasp-hud-px));
-    height: calc(55 * var(--kasp-hud-px));
-    background: conic-gradient(from 270deg at 100% 100%, var(--kasp-hud-angle) 45deg, var(--kasp-hud-rest) 0);
-    mask: radial-gradient(circle at 100% 100%, transparent calc(50 * var(--kasp-hud-px)), #000 calc(50 * var(--kasp-hud-px) + 0.5px), #000 calc(55 * var(--kasp-hud-px) - 0.5px), transparent calc(55 * var(--kasp-hud-px)));
+    inset: 0;
+    background: var(--kasp-hud-rest);
+}
+
+.kasp-hud-magnum i.kasp-hud-angle {
+    background: var(--kasp-hud-angle);
 }
 
 .kasp-hud-magnum i.kasp-hud-power {
-    left: auto;
-    right: 0;
-    background: conic-gradient(at 0 100%, var(--kasp-hud-rest) 27deg, var(--kasp-hud-power) 0);
-    mask-image: radial-gradient(circle at 0 100%, transparent calc(50 * var(--kasp-hud-px)), #000 calc(50 * var(--kasp-hud-px) + 0.5px), #000 calc(55 * var(--kasp-hud-px) - 0.5px), transparent calc(55 * var(--kasp-hud-px)));
+    background: var(--kasp-hud-power);
 }
 
 .kasp-hud-magnum span {
-    inset: auto auto 0 calc(20 * var(--kasp-hud-px));
     font: normal calc(22 * var(--kasp-hud-px)) / 1 BaseFontMedium, FallbackFontMedium, sans-serif;
 }
 
-.kasp-hud-magnum span.kasp-hud-power {
-    inset: auto calc(20 * var(--kasp-hud-px)) 0 auto;
-}
-
-/* the lock mark: Striker's, with its soft glow, and the ring in it, which fills up from its bottom. (It is picked, but not moved.) */
+/* the lock mark with its soft glow, and the ring in it, which fills up from its bottom. (It is picked, but not moved.) A design of ours is a
+   mask that hud_editor_designs.ts writes; the game's own three are on one sheet: Striker's, Gauss's, Juggernaut's, and last the thin line on
+   Gauss's, which stays white and is as solid as the mark. */
 .kasp-hud-lock {
     cursor: pointer;
 }
 
-.kasp-hud-lock::before {
-    content: '';
-    position: absolute;
+.kasp-hud-mark {
     inset: 0;
     background: var(--kasp-hud-target);
-    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/lock.webp") center / 100% 100% no-repeat;
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/locks.webp") 0 0 / 400% 100% no-repeat;
+}
+
+.kasp-hud-mark[data-own="gauss"] {
+    mask-position: 33.333% 0;
+}
+
+.kasp-hud-mark[data-own="terminator"] {
+    mask-position: 66.667% 0;
+}
+
+.kasp-hud-mark[data-own="line"] {
+    background: rgb(from var(--kasp-hud-target) 255 255 255 / alpha);
+    mask-position: 100% 0;
 }
 
 .kasp-hud-lock .kasp-hud-ring {

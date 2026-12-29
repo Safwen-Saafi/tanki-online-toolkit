@@ -10,7 +10,8 @@
 // three buttons in the top right corner and the numbers of FPS and ping are samples.
 import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
-import type { HUD_PARTS, HudPartName, HudSide } from '../../hud_choices';
+import { HUD_PARTS } from '../../hud_choices';
+import type { HudPartName, HudSide } from '../../hud_choices';
 import { HUD_PAGE_COLOURS } from '../../hud_page';
 import { TEXT } from './hud_editor_texts';
 
@@ -52,6 +53,12 @@ export const GAME_COLOURS: { readonly [P in HudPartName]: Readonly<Record<(typeo
     destroy: { stripes: '#fe4546', glow: '#62000066' },
     ...HUD_PAGE_COLOURS,
 };
+
+// The part's colours, the player's or else the game's, for its rules in hud_editor.css.
+export function tint(made: HTMLElement, name: HudPartName, colours: Readonly<Record<string, string>> | undefined): void {
+    const game: Readonly<Record<string, string>> = GAME_COLOURS[name];
+    for (const colour of HUD_PARTS[name].colours) made.style.setProperty(`--kasp-hud-${colour}`, colours?.[colour] ?? game[colour] ?? '');
+}
 
 // The game has three more blues and reds for the sides: the words of the battle messages and of the box one types in, that box's frame, and
 // the rings round the points beside the score. With a team colour of the player's all of them are his.
@@ -231,10 +238,10 @@ const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
     chat,
     // its sign, a crystal and the number
     fund: () => holding('', element('i', ''), element('b', '', ':'), element('i', 'kasp-hud-crystal'), element('b', 'kasp-hud-sum', '25 000')),
-    // the angle on the left, half way up, and the power on the right
-    magnum: () => holding('', element('i', ''), element('span', '', '45°'), element('i', 'kasp-hud-power'), element('span', 'kasp-hud-power', '70%')),
-    lock: () => holding('', element('i', 'kasp-hud-ring')),
-    // one of each turret: Striker, Gauss, Terminator and Scorpio
+    // (what is on these two goes by their design: hud_editor_designs.ts)
+    magnum: () => holding(''),
+    lock: () => holding(''),
+    // one of each turret: Striker, Gauss, Juggernaut and Scorpion
     alert: () => holding('', ...[1, 2, 3, 4].map(alertSign)),
     // the row along the top of the window, and the one along its bottom
     destroy: () => holding('', element('i', ''), element('i', '')),

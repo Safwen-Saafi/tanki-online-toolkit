@@ -1,21 +1,23 @@
 // The card beside the picked part on the battle screen editor's page (build-plan 52b, hud_editor.ts): on or off, size, how solid, nine
-// spots of the screen, X and Y, the part's colours, a button's key sign and number (52c), and back to what the game has. It only shows a
-// part and says what the player asks for: `change` gives the page the next draft, with the slider or colour box it came from, so one pull
-// of it is one Undo step; `released` says the pull is over. Where the card stands is the page's (hud_editor_sums.ts, cardSpot).
+// spots of the screen, X and Y, the part's design (hud_editor_designs.ts), its colours, a button's key sign and number (52c), and back to what the game has. It only shows a
+// part and says what the player asks for: `change` gives the page the next draft, with the slider, the colour box or the samples it came
+// from, so one pull of a slider is one Undo step; `released` says the pull is over. Where the card stands is the page's (hud_editor_sums.ts, cardSpot).
 // For a whole row it shows what its first button has, and what it changes goes on every button that has it: a colour, a sign. The row's
 // place and size are those of all its buttons together. What only one button has (the nuclear charge's ring) stays on that one's card.
 import { element } from '../../dom';
 import { HUD_PARTS, HUD_POINTS, isPlaced, staysOn } from '../../hud_choices';
 import type { HudChoice, HudPartName, HudPoint, HudSignName } from '../../hud_choices';
 import type { KaspBox } from '../core/box';
+import { hudDesigns } from './hud_editor_designs';
 import { GAME_COLOURS } from './hud_editor_drawings';
-import { LEAST_SIZE, MOST_SIZE, membersOf, namesOf, nudgedPlaces, rowOf, seenOf, sizeOf, sizedPlaces, solidColour, solidOf, spotPlaces, withColour, withPart, withPlaces, withSign } from './hud_editor_sums';
+import { LEAST_SIZE, MOST_SIZE, membersOf, namesOf, nudgedPlaces, rowOf, seenOf, sizeOf, sizedPlaces, solidColour, solidOf, spotPlaces, withColour, withDesign, withPart, withPlaces, withSign } from './hud_editor_sums';
 import type { HudDraft, HudMember, HudPick, HudStage } from './hud_editor_sums';
 import { TEXT } from './hud_editor_texts';
 
 export interface HudCard {
     readonly box: HTMLElement;
-    readonly show: (pick: HudPick, draft: HudDraft, stage: HudStage) => void;
+    // `turret`: the one whose lock mark shows
+    readonly show: (pick: HudPick, draft: HudDraft, stage: HudStage, turret: string) => void;
 }
 
 interface Shown {
@@ -62,9 +64,9 @@ export function hudButton(feature: KaspBox, className: string, words: string, pr
     return made;
 }
 
-export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLInputElement) => void, released: () => void, setWhole: (whole: boolean) => void, openTeams: () => void): HudCard {
+export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLElement) => void, released: () => void, setWhole: (whole: boolean) => void, openTeams: () => void, turn: (turret: string) => void): HudCard {
     let now: Shown | null = null;
-    const ask = (next: (shown: Shown) => HudDraft, from?: HTMLInputElement): void => {
+    const ask = (next: (shown: Shown) => HudDraft, from?: HTMLElement): void => {
         if (now !== null) change(next(now), from);
     };
 
@@ -193,14 +195,20 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLIn
     const place = element('div', 'kasp-hud-place');
     place.append(spots, numbers);
 
+    // (the card stays under the mouse, for the next one he tries)
+    const pickDesign = (slots: readonly string[], design: string | undefined): void => {
+        ask(({ names, draft, stage }) => names.reduce((next, name) => withDesign(next, name, slots, design, stage), draft), designs.box);
+        released();
+    };
+    const designs = hudDesigns(feature, pickDesign, turn);
     const colours = element('div', 'kasp-hud-colours');
     const blocks = [signBlock('key'), signBlock('count')];
     const signs = element('div', 'kasp-hud-signs');
     // the way to the two colours that are on more than this part
     const teams = hudButton(feature, 'kasp-hud-small', TEXT.tabs.teams, openTeams);
     const note = element('p', '');
-    const back = hudButton(feature, 'kasp-hud-small', TEXT.back, () => ask(({ names, draft }) => withEach(draft, names, { place: undefined, solid: undefined, off: undefined, signs: undefined, colours: undefined })));
-    box.append(head.row, two, size.row, solid.row, place, note, colours, teams, signs, back);
+    const back = hudButton(feature, 'kasp-hud-small', TEXT.back, () => ask(({ names, draft }) => withEach(draft, names, { place: undefined, solid: undefined, off: undefined, signs: undefined, colours: undefined, designs: undefined })));
+    box.append(head.row, two, designs.box, size.row, solid.row, place, note, colours, teams, signs, back);
 
     // the colour boxes and the blocks of the signs, made when something else is picked
     let ofNames = '';
@@ -256,7 +264,7 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLIn
         note.hidden = note.textContent === '';
     }
 
-    function show(pick: HudPick, draft: HudDraft, stage: HudStage): void {
+    function show(pick: HudPick, draft: HudDraft, stage: HudStage, turret: string): void {
         const names = namesOf(pick);
         const parts = membersOf(draft.choices, names, stage);
         now = { names, parts, draft, stage };
@@ -264,6 +272,7 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLIn
         const ofRow = pick.whole ? row : null;
         if (names.join() !== ofNames) makeFor(names, ofRow === null ? TEXT.notes[pick.name] : TEXT.rowNotes[ofRow]);
         two.hidden = row === null;
+        designs.show(pick.name, draft.choices, turret);
         teams.hidden = !names.some((name) => SHOWS_SIDES.has(name));
         for (const { whole, made } of choose) made.setAttribute('aria-checked', String(whole === pick.whole));
         head.title.textContent = pickedWords(pick);

@@ -123,6 +123,7 @@ let list;
 let clock = 0;
 let full = false;
 let reloads = 0;
+let language = 'EN';
 
 // an event on an element, then on what holds it; `said`: what the page did with it
 function send(target, type, more = {}) {
@@ -150,7 +151,7 @@ before(async () => {
     page.getComputedStyle = () => ({ fontSize: '16px' });
     page.addEventListener = (type, action) => heard.set(type, new Set(heard.get(type)).add(action));
     page.removeEventListener = (type, action) => heard.get(type)?.delete(action);
-    page.__kaspPage = { isOn: () => true, choice: (name) => store.get(name) ?? null };
+    page.__kaspPage = { language: () => language, isOn: () => true, choice: (name) => store.get(name) ?? null };
     const made = await build({
         entryPoints: [path.join(ROOT, 'src/modules/screens/hud_editor.ts')], bundle: true, write: false, format: 'esm', logLevel: 'silent',
         plugins: [{ name: 'stand-ins', setup(b) {
@@ -1382,10 +1383,10 @@ test("the lock mark and Magnum's angle and power: drawn in the middle, sized, fa
     press(icon());
     press(tab('Now and then'));
     const homes = { magnum: [755, 484, 410, 56], lock: [910, 490, 100, 100] };
-    assert.deepEqual([part('magnum').children.map((one) => one.textContent), part('lock').children.length, part('lock').querySelector('.kasp-hud-ring').parentElement], [['', '45°', '', '70%'], 1, part('lock')]);
+    assert.deepEqual([part('magnum').children.map((one) => one.textContent), part('lock').children.length, part('lock').querySelector('.kasp-hud-ring').parentElement], [['', '', '', '', '45°', '70%'], 2, part('lock')]);
     for (const [name, words, says, colours] of [
         ['magnum', 'Magnum angle and power', /only when you play with Magnum/, { angle: '#a2ff6a', power: '#ffdd2c', rest: '#00000080', text: '#ffffff' }],
-        ['lock', 'Lock mark', /Striker, Gauss or Terminator.*its size but not its place/, { target: '#ff3131', ring: '#ffbc09', rest: '#00000080' }],
+        ['lock', 'Lock mark', /Striker, Scorpion, Gauss or Juggernaut.*its size but not its place.*Striker and Scorpion have the same one/, { target: '#ff3131', ring: '#ffbc09', rest: '#00000080' }],
     ]) {
         const home = homes[name];
         press(row(words).children[0]);
@@ -1439,6 +1440,142 @@ test("the lock mark and Magnum's angle and power: drawn in the middle, sized, fa
     press(bar('Save'));
     assert.deepEqual(Object.keys(saved()), ['magnum']);
     press(backButton());
+    press(bar('Save'));
+    assert.equal(store.has('kasp_hud'), false);
+    assert.deepEqual(failures, []);
+});
+
+// the card's designs: their names in their order, the one that is on, and the button of one; the turrets above them
+const DESIGNS = { lock: ['Corners', 'Round sight', 'Arrows', 'Diamond', 'Side brackets', 'Cross with ends', 'Three claws', 'Broken rings'], magnum: ['Round the aim', 'Straight bars', 'Lines under the aim', 'Cut corners', 'Round dials', 'Filled fans'] };
+const samples = () => card().querySelector('.kasp-hud-samples').children;
+const sample = (words) => samples().find((one) => one.title === words);
+const isPicked = (one) => one.attributes.get('aria-checked') === 'true';
+const design = () => samples().filter(isPicked).map((one) => one.title).join();
+const turrets = () => card().querySelector('.kasp-hud-designs').children[0];
+const turret = () => turrets().children.filter(isPicked).map((one) => one.textContent).join();
+const turnTo = (words) => press(turrets().children.find((one) => one.textContent === words));
+const forAll = () => card().querySelector('.kasp-hud-designs').children[2];
+// the small drawing an element is a mask of
+const maskOf = (one) => decodeURIComponent(one.style.mask.match(/^url\("data:image\/svg\+xml,([^"]+)"\) center \/ 100% 100% no-repeat$/)[1]);
+// the mark on the photo: whose own picture it is, or the shape of ours
+const markOn = (from) => all(from, '.kasp-hud-mark').map((one) => one.dataset.own || maskOf(one).match(/<path d="([^"]+)"/)[1]);
+
+test('a lock mark is picked for each turret, one goes to all three by one button, and Undo shows the turret that changed', () => {
+    press(icon());
+    press(tab('Now and then'));
+    press(row('Lock mark').children[0]);
+    assert.deepEqual([turrets().children.map((one) => one.textContent), turret(), turrets().hidden], [['Str & Sco', 'Gauss', 'Juggernaut'], 'Str & Sco', false]);
+    assert.deepEqual([samples().map((one) => one.title), design()], [["The game's own", ...DESIGNS.lock], "The game's own"]);
+    assert.deepEqual([markOn(part('lock')), forAll().textContent, forAll().disabled], [['striker'], 'Use this one for all of them', true]);
+    // each sample is a drawing of its own, the game's own is this turret's
+    const drawings = () => samples().map((one) => markOn(one).join());
+    assert.equal(new Set(drawings()).size, 9);
+    assert.equal(drawings()[0], 'striker');
+    for (const one of samples()) assert.equal(one.attributes.get('aria-label'), one.title);
+
+    press(sample('Three claws'));
+    const claws = markOn(part('lock'));
+    assert.deepEqual([design(), claws, forAll().disabled, closeButton().textContent], ['Three claws', [markOn(sample('Three claws')).join()], false, 'Close without saving']);
+    // another turret: its own mark, and looking is no change
+    turnTo('Gauss');
+    assert.deepEqual([turret(), design(), markOn(part('lock')), drawings()[0]], ['Gauss', "The game's own", ['gauss', 'line'], 'gauss,line']);
+    press(sample('Arrows'));
+    turnTo('Juggernaut');
+    assert.deepEqual([design(), markOn(part('lock'))], ["The game's own", ['terminator']]);
+    press(bar('Save'));
+    assert.deepEqual(saved(), { lock: { designs: { striker: 'claws', gauss: 'arrows' } } });
+
+    turnTo('Str & Sco');
+    press(forAll());
+    assert.deepEqual([forAll().disabled, turret()], [true, 'Str & Sco']);
+    turnTo('Gauss');
+    assert.deepEqual([design(), markOn(part('lock'))], ['Three claws', claws]);
+    // one Undo each, on the turret it is about
+    press(bar('Undo'));
+    assert.deepEqual([turret(), design()], ['Gauss', 'Arrows']);
+    turnTo('Str & Sco');
+    press(bar('Undo'));
+    assert.deepEqual([turret(), design()], ['Gauss', "The game's own"]);
+    press(bar('Undo'));
+    assert.deepEqual([turret(), design(), bar('Undo').disabled], ['Str & Sco', "The game's own", true]);
+    for (let i = 0; i < 3; i++) press(bar('Redo'));
+    assert.deepEqual([turret(), design(), closeButton().textContent], ['Gauss', 'Three claws', 'Close without saving']);
+
+    // its size, its colour and its ring go with any mark; the samples are drawn in the colour too
+    setOn(tint('target'), '#40e0d0', 'input', 'change');
+    assert.deepEqual([part('lock').style['--kasp-hud-target'], card().querySelector('.kasp-hud-samples').style['--kasp-hud-target'], part('lock').children.length], ['#40e0d0', '#40e0d0', 2]);
+    set(0, 200, 'input', 'change');
+    assert.deepEqual(spot('lock').slice(2), [200, 200]);
+    // the game's own for all three is no design at all
+    press(sample("The game's own"));
+    press(forAll());
+    press(bar('Save'));
+    assert.deepEqual(saved().lock, { place: { at: 'middle', x: 0, y: 0, size: 200 }, colours: { target: '#40e0d0' } });
+    press(sample('Broken rings'));
+    press(backButton());
+    assert.deepEqual([design(), markOn(part('lock')), spot('lock')], ["The game's own", ['gauss', 'line'], [910, 490, 100, 100]]);
+    turnTo('Str & Sco');
+    assert.deepEqual(failures, []);
+});
+
+test('the turrets of the lock marks have their Russian names in a Russian game', () => {
+    language = 'RU';
+    press(icon());
+    press(tab('Now and then'));
+    press(row('Lock mark').children[0]);
+    const names = turrets().children.map((one) => one.textContent);
+    language = 'EN';
+    assert.deepEqual([names, failures], [['Стр и Ско', 'Гаусс', 'Джаггернаут'], []]);
+});
+
+test("a design of Magnum's angle and power: drawn whole in its own box, kept where the player moved it, saved and shown again", () => {
+    press(icon());
+    press(tab('Now and then'));
+    // no design of a part without any
+    press(row('Self-destruct stripes').children[0]);
+    assert.equal(card().querySelector('.kasp-hud-designs').hidden, true);
+    press(row('Magnum angle and power').children[0]);
+    assert.deepEqual([card().querySelector('.kasp-hud-designs').hidden, turrets().hidden, forAll().hidden, samples().map((one) => one.title), design()], [false, true, true, ["The game's own", ...DESIGNS.magnum], "The game's own"]);
+    // both gauges, each its filled piece and its empty one, all four other shapes in each design
+    const drawing = (from) => all(from, 'i').map((one) => maskOf(one).match(/<path d="([^"]+)"/)[1]);
+    assert.equal(new Set(samples().flatMap((one) => drawing(one))).size, 28);
+    const boxes = { 'Round the aim': [760, 448, 400, 184], 'Straight bars': [806, 478, 308, 154], 'Lines under the aim': [825, 609, 270, 38], 'Cut corners': [845, 425, 230, 230], 'Round dials': [767, 497, 386, 74], 'Filled fans': [789, 505, 342, 84] };
+    for (const words of DESIGNS.magnum) {
+        press(sample(words));
+        assert.deepEqual([design(), spot('magnum'), drawing(part('magnum'))], [words, boxes[words], drawing(sample(words))], words);
+        assert.deepEqual(part('magnum').children.map((one) => one.textContent), ['', '', '', '', '45°', '70%'], words);
+        // a gauge's filled piece goes on into its empty one: the angle from where it starts, the power back from its end, but for the two dials,
+        // which go the same way round
+        const [angle, noAngle, power, noPower] = drawing(part('magnum')).map((path) => path.slice(1, -1).split('L')).map((points) => ({ first: points[0], last: points[points.length / 2 - 1] }));
+        const goesOn = [angle.last === noAngle.first, power.last === noPower.first, power.first === noPower.last];
+        assert.deepEqual(goesOn, words === 'Round dials' ? [true, true, false] : [true, false, true], words);
+        // every shape is inside the box it is a mask of
+        for (const one of all(part('magnum'), 'i')) {
+            const [, box, path] = maskOf(one).match(/viewBox="([^"]+)".*<path d="([^"]+)"/);
+            const [left, top, wide, high] = box.split(' ').map(Number);
+            path.match(/-?[\d.]+/g).map(Number).forEach((n, i) => assert.ok(i % 2 === 0 ? n >= left && n <= left + wide : n >= top && n <= top + high, `${words} ${n} in ${box}`));
+        }
+    }
+    press(bar('Save'));
+    assert.deepEqual(saved(), { magnum: { designs: { gauges: 'fans' } } });
+
+    // moved: another design stays as far from its own place
+    drag(part('magnum'), 100, -40, { altKey: true });
+    assert.deepEqual(spot('magnum'), [889, 465, 342, 84]);
+    press(sample('Round dials'));
+    assert.deepEqual(spot('magnum'), [867, 457, 386, 74]);
+    press(sample("The game's own"));
+    assert.deepEqual(spot('magnum'), [855, 444, 410, 56]);
+    press(sample('Cut corners'));
+    press(bar('Save'));
+    press(closeButton());
+    press(icon());
+    assert.deepEqual([spot('magnum'), drawing(part('magnum')).length], [[945, 385, 230, 230], 4]);
+    press(tab('Now and then'));
+    press(row('Magnum angle and power').children[0]);
+    assert.equal(design(), 'Cut corners');
+    press(backButton());
+    assert.deepEqual([design(), spot('magnum')], ["The game's own", [755, 484, 410, 56]]);
     press(bar('Save'));
     assert.equal(store.has('kasp_hud'), false);
     assert.deepEqual(failures, []);
@@ -1608,7 +1745,7 @@ test("the target warning: one sign of each turret in the window's own pixels, mo
     assert.deepEqual([spot('alert'), part('alert').style['--kasp-hud-px'], part('lock').style['--kasp-hud-px'], part('alert').children.length], [[801, 844, 318, 72], '1px', '1.5px', 4]);
     press(row('Target warning').children[0]);
     assert.deepEqual([title(), card().querySelector('.kasp-hud-place').hidden, veil().querySelector('.kasp-hud-frame').names.has('kasp-hud-wide')], ['Target warning', false, false]);
-    assert.match(card().querySelector('p').textContent, /Striker, Gauss, Terminator and Scorpio.*you still hear its sound/);
+    assert.match(card().querySelector('p').textContent, /Striker, Gauss, Juggernaut and Scorpion.*you still hear its sound/);
     assert.deepEqual(part('alert').children.map((one) => one.style['--kasp-hud-cell']), ['1', '2', '3', '4']);
     const shown = () => ['icon', 'ground'].map((colour) => part('alert').style[`--kasp-hud-${colour}`]);
     assert.deepEqual(shown(), ['#ffffff', '#ff3233']);

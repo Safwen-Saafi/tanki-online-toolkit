@@ -39,7 +39,7 @@ import { findHudLooks } from './hud_buttons';
 import { HUD_KEY, HUD_PART_NAMES, isOnPage, readHudChoices } from './hud_choices';
 import { findHudImage, hudPictures, patchHudEmojiPictures, patchHudOverdriveGround, patchHudRowPictures, patchHudScoreGrounds } from './hud_pictures';
 import { patchHudLog, patchHudLogMarks, patchHudLogRows, patchHudLogSolid } from './hud_log';
-import { patchHudLock, patchHudLockMarks, patchHudLockRing, patchHudMagnum, patchHudMagnumColours } from './hud_aim';
+import { patchHudLock, patchHudLockMarks, patchHudLockRing, patchHudMagnum, patchHudMagnumColours, patchHudMagnumDesign } from './hud_aim';
 import { patchHudAlert, patchHudAlertPictures, patchHudDestroy, patchHudDestroyPictures } from './hud_alarms';
 import { patchHudChat, patchHudChatColours, patchHudChatSolid, patchHudFund, patchHudFundGround } from './hud_moments';
 import { changesParts, findHudNames, findHudPoint, HUD_SUPPLIES, hudParts, patchHudEmoji, patchHudNuclear, patchHudOverdrive, patchHudRadar, patchHudSupplies } from './hud_parts';
@@ -4295,6 +4295,7 @@ import { patchShopPage } from './shop_screen';
         const hudWarn = (line: string): void => warn(`${LOG} ${line}`);
         const hudChanged = new Set(HUD_PART_NAMES.filter((name) => !isOnPage(name) && changesParts(name, hudChoices.get(name) ?? {})));
         const hudNames = hudChanged.size === 0 ? null : findHudNames(code, hudWarn);
+        const hasGauges = addGroup('hud-magnum-design', patchHudMagnumDesign(code, hudChoices, hudWarn));
         if (hudNames !== null) {
             if (hudChanged.has('radar')) addGroup('hud-radar', patchHudRadar(code, hudWarn));
             const row = HUD_SUPPLIES.some((name) => hudChanged.has(name)) ? patchHudSupplies(code, hudWarn) : null;
@@ -4302,7 +4303,11 @@ import { patchShopPage } from './shop_screen';
             // the nuclear charge is two parts in the game, its button and the ring round it: with one not found, both stay the game's
             const ring = row !== null && hudChanged.has('nuclear') ? patchHudNuclear(code, hudWarn) : null;
             addGroup('hud-nuclear', ring, ['hud-supplies']);
-            const kept = ring === null ? new Map([...hudChoices].filter(([name]) => name !== 'nuclear')) : hudChoices;
+            const kept = new Map(hudChoices);
+            if (ring === null) kept.delete('nuclear');
+            // (a design of Magnum's two that did not go in: they are where the game has them)
+            const { designs, ...magnum } = hudChoices.get('magnum') ?? {};
+            if (designs !== undefined && !hasGauges) kept.set('magnum', magnum);
             window.__kaspHud = hudParts({ ...hudNames, point: findHudPoint(code, kept, hudWarn) }, kept, hudWarn, findHudLooks(code, kept, hudWarn));
             if (hudChanged.has('emoji')) addGroup('hud-emoji', patchHudEmoji(code, hudWarn));
             if (hudChanged.has('overdrive')) addGroup('hud-overdrive', patchHudOverdrive(code, hudWarn));
@@ -4315,7 +4320,7 @@ import { patchShopPage } from './shop_screen';
             addGroup('hud-chat', patchHudChat(code, hudChoices.get('chat'), hudNames, hudWarn));
             if (hudChanged.has('fund')) addGroup('hud-fund', patchHudFund(code, hudChoices.get('fund'), hudWarn));
             if (hudChanged.has('lock')) addGroup('hud-lock', patchHudLock(code, hudChoices.get('lock'), hudWarn));
-            if (hudChanged.has('magnum')) addGroup('hud-magnum', patchHudMagnum(code, hudChoices.get('magnum'), hudWarn));
+            if (hudChanged.has('magnum')) addGroup('hud-magnum', patchHudMagnum(code, hudChoices.get('magnum'), hudWarn), hasGauges ? ['hud-magnum-design'] : undefined);
         }
         addGroup('hud-log-solid', patchHudLogSolid(code, hudChoices.get('log'), hudWarn));
         addGroup('hud-chat-solid', patchHudChatSolid(code, hudChoices.get('chat'), hudWarn));

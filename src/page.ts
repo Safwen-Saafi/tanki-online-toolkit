@@ -39,6 +39,7 @@ import './modules/lobby/lobby_combos';
 import './modules/screens/hud_editor_sums';
 import './modules/screens/hud_editor_texts';
 import './modules/screens/hud_editor_drawings';
+import './modules/screens/hud_editor_designs';
 import './modules/screens/hud_editor_card';
 import './modules/screens/hud_editor_teams';
 import './modules/screens/hud_editor';

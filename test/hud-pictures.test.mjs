@@ -11,13 +11,30 @@ let hud;
 const said = [];
 const warn = (line) => said.push(line);
 
-// a canvas that keeps its pixels, enough for a copy of a picture
+// a canvas that keeps its pixels, enough for a copy of a picture; of lines and shapes it keeps what was asked, with the colours of then
 class Canvas {
-    width = 0;
+    #width = 0;
     height = 0;
+    drawn = [];
+    get width() {
+        return this.#width;
+    }
+    // (another size empties it)
+    set width(wide) {
+        this.#width = wide;
+        this.data = null;
+        this.drawn = [];
+    }
     getContext() {
         const at = (x, y) => (y * this.width + x) * 4;
-        return {
+        const keep = (kind, path, colour) => ({ lineWidth, shadowColor, shadowBlur, globalCompositeOperation }) => this.drawn.push([kind, path, colour, kind === 'stroke' ? lineWidth : 0, shadowColor, shadowBlur, globalCompositeOperation]);
+        const on = {
+            canvas: this,
+            globalCompositeOperation: 'source-over',
+            setTransform: (...by) => this.drawn.push(by),
+            fill: ({ d }) => keep('fill', d, on.fillStyle)(on),
+            stroke: ({ d }) => keep('stroke', d, on.strokeStyle)(on),
+            fillRect: (...box) => keep('rect', box, on.fillStyle)(on),
             drawImage: (picture) => (this.data = new Uint8ClampedArray(picture.data)),
             getImageData: (x, y, w, h) => {
                 const data = new Uint8ClampedArray(w * h * 4);
@@ -28,14 +45,20 @@ class Canvas {
                 for (let row = 0; row * width * 4 < data.length; row++) this.data.set(data.subarray(row * width * 4, (row + 1) * width * 4), at(x, y + row));
             },
         };
+        return on;
     }
 }
 
 before(async () => {
-    const contents = "export * from './src/hud_pictures'; export { patchHudEffectsGround } from './src/hud_tank'; export { patchHudLogMarks } from './src/hud_log'; export { patchHudTeamPictures } from './src/hud_teams'; export { patchHudLockMarks } from './src/hud_aim'; export { patchHudAlertPictures, patchHudDestroyPictures } from './src/hud_alarms'; export { readHudChoices } from './src/hud_choices';";
+    const contents = "export * from './src/hud_pictures'; export { patchHudEffectsGround } from './src/hud_tank'; export { patchHudLogMarks } from './src/hud_log'; export { patchHudTeamPictures } from './src/hud_teams'; export { patchHudLockMarks } from './src/hud_aim'; export { LOCK_DESIGNS } from './src/hud_designs'; export { patchHudAlertPictures, patchHudDestroyPictures } from './src/hud_alarms'; export { readHudChoices } from './src/hud_choices';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
     globalThis.document = { createElement: () => new Canvas() };
+    globalThis.Path2D = class {
+        constructor(d) {
+            this.d = d;
+        }
+    };
 });
 beforeEach(() => (said.length = 0));
 
@@ -540,6 +563,56 @@ test("an effect or a sheet that cannot be painted, or not handed back, stays the
     said.length = 0;
     const { game, files, drawn } = start(parts, { files: { ...FILES(), marksMap: 'other 0 0 12 12' } });
     assert.deepEqual([drawn(game.signs().sheet.t.held()) === files.marks, said.length], [true, 1]);
+});
+
+test("a turret's lock mark in a design of ours: drawn in the mark's red or his colour with its glow, finer when it is big, and the other turrets keep the game's", () => {
+    const world = { load: (picture) => picture };
+    const TURRETS = ['striker', 'gauss', 'terminator'];
+    // all that is drawn of a design: its lines with a glow, the same lines alone, then all of it as solid as the colour is
+    const drawing = (design, [red, green, blue], solid, side) => {
+        const [colour, scale] = [`rgb(${red} ${green} ${blue})`, side / 108];
+        const lines = (glow) => hud.LOCK_DESIGNS[design].map(([path, wide]) => [wide === 0 ? 'fill' : 'stroke', path, colour, wide, `rgb(${red} ${green} ${blue} / ${glow})`, 7 * scale, 'source-over']);
+        const all = lines(0);
+        return [[scale, 0, 0, scale, side / 2, side / 2], ...lines(0.7), ...all, ['rect', [-54, -54, 108, 108], `rgb(0 0 0 / ${solid})`, 0, `rgb(${red} ${green} ${blue} / 0)`, 7 * scale, 'destination-in']];
+    };
+    const names = Object.keys(hud.LOCK_DESIGNS);
+    assert.equal(names.length, 8);
+    names.forEach((design, i) => {
+        // room for the glow: nothing goes further out than the game's own picture
+        for (const [path, wide] of hud.LOCK_DESIGNS[design]) assert.ok(Math.max(...path.match(/[\d.]+/g).map(Number)) + wide / 2 <= 50, design);
+        const turret = TURRETS[i % 3];
+        for (const [part, colour, solid, side] of [
+            [{}, [255, 49, 49], 1, 128],
+            [{ place: { at: 'middle', x: 0, y: 0, size: 128 }, colours: { target: '#40e0d080' } }, [64, 224, 208], HALF, 128],
+            [{ place: { at: 'middle', x: 0, y: 0, size: 200 }, colours: { target: '#000000' } }, [0, 0, 0], 1, 256],
+        ]) {
+            const { game, files, drawn, made } = start({ lock: { ...part, designs: { [turret]: design } } });
+            assert.equal(made[7].length, part.colours === undefined ? 1 : 3);
+            for (const name of TURRETS) {
+                const pic = game.locks[name](world).pic;
+                const picture = drawn(pic.held());
+                if (name === turret) {
+                    assert.deepEqual([picture.width, picture.height, picture.data, picture.drawn], [side, side, null, drawing(design, colour, solid, side)], `${design} on ${name}`);
+                    assert.equal(game.locks[name](world).pic, pic, 'drawn again for the next battle');
+                } else if (part.colours === undefined) assert.equal(picture, files[name], name);
+                else same(picture, lockOf([...colour, solid], name === 'gauss'), `${name} beside ${design}`);
+            }
+            assert.deepEqual(said, []);
+        }
+    });
+    // each turret a mark of its own, and one that is off none
+    const parts = { designs: { striker: 'sight', gauss: 'rings', terminator: 'arrows' } };
+    const { game, drawn } = start({ lock: parts });
+    const paths = TURRETS.map((name) => drawn(game.locks[name](world).pic.held()).drawn[1][1]);
+    assert.deepEqual(paths, ['sight', 'rings', 'arrows'].map((design) => hud.LOCK_DESIGNS[design][0][0]));
+    assert.equal(start({ lock: { ...parts, off: true } }).made[7], null);
+    // one that cannot be drawn: the game's own, said once
+    const { Path2D } = globalThis;
+    globalThis.Path2D = undefined;
+    const lost = start({ lock: parts });
+    for (const name of [...TURRETS, 'striker']) assert.equal(lost.drawn(lost.game.locks[name](world).pic.held()), lost.files[name]);
+    globalThis.Path2D = Path2D;
+    assert.equal(said.length, 1);
 });
 
 test('nothing recoloured, or a part that is off: not one edit, and no picture is looked for', () => {

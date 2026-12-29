@@ -117,6 +117,25 @@ test('a wrong size or off of a sign is dropped alone, and so is a sign the part 
     assert.deepEqual(read({ mine: { signs: { constructor: { off: true }, toString: { off: true } } } }), {});
 });
 
+test("designs are read and written, one for each turret, and one this version does not know is dropped alone", () => {
+    // saved in players' layouts: a name that goes away is a design that is lost
+    const [MARKS, GAUGES] = [['corners', 'sight', 'arrows', 'diamond', 'brackets', 'cross', 'claws', 'rings'], ['round', 'bars', 'lines', 'cut', 'dials', 'fans']];
+    assert.deepEqual([hud.designsOf('lock'), hud.designsOf('magnum'), hud.designsOf('radar')], [{ striker: MARKS, gauss: MARKS, terminator: MARKS }, { gauges: GAUGES }, {}]);
+    for (const design of MARKS) assert.deepEqual(read({ lock: { designs: { gauss: design } } }), { lock: { designs: { gauss: design } } });
+    for (const design of GAUGES) assert.deepEqual(read({ magnum: { designs: { gauges: design } } }), { magnum: { designs: { gauges: design } } });
+    const parts = { lock: { designs: { striker: 'claws', gauss: 'sight', terminator: 'claws' }, solid: 50 }, magnum: { designs: { gauges: 'dials' }, colours: { angle: '#ff4fd8' } } };
+    const text = hud.writeHudChoices(null, hud.readHudChoices(JSON.stringify({ v: 1, parts })));
+    assert.deepEqual(JSON.parse(text), { v: 1, parts });
+    for (const wrong of ['stars', 'round', 'constructor', '', 5, null, ['claws']]) assert.deepEqual(read({ lock: { designs: { striker: wrong, gauss: 'sight' } } }), { lock: { designs: { gauss: 'sight' } } }, String(wrong));
+    for (const designs of [[], 'claws', null, 5, {}, { striker: 'dials' }, { magnum: 'claws' }]) assert.deepEqual(read({ lock: { designs, solid: 50 } }), { lock: { solid: 50 } }, JSON.stringify(designs));
+    // a part without any, and what has none in it
+    assert.deepEqual(read({ radar: { designs: { gauges: 'dials' } }, magnum: { designs: { striker: 'claws', constructor: 'dials' } } }), {});
+    // a newer version's turret is written back as it was, and stays when the others go
+    const newer = JSON.stringify({ v: 1, parts: { lock: { designs: { striker: 'claws', scorpion: 'claws' } }, radar: { designs: { rings: 'thin' } } } });
+    assert.deepEqual(JSON.parse(hud.writeHudChoices(newer, hud.readHudChoices(newer))), JSON.parse(newer));
+    assert.deepEqual(JSON.parse(hud.writeHudChoices(newer, new Map())).parts, { lock: { designs: { scorpion: 'claws' } }, radar: { designs: { rings: 'thin' } } });
+});
+
 test('a part with nothing good left in it is not there', () => {
     for (const part of [{}, { off: false }, { place: {}, solid: 0, signs: { key: { off: false } }, colours: {} }, [], 'off', null, 5]) assert.deepEqual(read({ health: part }), {}, JSON.stringify(part));
 });

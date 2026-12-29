@@ -5,7 +5,7 @@
 // What the player sees is bigger where something hangs out of it (the button's key sign and number): the frame, the edges and the
 // snapping go by that one.
 // What is picked on the page is one part or a whole row of buttons (52c): the sums that move and size take all of it and move it as one.
-import { HUD_PARTS, HUD_POINTS, acrossOf, isOnPage, isPlaced, rgbaOf, sideOf, writeHudChoices } from '../../hud_choices';
+import { HUD_PARTS, HUD_POINTS, acrossOf, gaugesOf, isOnPage, isPlaced, rgbaOf, sideOf, writeHudChoices } from '../../hud_choices';
 import type { HudChoice, HudChoices, HudPageName, HudPartName, HudPlace, HudPoint, HudSavedName, HudSign, HudSignName } from '../../hud_choices';
 import { HUD_PAGE_HOMES } from '../../hud_page';
 
@@ -59,7 +59,7 @@ const left = (x: number): Home => ({ place: { at: 'bottom-left', x, y: -58, size
 // emoji button's is the game's own sum). The game closes the left row up when a button of it is not there: here all of it shows. It puts
 // the score beside the clock's text, so a pixel or two aside as the text is longer or shorter. A new part of the editor starts with its
 // line here.
-const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | 'destroy' | HudPageName>, Home>> = {
+const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | 'destroy' | 'magnum' | HudPageName>, Home>> = {
     radar: { place: { at: 'top-left', x: 24, y: 100, size: 100 }, w: 150, h: 150 },
     health: { place: { at: 'bottom', x: 0, y: -68, size: 100 }, w: 302, h: 8 },
     repair: supply(-320),
@@ -84,8 +84,6 @@ const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | 'destroy' | H
     effects: { place: { at: 'bottom', x: 0, y: -81, size: 100 }, w: 106, h: 32 },
     // (its place is the game's own numbers; how big it is, about: that goes by its two pictures and its number)
     fund: { place: { at: 'bottom-right', x: -70, y: -154, size: 100 }, w: 112, h: 28 },
-    // (on the line through the middle, as the engine has it)
-    magnum: { place: { at: 'middle', x: 0, y: -28, size: 100 }, w: 410, h: 56 },
     // (in battle it is on an enemy; here it stands in the middle)
     lock: { place: { at: 'middle', x: 0, y: 0, size: 100 }, w: 100, h: 100 },
     // (room for four signs of 72 with 10 between two; the game's own row stands with its middle 200 over the bottom. In window pixels: the
@@ -104,12 +102,19 @@ function logHome({ w, h, unit }: HudStage): Home {
 const chatHome = ({ w, h, unit }: HudStage): Home => ({ place: { at: 'bottom-left', x: ((18 / 1920) * w) / unit, y: (-0.35 * h) / unit, size: 100, edge: true }, w: 480, h: 184 });
 // The self-destruct stripes are as wide as the window and 5% of it high; those at its bottom are drawn from the ones at its top.
 const destroyHome = ({ w, h, unit }: HudStage): Home => ({ place: { at: 'top', x: 0, y: 0, size: 100 }, w: w / unit, h: (0.05 * h) / unit });
+// Magnum's angle and power stand round the window's middle, each design with a box of its own, as the engine has it.
+function magnumHome(choices: HudChoices): Home {
+    const { w, h, top } = gaugesOf(choices).box;
+    return { place: { at: 'middle', x: 0, y: top + h / 2, size: 100 }, w, h };
+}
 function pageHome(name: HudPageName, { h: high, unit, wide }: HudStage): Home {
     const { at, down = 0, x, y, w, h, out } = HUD_PAGE_HOMES[name];
     return { place: { at, x, y: y + (down * high) / unit, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
 }
-export function homeOf(name: HudPartName, stage: HudStage): Home {
+// (`choices` is for a part whose place goes by its design)
+export function homeOf(name: HudPartName, stage: HudStage, choices: HudChoices = new Map()): Home {
     if (isOnPage(name)) return pageHome(name, stage);
+    if (name === 'magnum') return magnumHome(choices);
     return name === 'log' ? logHome(stage) : name === 'chat' ? chatHome(stage) : name === 'destroy' ? destroyHome(stage) : HOMES[name];
 }
 
@@ -183,7 +188,7 @@ const wholeSize = (size: number): number => clamp(Math.round(size), LEAST_SIZE, 
 const placed = (name: HudPartName, place: HudPlace, stage: HudStage): HudPlace => (isPlaced(name) ? place : { ...homeOf(name, stage).place, size: place.size });
 export function placeOf(choices: HudChoices, name: HudPartName, stage: HudStage): HudPlace {
     const saved = choices.get(name)?.place;
-    return saved === undefined ? homeOf(name, stage).place : placed(name, saved, stage);
+    return saved === undefined ? homeOf(name, stage, choices).place : placed(name, saved, stage);
 }
 
 // What the sums need to know of a part: its own size, and how far its drawing goes past it (left, up, right, down), in interface pixels
@@ -201,7 +206,7 @@ const NUMBER = { gap: 4, high: 20, wide: 36 } as const;
 // A part with its signs as the player has them now: bigger, smaller or not there. (The stripes only grow higher: they are as wide as the
 // window at every size.)
 export function shapeOf(choices: HudChoices, name: HudPartName, stage: HudStage): HudShape {
-    const { w: own, h, key: wide = SIGN.high, out } = homeOf(name, stage);
+    const { w: own, h, key: wide = SIGN.high, out } = homeOf(name, stage, choices);
     const w = name === 'destroy' ? (own * 100) / (choices.get(name)?.place?.size ?? 100) : own;
     if (out !== undefined) return { w, h, out };
     const has: readonly HudSignName[] = HUD_PARTS[name].signs;
@@ -436,15 +441,16 @@ export interface HudDraft {
     readonly others: boolean;
 }
 
-// The draft with one part changed; a field given as undefined, and a part, signs or colours with nothing left in them, go away.
+// The draft with one part changed; a field given as undefined, and a part, signs, colours or designs with nothing left in them, go away.
 export function withPart(draft: HudDraft, name: HudSavedName, change: { readonly [F in keyof HudChoice]?: HudChoice[F] | undefined }): HudDraft {
-    const { place, solid, off, signs, colours } = { ...draft.choices.get(name), ...change };
+    const { place, solid, off, signs, colours, designs } = { ...draft.choices.get(name), ...change };
     const choice: HudChoice = {
         ...(place === undefined ? {} : { place }),
         ...(solid === undefined ? {} : { solid }),
         ...(off === undefined ? {} : { off }),
         ...(signs === undefined || Object.keys(signs).length === 0 ? {} : { signs }),
         ...(colours === undefined || Object.keys(colours).length === 0 ? {} : { colours }),
+        ...(designs === undefined || Object.keys(designs).length === 0 ? {} : { designs }),
     };
     const choices = new Map(draft.choices);
     if (Object.keys(choice).length === 0) choices.delete(name);
@@ -461,6 +467,18 @@ export const solidColour = (colour: string, percent: number): string =>
 export function withColour(draft: HudDraft, name: HudSavedName, colour: string, value: string | undefined): HudDraft {
     const others = Object.fromEntries(Object.entries(draft.choices.get(name)?.colours ?? {}).filter(([other]) => other !== colour));
     return withPart(draft, name, { colours: value === undefined ? others : { ...others, [colour]: value } });
+}
+
+// Another design of what of a part has one; undefined: the game's own again. A design can have another place and size of its own: a part he
+// moved or sized stays as far from the new one's own place as it was from the old one's, or as near as the window lets it.
+export function withDesign(draft: HudDraft, name: HudPartName, slots: readonly string[], design: string | undefined, stage: HudStage): HudDraft {
+    const { place, designs = {} } = draft.choices.get(name) ?? {};
+    const others = Object.fromEntries(Object.entries(designs).filter(([slot]) => !slots.includes(slot)));
+    const next = withPart(draft, name, { designs: { ...others, ...(design === undefined ? {} : Object.fromEntries(slots.map((slot) => [slot, design]))) } });
+    if (place === undefined) return next;
+    const [was, is] = [draft, next].map(({ choices }) => homeOf(name, stage, choices).place) as [HudPlace, HudPlace];
+    const moved = withPart(next, name, { place: place.at === is.at ? { ...place, y: place.y + is.y - was.y } : place });
+    return withPlaces(moved, [name], keptPlaces(membersOf(moved.choices, [name], stage), stage), stage);
 }
 
 // One sign changed on each of these buttons that has it; a field given as undefined goes away. A sign that grew over the window's edge
@@ -483,7 +501,7 @@ export function withSign(draft: HudDraft, names: readonly HudPartName[], sign: H
 export function withPlaces(draft: HudDraft, names: readonly HudPartName[], places: readonly HudPlace[], stage: HudStage): HudDraft {
     let next = draft;
     names.forEach((name, i) => {
-        const home = homeOf(name, stage).place;
+        const home = homeOf(name, stage, draft.choices).place;
         const place = placed(name, places[i] ?? home, stage);
         // (where it stands, as the point it hangs on is only the nearest one: the kill log's own is another in some windows)
         const shape = shapeOf(draft.choices, name, stage);

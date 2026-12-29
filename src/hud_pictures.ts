@@ -5,7 +5,8 @@
 // Built into js/injector.js; the game's edited code reaches it as window.__kaspHudPictures.
 import type { KaspEdit } from './patch_edits';
 import { findShape } from './patch_search';
-import { HUD_DRAWN, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, rgbaOf, sideColour, type HudChoices, type HudPartName, type HudSavedName, type HudSide, type Rgba } from './hud_choices';
+import { LOCK_GLOW, LOCK_SIDE, type HudStrokes } from './hud_designs';
+import { HUD_DRAWN, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, lockDesign, rgbaOf, sideColour, type HudChoices, type HudPartName, type HudSavedName, type HudSide, type Rgba } from './hud_choices';
 
 // ---- the pixels: four numbers each, red, green, blue and how solid, 0 to 255 ----
 
@@ -185,6 +186,29 @@ export function repaintLock(data: Pixels, colour: Rgba): void {
     }
 }
 
+// A design of ours in a lock mark's place, drawn as big as the picture is (`side`): its glow under it, then its lines, all of it as solid as
+// the colour says.
+function drawLock(on: CanvasRenderingContext2D, design: HudStrokes, [red, green, blue, solid]: Rgba, side: number): void {
+    const scale = side / LOCK_SIDE;
+    // (another size empties a canvas)
+    on.canvas.width = on.canvas.height = side;
+    on.setTransform(scale, 0, 0, scale, side / 2, side / 2);
+    on.fillStyle = on.strokeStyle = `rgb(${red} ${green} ${blue})`;
+    for (const glow of [LOCK_GLOW.solid, 0]) {
+        on.shadowColor = `rgb(${red} ${green} ${blue} / ${glow})`;
+        // (a shadow is blurred in the canvas's own pixels, half as far as its number)
+        on.shadowBlur = 2 * LOCK_GLOW.far * scale;
+        for (const [path, wide] of design) {
+            on.lineWidth = wide;
+            if (wide === 0) on.fill(new Path2D(path));
+            else on.stroke(new Path2D(path));
+        }
+    }
+    on.globalCompositeOperation = 'destination-in';
+    on.fillStyle = `rgb(0 0 0 / ${solid})`;
+    on.fillRect(-LOCK_SIDE / 2, -LOCK_SIDE / 2, LOCK_SIDE, LOCK_SIDE);
+}
+
 // A sign of the target warning: a white turret sign on a flat red triangle, with or without a half solid frame of the same red round it. The
 // icon stands only where the triangle is whole; the frame stays half as solid as the triangle. Null keeps the game's colour.
 const ALERT = { icon: [255, 255, 255, 1], ground: [255, 50, 51, 1] } as const;
@@ -321,8 +345,8 @@ export interface HudPictures {
     // `make` its own steps to the holder in it and back. `map` says where each sign is, a line for each, and `names` which are the weapons'.
     readonly effect: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
     readonly marks: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, map: string, names: readonly string[]) => T;
-    // One of the three lock marks, in the same way.
-    readonly lock: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
+    // One of the three lock marks, in the same way: the game's in the player's colour, or the design he picked for it.
+    readonly lock: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, turret: string) => T;
     // One of the two pictures of the self-destruct stripes: a stripe, or else the shade behind them.
     readonly destroy: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, isStripe: boolean) => T;
     // One of the signs of the target warning, which the game's server sends for each battle.
@@ -457,8 +481,12 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
             if (colour === null) return game;
             return reload(game, open, make, "the effects' ground", whole((data, w) => repaintBehind(data, w, colour)));
         },
-        lock: (game, open, make) => {
+        lock: (game, open, make, turret) => {
             const colour = colourOf(choices, 'lock', 'target');
+            const design = lockDesign(choices, turret);
+            // (a mark made bigger is drawn finer than the game's own, which is 128 pixels)
+            const side = (choices.get('lock')?.place?.size ?? 100) > 128 ? 256 : 128;
+            if (design !== null) return reload(game, open, make, 'the lock mark', (on) => drawLock(on, design, colour ?? [...LOCK_RED, 1], side));
             return colour === null ? game : reload(game, open, make, 'the lock mark', whole((data) => repaintLock(data, colour)));
         },
         // (the shade is as solid as its colour says, a stripe keeps how it fades)

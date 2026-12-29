@@ -8,7 +8,7 @@ import { ROOT } from './page.mjs';
 let hud;
 
 before(async () => {
-    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { hudParts } from './src/hud_parts'; export { HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices';";
+    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { hudParts } from './src/hud_parts'; export { HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 });
@@ -89,8 +89,10 @@ function engineBox(name, place, stage) {
 }
 
 // Magnum's angle and power: the picture they are on has no size, 1 by 1 at 0, 0, grown from the screen's middle; here all of them as one box on it
-function magnumBox(place, stage) {
+function magnumBox(place, stage, design) {
     const { w, h, unit } = stage;
+    const { box } = design === undefined ? hud.GAME_GAUGES : hud.MAGNUM_DESIGNS[design];
+    const choice = { ...(place === null ? {} : { place }), ...(design === undefined ? {} : { designs: { gauges: design } }) };
     class Picture {
         constructor(x, y, wide, high, ...on) {
             Object.assign(this, { x, y, wide, high, on });
@@ -111,9 +113,9 @@ function magnumBox(place, stage) {
             return 1;
         }
     }
-    const all = new Picture(w / 2 - 205, h / 2 - 56, 410, 56);
+    const all = new Picture((w - box.w) / 2, h / 2 + box.top, box.w, box.h);
     const warned = [];
-    hud.hudParts(NAMES, new Map(place === null ? [] : [['magnum', { place }]]), (line) => warned.push(line)).part('magnum', new Picture(0, 0, 1, 1, all));
+    hud.hudParts(NAMES, new Map([['magnum', choice]]), (line) => warned.push(line)).part('magnum', new Picture(0, 0, 1, 1, all));
     const out = { x: 5, y: 5, w: 5, h: 5 };
     all.put({ x: 0, y: 0, w, h }, out);
     assert.deepEqual(warned, []);
@@ -371,6 +373,65 @@ test('a part can never leave the window, with its key sign and its number, nor b
     const tiny = { w: 100, h: 60, unit: 1 };
     const { x, y } = hud.boxOf(shape('radar', tiny), movedPlace(shape('radar', tiny), home('radar', tiny), 50, 50, tiny), tiny);
     assert.ok(Math.abs(x) <= 0.5 && Math.abs(y) <= 0.5);
+});
+
+test("each design of Magnum's two: the page shows it where the battle draws it, by a box of its own", () => {
+    assert.deepEqual(hud.GAME_GAUGES.box, { w: 410, h: 56, top: -56 });
+    for (const design of Object.keys(hud.MAGNUM_DESIGNS)) {
+        const choices = new Map([['magnum', { designs: { gauges: design } }]]);
+        for (const stage of STAGES) {
+            assert.deepEqual(round(hud.boxOf(shape('magnum', stage, choices), hud.placeOf(choices, 'magnum', stage), stage)), magnumBox(null, stage, design), `${design}, not moved`);
+            for (const at of Object.keys(hud.HUD_POINTS)) {
+                const place = { at, x: 37, y: -21, size: 140 };
+                assert.deepEqual(round(hud.boxOf(shape('magnum', stage, choices), place, stage)), magnumBox(place, stage, design), `${design}, ${at}, ${JSON.stringify(stage)}`);
+            }
+        }
+    }
+});
+
+test("another design is no place: a part that was not moved stays so, one that was stays as far from its own place, and in the window", () => {
+    const pick = (draft, design, stage = FULL_HD) => hud.withDesign(draft, 'magnum', ['gauges'], design, stage);
+    const magnum = ({ choices }) => choices.get('magnum');
+    const middle = (draft, stage) => {
+        const { y, h } = hud.boxOf(shape('magnum', stage, draft.choices), hud.placeOf(draft.choices, 'magnum', stage), stage);
+        return (y + h / 2 - stage.h / 2) / stage.unit;
+    };
+    const own = (design) => (design === undefined ? hud.GAME_GAUGES : hud.MAGNUM_DESIGNS[design]).box;
+    const names = Object.keys(hud.MAGNUM_DESIGNS);
+    for (const design of names) {
+        assert.deepEqual([magnum(pick(EMPTY, design)), pick(pick(EMPTY, design), undefined).choices.size], [{ designs: { gauges: design } }, 0]);
+        // moved 60 up and 90 left of its own place, and sized: the same with every other design, there and back
+        const place = { at: 'middle', x: -90, y: -28 - 60, size: 80 };
+        const start = withPlace(EMPTY, 'magnum', place, FULL_HD);
+        for (const other of [...names, undefined]) {
+            const moved = pick(pick(start, design), other);
+            const { top, h } = own(other);
+            assert.ok(Math.abs(middle(moved, FULL_HD) - (top + h / 2 - 60)) < 0.51, `${design} ${other}`);
+            assert.deepEqual([magnum(moved).place.at, magnum(moved).place.x, magnum(moved).place.size], ['middle', -90, 80]);
+        }
+        assert.deepEqual(magnum(pick(pick(start, design), undefined)), { place });
+        // one at the window's edge hangs there, whatever its size
+        for (const stage of STAGES) {
+            const low = withPlace(EMPTY, 'magnum', { at: 'bottom', x: 0, y: 0, size: 200 }, stage);
+            const draft = pick(low, design, stage);
+            const { x, y, w, h } = hud.boxOf(shape('magnum', stage, draft.choices), hud.placeOf(draft.choices, 'magnum', stage), stage);
+            // (one wider than the window starts at its left side)
+            assert.ok(x >= -0.51 * stage.unit && y >= -0.51 * stage.unit && x + Math.min(w, stage.w) <= stage.w + 0.51 * stage.unit && y + h <= stage.h + 0.51 * stage.unit, `${design} ${JSON.stringify(stage)} ${[x, y, w, h]}`);
+        }
+    }
+});
+
+test("a mark for one turret or for all three, beside the lock mark's size", () => {
+    const lock = ({ choices }) => choices.get('lock');
+    const place = { at: 'middle', x: 0, y: 0, size: 150 };
+    const sized = withPlace(EMPTY, 'lock', place, FULL_HD);
+    const one = hud.withDesign(sized, 'lock', ['gauss'], 'claws', FULL_HD);
+    assert.deepEqual(lock(one), { place, designs: { gauss: 'claws' } });
+    const all = hud.withDesign(one, 'lock', ['striker', 'gauss', 'terminator'], 'sight', FULL_HD);
+    assert.deepEqual(lock(all), { place, designs: { striker: 'sight', gauss: 'sight', terminator: 'sight' } });
+    const less = hud.withDesign(all, 'lock', ['striker'], undefined, FULL_HD);
+    assert.deepEqual(lock(less), { place, designs: { gauss: 'sight', terminator: 'sight' } });
+    assert.deepEqual(lock(hud.withDesign(less, 'lock', ['striker', 'gauss', 'terminator'], undefined, FULL_HD)), { place });
 });
 
 test('the lock mark stands in the middle and takes a size alone, wherever it is dropped or saved', () => {

@@ -1,4 +1,4 @@
-// Every text of the battle screen editor's page (build-plan 52b), English only until 52g: read by hud_editor.ts and hud_editor_card.ts.
+// Every text of the battle screen editor's page (build-plan 52b), English only until 52g but for the lock marks' turrets: read by hud_editor.ts and hud_editor_card.ts.
 import type { HudPartName, HudPoint, HudSide, HudSignName } from '../../hud_choices';
 import type { HudGroupName, HudRowName, HudTabName } from './hud_editor_sums';
 
@@ -88,6 +88,33 @@ export const TEXT = {
     back: "Back to the game's",
     showOrHide: 'Show or hide',
 
+    // the designs of the lock mark and of Magnum's two
+    design: 'Design',
+    games: "The game's own",
+    toAll: 'Use this one for all of them',
+    // (Scorpion has Striker's own mark in the game: three letters of each, the owner's wish, 2026-12-29. The game's code still says terminator
+    // for Juggernaut)
+    turrets: {
+        EN: { striker: 'Str & Sco', gauss: 'Gauss', terminator: 'Juggernaut' },
+        RU: { striker: 'Стр и Ско', gauss: 'Гаусс', terminator: 'Джаггернаут' },
+    } as Readonly<Record<KaspLanguageCode, Readonly<Record<string, string>>>>,
+    designs: {
+        corners: 'Corners',
+        sight: 'Round sight',
+        arrows: 'Arrows',
+        diamond: 'Diamond',
+        brackets: 'Side brackets',
+        cross: 'Cross with ends',
+        claws: 'Three claws',
+        rings: 'Broken rings',
+        round: 'Round the aim',
+        bars: 'Straight bars',
+        lines: 'Lines under the aim',
+        cut: 'Cut corners',
+        dials: 'Round dials',
+        fans: 'Filled fans',
+    } as Readonly<Record<string, string>>,
+
     // under the controls of these parts
     notes: {
         health: `${CENTRED} this bar follows your tank: its size works there, its place does not.`,
@@ -116,9 +143,9 @@ export const TEXT = {
         news: 'Two samples: in battle a message comes when something happens, for example when a flag is taken, and goes away by itself. They stand at the left, in the middle or at the right, where you put them. At the bottom of the screen new ones come over the old ones.',
         chat: 'Samples: in battle the newest line is at the bottom, and a line goes away by itself. The names and what is said to your team have the team colours. The lines always start at the left side of the chat.',
         fund: "It shows only in a valuable pro battle. Its two small pictures are drawings of ours here, so in battle it can be a little wider or narrower.",
-        magnum: 'It shows only when you play with Magnum: on the left how high its gun points, on the right how strong the shot will be. The numbers are samples.',
-        lock: "It shows only when you play with Striker, Gauss or Terminator, while they lock on an enemy. The game keeps it on that enemy, so you can change its size but not its place. This is Striker's: the two others have a mark of their own, which takes the same size and colours. The thin white line in the mark of Gauss stays white.",
-        alert: 'Four samples: Striker, Gauss, Terminator and Scorpio. In battle there is one for each enemy whose turret is locking on you, and its frame blinks when the lock is complete. On the left of the screen the row grows to the right, on the right to the left. With it off you still hear its sound.',
+        magnum: 'It shows only when you play with Magnum: on the left how high its gun points, on the right how strong the shot will be. The numbers are samples. Each design has its own place round the aim; one you moved stays where you put it.',
+        lock: "It shows only when you play with Striker, Scorpion, Gauss or Juggernaut, while they lock on an enemy. The game keeps it on that enemy, so you can change its size but not its place. Pick the turret, then its mark: Striker and Scorpion have the same one in the game, so they share it here too. The size and the colours are the same for all of them. The thin white line in the game's own mark of Gauss stays white.",
+        alert: 'Four samples: Striker, Gauss, Juggernaut and Scorpion. In battle there is one for each enemy whose turret is locking on you, and its frame blinks when the lock is complete. On the left of the screen the row grows to the right, on the right to the left. With it off you still hear its sound.',
         destroy: 'They show only while your tank destroys itself. They are always as wide as the screen: the size changes how high they are, and they have no other place. On the tab with everything they are faint until you pick them.',
     } as Readonly<Partial<Record<HudPartName, string>>>,
     // ... and of a whole row
