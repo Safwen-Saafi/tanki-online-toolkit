@@ -40,6 +40,7 @@ import { HUD_KEY, HUD_PART_NAMES, isOnPage, readHudChoices } from './hud_choices
 import { findHudImage, hudPictures, patchHudEmojiPictures, patchHudOverdriveGround, patchHudRowPictures, patchHudScoreGrounds } from './hud_pictures';
 import { patchHudLog, patchHudLogMarks, patchHudLogRows, patchHudLogSolid } from './hud_log';
 import { patchHudLock, patchHudLockMarks, patchHudLockRing, patchHudMagnum, patchHudMagnumColours } from './hud_aim';
+import { patchHudAlert, patchHudAlertPictures, patchHudDestroy, patchHudDestroyPictures } from './hud_alarms';
 import { patchHudChat, patchHudChatColours, patchHudChatSolid, patchHudFund, patchHudFundGround } from './hud_moments';
 import { changesParts, findHudNames, findHudPoint, HUD_SUPPLIES, hudParts, patchHudEmoji, patchHudNuclear, patchHudOverdrive, patchHudRadar, patchHudSupplies } from './hud_parts';
 import { patchHudScore } from './hud_score';
@@ -4322,6 +4323,8 @@ import { patchShopPage } from './shop_screen';
         addGroup('hud-fund-ground', patchHudFundGround(code, hudChoices.get('fund'), hudWarn));
         addGroup('hud-lock-ring', patchHudLockRing(code, hudChoices.get('lock'), hudWarn));
         addGroup('hud-magnum-colours', patchHudMagnumColours(code, hudChoices.get('magnum'), hudWarn));
+        addGroup('hud-destroy', patchHudDestroy(code, hudChoices.get('destroy'), hudWarn));
+        addGroup('hud-alert', patchHudAlert(code, hudChoices.get('alert'), hudWarn));
         // their pictures in the player's colours: nothing is searched or edited when he recoloured none
         const hudPainted = [
             ['hud-pictures', patchHudRowPictures(code, hudChoices, hudWarn)],
@@ -4331,6 +4334,8 @@ import { patchShopPage } from './shop_screen';
             ['hud-effects-ground', patchHudEffectsGround(code, hudChoices, hudWarn)],
             ['hud-log-marks', patchHudLogMarks(code, hudChoices, hudWarn)],
             ['hud-lock-marks', patchHudLockMarks(code, hudChoices, hudWarn)],
+            ['hud-destroy-pictures', patchHudDestroyPictures(code, hudChoices, hudWarn)],
+            ['hud-alert-pictures', patchHudAlertPictures(code, hudChoices, hudWarn)],
             ['hud-team-pictures', patchHudTeamPictures(code, hudChoices, hudWarn)],
         ] as const;
         const hudImage = hudPainted.some(([, edits]) => edits !== null) ? findHudImage(code, hudWarn) : null;

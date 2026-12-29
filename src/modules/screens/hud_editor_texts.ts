@@ -80,6 +80,8 @@ export const TEXT = {
         angle: 'Angle',
         power: 'Power',
         target: 'Mark',
+        stripes: 'Stripes',
+        glow: 'Shade',
     } as Readonly<Record<string, string>>,
     seeThrough: 'How solid this colour is: 0% is see-through',
     signs: { key: 'Key sign', count: 'Number' } satisfies Readonly<Record<HudSignName, string>>,
@@ -116,6 +118,8 @@ export const TEXT = {
         fund: "It shows only in a valuable pro battle. Its two small pictures are drawings of ours here, so in battle it can be a little wider or narrower.",
         magnum: 'It shows only when you play with Magnum: on the left how high its gun points, on the right how strong the shot will be. The numbers are samples.',
         lock: "It shows only when you play with Striker, Gauss or Terminator, while they lock on an enemy. The game keeps it on that enemy, so you can change its size but not its place. This is Striker's: the two others have a mark of their own, which takes the same size and colours. The thin white line in the mark of Gauss stays white.",
+        alert: 'Four samples: Striker, Gauss, Terminator and Scorpio. In battle there is one for each enemy whose turret is locking on you, and its frame blinks when the lock is complete. On the left of the screen the row grows to the right, on the right to the left. With it off you still hear its sound.',
+        destroy: 'They show only while your tank destroys itself. They are always as wide as the screen: the size changes how high they are, and they have no other place. On the tab with everything they are faint until you pick them.',
     } as Readonly<Partial<Record<HudPartName, string>>>,
     // ... and of a whole row
     rowNotes: {
@@ -126,7 +130,7 @@ export const TEXT = {
         rates: RATE,
     } as Readonly<Partial<Record<HudRowName, string>>>,
 
-    groups: { you: 'Rank and XP', rates: 'FPS and ping', screen: 'Screen buttons', radar: 'Radar and kill log', tank: 'Your tank', score: 'Score and time', left: 'Left buttons', overdrive: 'Round button', supplies: 'Supplies', chat: 'Chat and messages', aim: 'Aiming' } satisfies Readonly<Record<HudGroupName, string>>,
+    groups: { you: 'Rank and XP', rates: 'FPS and ping', screen: 'Screen buttons', radar: 'Radar and kill log', tank: 'Your tank', score: 'Score and time', left: 'Left buttons', overdrive: 'Round button', supplies: 'Supplies', chat: 'Chat and messages', aim: 'Aiming', alarm: 'Warnings' } satisfies Readonly<Record<HudGroupName, string>>,
     parts: {
         radar: 'Radar',
         health: 'Health bar',
@@ -165,6 +169,8 @@ export const TEXT = {
         fund: 'Battle fund',
         magnum: 'Magnum angle and power',
         lock: 'Lock mark',
+        alert: 'Target warning',
+        destroy: 'Self-destruct stripes',
     } satisfies Readonly<Record<HudPartName, string>>,
     points: {
         'top-left': 'Top left',

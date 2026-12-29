@@ -48,6 +48,8 @@ export const GAME_COLOURS: { readonly [P in HudPartName]: Readonly<Record<(typeo
     fund: { text: '#00d4ff', ground: '#1a1a1abf' },
     magnum: { angle: '#a2ff6a', power: '#ffdd2c', rest: '#00000080', text: '#ffffff' },
     lock: { target: '#ff3131', ring: '#ffbc09', rest: '#00000080' },
+    alert: { icon: '#ffffff', ground: '#ff3233' },
+    destroy: { stripes: '#fe4546', glow: '#62000066' },
     ...HUD_PAGE_COLOURS,
 };
 
@@ -116,6 +118,13 @@ function kill(team: string, weapon: number, other: string): HTMLElement {
 }
 // as many as the game shows at most; in a low window the last ones do not fit there either
 const KILLS = [[BLUE, 0, RED], [RED, 1, BLUE], [BLUE, 2, RED], [BLUE, 1, RED], [RED, 2, BLUE], [RED, 0, BLUE], [BLUE, 2, RED]] as const;
+
+// a sign of the target warning: the turret's, at this place of the page's own small sheet, on the triangle, which is its first
+function alertSign(place: number): HTMLElement {
+    const made = element('i', '');
+    made.style.setProperty('--kasp-hud-cell', String(place));
+    return made;
+}
 
 // an active effect: its sign, at this place of the page's own three, and the ring that shows how long it still runs
 function effect(place: number, left: number, harms = false): HTMLElement {
@@ -225,6 +234,10 @@ const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
     // the angle on the left, half way up, and the power on the right
     magnum: () => holding('', element('i', ''), element('span', '', '45°'), element('i', 'kasp-hud-power'), element('span', 'kasp-hud-power', '70%')),
     lock: () => holding('', element('i', 'kasp-hud-ring')),
+    // one of each turret: Striker, Gauss, Terminator and Scorpio
+    alert: () => holding('', ...[1, 2, 3, 4].map(alertSign)),
+    // the row along the top of the window, and the one along its bottom
+    destroy: () => holding('', element('i', ''), element('i', '')),
 };
 
 export function drawPart(name: HudPartName): HTMLElement {

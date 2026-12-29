@@ -5,7 +5,8 @@
 // edited, a part that is not changed gets no edit, and a picture that is not ours runs the game's code alone.
 // What hangs on a button (its key sign, its number, its rings) and their colours are in src/hud_buttons.ts, the score's edit is in
 // src/hud_score.ts, the kill log's are in src/hud_log.ts, the two bars' and the effects' in src/hud_tank.ts, the chat's and the fund's in
-// src/hud_moments.ts, and the lock mark's and Magnum's in src/hud_aim.ts.
+// src/hud_moments.ts, the lock mark's and Magnum's in src/hud_aim.ts, and the self-destruct's and the target warning's in
+// src/hud_alarms.ts.
 // Built into js/injector.js; the game's edited code reaches it as window.__kaspHud.
 import type { KaspEdit } from './patch_edits';
 import { findShape } from './patch_search';
@@ -92,8 +93,11 @@ const SUPPLIES: ReadonlyMap<string, readonly [HudPartName, HudKind | null]> = ne
     ['HULL_DEVICE', ['hull', null]],
 ]);
 
-// Whether a choice needs a call of ours where the game makes the part; some parts' colours are numbers in the game's code (src/hud_buttons.ts).
-export const changesParts = (name: HudPartName, choice: HudChoice): boolean => (choice.place ?? choice.solid ?? choice.off) !== undefined || hangsChanged(name, choice);
+// Whether a choice needs a call of ours where the game makes the part; some parts' colours are numbers in the game's code (src/hud_buttons.ts),
+// and all of these two is (src/hud_alarms.ts).
+const IN_NUMBERS: readonly HudPartName[] = ['destroy', 'alert'];
+export const changesParts = (name: HudPartName, choice: HudChoice): boolean =>
+    !IN_NUMBERS.includes(name) && ((choice.place ?? choice.solid ?? choice.off) !== undefined || hangsChanged(name, choice));
 
 const nothing = (): void => undefined;
 

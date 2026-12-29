@@ -51,7 +51,8 @@ interface HudPart {
 // it, `icon` and `ground` its picture and what is behind it. A ring's or a bar's `rest` is the part of it that is still empty. The effects'
 // `ring` is that of one that helps, `harm` of one that harms. The kill log's `mark` is its white weapon signs, the chat's `system` the game's
 // own lines in it. The XP numbers' `next` is what the next rank needs. Magnum's `angle` and `power` are two quarters of a ring, with the numbers
-// (`text`) in them. The lock mark's `target` is the mark itself, round its `ring`.
+// (`text`) in them. The lock mark's `target` is the mark itself, round its `ring`. The self-destruct's `glow` is the shade behind its
+// `stripes`.
 const SUPPLY = { colours: ['key', 'letter', 'count', 'wait', 'icon', 'ground'], signs: ['key', 'count'] } as const satisfies HudPart;
 const DEVICE = { colours: ['icon', 'ground'], signs: [] } as const satisfies HudPart;
 const SCORE = { colours: ['ground'], signs: [] } as const satisfies HudPart;
@@ -60,6 +61,8 @@ const SCREEN_BUTTON = { colours: ['text', 'icon', 'ground'], signs: [] } as cons
 // The parts, by our own names (never the game's), each with its colours and its signs. `grenade` is also the flag or the ball the player
 // carries: the game puts them in its place. A `score` is the ground, the number and the mode's sign of a side, a `bar` how far it is.
 export const HUD_PARTS = {
+    // the stripes along the window's top and bottom while the player's tank destroys itself: the first, so on the page they lie under all others
+    destroy: { colours: ['stripes', 'glow'], signs: [], follows: true },
     radar: { colours: [], signs: [] },
     health: { colours: ['fill', 'rest'], signs: [] },
     repair: SUPPLY,
@@ -102,6 +105,8 @@ export const HUD_PARTS = {
     // Magnum's angle and power, and the mark on the enemy that Striker, Gauss and Terminator lock on
     magnum: { colours: ['angle', 'power', 'rest', 'text'], signs: [] },
     lock: { colours: ['target', 'ring', 'rest'], signs: [], follows: true },
+    // the signs of the enemies whose turrets are locking on the player: the turret's `icon` on a triangle, its `ground`
+    alert: { colours: ['icon', 'ground'], signs: [] },
 } as const satisfies Readonly<Record<string, HudPart>>;
 export type HudPartName = keyof typeof HUD_PARTS;
 

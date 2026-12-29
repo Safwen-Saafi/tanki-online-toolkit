@@ -2,6 +2,7 @@
 // that starts with a name is tried at every place of the 10 MB file, one that starts with plain text only where that text is,
 // so allOf reads a leading name backwards and findShape looks only around a shape's rarest plain text; both give the same
 // matches as a plain search. Built into js/injector.js (src/injector.ts imports it); test/patch-search.test.mjs runs it alone.
+import type { KaspEdit } from './patch_edits';
 
 // A name read from the game's script (letters, digits, _ and $), made safe to search with: a bare $ in a pattern means
 // "end of text", so a name like Z$ would find nothing. Every name the settings-tab hook puts in a pattern goes through here.
@@ -111,5 +112,11 @@ export function findShape(code: string, shape: string, known?: Readonly<Record<s
         found = matches.size === 1 ? ([...matches.values()][0] ?? null) : null;
     }
     return found === null || found.groups === undefined ? null : { at: found.index, text: found[0], names: found.groups };
+}
+
+// The edit that puts `text` in the place of `game`, which stands in what was found, the first one after `after`.
+export function instead(found: { readonly at: number; readonly text: string }, game: string, text: string, after = ''): KaspEdit {
+    const from = found.text.indexOf(after) + after.length;
+    return { at: found.at + found.text.indexOf(game, from), length: game.length, text };
 }
 

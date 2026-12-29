@@ -59,7 +59,7 @@ const left = (x: number): Home => ({ place: { at: 'bottom-left', x, y: -58, size
 // emoji button's is the game's own sum). The game closes the left row up when a button of it is not there: here all of it shows. It puts
 // the score beside the clock's text, so a pixel or two aside as the text is longer or shorter. A new part of the editor starts with its
 // line here.
-const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | HudPageName>, Home>> = {
+const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | 'destroy' | HudPageName>, Home>> = {
     radar: { place: { at: 'top-left', x: 24, y: 100, size: 100 }, w: 150, h: 150 },
     health: { place: { at: 'bottom', x: 0, y: -68, size: 100 }, w: 302, h: 8 },
     repair: supply(-320),
@@ -88,6 +88,9 @@ const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | HudPageName>,
     magnum: { place: { at: 'middle', x: 0, y: -28, size: 100 }, w: 410, h: 56 },
     // (in battle it is on an enemy; here it stands in the middle)
     lock: { place: { at: 'middle', x: 0, y: 0, size: 100 }, w: 100, h: 100 },
+    // (room for four signs of 72 with 10 between two; the game's own row stands with its middle 200 over the bottom. In window pixels: the
+    // stage for it has a unit of 1, see hud_editor.ts)
+    alert: { place: { at: 'bottom', x: 0, y: -164, size: 100 }, w: 318, h: 72 },
 };
 
 // The kill log's place is a share of the window (its numbers are in the game's code): from 70% to 98% across, from 20% down, as high as the
@@ -99,12 +102,16 @@ function logHome({ w, h, unit }: HudStage): Home {
 // The chat's too: its left side is at 18 of 1920 across and its lower one at 65% down, and it grows up and to the right from there. It has
 // room for 8 lines of 23, the newest at the bottom.
 const chatHome = ({ w, h, unit }: HudStage): Home => ({ place: { at: 'bottom-left', x: ((18 / 1920) * w) / unit, y: (-0.35 * h) / unit, size: 100, edge: true }, w: 480, h: 184 });
+// The self-destruct stripes are as wide as the window and 5% of it high; those at its bottom are drawn from the ones at its top.
+const destroyHome = ({ w, h, unit }: HudStage): Home => ({ place: { at: 'top', x: 0, y: 0, size: 100 }, w: w / unit, h: (0.05 * h) / unit });
 function pageHome(name: HudPageName, { h: high, unit, wide }: HudStage): Home {
     const { at, down = 0, x, y, w, h, out } = HUD_PAGE_HOMES[name];
     return { place: { at, x, y: y + (down * high) / unit, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
 }
-export const homeOf = (name: HudPartName, stage: HudStage): Home =>
-    isOnPage(name) ? pageHome(name, stage) : name === 'log' ? logHome(stage) : name === 'chat' ? chatHome(stage) : HOMES[name];
+export function homeOf(name: HudPartName, stage: HudStage): Home {
+    if (isOnPage(name)) return pageHome(name, stage);
+    return name === 'log' ? logHome(stage) : name === 'chat' ? chatHome(stage) : name === 'destroy' ? destroyHome(stage) : HOMES[name];
+}
 
 // The parts that can be changed as one, from left to right (the ones round the tank and in the top corners from top to bottom). (The
 // overdrive is no button of the left row: it is bigger, and stays.)
@@ -127,19 +134,20 @@ export const HUD_GROUPS = {
     overdrive: ['overdrive'],
     chat: ['chat', 'chatBox', 'news', 'fund'],
     aim: ['magnum', 'lock'],
+    alarm: ['alert', 'destroy'],
 } as const satisfies Readonly<Record<string, readonly HudPartName[]>>;
 export type HudGroupName = keyof typeof HUD_GROUPS;
 
 // The tabs of the page (the owner's wish, 2026-12-29), each with its groups, a column of the list for each line here. Only the open tab's
 // parts can be picked. `all` has every part and `teams`, the two team colours, none; each part is in one of the others.
 export const HUD_TABS = {
-    all: [['score', 'radar'], ['you', 'rates'], ['screen', 'tank'], ['left', 'overdrive'], ['supplies'], ['chat', 'aim']],
+    all: [['score', 'radar'], ['you', 'rates'], ['screen', 'tank'], ['left', 'overdrive'], ['supplies', 'alarm'], ['chat', 'aim']],
     score: [['score'], ['radar']],
     corners: [['you'], ['screen'], ['rates']],
     tank: [['tank']],
     buttons: [['left', 'overdrive'], ['supplies']],
     chat: [['chat']],
-    moments: [['aim']],
+    moments: [['aim'], ['alarm']],
     teams: [],
 } as const satisfies Readonly<Record<string, readonly (readonly HudGroupName[])[]>>;
 export type HudTabName = keyof typeof HUD_TABS;
@@ -190,9 +198,11 @@ export interface HudShape {
 const SIGN = { gap: 6, high: 24 } as const;
 const NUMBER = { gap: 4, high: 20, wide: 36 } as const;
 
-// A part with its signs as the player has them now: bigger, smaller or not there.
+// A part with its signs as the player has them now: bigger, smaller or not there. (The stripes only grow higher: they are as wide as the
+// window at every size.)
 export function shapeOf(choices: HudChoices, name: HudPartName, stage: HudStage): HudShape {
-    const { w, h, key: wide = SIGN.high, out } = homeOf(name, stage);
+    const { w: own, h, key: wide = SIGN.high, out } = homeOf(name, stage);
+    const w = name === 'destroy' ? (own * 100) / (choices.get(name)?.place?.size ?? 100) : own;
     if (out !== undefined) return { w, h, out };
     const has: readonly HudSignName[] = HUD_PARTS[name].signs;
     const signs = choices.get(name)?.signs;

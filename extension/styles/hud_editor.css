@@ -672,6 +672,17 @@ html[data-kasp-hud-editor] #modal-root {
     pointer-events: auto;
 }
 
+/* the frame of what is as wide as the window lies in it, and has no corner to pull */
+.kasp-hud-wide {
+    border-radius: 0;
+    outline-offset: -2px;
+    box-shadow: none;
+}
+
+.kasp-hud-wide .kasp-hud-corner {
+    display: none;
+}
+
 .kasp-hud-line {
     position: absolute;
     z-index: 3;
@@ -1109,6 +1120,68 @@ html[data-kasp-hud-editor] #modal-root {
     --kasp-hud-thick: 3;
     inset: calc(25 * var(--kasp-hud-px));
     background: conic-gradient(from 180deg, var(--kasp-hud-ring) 60%, var(--kasp-hud-rest) 0);
+}
+
+/* the target warning: a sign for each enemy, 72 wide with 10 to the next. The turret's sign on the triangle with its half solid frame:
+   the sheet has the triangle first, then the four turrets */
+.kasp-hud-alert {
+    display: flex;
+    gap: calc(10 * var(--kasp-hud-px));
+}
+
+.kasp-hud-alert i {
+    position: relative;
+    flex: 1;
+}
+
+.kasp-hud-alert i::before,
+.kasp-hud-alert i::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-hud-ground);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/alerts.webp") 0 0 / 500% 100% no-repeat;
+}
+
+.kasp-hud-alert i::after {
+    background: var(--kasp-hud-icon);
+    mask-position: calc(var(--kasp-hud-cell) * 25%) 0;
+}
+
+/* the self-destruct stripes: a row along the window's top that fades downwards, over a shade twice as high, and the same along its bottom,
+   turned round. (Picked, not moved, and always under the other parts: they stand on it and must stay to be picked.) */
+.kasp-hud-destroy {
+    cursor: pointer;
+}
+
+.kasp-hud-destroy.kasp-hud-picked {
+    z-index: auto;
+}
+
+.kasp-hud-destroy i {
+    inset: 0;
+}
+
+.kasp-hud-destroy i + i {
+    inset: calc(100vh - 100%) 0 auto;
+    height: 100%;
+    rotate: 180deg;
+}
+
+.kasp-hud-destroy i::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -100%;
+    background: linear-gradient(var(--kasp-hud-glow), transparent);
+    pointer-events: none;
+}
+
+.kasp-hud-destroy i::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-hud-stripes);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/stripe.webp") 0 0 / auto 100% repeat-x;
 }
 
 /* the two bars are painted alike */

@@ -1,4 +1,4 @@
-// The pictures of the battle screen's buttons, effects, kill log and lock marks in the player's colours (src/hud_pictures.ts, build-plan 52c, 52d and 52f), from the saved colours to what
+// The pictures of the battle screen's buttons, effects, kill log, lock marks, self-destruct stripes and target warning in the player's colours (src/hud_pictures.ts, build-plan 52c, 52d and 52f), from the saved colours to what
 // the game is given to draw. A small made-up game with the real one's shapes hands on small made-up pictures; the edits are the built ones.
 // The saved game files are searched for these shapes in hud-parts.test.mjs.
 import { test, before, beforeEach } from 'node:test';
@@ -32,7 +32,7 @@ class Canvas {
 }
 
 before(async () => {
-    const contents = "export * from './src/hud_pictures'; export { patchHudEffectsGround } from './src/hud_tank'; export { patchHudLogMarks } from './src/hud_log'; export { patchHudTeamPictures } from './src/hud_teams'; export { patchHudLockMarks } from './src/hud_aim'; export { readHudChoices } from './src/hud_choices';";
+    const contents = "export * from './src/hud_pictures'; export { patchHudEffectsGround } from './src/hud_tank'; export { patchHudLogMarks } from './src/hud_log'; export { patchHudTeamPictures } from './src/hud_teams'; export { patchHudLockMarks } from './src/hud_aim'; export { patchHudAlertPictures, patchHudDestroyPictures } from './src/hud_alarms'; export { readHudChoices } from './src/hud_choices';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
     globalThis.document = { createElement: () => new Canvas() };
@@ -124,6 +124,12 @@ const GAME = [
     'return function(){var t={};return new Job(t).go(),t.kept}}();',
     // the three marks: each loaded once, and given on with a battle's own step
     `var None;function shelf(){return{file:tex}}${LOCKS}var locks={striker:striker,gauss:gauss,terminator:terminator};`,
+    // the two pictures of the self-destruct stripes, opened by one function
+    'function stripeOf(t){var n=t.j1;if(null!=n)return n;gone("stripesTexture")}function burnt(t,n){var i=fl().picture(n);return t.world().engine().pics.load(i,!1,"suicide image")}function stripeFile(){return"stripe"}function shadeFile(){return"shade"}',
+    // the signs of the target warning, one with a frame and one without for each kind of turret (one kind has none without), loaded in two loops
+    'function Kd(t,n,i){this.kd=t,this.fr=n,this.pl=i}Kd.prototype.framed=function(){return new Res(this.fr)};function Res(t){this.t=t}Res.prototype.tex=function(){return tex(this.t)};function sure(t){if(null==t)throw err("none");return t}function two(t,n){return{a:t,b:n}}function walk(t){var n=0;return{more:function(){return n<t.length},next:function(){return t[n++]}}}function Keep(){this.m=new Map}Keep.prototype.put=function(t,n){this.m.set(t,n)};',
+    'Battle.prototype.warn=function(t){for(var a=new Keep,h=walk(t);h.more();){var c=h.next(),l=two(c.kd,this.world().engine().pics.load(c.framed().tex()));a.put(l.a,l.b)}this.withFrame=a;for(var v=[],w=walk(t);w.more();){var d=w.next();null!=d.pl&&v.push(d)}for(var m=new Keep,g=walk(v);g.more();){var b=g.next(),z=two(b.kd,this.world().engine().pics.load(sure(b.pl).tex()));m.put(z.a,z.b)}this.noFrame=m;return[a.m,m.m]};function kinds(){return[new Kd("STRIKER","alertA",new Res("alertB")),new Kd("GAUSS","alertC",null)]}',
+    'Battle.prototype.burn=function(){this.j1=burnt(this,stripeFile()),this.k1=burnt(this,shadeFile());return[this.j1,this.k1]};',
 ].join('');
 
 // an effect: a round ground, fainter at its rim, with a bar for each colour of the sign, each with a soft left and lower edge; one of two
@@ -163,7 +169,24 @@ const lockOf = (colour, white = false) => pictureOf([(x, y) => {
     return faded(colour, x < 2 || x > 9 ? 0 : y === 2 || y === 9 ? 1 : y < 6 ? 0.5 / (y + 1) : 0.08);
 }]);
 
+// the self-destruct's: slanted stripes with a soft edge that fade downwards, and the shade behind them, fainter to its end
+const [BURN_RED, BURN_DARK] = [[254, 69, 70, 1], [98, 0, 0, 0.4]];
+const stripesIn = (colour) => pictureOf([(x, y) => faded(colour, (1 - y / 12) * [1, 1, 1, 1, 1, 1, 0.5, 0, 0, 0, 0, 0][(x + y) % 12])]);
+const shadeIn = (colour) => pictureOf([(x, y) => faded(colour, 1 - y / 12)]);
+
+// a sign of the target warning: the turret's sign (a square with a soft edge) on a triangle (here a square too), in a half solid frame or in none
+const [ALERT_RED, HOLE] = [[255, 50, 51, 1], [0, 0, 0, 0]];
+const alertOf = (hasFrame, icon = WHITE, ground = ALERT_RED) => pictureOf([(x, y) => {
+    const out = Math.max(Math.abs(x - 5.5), Math.abs(y - 5.5));
+    // (the frame's faintest pixels are no clean red in the game's own pictures, and yet no part of the turret's sign)
+    if (hasFrame && y === 0) return ground === ALERT_RED ? [206, 82, 82, 18 / 255] : faded(ground, 18 / 255);
+    if (out > 4) return hasFrame ? faded(ground, 0.5) : HOLE;
+    return over(faded(icon, out < 2 ? 1 : out < 3 ? 0.4 : 0), ground);
+}]);
+
 const FILES = () => ({
+    alertA: alertOf(true), alertB: alertOf(false), alertC: alertOf(true),
+    stripe: stripesIn(BURN_RED), shade: shadeIn(BURN_DARK),
     striker: lockOf(LOCK_RED), gauss: lockOf(LOCK_RED, true), terminator: lockOf(LOCK_RED),
     sheet: sheetOf(), turret: pictureOf([cell(NONE, WHITE)]), hull: pictureOf([cell(NONE, WHITE)]), back: pictureOf([cell(DARK, NONE)]), sign: pictureOf([cell(WHITE, NONE)]),
     emoji: pictureOf([cell(NONE, WHITE)]), emojiGround: pictureOf([cell(DARK, NONE)]), emojiKey: pictureOf([cell(WHITE, NONE)]), drive: pictureOf([cell([26, 26, 26, 0.25], NONE)]),
@@ -174,7 +197,7 @@ const FILES = () => ({
 });
 
 const chosen = (parts) => hud.readHudChoices(JSON.stringify({ v: 1, parts }));
-const PATCHES = ['patchHudRowPictures', 'patchHudEmojiPictures', 'patchHudOverdriveGround', 'patchHudScoreGrounds', 'patchHudEffectsGround', 'patchHudLogMarks', 'patchHudTeamPictures', 'patchHudLockMarks'];
+const PATCHES = ['patchHudRowPictures', 'patchHudEmojiPictures', 'patchHudOverdriveGround', 'patchHudScoreGrounds', 'patchHudEffectsGround', 'patchHudLogMarks', 'patchHudTeamPictures', 'patchHudLockMarks', 'patchHudDestroyPictures', 'patchHudAlertPictures'];
 
 // the small game, edited for these colours and running
 function start(parts, { code = GAME, files = FILES(), names = [] } = {}) {
@@ -183,7 +206,7 @@ function start(parts, { code = GAME, files = FILES(), names = [] } = {}) {
     const edits = made.flatMap((one) => one ?? []).sort((a, b) => b.at - a.at);
     const edited = edits.reduce((text, { at, length, text: ours }) => text.slice(0, at) + ours + text.slice(at + length), code);
     const window = { __kaspHudPictures: hud.hudPictures(hud.findHudImage(code, warn), choices, warn) };
-    const game = new Function('window', 'files', 'names', `${edited};return{row:row,World:World,puts:puts,emoji:[emoji1,emoji2,emoji3],drive:drive,score:score,pic:pic,Battle:Battle,own:own,loads:loads,signs:X.p9,fac:fac,battle:BAT,locks:locks}`)(window, files, names);
+    const game = new Function('window', 'files', 'names', `${edited};return{row:row,World:World,puts:puts,emoji:[emoji1,emoji2,emoji3],drive:drive,score:score,pic:pic,Battle:Battle,own:own,loads:loads,signs:X.p9,fac:fac,battle:BAT,locks:locks,kinds:kinds}`)(window, files, names);
     const drawn = (held) => held.im;
     return { made, edited, files, game, drawn, window, row: (...types) => game.row(types, new game.World()) };
 }
@@ -222,7 +245,7 @@ test('the grenade is three buttons of the sheet, a white icon is lit up with a d
 
 test("the ground three buttons share is repainted for the ones he changed, and the game's own stays for the others", () => {
     const { row, game, files, drawn, made } = start({ nuclear: { colours: { ground: '#ff0000' } }, hull: { colours: { ground: '#0000ff80', icon: '#00ff00' } } });
-    assert.deepEqual(made.map((one) => one?.length ?? null), [2, null, null, null, null, null, null, null]);
+    assert.deepEqual(made.map((one) => one?.length ?? null), [2, null, null, null, null, null, null, null, null, null]);
     const all = row('NUCLEAR', 'WEAPON_DEVICE', 'HULL_DEVICE', 'MINE');
     const [nuclear, turret, hull, mine] = all.map(({ ground }) => drawn(ground.of));
     same(nuclear, pictureOf([cell([255, 0, 0, 1], NONE)]), 'nuclear');
@@ -241,7 +264,7 @@ test("the ground three buttons share is repainted for the ones he changed, and t
 
 test("the emoji button's three pictures and the overdrive's ground", () => {
     const { game, drawn, made } = start({ emoji: { colours: { icon: '#ff0000', ground: '#00ff0080', key: '#0000ff' } }, overdrive: { colours: { ground: '#ff00ff' } } });
-    assert.deepEqual(made.map((one) => one?.length ?? null), [null, 3, 1, null, null, null, null, null]);
+    assert.deepEqual(made.map((one) => one?.length ?? null), [null, 3, 1, null, null, null, null, null, null, null]);
     const [icon, ground, key] = game.emoji.map((draw) => drawn(draw().drawn.held()));
     same(icon, pictureOf([cell(NONE, [255, 0, 0, 1])]), 'icon');
     same(ground, pictureOf([cell([0, 255, 0, HALF], NONE)]), 'ground');
@@ -255,7 +278,7 @@ test("the emoji button's three pictures and the overdrive's ground", () => {
 
 test("the score's grounds: two pictures that both sides share, repainted for the parts he changed alone", () => {
     const { game, files, drawn, made } = start({ scoreBlue: { colours: { ground: '#ff0000' } }, barRed: { colours: { ground: '#0000ff80' } } });
-    assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, 2, null, null, null, null]);
+    assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, 2, null, null, null, null, null, null]);
     const { b: blue, r: red } = game.score(new game.World());
     same(drawn(blue.score.of), pictureOf([cell([255, 0, 0, 1], NONE), cell([255, 0, 0, 1], NONE)]), "the blue score's");
     same(drawn(red.bar.of), pictureOf([cell([0, 0, 255, HALF], NONE)]), "the red bar's");
@@ -278,7 +301,7 @@ test("the score's grounds: two pictures that both sides share, repainted for the
 test("what is behind the player's active effects: the sign keeps its colours, the rim stays fainter, and the other tanks' keep the game's", () => {
     for (const [colour, ground] of [['#003a7a', [0, 58, 122, 1]], ['#c800c880', [200, 0, 200, HALF]], ['#ffffff00', NONE], ['#1a1a1a', INKY]]) {
         const { game, files, drawn, made } = start({ effects: { colours: { ground: colour } } });
-        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, 1, null, null, null]);
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, 1, null, null, null, null, null]);
         const battle = new game.Battle();
         const own = game.own(battle);
         same(drawn(own.get('shield').held()), effectOf([[234, 220, 153, 1]], ground), `the shield on ${colour}`);
@@ -299,7 +322,7 @@ test("what is behind the player's active effects: the sign keeps its colours, th
 test("the kill log's weapon signs: the white ones take the colour, their dark edge stays, and nothing else of the sheet changes", () => {
     for (const [colour, wanted] of [['#ff4fd8', [255, 79, 216, 1]], ['#ff4fd840', [255, 79, 216, 64 / 255]], ['#80808080', [128, 128, 128, HALF]], ['#00000000', NONE]]) {
         const { game, files, drawn, made } = start({ log: { colours: { mark: colour } } });
-        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, 1, null, null]);
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, 1, null, null, null, null]);
         const sheet = game.signs().sheet.t;
         const [ours, theirs] = [drawn(sheet.held()), files.marks];
         // (the mine is in the list twice and has a second name, and is painted once)
@@ -329,7 +352,7 @@ test("the signs of a side take its colour where the game loads them, the white a
     const [teal, pink] = [[32, 144, 144, 1], [255, 0, 200, 1]];
     for (const [parts, blue, red] of [[teamsOf('#209090', '#ff00c8'), teal, pink], [teamsOf('#209090', null), teal, ENEMY], [teamsOf(null, '#ff00c8'), ALLY, pink], [teamsOf('#ff6666', '#33bbff'), ENEMY, ALLY]]) {
         const { game, drawn, made } = start(parts, { files: { ...FILES(), ...own }, names });
-        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, 1, 1, null]);
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, 1, 1, null, null, null]);
         const pictures = game.battle();
         assert.deepEqual([...pictures.keys()], names);
         for (const [i, one] of wanted(blue, red).entries()) same(drawn(pictures.get(names[i]).held()), one, `${names[i]} ${JSON.stringify(parts)}`);
@@ -413,7 +436,7 @@ test("the three lock marks take the colour, their glow as soft as it was and a w
     const world = { load: (picture, none, name) => (loaded.push(name), picture) };
     for (const [colour, own] of [['#40e0d0', [64, 224, 208, 1]], ['#ff4fd880', [255, 79, 216, HALF]], ['#000000', [0, 0, 0, 1]], ['#ffffff', WHITE], ['#ffffff00', NONE]]) {
         const { game, drawn, made } = start({ lock: { colours: { target: colour, ring: '#123456' } } });
-        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, null, null, 3]);
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, null, null, 3, null, null]);
         for (const name of ['striker', 'gauss', 'terminator']) {
             const look = game.locks[name](world);
             same(drawn(look.pic.held()), lockOf(own, name === 'gauss'), `${name} in ${colour}`);
@@ -433,6 +456,67 @@ test("the three lock marks take the colour, their glow as soft as it was and a w
     for (const name of ['striker', 'gauss', 'striker']) assert.equal(lost.drawn(lost.game.locks[name](world).pic.held()), lost.files[name]);
     document.createElement = createElement;
     assert.equal(said.length, 1);
+});
+
+test("the self-destruct stripes and the shade behind them take a colour each and keep how they fade, and in the game's own they are the same pictures", () => {
+    const burn = (colours) => {
+        const { game, drawn, made, files } = start({ destroy: { colours, solid: 50 } });
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, null, null, null, 1, null]);
+        const battle = new game.Battle();
+        const both = battle.burn();
+        assert.deepEqual(game.loads.map(([, ...rest]) => rest), [[false, 'suicide image'], [false, 'suicide image']]);
+        both.forEach((one, i) => assert.equal(battle.burn()[i], one, 'painted again for the next battle'));
+        return { stripe: drawn(both[0].held()), shade: drawn(both[1].held()), files };
+    };
+    for (const [colour, own] of [['#40e0d0', [64, 224, 208, 1]], ['#ff4fd880', [255, 79, 216, HALF]], ['#000000', [0, 0, 0, 1]], ['#ffffff', WHITE], ['#ffffff00', NONE]]) {
+        const { stripe, shade } = burn({ stripes: colour, glow: colour });
+        same(stripe, stripesIn(own), `the stripes in ${colour}`);
+        same(shade, shadeIn(own), `the shade in ${colour}`);
+        // one alone leaves the other as it is
+        const [first, second] = [burn({ stripes: colour }), burn({ glow: colour })];
+        assert.deepEqual([first.shade === first.files.shade, second.stripe === second.files.stripe], [true, true]);
+        same(first.stripe, stripesIn(own), `the stripes alone in ${colour}`);
+        same(second.shade, shadeIn(own), `the shade alone in ${colour}`);
+    }
+    const plain = burn({ stripes: '#fe4546', glow: '#62000066' });
+    same(plain.stripe, plain.files.stripe, 'the stripes in their own colour', 1);
+    same(plain.shade, plain.files.shade, 'the shade in its own colour', 1);
+    assert.deepEqual(said, []);
+    // what cannot be painted stays the game's
+    const { createElement } = document;
+    document.createElement = () => assert.fail('no canvas');
+    const lost = burn({ stripes: '#40e0d0', glow: '#40e0d0' });
+    document.createElement = createElement;
+    assert.deepEqual([lost.stripe === lost.files.stripe, lost.shade === lost.files.shade, said.length], [true, true, 2]);
+});
+
+test("the target warning's signs take a colour for the turret's sign and one for the triangle, its frame half as solid, and in the game's own they are the same pictures", () => {
+    const warned = (colours, code = GAME) => {
+        const { game, drawn, made, files } = start({ alert: { colours, solid: 50 } }, { code });
+        assert.deepEqual(made.map((one) => one?.length ?? null), [null, null, null, null, null, null, null, null, null, 2]);
+        const battle = new game.Battle();
+        const [framed, plain] = battle.warn(game.kinds());
+        // each kind keeps its own sign, a kind with none without a frame has none, and the next battle paints nothing again
+        assert.deepEqual([[...framed.keys()], [...plain.keys()]], [['STRIKER', 'GAUSS'], ['STRIKER']]);
+        assert.equal(battle.warn(game.kinds())[0].get('GAUSS'), framed.get('GAUSS'), 'painted again for the next battle');
+        return { signs: [framed.get('STRIKER'), plain.get('STRIKER'), framed.get('GAUSS')].map((one) => drawn(one.held())), files };
+    };
+    const wanted = (icon, ground) => [alertOf(true, icon, ground), alertOf(false, icon, ground), alertOf(true, icon, ground)];
+    const looks = [
+        [{ icon: '#2b1052', ground: '#ff4fd8' }, [43, 16, 82, 1], [255, 79, 216, 1]], [{ ground: '#40e0d0' }, WHITE, [64, 224, 208, 1]], [{ icon: '#ffe600' }, [255, 230, 0, 1], ALERT_RED],
+        [{ icon: '#ffffff', ground: '#000000' }, WHITE, [0, 0, 0, 1]], [{ icon: '#000000', ground: '#ffffff' }, [0, 0, 0, 1], WHITE],
+        [{ ground: '#ff4fd880' }, WHITE, [255, 79, 216, HALF]], [{ icon: '#ffffff80' }, [255, 255, 255, HALF], ALERT_RED], [{ icon: '#ffffff00', ground: '#40e0d0' }, NONE, [64, 224, 208, 1]], [{ ground: '#ff000000' }, WHITE, NONE],
+    ];
+    for (const [colours, icon, ground] of looks) warned(colours).signs.forEach((sign, i) => same(sign, wanted(icon, ground)[i], `${JSON.stringify(colours)}, sign ${i}`));
+    const { signs, files } = warned({ icon: '#ffffff', ground: '#ff3233' });
+    signs.forEach((sign, i) => same(sign, [files.alertA, files.alertB, files.alertC][i], `the game's own colours, sign ${i}`));
+    assert.deepEqual(said, []);
+    // one that cannot be painted stays the game's, said once for all of them
+    const { createElement } = document;
+    document.createElement = () => assert.fail('no canvas');
+    const lost = warned({ ground: '#40e0d0' });
+    document.createElement = createElement;
+    assert.deepEqual([lost.signs.map((sign, i) => sign === [lost.files.alertA, lost.files.alertB, lost.files.alertC][i]), said.length], [[true, true, true], 1]);
 });
 
 test("an effect or a sheet that cannot be painted, or not handed back, stays the game's, said once for all of them", () => {
@@ -459,8 +543,8 @@ test("an effect or a sheet that cannot be painted, or not handed back, stays the
 });
 
 test('nothing recoloured, or a part that is off: not one edit, and no picture is looked for', () => {
-    const colours = { icon: '#ff0000', ground: '#ff0000', key: '#ff0000', mark: '#ff0000', target: '#ff0000' };
-    for (const parts of [{}, { lock: { solid: 50, colours: { ring: '#ff0000', rest: '#ff0000' } } }, { mine: { colours: { key: '#ff0000', count: '#ff0000' } }, overdrive: { colours: { ring: '#ff0000' } }, effects: { colours: { harm: '#ff0000' } }, log: { solid: 50 } }, Object.fromEntries(['mine', 'nuclear', 'turret', 'emoji', 'overdrive', 'scoreBlue', 'barRed', 'effects', 'log', 'lock'].map((name) => [name, { off: true, colours }]))]) {
+    const colours = { icon: '#ff0000', ground: '#ff0000', key: '#ff0000', mark: '#ff0000', target: '#ff0000', stripes: '#ff0000', glow: '#ff0000' };
+    for (const parts of [{}, { lock: { solid: 50, colours: { ring: '#ff0000', rest: '#ff0000' } } }, { mine: { colours: { key: '#ff0000', count: '#ff0000' } }, overdrive: { colours: { ring: '#ff0000' } }, effects: { colours: { harm: '#ff0000' } }, log: { solid: 50 } }, Object.fromEntries(['mine', 'nuclear', 'turret', 'emoji', 'overdrive', 'scoreBlue', 'barRed', 'effects', 'log', 'lock', 'destroy', 'alert'].map((name) => [name, { off: true, colours }]))]) {
         const { made, edited } = start(parts, { code: GAME });
         assert.deepEqual([made, edited === GAME], [PATCHES.map(() => null), true]);
         for (const name of PATCHES) assert.equal(hud[name]('other code', chosen(parts), warn), null);
@@ -469,8 +553,8 @@ test('nothing recoloured, or a part that is off: not one edit, and no picture is
 });
 
 test("game code that changed, or a picture that cannot be painted, leaves the game's own there, said once", () => {
-    const parts = { mine: { colours: { icon: '#ff0000' } }, turret: { colours: { icon: '#ff0000', ground: '#0000ff' } }, emoji: { colours: { icon: '#ff0000' } }, overdrive: { colours: { ground: '#ff0000' } }, barBlue: { colours: { ground: '#ff0000' } }, effects: { colours: { ground: '#ff0000' } }, log: { colours: { mark: '#ff0000' } }, teams: { colours: { allies: '#ff0000' } }, lock: { colours: { target: '#ff0000' } } };
-    for (const [from, to, ...lost] of [['flash(T),d,p,m)', 'flash(T),p,d,m)', 0], ['rdy(),use(ek())', 'use(ek())', 1], ['"Empty texture data"', '"other"', 1, 4, 5, 6, 7], ['new Held(r),h=', 'new Held(r,1),h=', 1, 4, 5, 6, 7], ['"gauss aim hud"),100,50,3', '"gauss aim hud"),100,50,4', 7], ['pairs(all(),s)', 'pairs(s,all())', 6], ['?new Held(n):loose(n)', '?loose(n):new Held(n)', 6], ['col(-4608)', 'col(-4609)', 2], ['n,o,_),this.k=0', 'n,_,o),this.k=0', 3], ['return i}(t.world()', 'return i}(n.world()', 4], ['en(n,"railgun")', 'en(n,"rail")', 5]]) {
+    const parts = { mine: { colours: { icon: '#ff0000' } }, turret: { colours: { icon: '#ff0000', ground: '#0000ff' } }, emoji: { colours: { icon: '#ff0000' } }, overdrive: { colours: { ground: '#ff0000' } }, barBlue: { colours: { ground: '#ff0000' } }, effects: { colours: { ground: '#ff0000' } }, log: { colours: { mark: '#ff0000' } }, teams: { colours: { allies: '#ff0000' } }, lock: { colours: { target: '#ff0000' } }, destroy: { colours: { stripes: '#ff0000' } }, alert: { colours: { ground: '#ff0000' } } };
+    for (const [from, to, ...lost] of [['flash(T),d,p,m)', 'flash(T),p,d,m)', 0], ['rdy(),use(ek())', 'use(ek())', 1], ['"Empty texture data"', '"other"', 1, 4, 5, 6, 7, 8, 9], ['new Held(r),h=', 'new Held(r,1),h=', 1, 4, 5, 6, 7, 8, 9], ['.load(sure(b.pl)', '.load(!0,sure(b.pl)', 9], ['.load(c.framed()', '.load(!0,c.framed()', 9], ['load(i,!1,"suicide', 'load(i,!0,"suicide', 8], ['=burnt(this,stripeFile()),', '=burnt(this,stripeFile(),1),', 8], ['"gauss aim hud"),100,50,3', '"gauss aim hud"),100,50,4', 7], ['pairs(all(),s)', 'pairs(s,all())', 6], ['?new Held(n):loose(n)', '?loose(n):new Held(n)', 6], ['col(-4608)', 'col(-4609)', 2], ['n,o,_),this.k=0', 'n,_,o),this.k=0', 3], ['return i}(t.world()', 'return i}(n.world()', 4], ['en(n,"railgun")', 'en(n,"rail")', 5]]) {
         said.length = 0;
         assert.ok(GAME.includes(from), from);
         const { made } = start(parts, { code: GAME.replace(from, to) });
@@ -511,5 +595,7 @@ test('the built injector puts the edits in for a recoloured picture only', async
     assert.deepEqual(await given({ effects: { colours: { ground: '#ff000080' } }, log: { colours: { mark: '#ff0000' } } }), [['hud-effects-ground', 'hud-log-marks'], 2, 0]);
     assert.deepEqual(await given({ teams: { colours: { allies: '#ff0000' } } }), [['hud-log-marks', 'hud-team-pictures'], 2, 0]);
     assert.deepEqual(await given({ lock: { colours: { target: '#ff000080' } } }), [['hud-lock-marks'], 3, 0]);
+    assert.deepEqual(await given({ destroy: { colours: { glow: '#ff000080' } } }), [['hud-destroy-pictures'], 1, 0]);
+    assert.deepEqual(await given({ alert: { colours: { icon: '#ff000080' } } }), [['hud-alert-pictures'], 2, 0]);
     assert.deepEqual(await given({ health: { colours: { fill: '#ff0000' } } }), [[], 0, 0]);
 });

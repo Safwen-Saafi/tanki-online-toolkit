@@ -133,7 +133,9 @@ startBox('hud-editor', (feature) => {
     let stage: HudStage = { w: 0, h: 0, unit: 1 };
     // ... and for the parts that are elements of the game's page (HudStage says what is different)
     let pageStage: HudStage = stage;
-    const stageOf = (name: HudPartName | undefined): HudStage => (name !== undefined && isOnPage(name) ? pageStage : stage);
+    // ... and for the target warning, which the game draws in the window's own pixels
+    let plainStage: HudStage = stage;
+    const stageOf = (name: HudPartName | undefined): HudStage => (name === undefined ? stage : isOnPage(name) ? pageStage : name === 'alert' ? plainStage : stage);
 
     // The window as the battle would draw on it: one interface pixel is the game's own number (its text size over 16) times its
     // interface size slider, which it saves with a number for the account in front of the key. Its page elements have no slider, and the
@@ -148,6 +150,7 @@ startBox('hud-editor', (feature) => {
         const size = game === null ? 16 : Number.parseFloat(getComputedStyle(game).fontSize) || 16;
         const [w, h] = [window.innerWidth, window.innerHeight];
         stage = { w, h, unit: (size / 16) * interfaceScale(sliders) };
+        plainStage = { w, h, unit: 1 };
         const unit = (Number.parseFloat(getComputedStyle(root).fontSize) || size) / 16;
         const wide: { [P in HudPageName]?: number } = {};
         for (const name of ['name', 'xpText', 'news'] as const) {
@@ -202,7 +205,9 @@ startBox('hud-editor', (feature) => {
             }
             made.classList.toggle('kasp-hud-picked', names.includes(name));
             made.classList.toggle('kasp-hud-still', !here.has(name));
-            made.classList.toggle('kasp-hud-faint', !here.has(name) && !(tab === 'teams' && SHOWS_SIDES.has(name)));
+            // (the self-destruct stripes lie behind all that stands at the top and at the bottom: with every part shown they are faint, until picked)
+            const isQuiet = here.has(name) ? name === 'destroy' && tab === 'all' && !names.includes(name) : !(tab === 'teams' && SHOWS_SIDES.has(name));
+            made.classList.toggle('kasp-hud-faint', isQuiet);
         }
 
         page.frame.hidden = picked === null;
@@ -216,6 +221,7 @@ startBox('hud-editor', (feature) => {
             // the name goes under the part at the window's top, and grows to the left on its right half, so it is never cut
             page.frame.classList.toggle('kasp-hud-low', seen.y < 40);
             page.frame.classList.toggle('kasp-hud-far', seen.x + seen.w / 2 > stage.w / 2);
+            page.frame.classList.toggle('kasp-hud-wide', picked.name === 'destroy');
             page.card.show(picked, draft, on);
         }
         const [across, down] = page.lines;
@@ -403,7 +409,8 @@ startBox('hud-editor', (feature) => {
         let snap = NO_LINES;
         if (!pull.corner && !event.altKey) {
             const { choices } = next;
-            const others = HUD_PART_NAMES.filter((other) => !names.includes(other) && choices.get(other)?.off !== true);
+            // (what only the game places is not there to line up with)
+            const others = HUD_PART_NAMES.filter((other) => isPlaced(other) && !names.includes(other) && choices.get(other)?.off !== true);
             const boxes = others.map((other) => seenBoxOf(shapeOf(choices, other, stageOf(other)), placeOf(choices, other, stageOf(other)), stageOf(other)));
             const parts = pickedNow(next);
             snap = snapped(seenOf(parts, on), boxes, on);

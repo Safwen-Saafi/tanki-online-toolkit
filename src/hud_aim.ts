@@ -3,7 +3,7 @@
 // screen. Their sizes and colours are numbers where the game makes them, changed once while it loads. Whether they are there and how solid
 // they are go through the engine (src/hud_parts.ts), as any part's, and so does the place of Magnum's two.
 import type { KaspEdit } from './patch_edits';
-import { findShape } from './patch_search';
+import { findShape, instead } from './patch_search';
 import { rgbaOf, type HudChoice, type HudChoices } from './hud_choices';
 import { colourOf, findHudSteps, handOver } from './hud_pictures';
 
@@ -14,11 +14,6 @@ type Found = NonNullable<ReturnType<typeof findShape>>;
 const madeOf = (kind: string | undefined, colour: string): string => {
     const [red, green, blue, solid] = rgbaOf(colour);
     return `new ${kind}(${[red / 255, green / 255, blue / 255, solid].map((n) => Number(n.toFixed(4))).join(',')})`;
-};
-// the edit that puts `text` in the place of `game`, which stands in what was found, the first one after `after`
-const instead = (found: Found, game: string, text: string, after = ''): KaspEdit => {
-    const from = found.text.indexOf(after) + after.length;
-    return { at: found.at + found.text.indexOf(game, from), length: game.length, text };
 };
 
 // ---- the lock mark ----

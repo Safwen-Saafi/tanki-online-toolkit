@@ -1,5 +1,5 @@
 // The pictures of the battle screen's buttons in the player's colours (build-plan 52c): the icon, what is behind it, and the box of the
-// emoji button's key sign; and what is behind the scores, their bars and the effects, the kill log's weapon signs and every sign in a team's colour (52d), and the lock mark (52f). The game draws all of them from flat pictures: one sheet with the supplies' buttons, small ones for the others.
+// emoji button's key sign; and what is behind the scores, their bars and the effects, the kill log's weapon signs and every sign in a team's colour (52d), the lock mark, the self-destruct stripes and the target warning (52f). The game draws all of them from flat pictures: one sheet with the supplies' buttons, small ones for the others.
 // Where it hands such a picture on to be drawn, one call of ours gives it a repainted copy in its place. That happens once for each
 // picture, when a battle's buttons are first made; nothing of it runs while the game draws. A picture nobody recoloured gets no call.
 // Built into js/injector.js; the game's edited code reaches it as window.__kaspHudPictures.
@@ -185,6 +185,24 @@ export function repaintLock(data: Pixels, colour: Rgba): void {
     }
 }
 
+// A sign of the target warning: a white turret sign on a flat red triangle, with or without a half solid frame of the same red round it. The
+// icon stands only where the triangle is whole; the frame stays half as solid as the triangle. Null keeps the game's colour.
+const ALERT = { icon: [255, 255, 255, 1], ground: [255, 50, 51, 1] } as const;
+export function repaintAlert(data: Pixels, icon: Rgba | null, ground: Rgba | null): void {
+    const above: Rgba = icon ?? ALERT.icon;
+    const below: Rgba = ground ?? ALERT.ground;
+    for (let i = 0; i < data.length; i += 4) {
+        const solid = data[i + 3] ?? 0;
+        const [red, green, blue] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
+        const covers = solid < 250 ? 0 : 1 - Math.min(1, (Math.max(red, green, blue) - Math.min(red, green, blue)) / (ALERT.ground[0] - ALERT.ground[1]));
+        const top = covers * above[3];
+        const low = below[3] * (1 - top);
+        const all = top + low;
+        for (const c of [0, 1, 2] as const) data[i + c] = all === 0 ? 0 : (above[c] * top + below[c] * low) / all;
+        data[i + 3] = solid * all;
+    }
+}
+
 // A sign of a side: flat in the game's blue or red, with white, dark or nothing on it. What it has of that colour becomes the player's, so
 // white and grey stay as they are and dark stays dark, unless it could not be seen on his colour (redrawn). A picture is of the side it has
 // most of; null for a side keeps the game's colour.
@@ -298,15 +316,19 @@ export interface HudPictures {
     readonly sheet: (held: HudHeld) => HudHeld;
     readonly picture: (name: HudPartName, part: Part, held: HudHeld) => HudHeld;
     // The ground of a button of the row or of a part of the score: `put` is the game's own step that makes it ready to be drawn, `game` what it made of its own.
-    readonly ground: <T>(type: unknown, game: T, held: HudHeld, put: (held: HudHeld) => T) => T;
+    readonly ground: <T extends object>(type: unknown, game: T, held: HudHeld, put: (held: HudHeld) => T) => T;
     // An effect's picture and the kill log's sheet of signs, which the game draws on their own: `game` is one as the game loaded it, `open` and
     // `make` its own steps to the holder in it and back. `map` says where each sign is, a line for each, and `names` which are the weapons'.
-    readonly effect: <T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
-    readonly marks: <T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, map: string, names: readonly string[]) => T;
+    readonly effect: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
+    readonly marks: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, map: string, names: readonly string[]) => T;
     // One of the three lock marks, in the same way.
-    readonly lock: <T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
+    readonly lock: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
+    // One of the two pictures of the self-destruct stripes: a stripe, or else the shade behind them.
+    readonly destroy: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, isStripe: boolean) => T;
+    // One of the signs of the target warning, which the game's server sends for each battle.
+    readonly alert: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
     // One of all the battle screen's pictures, by the game's name of it: a sign of a side in the player's colour of that side.
-    readonly team: <T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, name: unknown) => T;
+    readonly team: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, name: unknown) => T;
 }
 
 // The signs of a side, by the game's names: those of the battle screen's pictures ("ctfBlueBase", "hudBattleScoreCPRedA"), and those on the
@@ -314,7 +336,7 @@ export interface HudPictures {
 const SIDE_PICTURE = /Blue|Red(?![a-z])/;
 const SIDE_MARK = /^(?:blue|red)[-_]/;
 
-export const colourOf = (choices: HudChoices, name: HudSavedName, part: Part | 'mark' | 'target'): Rgba | null => {
+export const colourOf = (choices: HudChoices, name: HudSavedName, part: Part | 'mark' | 'target' | 'stripes' | 'glow'): Rgba | null => {
     const { off, colours } = choices.get(name) ?? {};
     const colour = off === true ? undefined : colours?.[part];
     return colour === undefined ? null : rgbaOf(colour);
@@ -322,8 +344,9 @@ export const colourOf = (choices: HudChoices, name: HudSavedName, part: Part | '
 
 // `image`: the holder's field with the picture itself.
 export function hudPictures(image: string, choices: HudChoices, warn: (line: string) => void): HudPictures {
-    // one copy for each of the game's pictures: it keeps those it has drawn, and its canvas for them has an end
-    const made = new Map<HudHeld, Map<string, HudHeld>>();
+    // one copy for each of the game's pictures: it keeps those it has drawn, and its canvas for them has an end (a copy goes when the game
+    // lets its picture go: those of the target warning come from its server)
+    const made = new WeakMap<HudHeld, Map<string, HudHeld>>();
     const sideOwn = (side: HudSide): Rgba | null => {
         const colour = sideColour(choices, side);
         return colour === null ? null : rgbaOf(colour);
@@ -361,8 +384,8 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
     }
 
     // what the game loaded, and ours of it: it is loaded once for the page, so it is painted once too
-    const loaded = new Map<unknown, unknown>();
-    function reload<T>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, what: string, paint: Parameters<typeof copy>[2]): T {
+    const loaded = new WeakMap<object, unknown>();
+    function reload<T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, what: string, paint: Parameters<typeof copy>[2]): T {
         const before = loaded.get(game);
         if (before !== undefined) return before as T;
         let ours = game;
@@ -438,6 +461,17 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
             const colour = colourOf(choices, 'lock', 'target');
             return colour === null ? game : reload(game, open, make, 'the lock mark', whole((data) => repaintLock(data, colour)));
         },
+        // (the shade is as solid as its colour says, a stripe keeps how it fades)
+        destroy: (game, open, make, isStripe) => {
+            const colour = colourOf(choices, 'destroy', isStripe ? 'stripes' : 'glow');
+            const what = isStripe ? 'the self-destruct stripes' : 'the shade of the self-destruct stripes';
+            return colour === null ? game : reload(game, open, make, what, (on, w, h) => flat(on, w, h, colour, !isStripe));
+        },
+        alert: (game, open, make) => {
+            const [icon, ground] = [colourOf(choices, 'alert', 'icon'), colourOf(choices, 'alert', 'ground')];
+            if (icon === null && ground === null) return game;
+            return reload(game, open, make, 'the target warning', whole((data) => repaintAlert(data, icon, ground)));
+        },
         marks: (game, open, make, map, names) => {
             const colour = colourOf(choices, 'log', 'mark');
             if (colour === null && !hasSides) return game;
@@ -491,7 +525,7 @@ export function findHudSteps(code: string): { readonly held: string; readonly ma
 }
 
 // A loaded picture of the game's own, given to one of our calls with both steps.
-export const handOver = (call: 'effect' | 'marks' | 'team' | 'lock', game: string, { held, make }: { readonly held: string; readonly make: string }, more = ''): string =>
+export const handOver = (call: 'effect' | 'marks' | 'team' | 'lock' | 'destroy' | 'alert', game: string, { held, make }: { readonly held: string; readonly make: string }, more = ''): string =>
     `${HOOK}.${call}(${game},function(t){return t.${held}()},function(t){return ${make}(t)}${more})`;
 
 // The row's buttons: the sheet, the two devices' icons and the ground of three of them. The edits, or null: with nothing to paint, or (with
