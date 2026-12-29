@@ -1,5 +1,6 @@
 // Every text of the battle screen editor's page (build-plan 52b), English only until 52g but for the lock marks' turrets: read by hud_editor.ts and hud_editor_card.ts.
 import type { HudPartName, HudPoint, HudSide, HudSignName } from '../../hud_choices';
+import type { HudLookName } from './hud_editor_looks';
 import type { HudGroupName, HudRowName, HudTabName } from './hud_editor_sums';
 
 const ROW = 'In battle this row closes up when you do not have one of these buttons. A button you moved stays where you put it.';
@@ -33,6 +34,30 @@ export const TEXT = {
     restart: 'Restart now',
     close: 'Close',
     drop: 'Close without saving',
+
+    // the box of the looks: the four ready-made ones, and three places for his own
+    looks: {
+        open: 'Looks',
+        ready: 'Ready-made looks',
+        own: 'My looks',
+        note: 'A click shows a look on the photo, and Undo takes it back. In battle you see it after Save. A ready-made look keeps your team colours, one of yours brings its own.',
+        names: { clean: 'Clean', close: 'Close to the tank', big: 'Big', neon: 'Neon' } satisfies Readonly<Record<HudLookName, string>>,
+        lines: {
+            clean: 'No rank, name, XP, top right buttons or key signs: their keys go on working. The radar stands in the corner. Radar, kill log, FPS and ping are a little see-through.',
+            close: 'The buttons and the overdrive stand on both sides of your two bars. A button you do not have leaves an empty place.',
+            big: 'Buttons, overdrive and radar 140%, your two bars 130%. A button you do not have leaves an empty place. With the game’s own interface size near its biggest, some parts touch.',
+            neon: "Pink and violet, in the game's own places. The pictures of the supplies and the warnings keep their colours.",
+        } satisfies Readonly<Record<HudLookName, string>>,
+        mine: 'My look',
+        empty: 'empty',
+        save: 'Save here',
+        again: 'Overwrite',
+        away: 'Remove',
+        overwrite: 'Overwrite?',
+        remove: 'Remove?',
+        yes: 'Yes',
+        no: 'No',
+    },
 
     // the box of the two team colours
     sides: { allies: 'Allies', enemies: 'Enemies' } satisfies Readonly<Record<HudSide, string>>,

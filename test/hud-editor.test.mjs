@@ -8,7 +8,7 @@ import { ROOT } from './page.mjs';
 let hud;
 
 before(async () => {
-    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { hudParts } from './src/hud_parts'; export { HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
+    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { HUD_LOOKS, HUD_LOOK_NAMES, withLook } from './src/modules/screens/hud_editor_looks'; export { GAME_COLOURS } from './src/modules/screens/hud_editor_drawings'; export { readHudChoices, rgbaOf, writeHudChoices } from './src/hud_choices'; export { hudParts } from './src/hud_parts'; export { HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 });
@@ -772,4 +772,90 @@ test('a sign goes on every button of the row that has it, and one that grows ove
     assert.deepEqual([ys(grown).size, [...ys(low)][0] - [...ys(grown)][0]], [1, 20]);
     // with room for it nothing moves
     assert.equal([...hud.withSign(EMPTY, LEFT, 'key', { size: 200 }, FULL_HD).choices.values()].some(({ place }) => place !== undefined), false);
+});
+
+// ---- the ready-made looks (52g) ----
+
+// the window as it is in the game: its interface pixel grows with the window, times the interface size slider (0.75 to 1.5)
+const REAL = STAGES.map((stage) => ({ ...stage, unit: (Math.min((stage.h * 1600) / 1080, stage.w) / 1600) * stage.unit, slider: stage.unit }));
+const lookBoxes = (choices, stage) =>
+    new Map(
+        hud.HUD_PART_NAMES.filter((name) => choices.get(name)?.off !== true).map((name) => {
+            const on = stageFor(name, stage);
+            return [name, hud.seenBoxOf(shape(name, on, choices), hud.placeOf(choices, name, on), on)];
+        }),
+    );
+
+test('each ready-made look comes back whole from the saved text, and the battle draws its parts where the page shows them', () => {
+    assert.deepEqual(hud.HUD_LOOK_NAMES, ['clean', 'close', 'big', 'neon']);
+    for (const name of hud.HUD_LOOK_NAMES) {
+        const look = hud.HUD_LOOKS[name];
+        assert.deepEqual([...hud.readHudChoices(hud.writeHudChoices(null, look))].sort(), [...look].sort(), name);
+        for (const [part, { place }] of look) {
+            if (place === undefined) continue;
+            for (const stage of REAL) assert.deepEqual(round(hud.boxOf(shape(part, stage, look), hud.placeOf(look, part, stage), stage)), engineBox(part, place, stage), `${name}, ${part}`);
+        }
+    }
+});
+
+test('no part of a ready-made look leaves the window or lies on another one', () => {
+    // (what stands behind all others, what stands on an enemy, and Magnum's, whose box is mostly empty)
+    const free = new Set(['destroy', 'lock', 'magnum']);
+    const crossed = (boxes) => {
+        const names = [...boxes.keys()].filter((name) => !free.has(name));
+        return names.flatMap((a, i) => names.slice(i + 1).filter((b) => hud.overlap(boxes.get(a), boxes.get(b))).map((b) => `${a} on ${b}`));
+    };
+    const bad = [];
+    for (const name of hud.HUD_LOOK_NAMES) {
+        for (const stage of REAL) {
+            const boxes = lookBoxes(hud.HUD_LOOKS[name], stage);
+            const where = `${name}, ${stage.w} by ${stage.h}, slider ${stage.slider}`;
+            for (const [part, { x, y, w, h }] of boxes) if (hud.HUD_LOOKS[name].get(part)?.place !== undefined && (x < 0 || y < 0 || x + w > stage.w + 0.01 || y + h > stage.h + 0.01)) bad.push(`${where}: ${part} is out`);
+            // (what lies on another in the game's own screen is no doing of the look)
+            const before = new Set(crossed(lookBoxes(EMPTY.choices, stage)));
+            // (Big at the end of the game's slider: all is 1.5 as big already, and 140% of that has no room. Its line on the page says so)
+            if (name === 'big' && stage.slider === 1.5) continue;
+            for (const pair of crossed(boxes)) if (!before.has(pair)) bad.push(`${where}: ${pair}`);
+        }
+    }
+    assert.deepEqual(bad, []);
+});
+
+test('Neon colours every part that has a colour but the warnings, and what is written or drawn on it can be read', () => {
+    const { neon } = hud.HUD_LOOKS;
+    const plain = hud.HUD_PART_NAMES.filter((name) => hud.HUD_PARTS[name].colours.length > 0 && !neon.has(name));
+    assert.deepEqual(plain, ['destroy', 'alert']);
+    assert.equal(neon.get('effects').colours.harm, undefined);
+    assert.ok([...neon.values()].every((choice) => Object.keys(choice).join() === 'colours'), 'it moves or hides something');
+    // how far apart two colours are to the eye, 1 to 21; a see-through ground lies over snow, the lightest there is
+    const light = (rgb) => rgb.map((n) => (n / 255 <= 0.04045 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4)).reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
+    const seen = (colour) => {
+        const [r, g, b, solid] = hud.rgbaOf(colour);
+        return [r, g, b].map((n) => n * solid + 255 * (1 - solid));
+    };
+    const apart = (a, b) => {
+        const [low, high] = [a, b].map((colour) => light(seen(colour))).sort((one, other) => one - other);
+        return (high + 0.05) / (low + 0.05);
+    };
+    const ON = { letter: 'key', icon: 'ground', text: 'ground', percent: 'ground', fill: 'rest', angle: 'rest', power: 'rest', target: 'rest', ring: 'rest', wait: 'ground' };
+    const bad = [];
+    for (const [name, { colours }] of neon) {
+        const all = { ...hud.GAME_COLOURS[name], ...colours };
+        for (const [front, back] of Object.entries(ON)) {
+            // (a colour the look leaves to the game is the game's own matter; the XP bar's rest is its fill again, only fainter, as in the game)
+            if (colours[front] === undefined || all[back] === undefined || name === 'xpBar') continue;
+            const by = apart(all[front], all[back]);
+            if (by < (front === 'letter' ? 4.5 : 3)) bad.push(`${name}: ${front} on ${back}, ${by.toFixed(1)}`);
+        }
+    }
+    assert.deepEqual(bad, []);
+});
+
+test('a ready-made look puts all else back to the game and leaves the team colours', () => {
+    const before = { choices: hud.readHudChoices(JSON.stringify({ v: 1, parts: { mine: { off: true }, radar: { solid: 20, place: { at: 'right', x: 0, y: 0, size: 60 } }, teams: { colours: { allies: '#40e0d0' } } } })), others: true };
+    const next = hud.withLook(before, 'clean');
+    assert.deepEqual([next.choices.get('mine').off, next.choices.get('radar'), next.choices.get('teams')], [undefined, { solid: 75, place: { at: 'top-left', x: 24, y: 24, size: 100 } }, { colours: { allies: '#40e0d0' } }]);
+    assert.equal(next.others, true);
+    assert.equal(hud.HUD_LOOKS.clean.has('teams'), false, 'the look itself was changed');
+    assert.deepEqual([...hud.withLook(EMPTY, 'neon').choices.keys()].sort(), [...hud.HUD_LOOKS.neon.keys()].sort());
 });

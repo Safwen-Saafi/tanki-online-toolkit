@@ -1815,3 +1815,140 @@ test('a part that is dragged lines up with no part that only the game places', (
     assert.deepEqual(spot('radar'), [224, 57, 150, 150]);
     assert.deepEqual(failures, []);
 });
+
+// ---- the looks (52g) ----
+const looksBox = () => veil().querySelector('.kasp-hud-looks');
+const lookOf = (words) => all(looksBox(), '.kasp-hud-look').find((one) => one.children[1].textContent === words);
+const wornNow = () => all(looksBox(), '.kasp-hud-look').filter((one) => one.attributes.get('aria-pressed') === 'true').map((one) => one.children[1].textContent);
+const ownPlace = (place) => all(looksBox(), '.kasp-hud-own')[place];
+const ownButtons = (place) => all(ownPlace(place), '.kasp-hud-small').map((one) => one.textContent);
+const ownPress = (place, words) => press(all(ownPlace(place), '.kasp-hud-small').find((one) => one.textContent === words));
+
+test('Looks opens on the tab with everything, one click puts a look on the photo, and one Undo takes it back', () => {
+    press(icon());
+    press(tab('Buttons'));
+    drag(part('mine'), 0, -100, { altKey: true });
+    const before = spot('mine');
+    press(bar('Looks'));
+    assert.deepEqual([openTabs(), looksBox().hidden, card().hidden, bar('Looks').attributes.get('aria-expanded')], [['Everything'], false, true, 'true']);
+    assert.deepEqual(all(looksBox(), '.kasp-hud-look').map((one) => one.children[1].textContent), ['Clean', 'Close to the tank', 'Big', 'Neon', 'My look 1 · empty', 'My look 2 · empty', 'My look 3 · empty']);
+    assert.deepEqual(wornNow(), []);
+    press(lookOf('Clean'));
+    assert.deepEqual([part('rank').hidden, spot('radar').slice(0, 2), spot('mine'), wornNow(), looksBox().hidden], [true, [24, 24], [1756, 978, 44, 44], ['Clean'], false]);
+    press(lookOf('Big'));
+    assert.deepEqual([part('rank').hidden, spot('radar')[2], wornNow()], [false, 210, ['Big']]);
+    // the same one again is no change
+    press(lookOf('Big'));
+    press(bar('Undo'));
+    assert.deepEqual([wornNow(), looksBox().hidden], [['Clean'], false]);
+    press(bar('Undo'));
+    assert.deepEqual([spot('mine'), wornNow(), part('rank').hidden], [before, [], false]);
+    assert.equal(store.has('kasp_hud'), false, 'it was saved before Save');
+    press(bar('Redo'));
+    press(bar('Save'));
+    assert.deepEqual([JSON.parse(store.get('kasp_hud')).parts.rank, looksBox().hidden], [{ off: true }, true]);
+    assert.deepEqual(failures, []);
+});
+
+test('the looks, the list and the tabs open one at a time; Esc and a press on the photo close the looks first', () => {
+    press(icon());
+    press(bar('List of parts'));
+    press(bar('Looks'));
+    assert.deepEqual([veil().querySelector('.kasp-hud-list').hidden, looksBox().hidden], [true, false]);
+    press(bar('List of parts'));
+    assert.deepEqual([veil().querySelector('.kasp-hud-list').hidden, looksBox().hidden], [false, true]);
+    press(bar('Looks'));
+    key('Escape');
+    assert.deepEqual([veil() !== null, looksBox().hidden], [true, true]);
+    press(bar('Looks'));
+    drag(part('radar'), 0, 0);
+    assert.equal(looksBox().hidden, true);
+    press(bar('Looks'));
+    press(tab('Team colours'));
+    assert.deepEqual([looksBox().hidden, veil().querySelector('.kasp-hud-teams').hidden], [true, false]);
+    press(bar('Looks'));
+    assert.deepEqual([looksBox().hidden, veil().querySelector('.kasp-hud-teams').hidden, openTabs()], [false, true, ['Everything']]);
+    press(bar('Looks'));
+    assert.equal(looksBox().hidden, true);
+    assert.deepEqual(failures, []);
+});
+
+test("a ready-made look keeps the team colours, one of the player's own brings its own back", () => {
+    store.set('kasp_hud', JSON.stringify({ v: 1, parts: { teams: { colours: { allies: '#40e0d0' } } } }));
+    press(icon());
+    const allies = () => veil().querySelector('.kasp-hud-field').style['--kasp-hud-allies'];
+    press(bar('Looks'));
+    press(lookOf('Neon'));
+    assert.deepEqual([allies(), part('health').style['--kasp-hud-fill'], wornNow()], ['#40e0d0', '#ff4fd8', ['Neon']]);
+    // the small pictures have them too
+    ownPress(1, 'Save here');
+    assert.deepEqual(wornNow(), ['Neon', 'My look 2']);
+    assert.ok(all(lookOf('My look 2'), 'i').some((one) => one.style.background === '#40e0d0'));
+    press(bar('Reset all'));
+    assert.deepEqual([allies(), wornNow()], ['#33bbff', []]);
+    press(lookOf('My look 2'));
+    assert.deepEqual([allies(), part('health').style['--kasp-hud-fill'], wornNow()], ['#40e0d0', '#ff4fd8', ['Neon', 'My look 2']]);
+    press(bar('Undo'));
+    assert.equal(allies(), '#33bbff');
+    assert.deepEqual(failures, []);
+});
+
+test("the player's three places: kept at once, asked once before one is lost, and Reset all, Save and Close leave them", () => {
+    press(icon());
+    press(bar('Looks'));
+    // the game's own screen is nothing to keep
+    const saver = (place) => all(ownPlace(place), '.kasp-hud-small')[0];
+    assert.deepEqual([ownButtons(0), saver(0).disabled, lookOf('My look 1 · empty').disabled], [['Save here'], true, true]);
+    press(lookOf('Clean'));
+    assert.equal(saver(0).disabled, false);
+    ownPress(0, 'Save here');
+    const clean = store.get('kasp_hudlook_1');
+    assert.equal(JSON.parse(clean).parts.rank.off, true);
+    assert.deepEqual([ownButtons(0), store.has('kasp_hud'), store.has('kasp_hudlook_2')], [['Overwrite', 'Remove'], false, false]);
+    press(lookOf('Big'));
+    ownPress(0, 'Overwrite');
+    assert.deepEqual([ownButtons(0), store.get('kasp_hudlook_1')], [['Yes', 'No'], clean]);
+    ownPress(0, 'No');
+    assert.deepEqual([ownButtons(0), store.get('kasp_hudlook_1')], [['Overwrite', 'Remove'], clean]);
+    ownPress(0, 'Overwrite');
+    ownPress(0, 'Yes');
+    assert.equal(JSON.parse(store.get('kasp_hudlook_1')).parts.radar.place.size, 140);
+    assert.deepEqual(wornNow(), ['Big', 'My look 1']);
+    press(bar('Reset all'));
+    assert.equal(all(ownPlace(0), '.kasp-hud-small')[0].disabled, true);
+    press(bar('Save'));
+    press(closeButton());
+    assert.ok(store.has('kasp_hudlook_1'));
+    press(icon());
+    press(bar('Looks'));
+    press(lookOf('My look 1'));
+    assert.equal(spot('radar')[2], 210);
+    ownPress(0, 'Remove');
+    ownPress(0, 'No');
+    assert.ok(store.has('kasp_hudlook_1'));
+    ownPress(0, 'Remove');
+    ownPress(0, 'Yes');
+    assert.deepEqual([store.has('kasp_hudlook_1'), ownButtons(0), lookOf('My look 1 · empty').disabled], [false, ['Save here'], true]);
+    // what is on the photo stays there
+    assert.equal(spot('radar')[2], 210);
+    assert.deepEqual(failures, []);
+});
+
+test('a look a hand has broken is an empty place, and a browser that refuses to keep one says so', () => {
+    store.set('kasp_hudlook_1', '{ no');
+    store.set('kasp_hudlook_2', JSON.stringify({ v: 1, parts: { radar: { place: { at: 'nowhere', x: 0, y: 0, size: 100 } } } }));
+    store.set('kasp_hudlook_3', JSON.stringify({ v: 1, parts: { mine: { off: true, solid: 900 } } }));
+    press(icon());
+    press(bar('Looks'));
+    assert.deepEqual([0, 1, 2].map((place) => ownButtons(place).length), [1, 1, 2]);
+    press(lookOf('My look 3'));
+    assert.deepEqual([part('mine').hidden, part('mine').style.opacity], [true, '1']);
+    full = true;
+    ownPress(0, 'Save here');
+    full = false;
+    assert.match(veil().querySelector('.kasp-hud-said').children[0].textContent, /did not let us save/);
+    assert.deepEqual([store.get('kasp_hudlook_1'), ownButtons(0), looksBox().hidden], ['{ no', ['Save here'], false]);
+    ownPress(0, 'Save here');
+    assert.deepEqual(JSON.parse(store.get('kasp_hudlook_1')).parts, { mine: { off: true } });
+    assert.deepEqual(failures, []);
+});

@@ -42,4 +42,5 @@ import './modules/screens/hud_editor_drawings';
 import './modules/screens/hud_editor_designs';
 import './modules/screens/hud_editor_card';
 import './modules/screens/hud_editor_teams';
+import './modules/screens/hud_editor_looks';
 import './modules/screens/hud_editor';

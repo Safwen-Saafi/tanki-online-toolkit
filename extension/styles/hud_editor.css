@@ -350,6 +350,102 @@ html[data-kasp-hud-editor] #modal-root {
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7zM4 20L20 4'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
 }
 
+/* ---------- the looks: the four ready-made ones, then the player's own three ---------- */
+.kasp-hud-top > .kasp-hud-looks {
+    flex-shrink: 1;
+    box-sizing: border-box;
+    min-height: 0;
+    max-width: calc(100% - 1.6em);
+    padding: 1.1em;
+    background: var(--kasp-lu-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+}
+
+.kasp-hud-looks h4 {
+    margin: 0 0 0.7em;
+    color: var(--kasp-lu-muted);
+    font: normal 0.85em BaseFontBold, FallbackFontBold, sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.kasp-hud-shelf {
+    display: flex;
+    gap: 0.8em;
+    margin-bottom: 1.1em;
+}
+
+.kasp-hud-look {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    width: 15em;
+    padding: 0.7em;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 0.8em;
+    background: var(--kasp-lu-cell);
+    font: inherit;
+    text-align: left;
+}
+
+.kasp-hud-look:hover {
+    border-color: var(--kasp-lu-edge-hover);
+    background: var(--kasp-lu-cell-hover);
+}
+
+.kasp-hud-look:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.kasp-hud-look[aria-pressed="true"] {
+    border-color: var(--kasp-hud-green);
+}
+
+.kasp-hud-look b {
+    font: normal 1.05em BaseFontMedium, FallbackFontMedium, sans-serif;
+}
+
+.kasp-hud-look span:not(.kasp-hud-mini) {
+    color: var(--kasp-lu-muted);
+    font-size: 0.85em;
+    line-height: 1.4;
+}
+
+/* the battle screen, small: a dot for each part */
+.kasp-hud-mini {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.4em;
+    background: rgb(0 0 0 / 0.4);
+}
+
+.kasp-hud-mini i {
+    position: absolute;
+    min-height: 2px;
+    border-radius: 1px;
+    background: #fff;
+}
+
+.kasp-hud-own {
+    display: grid;
+    align-content: start;
+    gap: 0.5em;
+}
+
+.kasp-hud-own .kasp-hud-tier {
+    justify-content: flex-start;
+    min-height: 2.6em;
+}
+
+.kasp-hud-looks p {
+    margin: 0;
+    color: var(--kasp-lu-muted);
+    line-height: 1.45;
+}
+
 /* ---------- the two team colours, in their tab ---------- */
 .kasp-hud-teams {
     display: grid;

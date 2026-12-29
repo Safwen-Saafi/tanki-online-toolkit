@@ -1,0 +1,216 @@
+// The ready-made looks of the battle screen and the player's own three (build-plan 52g), in a box under the bar of the editor's page
+// (hud_editor.ts). A look is only what it does to the parts, in the saved shape (src/hud_choices.ts): it is not saved by its name. Its places
+// hang on the points of the screen, so it fits every window. A click puts one on the photo; the battle has it after Save.
+// - A ready-made one first puts every part back to the game's, so it always gives the same screen, and leaves the team colours as they are.
+// - One of the player's own is the whole screen as it was when he kept it, his team colours too. It is kept at once under a key of its own;
+//   Reset all never touches it. Overwrite and Remove ask once, in the place itself, as the battle tab editor's own presets do.
+import { element } from '../../dom';
+import { HUD_SIDES, isOnPage, readHudChoices, sideColour, writeHudChoices } from '../../hud_choices';
+import type { HudChoice, HudChoices, HudPartName, HudPoint, HudSavedName, HudSide } from '../../hud_choices';
+import type { KaspBox } from '../core/box';
+import { hudButton } from './hud_editor_card';
+import { HUD_GROUPS, HUD_ROWS, boxOf, placeOf, sameDraft, shapeOf } from './hud_editor_sums';
+import type { HudDraft, HudGroupName } from './hud_editor_sums';
+import { TEXT } from './hud_editor_texts';
+
+type Part = readonly [name: HudPartName, choice: HudChoice];
+
+// what is said of a part more than once goes together
+function look(...parts: readonly Part[]): HudChoices {
+    const choices = new Map<HudSavedName, HudChoice>();
+    for (const [name, choice] of parts) choices.set(name, { ...choices.get(name), ...choice });
+    return choices;
+}
+const each = (names: readonly HudPartName[], choice: HudChoice): readonly Part[] => names.map((name) => [name, choice]);
+const put = (name: HudPartName, at: HudPoint, x: number, y: number, size = 100): Part => [name, { place: { at, x, y, size } }];
+// buttons beside one another: the first one's x, and how far it is from one to the next
+const row = (names: readonly HudPartName[], at: HudPoint, x: number, step: number, size = 100): readonly Part[] =>
+    names.map((name, i) => put(name, at, x + i * step, -58, size));
+
+// A row that was moved closes up no more when the player has not all of its buttons, so the two that many lack stand at its outer end.
+const FROM_LEFT = ['emoji', 'nuclear', 'grenade', 'turret', 'hull'] as const satisfies readonly HudPartName[];
+const FROM_RIGHT = ['grenade', 'turret', 'hull', 'nuclear', 'emoji'] as const satisfies readonly HudPartName[];
+
+const [PINK, VIOLET, PALE, SOFT, NIGHT] = ['#ff4fd8', '#8a5cff', '#ffb8f1', '#cbb8ff', '#2b1052'];
+// (dark enough for the light signs also over snow, and what is still empty of a ring for its pink)
+const GLASS = `${NIGHT}b3`;
+const REST = `${NIGHT}d9`;
+const KEY = { key: PINK, letter: '#1a0b33' };
+const SCREEN_BUTTON = { text: PALE, icon: PALE, ground: GLASS };
+
+export const HUD_LOOKS = {
+    clean: look(
+        ...each([...HUD_ROWS.you, ...HUD_ROWS.screen], { off: true }),
+        ...each(['radar', 'log', ...HUD_ROWS.rates], { solid: 75 }),
+        ...each([...HUD_ROWS.supplies, 'grenade', 'emoji', 'overdrive'], { signs: { key: { off: true } } }),
+        put('radar', 'top-left', 24, 24),
+    ),
+    // (x is from the window's middle to the part's own: the two bars reach 151 from it)
+    close: look(...row(FROM_LEFT, 'bottom', -492, 50), put('overdrive', 'bottom', -214, -40), ...row(HUD_ROWS.supplies, 'bottom', 192, 50)),
+    big: look(
+        put('overdrive', 'bottom-left', 26, -40, 140),
+        ...row(FROM_RIGHT, 'bottom-left', 160, 70, 140),
+        ...row(HUD_ROWS.supplies, 'bottom-right', -376, 70, 140),
+        // (over the key signs of the supplies)
+        put('fund', 'bottom-right', -26, -176),
+        put('radar', 'top-left', 24, 100, 140),
+        put('reload', 'bottom', 0, -59, 130),
+        put('health', 'bottom', 0, -72, 130),
+        put('effects', 'bottom', 0, -87),
+    ),
+    // The supplies' pictures keep their colours: they tell one from another in a fight. What warns the player does too: a harmful effect, the
+    // target warning, the self-destruct.
+    neon: look(
+        ...each(HUD_ROWS.supplies, { colours: { ...KEY, count: PALE, wait: SOFT, ground: GLASS } }),
+        ['grenade', { colours: { ...KEY, count: PALE, wait: SOFT, icon: PALE, ground: GLASS } }],
+        ['nuclear', { colours: { count: PALE, wait: SOFT, ring: PINK, icon: PALE, ground: GLASS } }],
+        ...each(['turret', 'hull'], { colours: { icon: PALE, ground: GLASS } }),
+        ['emoji', { colours: { ...KEY, wait: SOFT, icon: PALE, ground: GLASS } }],
+        ['overdrive', { colours: { ...KEY, ring: PINK, rest: REST, percent: PALE, ground: GLASS } }],
+        ...each(['scoreBlue', 'barBlue', 'barRed', 'scoreRed', 'chatBox', 'news'], { colours: { ground: GLASS } }),
+        ['clock', { colours: { text: PALE } }],
+        ['health', { colours: { fill: PINK, rest: NIGHT } }],
+        ['reload', { colours: { fill: VIOLET, rest: NIGHT } }],
+        ['effects', { colours: { ring: SOFT, ground: NIGHT } }],
+        ['log', { colours: { mark: PALE } }],
+        ['name', { colours: { text: PALE } }],
+        ['xpBar', { colours: { fill: PINK, rest: `${VIOLET}80` } }],
+        ['xpText', { colours: { text: PALE, next: SOFT, icon: PALE } }],
+        ...each(HUD_ROWS.screen, { colours: SCREEN_BUTTON }),
+        ['chat', { colours: { text: '#ffe3fa', system: PINK } }],
+        ['fund', { colours: { text: PALE, ground: GLASS } }],
+        ['magnum', { colours: { angle: PINK, power: SOFT, rest: REST, text: PALE } }],
+        ['lock', { colours: { target: PINK, ring: SOFT, rest: REST } }],
+    ),
+} as const satisfies Readonly<Record<string, HudChoices>>;
+export type HudLookName = keyof typeof HUD_LOOKS;
+export const HUD_LOOK_NAMES = Object.keys(HUD_LOOKS) as readonly HudLookName[];
+
+export function withLook(draft: HudDraft, name: HudLookName): HudDraft {
+    const choices = new Map<HudSavedName, HudChoice>(HUD_LOOKS[name]);
+    const teams = draft.choices.get('teams');
+    if (teams !== undefined) choices.set('teams', teams);
+    return { ...draft, choices };
+}
+
+// ---- the box ----
+
+// the player's own, each the text that `kasp_hud` would have for it; no key, or nothing good in it, is an empty place
+export const HUD_OWN_LOOKS = ['kasp_hudlook_1', 'kasp_hudlook_2', 'kasp_hudlook_3'] as const;
+
+export interface HudLooks {
+    readonly box: HTMLElement;
+    // draws all of it anew, for the draft as it is
+    readonly fill: () => void;
+    // which of them the photo shows now
+    readonly show: (draft: HudDraft) => void;
+}
+
+// A small picture of a look: a dot for each part where it stands, those that show only now and then left out.
+const DRAWN = (['score', 'radar', 'you', 'rates', 'screen', 'tank', 'left', 'overdrive', 'supplies'] as const satisfies readonly HudGroupName[]).flatMap((group): readonly HudPartName[] => HUD_GROUPS[group]);
+const ON_SIDE: { readonly [P in HudPartName]?: HudSide } = { scoreBlue: 'allies', barBlue: 'allies', barRed: 'enemies', scoreRed: 'enemies' };
+const WINDOW = { w: 1920, h: 1080, unit: 1 } as const;
+function drawn(choices: HudChoices): HTMLElement {
+    const made = element('span', 'kasp-hud-mini');
+    for (const name of DRAWN) {
+        const { off, colours } = choices.get(name) ?? {};
+        if (off === true) continue;
+        const stage = isOnPage(name) ? { ...WINDOW, edge: true as const } : WINDOW;
+        const { x, y, w, h } = boxOf(shapeOf(choices, name, stage), placeOf(choices, name, stage), stage);
+        const one = element('i', '');
+        one.style.left = `${(x / stage.w) * 100}%`;
+        one.style.top = `${(y / stage.h) * 100}%`;
+        one.style.width = `${(w / stage.w) * 100}%`;
+        one.style.height = `${(h / stage.h) * 100}%`;
+        const side = ON_SIDE[name];
+        const colour = side === undefined ? (colours?.['fill'] ?? colours?.['key'] ?? colours?.['icon'] ?? colours?.['text']) : (sideColour(choices, side) ?? HUD_SIDES[side]);
+        if (colour !== undefined) one.style.background = colour;
+        made.append(one);
+    }
+    return made;
+}
+
+// `now`: the draft as it is; `wear` puts another one on the photo; `refused`: the browser did not let us keep one
+export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (next: HudDraft) => void, refused: () => void): HudLooks {
+    const box = element('div', 'kasp-hud-looks kasp-hud-scroll');
+    box.hidden = true;
+    const ready = element('div', 'kasp-hud-shelf');
+    const own = element('div', 'kasp-hud-shelf');
+    box.append(element('h4', '', TEXT.looks.ready), ready, element('h4', '', TEXT.looks.own), own, element('p', '', TEXT.looks.note));
+
+    // By its name or its key: the button that puts a look on, with what the photo would then show, and the one that keeps the photo there.
+    const worn = new Map<string, { readonly made: HTMLElement; readonly next: (from: HudDraft) => HudDraft }>();
+    const keepers = new Map<string, HTMLButtonElement>();
+
+    function wearButton(id: string, choices: HudChoices, words: string, line: string, next: (from: HudDraft) => HudDraft): HTMLButtonElement {
+        const made = hudButton(feature, 'kasp-hud-look', '', () => {
+            const from = now();
+            if (from !== null) wear(next(from));
+        });
+        made.append(drawn(choices), element('b', '', words));
+        if (line !== '') made.append(element('span', '', line));
+        worn.set(id, { made, next });
+        return made;
+    }
+
+    function ownPlace(key: string, words: string): HTMLElement {
+        const made = element('div', 'kasp-hud-own');
+        const small = (label: string, press: () => void): HTMLButtonElement => {
+            const button = hudButton(feature, 'kasp-hud-small', label, press);
+            button.setAttribute('aria-label', `${label}: ${words}`);
+            return button;
+        };
+        const keep = (text: string | null): void => {
+            try {
+                if (text === null) localStorage.removeItem(key);
+                else localStorage.setItem(key, text);
+            } catch {
+                refused();
+            }
+            render(null, true);
+        };
+        const save = (): void => {
+            const from = now();
+            if (from !== null) keep(writeHudChoices(null, from.choices));
+        };
+        // `asking`: the question in the place of the buttons; `back`: after one the keyboard is where it was
+        const render = (asking: 'overwrite' | 'remove' | null, back = false): void => {
+            const choices = readHudChoices(window.__kaspPage?.choice(key) ?? null);
+            const empty = choices.size === 0;
+            const wearIt = wearButton(key, choices, empty ? `${words} · ${TEXT.looks.empty}` : words, '', (from) => ({ ...from, choices }));
+            wearIt.disabled = empty;
+            // (the photo with nothing changed is not an empty place)
+            if (empty) worn.delete(key);
+            const row = element('div', 'kasp-hud-tier');
+            made.replaceChildren(wearIt, row);
+            if (asking !== null) {
+                const yes = small(TEXT.looks.yes, asking === 'overwrite' ? save : () => keep(null));
+                row.append(element('span', '', TEXT.looks[asking]), yes, small(TEXT.looks.no, () => render(null, true)));
+                keepers.delete(key);
+                yes.focus();
+            } else {
+                const keeper = small(empty ? TEXT.looks.save : TEXT.looks.again, empty ? save : () => render('overwrite'));
+                keepers.set(key, keeper);
+                row.append(keeper);
+                if (!empty) row.append(small(TEXT.looks.away, () => render('remove')));
+                if (back) keeper.focus();
+            }
+            const from = now();
+            if (from !== null) show(from);
+        };
+        render(null);
+        return made;
+    }
+
+    function fill(): void {
+        ready.replaceChildren(...HUD_LOOK_NAMES.map((name) => wearButton(name, HUD_LOOKS[name], TEXT.looks.names[name], TEXT.looks.lines[name], (from) => withLook(from, name))));
+        own.replaceChildren(...HUD_OWN_LOOKS.map((key, i) => ownPlace(key, `${TEXT.looks.mine} ${i + 1}`)));
+    }
+    function show(draft: HudDraft): void {
+        if (box.hidden) return;
+        for (const { made, next } of worn.values()) made.setAttribute('aria-pressed', String(sameDraft(draft, next(draft))));
+        // (the game's own screen is no look to keep: Reset all has it)
+        for (const keeper of keepers.values()) keeper.disabled = draft.choices.size === 0;
+    }
+    return { box, fill, show };
+}

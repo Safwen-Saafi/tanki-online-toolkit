@@ -1,12 +1,14 @@
 // The battle screen editor's page (build-plan 52b; the owner's pick, idea B "Real size", 2026-12-28). An icon of ours, last in the
 // lobby's bottom bar, opens a page over the whole window: a photo of a battle with the parts of the battle screen drawn on it exactly
 // where and as big as the battle draws them. A part is dragged, sized by the green corner or the mouse wheel, moved by the arrow keys;
-// a card beside the picked one (hud_editor_card.ts) has the rest. The bar, under the place of the battle messages: the photos, Undo, Redo,
-// Reset all, Save and Close, and under them the tabs. A whole drag, one pull of a slider and one run of the wheel are one Undo each.
+// a card beside the picked one (hud_editor_card.ts) has the rest. The bar, under the place of the battle messages: the photos, Looks, Undo,
+// Redo, Reset all, Save and Close, and under them the tabs. A whole drag, one pull of a slider and one run of the wheel are one Undo each.
 // - A tab for each area of the battle screen (the owner's wish, 2026-12-29: too much on one screen): its parts can be picked, the others are
 //   faint and let the mouse through. "Everything" has all of them, "Team colours" none: it opens the box of the two colours
 //   (hud_editor_teams.ts). The list of parts has those of the open tab, and is where a part that is off is found again. An Undo or a Redo
 //   of something that is in another tab opens that one, so the player sees what it did. Nothing about the tabs is saved.
+// - "Looks" opens the box of the ready-made looks and the player's own three (hud_editor_looks.ts), on the tab with everything: a look
+//   changes all of it. The box stays open while he tries them.
 // - A row of buttons (the supplies, the left ones) can be picked as one: by "Whole row" on the card of one of them, or by the row's title in
 //   the list. The frame is then round all of it and every change goes on all of it, one Undo each. It stays picked as one until another
 //   part or "This one" is clicked. Nothing more is saved for it: each button has its own choice (52c).
@@ -35,6 +37,8 @@ import { HELD, SHOWS_SIDES, hudButton, hudCard, pickedWords } from './hud_editor
 import type { HudCard } from './hud_editor_card';
 import { dressPart, turretChanged } from './hud_editor_designs';
 import { GAME_SIDES, drawPart, drawScene, tint } from './hud_editor_drawings';
+import { hudLooks } from './hud_editor_looks';
+import type { HudLooks } from './hud_editor_looks';
 import { HUD_GROUPS, HUD_TABS, HUD_TAB_NAMES, boxOf, cardSpot, changedIn, hudSteps, interfaceScale, isRow, membersOf, movedPlaces, namesOf, nudgedPlaces, overlap, partsOf, placeOf, pulledPlaces, rowOf, sameDraft, seenBoxOf, seenOf, shapeOf, sizeOf, sizedPlaces, snapped, tabOf, withPart, withPlaces } from './hud_editor_sums';
 import type { HudBox, HudDraft, HudGroupName, HudPick, HudRowName, HudSnap, HudStage, HudTabName } from './hud_editor_sums';
 import { hudTeams } from './hud_editor_teams';
@@ -80,6 +84,8 @@ startBox('hud-editor', (feature) => {
         readonly tools: HTMLElement;
         readonly list: PartList;
         readonly listButton: HTMLButtonElement;
+        readonly looks: HudLooks;
+        readonly looksButton: HTMLButtonElement;
         readonly teams: HudTeams;
         readonly tabs: ReadonlyMap<HudTabName, HTMLButtonElement>;
         readonly undo: HTMLButtonElement;
@@ -232,6 +238,7 @@ startBox('hud-editor', (feature) => {
         down.style.top = `${snap.lineY ?? 0}px`;
         page.list.show(draft);
         page.teams.show(draft);
+        page.looks.show(draft);
         page.undo.disabled = !steps.canUndo();
         page.redo.disabled = !steps.canRedo();
         const { saved, game } = page.stored;
@@ -304,19 +311,33 @@ startBox('hud-editor', (feature) => {
         placeCard();
     }
 
-    // the list of parts under the bar
-    function openList(open: boolean): void {
-        if (page === null) return;
-        page.list.box.hidden = !open;
-        page.listButton.setAttribute('aria-expanded', String(open));
-        if (open) say(null);
+    // The list of parts or the looks, under the bar: one at a time, or none.
+    function openBox(which: 'list' | 'looks' | null): void {
+        if (page === null || draft === null) return;
+        const { list, listButton, looks, looksButton } = page;
+        list.box.hidden = which !== 'list';
+        looks.box.hidden = which !== 'looks';
+        listButton.setAttribute('aria-expanded', String(which === 'list'));
+        looksButton.setAttribute('aria-expanded', String(which === 'looks'));
+        if (which !== null) say(null);
+        if (which === 'looks') {
+            looks.fill();
+            looks.show(draft);
+        }
+    }
+
+    // (a look is for all of the screen: every part shows, and none is picked)
+    function openLooks(): void {
+        picked = null;
+        openTab('all');
+        openBox('looks');
     }
 
     function openTab(next: HudTabName): void {
         if (page === null) return;
         tab = next;
         here = partsOf(tab);
-        openList(false);
+        openBox(null);
         page.list.fill(tab);
         page.listButton.disabled = here.size === 0;
         page.teams.box.hidden = tab !== 'teams';
@@ -352,7 +373,7 @@ startBox('hud-editor', (feature) => {
         holding = null;
         page.stored = readStored();
         draft = page.stored.saved;
-        openList(false);
+        openBox(null);
         say(TEXT.saved);
         draw();
     }
@@ -377,7 +398,7 @@ startBox('hud-editor', (feature) => {
     function onDown(event: PointerEvent): void {
         if (page === null || draft === null || event.button !== 0 || pull !== null) return;
         const name = partAt(event.target);
-        openList(false);
+        openBox(null);
         // a number still being typed on the card is for the part picked until now
         const typing = document.activeElement;
         if (typing instanceof HTMLElement && page.card.box.contains(typing)) typing.blur();
@@ -450,7 +471,7 @@ startBox('hud-editor', (feature) => {
         event.preventDefault();
         if (event.type !== 'keydown' || draft === null || pull !== null) return;
         if (event.key === 'Escape') {
-            if (!page.list.box.hidden) openList(false);
+            if (!page.list.box.hidden || !page.looks.box.hidden) openBox(null);
             else if (sameDraft(draft, page.stored.saved)) leave();
             return;
         }
@@ -589,7 +610,9 @@ startBox('hud-editor', (feature) => {
         const list = partList();
         const small = (words: string, press: () => void): HTMLButtonElement => hudButton(feature, 'kasp-hud-small', words, press);
         const teams = hudTeams(feature, () => draft, change, released);
-        const listButton = small(TEXT.list, () => openList(list.box.hidden));
+        const listButton = small(TEXT.list, () => openBox(list.box.hidden ? 'list' : null));
+        const looks = hudLooks(feature, () => draft, change, () => say(TEXT.refused));
+        const looksButton = small(TEXT.looks.open, () => (looks.box.hidden ? openLooks() : openBox(null)));
         const undoButton = small(TEXT.undo, undo);
         const redoButton = small(TEXT.redo, redo);
         const reset = small(TEXT.reset, () => change(page?.stored.game ?? stored.game));
@@ -598,7 +621,7 @@ startBox('hud-editor', (feature) => {
         const close = small(TEXT.close, leave);
         close.classList.add('kasp-hud-close');
         const bar = element('div', 'kasp-hud-tier');
-        bar.append(photoRow(veil), undoButton, redoButton, reset, saveButton, close);
+        bar.append(photoRow(veil), looksButton, undoButton, redoButton, reset, saveButton, close);
         const tabs = new Map(
             HUD_TAB_NAMES.map((name) => {
                 const made = hudButton(feature, 'kasp-hud-tab', TEXT.tabs[name], () => openTab(name));
@@ -628,7 +651,7 @@ startBox('hud-editor', (feature) => {
         const card = hudCard(feature, change, released, setWhole, () => openTab('teams'), turn);
         // the bar and what opens under it, one under the other
         const top = element('div', 'kasp-hud-top');
-        top.append(tools, said, list.box, teams.box);
+        top.append(tools, said, list.box, looks.box, teams.box);
         veil.append(field, top, card.box);
 
         feature.onElement(field, 'pointerdown', onDown);
@@ -651,7 +674,7 @@ startBox('hud-editor', (feature) => {
                 placeCard();
             })),
         ];
-        page = { veil, field, scene, parts, frame, label, lines, card, tools, list, listButton, teams, tabs, undo: undoButton, redo: redoButton, reset, save: saveButton, close, said, restart, words, stored, removers };
+        page = { veil, field, scene, parts, frame, label, lines, card, tools, list, listButton, looks, looksButton, teams, tabs, undo: undoButton, redo: redoButton, reset, save: saveButton, close, said, restart, words, stored, removers };
         document.body.append(veil);
         root.setAttribute(OPEN, '');
         measure();
