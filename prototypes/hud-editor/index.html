@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Battle HUD editor ideas</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  /* Battle HUD editor ideas (2026-12-28): the icon in the lobby's bar, and three ways to lay the editor's page out. The glass is the
+     battle tab editor's (--kasp-te-*), the maps are the owner's battle photos with the interface painted out. */
+  :root {
+    --window: hsl(205 60% 7%); --shade: hsl(205 60% 5% / .8); --fill: hsl(205 70% 75% / .1); --fill-top: hsl(205 70% 80% / .16);
+    --cell: hsl(205 70% 80% / .07); --cell-hover: hsl(205 70% 85% / .16); --edge: rgb(255 255 255 / .16); --edge-hover: rgb(255 255 255 / .55);
+    --inner: rgb(255 255 255 / .12); --muted: rgb(205 222 245 / .72); --green: #76ff33; --gold: #ffc83d;
+    --glass: linear-gradient(180deg, var(--fill-top), var(--fill) 45%), var(--shade);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05090f; color: #fff; font: 400 16px/1.35 Rubik, system-ui, sans-serif; user-select: none; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  /* the strip of this idea page (not part of the design) */
+  #ideas { position: fixed; inset: 0 0 auto; height: 46px; display: flex; align-items: center; gap: 8px; padding: 0 14px; background: #0b1626; border-bottom: 1px solid rgb(255 255 255 / .15); z-index: 9; font-size: 14px; }
+  #ideas button { padding: 6px 14px; background: rgb(255 255 255 / .08); border: 1px solid rgb(255 255 255 / .3); font-weight: 700; }
+  #ideas button.on { background: var(--green); border-color: var(--green); color: #0b1626; }
+  #ideas span { color: var(--muted); margin-left: 10px; }
+
+  #page { position: absolute; left: 0; top: 46px; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: var(--window); }
+  .glass { border: 2px solid var(--edge); border-radius: 16px; background: var(--glass); box-shadow: inset 0 1px 0 var(--inner), 0 16px 44px rgb(0 0 0 / .45); }
+
+  /* ---------- the lobby: the new icon in the bar ---------- */
+  #lobby { position: absolute; inset: 0; display: none; }
+  [data-view="dock"] #lobby { display: block; }
+  [data-view="dock"] #editor { display: none; }
+  #lobby > img { width: 1920px; height: 1080px; display: block; }
+  #dock { position: absolute; left: 33px; top: 976px; height: 74px; display: flex; gap: 5px; padding: 6px; border: 2px solid var(--edge); border-radius: 18px; background: linear-gradient(180deg, hsl(186 22% 24%), hsl(186 30% 15%) 60%); }
+  #dock > * { position: relative; width: 60px; border: 0; border-radius: 11px; background: none; display: grid; place-items: center; }
+  #dock > *:hover { background: var(--cell-hover); }
+  #dock img, #dock svg { width: 30px; height: 30px; display: block; }
+  #dock .new { background: var(--cell-hover); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .5); }
+  #tip { position: absolute; left: 338px; top: 920px; padding: 9px 16px; border-radius: 10px; font-weight: 700; }
+  #tip::after { content: ''; position: absolute; left: 50px; bottom: -9px; border: 8px solid transparent; border-bottom: 0; border-top-color: rgb(255 255 255 / .5); }
+  #pickicon { position: absolute; left: 520px; top: 872px; padding: 14px 18px 16px; width: 420px; }
+  #pickicon p { margin: 0 0 10px; color: var(--muted); font-size: 15px; }
+  #pickicon div { display: flex; gap: 10px; }
+  #pickicon button { flex: 1; height: 84px; display: grid; place-items: center; background: var(--cell); border: 1px solid var(--edge); border-radius: 12px; }
+  #pickicon button:hover { border-color: var(--edge-hover); }
+  #pickicon button.on { border: 2px solid var(--green); }
+  #pickicon svg { width: 46px; height: 46px; }
+
+  /* ---------- the battle: a photo and the parts over it, 1920 x 1080 ---------- */
+  #editor { position: absolute; inset: 0; }
+  #stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden; background: #111; }
+  #photo { position: absolute; width: 1920px; height: 1080px; }
+  #hud { position: absolute; inset: 0; }
+  .part { position: absolute; transform-origin: 0 0; cursor: move; }
+  .part i { position: absolute; font-style: normal; white-space: nowrap; }
+  .part svg { display: block; flex: none; }
+  .part:hover { outline: 1px dashed rgb(255 255 255 / .8); outline-offset: 5px; }
+  .part.off { filter: grayscale(1); }
+  #frame { position: absolute; border: 2px solid var(--green); border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 1px rgb(0 0 0 / .5); }
+  #frame b { position: absolute; left: -2px; bottom: 100%; margin-bottom: 5px; padding: 3px 9px; border-radius: 6px; background: var(--green); color: #0b1626; font-size: 14px; white-space: nowrap; }
+  #frame.low b { bottom: auto; top: 100%; margin: 5px 0 0; }
+  #handle { position: absolute; right: -9px; bottom: -9px; width: 18px; height: 18px; border-radius: 5px; background: var(--green); border: 2px solid #0b1626; cursor: nwse-resize; pointer-events: auto; }
+  #lineX, #lineY { position: absolute; display: none; background: var(--gold); box-shadow: 0 0 6px var(--gold); pointer-events: none; }
+  #lineX { top: 0; bottom: 0; width: 1px; }
+  #lineY { left: 0; right: 0; height: 1px; }
+
+  /* ---------- pieces the three ideas share ---------- */
+  .small { padding: 9px 14px; border: 1px solid var(--edge); border-radius: 10px; background: var(--cell); font-weight: 500; font-size: 15px; white-space: nowrap; }
+  .small:hover { border-color: var(--edge-hover); background: var(--cell-hover); }
+  .small.on { border-color: var(--green); color: var(--green); }
+  .small:disabled { opacity: .35; pointer-events: none; }
+  .small.save { background: var(--green); border-color: var(--green); color: #0b1626; font-weight: 700; }
+  .map { position: relative; width: 92px; height: 52px; padding: 0; border: 2px solid var(--edge); border-radius: 9px; background-size: cover; background-position: center; overflow: hidden; flex: none; }
+  .map:hover { border-color: var(--edge-hover); }
+  .map.on { border-color: var(--green); }
+  .map span { position: absolute; inset: auto 0 0; font-size: 12px; line-height: 17px; background: rgb(0 0 0 / .6); }
+  h3 { margin: 0; font-size: 21px; font-weight: 700; }
+  h4 { margin: 16px 0 6px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  h4:first-child { margin-top: 0; }
+  .row { flex: none; display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 6px 0 12px; border: 1px solid transparent; border-radius: 9px; cursor: pointer; }
+  .row:hover { background: var(--cell-hover); }
+  .row.on { background: var(--cell-hover); border-color: var(--green); }
+  .row span { flex: 1; white-space: nowrap; }
+  .row em { font-style: normal; font-size: 12px; color: var(--gold); white-space: nowrap; }
+  .row.gone span { opacity: .45; text-decoration: line-through; }
+  .eye { width: 32px; height: 30px; padding: 0; border: 0; background: none; display: grid; place-items: center; opacity: .8; }
+  .eye:hover { opacity: 1; }
+  .scroll { overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .2) transparent; }
+  .values { display: flex; flex-direction: column; gap: 14px; }
+  .who { display: flex; align-items: center; justify-content: space-between; font-size: 20px; }
+  .switch { position: relative; width: 54px; height: 28px; border: 1px solid var(--edge); border-radius: 14px; background: rgb(0 0 0 / .35); }
+  .switch i { position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #9fb0c2; transition: left .15s; }
+  .switch.on { background: rgb(118 255 51 / .3); border-color: var(--green); }
+  .switch.on i { left: 29px; background: var(--green); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .slide { display: grid; grid-template-columns: 48px 1fr 50px; align-items: center; gap: 10px; }
+  .slide input { width: 100%; accent-color: var(--green); }
+  .slide output { text-align: right; color: var(--muted); }
+  .place { display: flex; gap: 16px; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(3, 30px); gap: 4px; padding: 6px; border: 1px solid var(--edge); border-radius: 10px; background: var(--cell); }
+  .grid button { height: 21px; padding: 0; border: 1px solid var(--edge); border-radius: 4px; background: var(--cell); }
+  .grid button:hover { background: var(--green); }
+  .xy { display: grid; gap: 8px; flex: 1; }
+  .xy label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+  .xy input { width: 100%; padding: 7px 9px; border: 1px solid var(--edge); border-radius: 8px; background: rgb(0 0 0 / .3); color: #fff; }
+  .colours { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 12px; }
+  .colours p { grid-column: 1 / -1; margin: 0; color: var(--muted); font-size: 15px; }
+  .colour { display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 15px; }
+  .colour input { width: 34px; height: 30px; padding: 0; border: 1px solid var(--edge-hover); border-radius: 8px; background: none; cursor: pointer; flex: none; }
+  .colour input::-webkit-color-swatch-wrapper { padding: 0; }
+  .colour input::-webkit-color-swatch { border: 0; border-radius: 7px; }
+  .bit { padding: 10px 12px 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--cell); }
+  .bit .who { font-size: 16px; }
+  .bit .sub { display: grid; gap: 8px; margin-top: 8px; }
+  .bit.gone .sub { opacity: .3; pointer-events: none; }
+  .line { display: flex; align-items: center; gap: 8px; }
+  .grow { flex: 1; }
+  #say { position: absolute; left: 50%; top: 500px; transform: translateX(-50%); padding: 16px 26px; font-size: 19px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #say.on { opacity: 1; }
+
+  /* ---------- idea A: the workshop. The battle smaller in the middle, nothing covers it ---------- */
+  .a, .b, .c { display: none; }
+  [data-view="a"] .a, [data-view="b"] .b, [data-view="c"] .c { display: flex; }
+  [data-view="a"] #stage { transform: translate(332px, 88px) scale(.6458); border-radius: 18px; box-shadow: 0 0 0 3px var(--edge); }
+  .a { position: absolute; flex-direction: column; padding: 18px; }
+  .a.top { left: 16px; right: 16px; top: 12px; height: 62px; flex-direction: row; align-items: center; gap: 10px; padding: 0 16px; }
+  .a.left { left: 16px; top: 88px; bottom: 16px; width: 300px; }
+  .a.right { right: 16px; top: 88px; bottom: 16px; width: 316px; }
+  .a.under { left: 332px; top: 802px; width: 1240px; bottom: 16px; gap: 14px; }
+  .a.under .map { width: 224px; height: 126px; }
+  .a.under .map span { font-size: 15px; line-height: 25px; }
+
+  /* ---------- idea B: real size. The whole page is the battle; a card opens beside the part you click ---------- */
+  .b.tools { position: absolute; left: 50%; top: 62px; transform: translateX(-50%); align-items: center; gap: 8px; padding: 10px 14px; }
+  .b.tools .map { width: 70px; height: 40px; }
+  .b.tools .map span { display: none; }
+  #card { position: absolute; width: 330px; padding: 18px; }
+  .drop { position: absolute; left: 50%; top: 142px; transform: translateX(-50%); padding: 16px; }
+  #menu-list { width: 860px; max-height: 620px; display: block; columns: 3; column-gap: 16px; }
+  #menu-list h4 { break-after: avoid; }
+  #menu-list .row { break-inside: avoid; }
+  #menu-presets { display: flex; gap: 8px; }
+  body:not([data-view="b"]) .drop { display: none !important; }
+
+  /* ---------- idea C: real size, one window in the middle, where the battle has no parts ---------- */
+  #middle { position: absolute; left: 540px; top: 160px; width: 840px; height: 720px; flex-direction: column; overflow: hidden; transition: opacity .2s; }
+  #middle .head { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--edge); cursor: move; }
+  #middle .body { flex: 1; display: flex; min-height: 0; }
+  #middle .tabs { width: 178px; padding: 12px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--edge); }
+  .tab { padding: 5px 12px; border: 1px solid transparent; border-radius: 9px; background: none; text-align: left; font-weight: 500; }
+  .tab:hover { background: var(--cell-hover); }
+  .tab.on { background: var(--cell-hover); border-color: var(--green); color: var(--green); }
+  #middle .rows { width: 290px; padding: 12px; border-right: 1px solid var(--edge); }
+  #middle .values { flex: 1; padding: 14px 16px; }
+  #middle .foot { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--edge); }
+  #middle .foot .map { width: 66px; height: 38px; }
+  #middle .foot .map span { display: none; }
+  .moving #middle, .moving #card, .moving .b.tools { opacity: .1; }
+  .maps { display: flex; gap: 8px; }
+</style>
+</head>
+<body data-view="dock">
+<div id="ideas">
+  <button data-view="dock">1. The icon in the bar</button>
+  <button data-view="a">Idea A: Workshop</button>
+  <button data-view="b">Idea B: Real size</button>
+  <button data-view="c">Idea C: Middle window</button>
+  <span>This strip is not part of the design. In A, B and C: drag a part, pull its green corner or use the wheel for its size, arrow keys to move it 1 px.</span>
+</div>
+
+<div id="page">
+  <div id="lobby">
+    <img src="lobby.jpg" alt="">
+    <div id="dock">
+      <span><img src="../../blueprint/reference/lobby-ideas/icons/iconLobbyMenuNews.svg" alt=""></span>
+      <span><img src="../../blueprint/reference/lobby-ideas/icons/iconLobbyMenuChat.svg" alt=""></span>
+      <span><img src="../../blueprint/reference/lobby-ideas/icons/iconLobbyMenuFriends.svg" alt=""></span>
+      <span><svg viewBox="0 0 32 32"><g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M4.600 13.200A11.800 11.800 0 0 1 24.400 7.600"/><path d="M27.4 18.8A11.8 11.8 0 0 1 7.6 24.4"/></g><path fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round" d="M28.6 3.4L20.2 11.8L29.6 13.4ZM3.4 28.6L11.8 20.2L2.4 18.6Z"/><circle cx="16" cy="16" r="4" fill="#fff"/></svg></span>
+      <span><img src="../../blueprint/reference/lobby-ideas/icons/iconLobbyMenuClan.svg" alt=""></span>
+      <button class="new hudicon" data-view="b" title="Battle HUD"><svg viewBox="0 0 32 32" fill="#fff"><path d="M3 2h26a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zm1 4v20h24V6z" fill-rule="evenodd"/><circle cx="9.500" cy="11.500" r="3.500"/><path d="M19 8h7v3h-7zM7 20h3.500v3.500H7zM12 20h3.500v3.500H12zM19 20h7v3.500h-7z"/></svg></button>
+    </div>
+    <div id="tip" class="glass">Battle HUD</div>
+    <div id="pickicon" class="glass">
+      <p>Three icons to pick from. Click one to see it in the bar.</p>
+      <div>
+        <button class="on" data-icon="1" title="A small battle screen"><svg viewBox="0 0 32 32" fill="#fff"><path d="M3 2h26a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zm1 4v20h24V6z" fill-rule="evenodd"/><circle cx="9.500" cy="11.500" r="3.500"/><path d="M19 8h7v3h-7zM7 20h3.500v3.500H7zM12 20h3.500v3.500H12zM19 20h7v3.500h-7z"/></svg></button>
+        <button data-icon="2" title="A part being resized"><svg viewBox="0 0 32 32" fill="#fff"><path d="M0 0h9v9H0zM23 0h9v9h-9zM0 23h9v9H0zM23 23h9v9h-9zM11 2.500h10v4H11zM11 25.500h10v4H11zM2.500 11h4v10h-4zM25.500 11h4v10h-4z"/><circle cx="16" cy="16" r="4.500"/></svg></button>
+        <button data-icon="3" title="A radar and sliders"><svg viewBox="0 0 32 32" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"><circle cx="9" cy="9" r="7"/><path d="M22 4h8M22 13h8M2 23h28M2 30h28"/><circle cx="21" cy="23" r="2.500" fill="#fff"/><circle cx="10" cy="30" r="1.500" fill="#fff"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor">
+    <div id="stage">
+      <img id="photo" src="maps/sunny.jpg" alt="" draggable="false">
+      <div id="hud"></div>
+      <div id="lineX"></div><div id="lineY"></div>
+      <div id="frame"><b></b><i id="handle"></i></div>
+    </div>
+
+    <!-- A -->
+    <div class="a top glass"><h3>Battle HUD</h3><span class="grow"></span>
+      <button class="small" data-do="some">Show now-and-then parts</button><button class="small" data-do="undo">Undo</button><button class="small" data-do="redo">Redo</button><button class="small" data-do="all">Reset all</button><button class="small save" data-do="save">Save</button><button class="small" data-do="close" title="Close">✕</button></div>
+    <div class="a left glass scroll" data-fill="list"></div>
+    <div class="a right glass"><div class="values" data-fill="values"></div></div>
+    <div class="a under glass"><h4>Map</h4><div class="maps" data-fill="thumbs"></div><div class="line"><b>Ready-made</b><div class="maps" data-fill="presets"></div></div></div>
+
+    <!-- B -->
+    <div class="b tools glass"><div class="maps" data-fill="thumbs"></div><button class="small" data-menu="list">All parts</button><button class="small" data-menu="presets">Ready-made</button><button class="small" data-do="undo">Undo</button><button class="small" data-do="redo">Redo</button><button class="small" data-do="all">Reset all</button><button class="small save" data-do="save">Save</button><button class="small" data-do="close" title="Close">✕</button></div>
+    <div id="menu-list" class="drop glass scroll" data-fill="list" hidden></div>
+    <div id="menu-presets" class="drop glass" data-fill="presets" hidden></div>
+    <div id="card" class="b glass"><div class="values grow" data-fill="values"></div></div>
+
+    <!-- C -->
+    <div id="middle" class="c glass">
+      <div class="head"><h3>Battle HUD</h3><span class="grow"></span><div class="maps" data-fill="presets"></div><button class="small" data-do="close" title="Close">✕</button></div>
+      <div class="body"><div class="tabs" data-fill="tabs"></div><div class="rows scroll" data-fill="rows"></div><div class="values scroll" data-fill="values"></div></div>
+      <div class="foot"><div class="maps" data-fill="thumbs"></div><span class="grow"></span><button class="small" data-do="undo">Undo</button><button class="small" data-do="redo">Redo</button><button class="small" data-do="all">Reset all</button><button class="small save" data-do="save">Save</button></div>
+    </div>
+    <div id="say" class="glass"></div>
+  </div>
+</div>
+<script src="hud.js"></script>
+</body>
+</html>

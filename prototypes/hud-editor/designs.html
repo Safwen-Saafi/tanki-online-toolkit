@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lock mark and Magnum designs</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  /* Lock marks and Magnum gauges to pick from (2026-12-29). The shapes are in designs.js, the photos are the owner's battle photos. */
+  :root { --shade: hsl(205 60% 5% / .8); --edge: rgb(255 255 255 / .16); --muted: rgb(205 222 245 / .78); --green: #76ff33; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #071019; color: #fff; font: 400 16px/1.4 Rubik, system-ui, sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  header, footer { position: sticky; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 26px; padding: 12px 28px; background: #0b1826; border: 0 solid var(--edge); }
+  header { top: 0; border-bottom-width: 1px; }
+  footer { bottom: 0; border-top-width: 1px; min-height: 62px; font-size: 18px; }
+  footer b { color: var(--green); font-weight: 700; }
+  .set { display: flex; align-items: center; gap: 8px; }
+  .set > span { color: var(--muted); }
+  .set button { padding: 6px 14px; border: 1px solid var(--edge); border-radius: 8px; background: rgb(255 255 255 / .08); }
+  .set button[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #0b1626; font-weight: 700; }
+  .set label { display: flex; align-items: center; gap: 6px; }
+  input[type="color"] { width: 38px; height: 28px; padding: 0; border: 1px solid var(--edge); border-radius: 6px; background: none; cursor: pointer; }
+  main { max-width: 1880px; margin: 0 auto; padding: 8px 28px 40px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 30px 0 4px; }
+  p { margin: 0 0 16px; max-width: 75ch; color: var(--muted); }
+  .cards { display: grid; gap: 18px; }
+  #locks { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+  #gauges { grid-template-columns: repeat(auto-fill, minmax(480px, 1fr)); }
+  .card { display: block; padding: 0; text-align: left; overflow: hidden; border: 2px solid var(--edge); border-radius: 14px; background: var(--shade); }
+  button.card:hover { border-color: rgb(255 255 255 / .55); }
+  .card[aria-pressed="true"] { border-color: var(--green); box-shadow: 0 0 0 2px var(--green); }
+  .photo { display: block; position: relative; height: 230px; background-size: 1920px 1080px; }
+  #gauges .photo { height: 310px; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .name { display: flex; align-items: center; gap: 12px; padding: 11px 16px; font-weight: 500; font-size: 18px; }
+  .name b { font-weight: 700; color: var(--green); }
+  .name i { margin-left: auto; font: 400 15px/1 Rubik, sans-serif; color: var(--muted); }
+  .card[aria-pressed="true"] .name i { color: var(--green); font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <div class="set" id="photos"><span>Photo</span></div>
+  <div class="set" id="sizes"><span>Lock marks</span></div>
+  <div class="set" id="colours"><span>Colours</span></div>
+  <div class="set"><button id="pause" type="button" aria-pressed="false">Pause</button></div>
+</header>
+<main>
+  <h1>Lock marks</h1>
+  <p>On a real enemy in your photo, in real size at Full HD. A mark you pick can be used for Striker, Gauss and Terminator. The yellow ring that fills up is the game's own.</p>
+  <div class="cards" id="locks"></div>
+  <h1>Magnum: angle and power</h1>
+  <p>Round the middle of the screen, in real size at Full HD. Green is how high the gun points, yellow how strong the shot will be. Each one is made only of numbers the game already uses.</p>
+  <div class="cards" id="gauges"></div>
+</main>
+<footer id="pick" aria-live="polite"></footer>
+<script src="designs.js"></script>
+<script>
+'use strict';
+const { LOCKS, GAUGES, RING, arcOf } = globalThis.HUD_DESIGNS;
+// each photo, and where an enemy tank stands on it
+const PHOTOS = { Day: ['sunny', 914, 164], City: ['city', 1200, 392], Snow: ['snow', 794, 240], Night: ['night', 976, 178] };
+const COLOURS = [['mark', 'Lock mark', '#ff3131'], ['ring', 'Ring', '#ffbc09'], ['angle', 'Angle', '#a2ff6a'], ['power', 'Power', '#ffdd2c'], ['text', 'Numbers', '#ffffff']];
+const REST = 'rgb(0 0 0 / .5)';
+const now = { photo: 'Day', zoom: 1, isStill: matchMedia('(prefers-reduced-motion: reduce)').matches, colour: Object.fromEntries(COLOURS.map(([name, , colour]) => [name, colour])) };
+const byId = (id) => document.getElementById(id);
+const make = (tag, look, words = '') => Object.assign(document.createElement(tag), { className: look, textContent: words });
+
+// ---- the cards ----
+const cards = [];
+const picks = { locks: new Set(), gauges: new Set() };
+function addCard(group, number, name, paint) {
+    const isOwn = number === 0;
+    const card = make(isOwn ? 'div' : 'button', 'card');
+    const photo = make('span', 'photo');
+    const canvas = document.createElement('canvas');
+    const line = make('span', 'name');
+    const said = make('i', '', isOwn ? 'stays as a choice' : 'click to pick');
+    if (!isOwn) {
+        line.append(make('b', '', String(number)));
+        card.type = 'button';
+        card.setAttribute('aria-pressed', 'false');
+        card.addEventListener('click', () => {
+            const picked = picks[group];
+            if (!picked.delete(number)) picked.add(number);
+            card.setAttribute('aria-pressed', String(picked.has(number)));
+            said.textContent = picked.has(number) ? 'picked' : 'click to pick';
+            sayPick();
+        });
+    }
+    line.append(make('span', '', name), said);
+    photo.append(canvas);
+    card.append(photo, line);
+    byId(group).append(card);
+    cards.push({ group, photo, canvas, paint, isSeen: true });
+}
+function sayPick() {
+    const list = (group) => [...picks[group]].sort((a, b) => a - b).join(', ') || 'none yet';
+    byId('pick').replaceChildren('Your pick: lock marks ', make('b', '', list('locks')), ', Magnum ', make('b', '', list('gauges')), '. Tell me these numbers.');
+}
+
+// ---- drawing: the middle of a card is the enemy, or the middle of the screen ----
+function fill(on, shapes, colour) {
+    if (shapes.length === 0) return;
+    on.beginPath();
+    for (const points of shapes) {
+        points.forEach(([x, y], i) => (i === 0 ? on.moveTo(x, y) : on.lineTo(x, y)));
+        on.closePath();
+    }
+    on.fillStyle = colour;
+    on.fill();
+}
+function arc(on, one, progress, colour) {
+    const { full, rest } = arcOf(one, progress);
+    fill(on, rest, REST);
+    fill(on, full, colour);
+}
+// the lock fills in two seconds, holds a moment and starts again
+const locked = (time) => Math.min(1, (time % 2.9) / 2.2);
+const lockMark = ({ shapes }) => (on, time, scale) => {
+    on.save();
+    on.shadowColor = now.colour.mark;
+    on.shadowBlur = 7 * scale;
+    fill(on, shapes, now.colour.mark);
+    on.restore();
+    arc(on, RING, locked(time), now.colour.ring);
+};
+const games = ['striker', 'gauss', 'terminator'].map((name) => Object.assign(new Image(), { src: `lock-${name}.webp` }));
+const gameMarks = (on, time) => games.forEach((picture, i) => {
+    on.save();
+    on.translate((i - 1) * 108, 0);
+    if (picture.complete && picture.naturalWidth > 0) on.drawImage(picture, -50, -50, 100, 100);
+    arc(on, RING, locked(time), now.colour.ring);
+    on.restore();
+});
+const gauge = ({ angle, power, texts }) => (on, time) => {
+    const high = 0.5 + 0.42 * Math.sin(time * 0.8);
+    const strong = Math.min(1, (time % 3) / 2.4);
+    arc(on, angle, high, now.colour.angle);
+    arc(on, power, strong, now.colour.power);
+    on.font = '500 22px Rubik, sans-serif';
+    on.textBaseline = 'middle';
+    on.lineWidth = 3;
+    on.lineJoin = 'round';
+    on.strokeStyle = REST;
+    on.fillStyle = now.colour.text;
+    [`${Math.floor(high * 90)}°`, `${Math.floor(strong * 100)}%`].forEach((words, i) => {
+        const { x, y, side } = texts[i];
+        on.textAlign = side;
+        on.strokeText(words, x, y + 1);
+        on.fillText(words, x, y + 1);
+    });
+    // the game's own aim dot, to see how near they are
+    fill(on, [[[-2, -2], [2, -2], [2, 2], [-2, 2]]], '#ffffff');
+};
+
+addCard('locks', 0, "The game's own three", gameMarks);
+LOCKS.forEach((one, i) => addCard('locks', i + 1, one.name, lockMark(one)));
+GAUGES.forEach((one, i) => addCard('gauges', i, one.name, gauge(one)));
+sayPick();
+
+// ---- the bar at the top ----
+function choices(id, names, isOn, choose) {
+    const buttons = names.map((name) => {
+        const button = make('button', '', name);
+        button.type = 'button';
+        button.addEventListener('click', () => (choose(name), show()));
+        byId(id).append(button);
+        return button;
+    });
+    return () => buttons.forEach((button) => button.setAttribute('aria-pressed', String(isOn(button.textContent))));
+}
+const SIZES = { 'Real size': 1, 'Twice as big': 2 };
+const marked = [
+    choices('photos', Object.keys(PHOTOS), (name) => name === now.photo, (name) => (now.photo = name)),
+    choices('sizes', Object.keys(SIZES), (name) => SIZES[name] === now.zoom, (name) => (now.zoom = SIZES[name])),
+];
+for (const [name, words, colour] of COLOURS) {
+    const label = make('label', '');
+    const input = Object.assign(document.createElement('input'), { type: 'color', value: colour });
+    input.addEventListener('input', () => ((now.colour[name] = input.value), draw()));
+    label.append(input, words);
+    byId('colours').append(label);
+}
+byId('pause').addEventListener('click', () => ((now.isStill = !now.isStill), show()));
+
+// the photo's place in each card and the canvas's size: after a choice and when the window changes
+function show() {
+    for (const set of marked) set();
+    byId('pause').setAttribute('aria-pressed', String(now.isStill));
+    const [file, enemyX, enemyY] = PHOTOS[now.photo];
+    for (const card of cards) {
+        const { group, photo, canvas } = card;
+        const zoom = group === 'locks' ? now.zoom : 1;
+        const [x, y] = group === 'locks' ? [enemyX, enemyY] : [960, 540];
+        const { clientWidth: w, clientHeight: h } = photo;
+        photo.style.backgroundImage = `url("maps/${file}.jpg")`;
+        photo.style.backgroundSize = `${1920 * zoom}px ${1080 * zoom}px`;
+        photo.style.backgroundPosition = `${w / 2 - x * zoom}px ${h / 2 - y * zoom}px`;
+        card.scale = zoom * devicePixelRatio;
+        [canvas.width, canvas.height] = [Math.round(w * devicePixelRatio), Math.round(h * devicePixelRatio)];
+    }
+    draw();
+}
+let time = 1.5;
+function draw() {
+    for (const { canvas, paint, scale, isSeen } of cards) {
+        if (!isSeen || scale === undefined) continue;
+        const on = canvas.getContext('2d');
+        on.setTransform(1, 0, 0, 1, 0, 0);
+        on.clearRect(0, 0, canvas.width, canvas.height);
+        on.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
+        paint(on, time, scale);
+    }
+}
+const watcher = new IntersectionObserver((all) => {
+    for (const { target, isIntersecting } of all) cards.find(({ photo }) => photo === target).isSeen = isIntersecting;
+    draw();
+});
+for (const { photo } of cards) watcher.observe(photo);
+addEventListener('resize', show);
+for (const picture of games) picture.addEventListener('load', draw);
+show();
+let before = performance.now();
+requestAnimationFrame(function step(at) {
+    if (!now.isStill) {
+        time += Math.min(0.1, (at - before) / 1000);
+        draw();
+    }
+    before = at;
+    requestAnimationFrame(step);
+});
+</script>
+</body>
+</html>
