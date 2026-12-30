@@ -177,14 +177,15 @@ export function hudTheme(image: string, { folder, next, ...style }: HudThemeOn, 
             if (bar !== undefined && filling !== undefined) hang(names, 'score-teeth', 'after', filling, bar);
         };
         return {
-            // The jaw is 396 by 52 round the two bars, 302 wide each, and starts 47 left of the reload bar and 27 above it. Round the tank, in
-            // the game's centred layout, the bars stand another way: no jaw there yet.
+            // The jaw is 396 by 52 round the two bars, 302 by 8 each. The game's picture of a bar is 1 more on every side, 304 by 10, and the
+            // jaw starts 46 left of the reload bar's and 26 above it. Round the tank, in the game's centred layout, the bars stand another way:
+            // no jaw there yet.
             reload([bar], stays) {
                 if (bar === undefined || stays) return;
                 hang(names, 'jaw', 'after', bar, bar, (out) => {
-                    const one = out[width] / 302;
-                    out[x] -= 47 * one;
-                    out[y] -= 27 * one;
+                    const one = out[width] / 304;
+                    out[x] -= 46 * one;
+                    out[y] -= 26 * one;
                     out[width] = 396 * one;
                     out[height] = 52 * one;
                 });
@@ -192,11 +193,11 @@ export function hudTheme(image: string, { folder, next, ...style }: HudThemeOn, 
             barBlue: teeth,
             barRed: teeth,
             // The plate is 236 by 64, its top 13 over the text's. The clock is two texts, the first ends right after its ":", which stands in the
-            // middle; with no time limit it is one number.
+            // middle; with no time limit it is one number. Each letter has its space after it, 1.2: what is seen is a little further left.
             clock([text, second]) {
                 if (text === undefined) return;
                 hang(names, 'clock', 'before', text, text, (out, scale) => {
-                    const middle = second === undefined ? out[x] + out[width] / 2 : out[x] + out[width] - 2.5 * scale;
+                    const middle = second === undefined ? out[x] + out[width] / 2 - 0.6 * scale : out[x] + out[width] - 4 * scale;
                     out[x] = middle - 118 * scale;
                     out[y] -= 13 * scale;
                     out[width] = 236 * scale;
@@ -261,10 +262,16 @@ const HOOK = 'window.__kaspHudTheme';
 type Steps = NonNullable<ReturnType<typeof findHudSteps>>;
 const pictureCall = (name: HudThemePicture, game: string, { held, make }: Steps): string => `${HOOK}.picture("${name}",${game},function(t){return t.${held}()},function(t){return ${make}(t)})`;
 
-// The radar's ground, and the four marks of a tank: on the player's level, above it, below it, destroyed.
+// How far from the radar's middle a tank's mark stands, of the game's own distance. The game shows a tank up to the edge of the radar, 75 from its
+// middle, where a theme's frame is: the glass ends at about 65, and a mark is 15 wide. (hud_editor_themes.css has the same number.)
+const NEARER = '.77';
+
+// The radar's ground, and the four marks of a tank: on the player's level, above it, below it, destroyed. And where the marks stand: the way
+// from the player to the tank, as a share of how far the radar sees.
 //     y$(Mst).b126=function(t,n,i,r,e){this.o124_1=r,this.q124_1=n.wji_1;var u=pJ().r87();this.p124_1=new Dst(t,i,u,r,e)}
 //     return new Lst(t.c6h(mJ().r87(),A$,"radar same level"),t.c6h(gJ().r87(),A$,"radar above"),t.c6h(bJ().r87(),A$,"radar below"),
 //     t.c6h(zJ().r87(),A$,"radar dead"),new wP(12,12).h6h(n),…
+//     Pst().v124_1.r21(n.s7x(),i),Pst().v124_1.h20_1=0,Pst().v124_1.x27(1/t.q124_1);var r=…
 export function patchThemeRadar(code: string, warn: Warn): readonly KaspEdit[] | null {
     const radar = findShape(code, 'function «get»(t){var n=t.«radar»;if(null!=n)return n;«missing»("radarVisual")}')?.names['radar'];
     const ground =
@@ -283,7 +290,13 @@ export function patchThemeRadar(code: string, warn: Warn): readonly KaspEdit[] |
         const game = `${marks.names[role]}().${marks.names['load']}()`;
         return instead(marks, game, pictureCall(name, game, steps));
     });
-    return [instead(ground, file, pictureCall('radar', file, steps)), ...own];
+    const edits = [instead(ground, file, pictureCall('radar', file, steps)), ...own];
+    const way = findShape(code, '.«z»=0,«sums»().«way».«times»(1/t.«far»);var ', { far: ground.names['far'] ?? '' });
+    if (way === null) {
+        warn("could not find where the radar's marks stand in this bundle, some may lie on the theme's frame");
+        return edits;
+    }
+    return [...edits, instead(way, '(1/', `(${NEARER}/`)];
 }
 
 // The overdrive's plate, and the picture of the hull's overdrive that it shows when it is full. That one is 80% of the plate in the game:

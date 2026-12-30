@@ -166,25 +166,29 @@ PARTS['score-bar'] = () => {
 };
 // the teeth that lie over the filling
 PARTS['score-teeth'] = () => { const b = new Art(99, 24); teeth(b, 5, 94, 3.500, 6.4, 5, 1, { seed: 2 }); teeth(b, 7.500, 91.500, 20.500, 6.4, 4, -1, { seed: 3 }); b.lay(b.slab(at('M3 1.800H96V4.400H3Z'), { r: 1.2 }), 'iron', { seed: 4, grain: 1.5, lift: 0.6 }); b.lay(b.slab(at('M3 19.800H96V22.400H3Z'), { r: 1.2 }), 'iron', { seed: 6, grain: 1.5, lift: 0.4 }); return b; };
+// (the four figures are 69 wide and 18 high, their middle at 118, 28.700; the score bars begin 49 from the middle)
 PARTS.clock = () => {
     const b = new Art(236, 64);
-    for (const s of [1, -1]) { const m = (p) => (s === 1 ? p : flip(p, 236)); b.lay(b.horn(m([[93, 12], [60, 13.500], [33, 2]]), 13.500, { ribs: 9 }), 'bone', { seed: 3 + s, warm: 0.2, lift: 0 }); }
-    b.lay(b.slab(at('M80 12L90 7.500L104 9L118 6.500L132 9L146 7.500L156 12L159 24L156.500 38L150 48L138 53L118 55.500L98 53L86 48L79.500 38L77 24Z'), { r: 4.6 }), 'hide', { seed: 21, grain: 1.2, warm: 0.6, lift: 1.4 });
-    teeth(b, 96, 140, 41, 6.300, 13.500, 1, { seed: 4, warm: 0.5 });
-    b.lay(b.slab(at('M84 14.500L100 12.500L118 13.800L136 12.500L152 14.500L154 26L152 40L136 43.500L118 42.500L100 43.500L84 40L82 26Z'), { r: 1.7 }), 'iron', { seed: 17, grain: 2.2, lift: 1 });
-    b.hollow(at('M88 17H148L150 19V37.500L148 39.500H88L86 37.500V19Z'), { deep: 1.8, colour: '#120304', solid: 0.94 });
-    for (const s of [1, -1]) claw(b, s === 1 ? [[83, 44], [84, 38], [93, 32.500]] : [[153, 44], [152, 38], [143, 32.500]], 4.6, { seed: 3 + s });
+    for (const s of [1, -1]) { const m = (p) => (s === 1 ? p : flip(p, 236)); b.lay(b.horn(m([[88, 10.500], [55, 12], [28, 1.500]]), 13.500, { ribs: 9 }), 'bone', { seed: 3 + s, warm: 0.2, lift: 0 }); }
+    b.lay(b.slab(at('M75 9.500L86 5L102 6.500L118 4L134 6.500L150 5L161 9.500L164.500 23L162 40L154.500 51L141 56L118 58.500L95 56L81.500 51L74 40L71.500 23Z'), { r: 4.6 }), 'hide', { seed: 21, grain: 1.2, warm: 0.6, lift: 1.4 });
+    teeth(b, 94, 142, 44, 6.300, 13.500, 1, { seed: 4, warm: 0.5 });
+    b.lay(b.slab(at('M78 11.500L98 9.500L118 10.800L138 9.500L158 11.500L160.500 25L158 43.500L138 47L118 46L98 47L78 43.500L75.500 25Z'), { r: 1.7 }), 'iron', { seed: 17, grain: 2.2, lift: 1 });
+    b.hollow(at('M81.500 14.500H154.500L156.500 16.500V41L154.500 43H81.500L79.500 41V16.500Z'), { deep: 1.8, colour: '#120304', solid: 0.94 });
+    // (their points stay beside the figures)
+    for (const s of [1, -1]) { const m = (p) => (s === 1 ? p : flip(p, 236)); claw(b, m([[76.500, 49], [77, 43.500], [82.500, 38]]), 4.6, { seed: 3 + s }); }
     return b.outline(1, 0.5);
 };
 
 // ---------- the tank's own two bars: a jaw, with an eye at each end ----------
 PARTS.jaw = () => {
     const b = new Art(396, 52, 4, 1), x0 = 47, x1 = 349;
-    // one picture over both bars, with a hole where they are: 302 by 17 from (47, 18)
+    // one picture over both bars, with a hole where they are: 302 by 17 from (47, 18), 8 for each and 1 between them
     const top = `M${x0 - 38} 25C${x0 - 34} 13 ${x0 - 20} 7 ${x0 - 4} 8.500C${x0 + 30} 12.500 ${x0 + 70} 12.800 198 13.200C${x1 - 70} 12.800 ${x1 - 30} 12.500 ${x1 + 4} 8.500C${x1 + 20} 7 ${x1 + 34} 13 ${x1 + 38} 25C${x1 + 33} 38 ${x1 + 18} 45.500 ${x1 + 2} 43.500C${x1 - 40} 40.300 ${x1 - 80} 40 198 40C${x0 + 80} 40 ${x0 + 40} 40.300 ${x0 - 2} 43.500C${x0 - 18} 45.500 ${x0 - 33} 38 ${x0 - 38} 25Z`;
-    const slot = `M${x0 - 0.500} 17.500H${x1 + 0.500}V35.500H${x0 - 0.500}Z`;
-    b.flat('<path d="M46 26.500H350" stroke="#fff" stroke-width="1.600"/>', '#120605');
-    teeth(b, 60, 336, 16.600, 9.200, 6, 1, { seed: 3, warm: 0.3, thin: 0.56 }); teeth(b, 54, 342, 36.400, 9.200, 5.700, -1, { seed: 5, warm: 0.5, thin: 0.56 });
+    const slot = `M${x0} 18H${x1}V35H${x0}Z`;
+    // the bars have round ends and a dark rim, 2 wide: gums in the rim's own colour lie over half of it, so no map shows round a bar
+    const bar = (y) => `M${x0 + 4} ${y + 1.200}H${x1 - 4}a2.800 2.800 0 0 1 0 5.600H${x0 + 4}a2.800 2.800 0 0 1 0 -5.600Z`;
+    b.flat(`<path fill-rule="evenodd" d="M${x0 - 3} 15H${x1 + 3}V38H${x0 - 3}Z${bar(18)}${bar(27)}"/>`, '#1a0b08');
+    teeth(b, 60, 336, 16, 9.200, 6, 1, { seed: 3, warm: 0.3, thin: 0.56 }); teeth(b, 54, 342, 36.400, 9.200, 5.700, -1, { seed: 5, warm: 0.5, thin: 0.56 });
     for (const s of [1, -1]) { const m = (p) => (s === 1 ? p : flip(p, 396)); b.lay(b.horn(m([[54, 15], [55, 21], [58, 27.500]]), 6.5), 'bone', { seed: 2 + s }); b.lay(b.horn(m([[24, 14], [10, 10], [5, 1]]), 9, { ribs: 4 }), 'bone', { seed: 3 + s, lift: 0 }); b.lay(b.horn(m([[24, 40], [12, 42], [4, 50]]), 7, { ribs: 3 }), 'bone', { seed: 5 + s, warm: 0.6, lift: 0 }); }
     b.lay(b.slab(`<path fill-rule="evenodd" d="${top}${slot}"/>`, { r: 3.6 }), 'hide', { seed: 41, grain: 1, warm: 0.7, lift: 0.7, shade: 0.5 });
     for (const s of [1, -1]) eye(b, s === 1 ? 26 : 370, 25.500, 21, 12.500, { turn: s * 14, seed: 11 + s });

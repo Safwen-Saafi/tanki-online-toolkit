@@ -210,15 +210,16 @@ function stage(parts = {}) {
 test('the jaw is drawn right after the reload bar, round both bars, as solid as it, and not round the tank', () => {
     const { theme, maker, made, engine, show } = stage();
     theme.maker(maker);
-    const bar = new Pic('reload', 809, 1013, 302, 8);
+    // (the game's picture of the bar is 1 more than the bar, 302 by 8, on every side)
+    const bar = new Pic('reload', 808, 1012, 304, 10);
     engine.part('reload', bar, false);
     bar.level = 0.4;
-    assert.deepEqual(show(bar), [['reload', [809, 1013, 302, 8], 0.4], ['our jaw', [762, 986, 396, 52], 0.4]]);
+    assert.deepEqual(show(bar), [['reload', [808, 1012, 304, 10], 0.4], ['our jaw', [762, 986, 396, 52], 0.4]]);
     // a bigger interface: everything grows with the bar
     bar.scale = 2;
-    assert.deepEqual(show(bar)[1], ['our jaw', [809 - 94, 1013 - 54, 792, 104], 0.4]);
+    assert.deepEqual(show(bar)[1], ['our jaw', [808 - 92, 1012 - 52, 792, 104], 0.4]);
     // the next battle's bar has a picture of its own, from the same file loaded once
-    const next = new Pic('reload', 809, 1013, 302, 8);
+    const next = new Pic('reload', 808, 1012, 304, 10);
     engine.part('reload', next, false);
     assert.equal(show(next).length, 2);
     assert.deepEqual(made, ['jaw']);
@@ -231,12 +232,18 @@ test('the jaw is drawn right after the reload bar, round both bars, as solid as 
 test("the clock's plate goes under its text, in the middle, and the teeth over a score bar's filling, as big as the bar", () => {
     const { theme, maker, engine, show } = stage();
     theme.maker(maker);
-    const [minutes, seconds] = [new Pic('12:', 932, 16, 30.5, 30), new Pic('04', 962.5, 16, 28, 30)];
+    // (as the game lays them out in a window of 1920: the ":" and the space after it, 7.2, round the middle, 960)
+    const [minutes, seconds] = [new Pic('12:', 925.5, 16, 38.1, 30), new Pic('04', 963.6, 16, 30.9, 30)];
     engine.score('clock', [minutes, seconds, undefined]);
-    assert.deepEqual(show(minutes, seconds).map(([name, rect]) => [name, rect]), [['our clock', [842, 3, 236, 64]], ['12:', [932, 16, 31, 30]], ['04', [963, 16, 28, 30]]]);
-    const number = new Pic('7', 950, 16, 20, 30);
+    const [[, plate], ...texts] = show(minutes, seconds).map(([name, rect]) => [name, rect]);
+    assert.deepEqual([plate, texts.map(([name]) => name)], [[842, 3, 236, 64], ['12:', '04']]);
+    // what is seen of the figures begins 0.8 inside the first text and ends 2 before the second one's end: as far from the plate's middle on both sides
+    const middle = plate[0] + plate[2] / 2;
+    assert.ok(Math.abs(middle - (925.5 + 0.8) - (963.6 + 30.9 - 2 - middle)) <= 1.5);
+    const number = new Pic('7', 952.3, 16, 15.4, 30);
     engine.score('clock', [undefined, undefined, number]);
-    assert.deepEqual(show(number)[0], ['our clock', [842, 3, 236, 64], 1]);
+    const [name, rect, solid] = show(number)[0];
+    assert.deepEqual([name, solid, Math.abs(rect[0] + 118 - 959.4) <= 0.5], ['our clock', 1, true]);
 
     const [bar, filling] = [new Pic('bar', 817, 19, 100, 24), new Pic('filling', 866, 23, 46, 15)];
     engine.score('barBlue', [bar, filling]);
@@ -268,11 +275,11 @@ test('a part the player moved, made fainter or turned off takes its new picture 
     const place = { at: 'top-left', x: 100, y: 50, size: 50 };
     const { theme, maker, engine, show } = stage({ reload: { place, solid: 50 }, clock: { off: true } });
     theme.maker(maker);
-    const bar = new Pic('reload', 809, 1013, 302, 8);
+    const bar = new Pic('reload', 808, 1012, 304, 10);
     engine.part('reload', bar, false);
     const [game, ours] = show(bar);
-    assert.deepEqual(game, ['reload', [100, 50, 151, 4], 0.5]);
-    assert.deepEqual(ours, ['our jaw', [100 - 23.5, 50 - 13.5, 198, 26].map(Math.round), 0.5]);
+    assert.deepEqual(game, ['reload', [100, 50, 152, 5], 0.5]);
+    assert.deepEqual(ours, ['our jaw', [100 - 23, 50 - 13, 198, 26], 0.5]);
     const [minutes, seconds] = [new Pic('12:', 932, 16, 30, 30), new Pic('04', 962, 16, 28, 30)];
     engine.score('clock', [minutes, seconds]);
     assert.deepEqual(show(minutes, seconds), []);
@@ -327,6 +334,12 @@ test('each letter of a theme has a place of its own in its picture, under the ga
         for (const letter of 'aeqz') assert.deepEqual({ ...letters.get(letter), id: 0 }, { ...letters.get(letter.toUpperCase()), id: 0 });
         // the numbers are about as wide as the game's, so nothing beside them moves
         for (const number of '023456789') assert.ok(Math.abs(letters.get(number).xadvance - 39) <= 1, name);
+        // the clock's are all as wide, the 1 in the middle of its room, and nothing else is another one
+        const { letters: steady } = new Font(null, hud.runeLines(1264, themeOn(name).next, true));
+        const [one, thin] = [steady.get('1'), letters.get('1')];
+        assert.deepEqual(new Set([...'0123456789'].map((number) => steady.get(number).xadvance)).size, 1, name);
+        assert.ok(Math.abs(one.xoffset - thin.xoffset - (one.xadvance - thin.xadvance) / 2) < 1, name);
+        for (const [letter, rune] of letters) if (letter !== '1') assert.deepEqual(steady.get(letter), rune);
     }
 });
 
@@ -339,6 +352,11 @@ test('the font for the figures has the runes and every other letter, on one pict
     const runes = theme.runes(plain);
     assert.ok(runes !== plain && runes instanceof Font);
     assert.equal(runes.texture, plain.texture);
+    // the clock's own, on the same picture
+    const steady = theme.runes(plain, true);
+    assert.ok(steady !== runes && steady !== plain);
+    assert.equal(steady.texture, plain.texture);
+    assert.ok(steady.letters.get('1').xadvance > runes.letters.get('1').xadvance);
     const { im } = plain.texture.picture.of;
     assert.deepEqual([im.width, im.height], [1264, 1504]);
     assert.deepEqual(im.drawn, [[letters.of.im, 0, 0], [asked.get(`${FOLDER}runes.png`), 0, 1264]]);
@@ -482,6 +500,13 @@ test('every place is found in every saved game file, and only a picture or a siz
         for (const { at, length, text } of groups.flat()) {
             const game = code.slice(at, at + length);
             if (game === '=.8,') assert.equal(text, '=1,');
+            // the marks nearer to the radar's middle: the one place where the way to a tank is made a share of how far the radar sees
+            else if (game === '(1/') {
+                assert.equal(text, '(.77/', file);
+                const [, far] = new RegExp(`^\\(1/t\\.(${N})\\);var `).exec(code.slice(at, at + 60));
+                assert.equal(code.split(`(1/t.${far})`).length, 2, file);
+                assert.ok(code.includes(`.${far}=n.`), file);
+            }
             else {
                 assert.match(game, new RegExp(`^${N}\\(\\)(\\.${N}\\(t?\\))*$`), file);
                 assert.ok(/[(=]/.test(code[at - 1]), `${file} ${game}`);
@@ -489,6 +514,7 @@ test('every place is found in every saved game file, and only a picture or a siz
                 assert.match(text, new RegExp(`^window\\.__kaspHudTheme\\.(held\\("[\\w-]+",${own}\\)|picture\\("[\\w-]+",${own},${steps}\\))$`), file);
             }
         }
+        assert.equal(groups[0].filter(({ text }) => text === '(.77/').length, 1, file);
         // a sign over the map: its picture, and how big it is drawn, asked with the same picture
         const markers = hud.patchThemeMarkers(code, warn);
         const [picture, big] = markers.map(({ at, length }) => code.slice(at, at + length));
@@ -532,9 +558,12 @@ test('the font is made and asked for in the same places in every saved game file
         const asks = edits.map((edit) => code.slice(edit.at, edit.at + edit.length));
         const [, face] = new RegExp(`(\\.${N}\\(${N}\\(\\)\\))$`).exec(asks[0]);
         for (const [n, ask] of asks.entries()) {
-            assert.equal(edits[n].text, `window.__kaspHudTheme.runes(${ask})`);
+            assert.ok([`window.__kaspHudTheme.runes(${ask})`, `window.__kaspHudTheme.runes(${ask},!0)`].includes(edits[n].text), edits[n].text);
             assert.ok(ask.endsWith(face) && /[(=,]/.test(code[edits[n].at - 1]) && /[),]/.test(code[edits[n].at + ask.length]), `${file} ${ask}`);
         }
+        // the clock's two alone, the one with its size after it and the number, ask for the steady figures
+        const steady = edits.filter(({ text }) => text.endsWith(',!0)')).map(({ at, length }) => code.slice(at + length, at + length + 9));
+        assert.ok(steady.length === 2 && steady[0] === ',24,16,2,' && steady[1].startsWith(',r,""+n'), `${file} ${steady}`);
         assert.equal(said.length, withEmoji ? 0 : 1, file);
     }
 });

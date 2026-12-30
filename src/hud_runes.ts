@@ -18,12 +18,14 @@ const LETTERS = '0123456789%:.,-+/ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const [CELL, ROW, COLUMNS, AROUND, HIGH] = [74, 80, 17, 17, 79];
 
 // Our lines for the game's table: a later line of a letter counts, so they go after its own. `top`: where our picture starts in the copy.
-// The small letters are the same runes.
-export function runeLines(top: number, { all, but }: HudThemeStyle['next']): string {
+// The small letters are the same runes. `steady`: the 1 takes as much room as the other figures and stands in its middle, as in the game's own
+// letters, so a text of figures is always as wide.
+export function runeLines(top: number, { all, but }: HudThemeStyle['next'], steady = false): string {
     return [...LETTERS]
         .flatMap((letter, n) => {
             const next = but[letter] ?? all;
-            const where = `x=${(n % COLUMNS) * CELL} y=${top + Math.floor(n / COLUMNS) * ROW} width=${next + 2 * AROUND} height=${HIGH} xoffset=${-AROUND} yoffset=2 xadvance=${next}`;
+            const room = steady && letter === '1' ? all - next : 0;
+            const where = `x=${(n % COLUMNS) * CELL} y=${top + Math.floor(n / COLUMNS) * ROW} width=${next + 2 * AROUND} height=${HIGH} xoffset=${Math.floor(room / 2) - AROUND} yoffset=2 xadvance=${next + room}`;
             return [...new Set([letter, letter.toLowerCase()])].map((one) => `id=${one.charCodeAt(0)} ${where}\n`);
         })
         .join('');
@@ -41,14 +43,14 @@ export interface HudRunes {
         load: (canvas: HTMLCanvasElement) => P,
         make: (picture: P, table: string) => F,
     ) => F;
-    // The font with the runes, for the one the game has; what it got when there are none.
-    readonly runes: <F extends object>(font: F) => F;
+    // The font with the runes, for the one the game has; what it got when there are none. `steady`: the clock's, whose figures are all as wide.
+    readonly runes: <F extends object>(font: F, steady?: boolean) => F;
 }
 
 // `image`: the field of the game's holder with the picture itself. `texture`: the font's field with what the graphics card gets, shared by
 // the two fonts, or null when this build of the game has other code there: no runes then.
 export function hudRunes(image: string, file: HTMLImageElement | undefined, next: HudThemeStyle['next'], texture: string | null, warn: Warn): HudRunes {
-    const fonts = new WeakMap<object, object>();
+    const fonts = new WeakMap<object, { readonly runes: object; readonly steady: object }>();
     return {
         font(picture, table, size, reach, open, load, make) {
             try {
@@ -67,18 +69,17 @@ export function hudRunes(image: string, file: HTMLImageElement | undefined, next
                 on.drawImage(file, 0, letters.height);
                 const both = load(canvas);
                 const plain = make(both, table);
-                const runes = make(both, `${table}\n${runeLines(letters.height, next)}`);
                 const shared = Object.getOwnPropertyDescriptor(plain, texture);
                 if (shared === undefined) throw new Error("the font's picture is not where it was");
-                Object.defineProperty(runes, texture, shared);
-                fonts.set(plain, runes);
+                const own = (steady: boolean) => Object.defineProperty(make(both, `${table}\n${runeLines(letters.height, next, steady)}`), texture, shared);
+                fonts.set(plain, { runes: own(false), steady: own(true) });
                 return plain;
             } catch (error) {
                 warn(`the theme's figures could not be used, the game's stay: ${String(error)}`);
                 return make(picture, table);
             }
         },
-        runes: <F extends object>(font: F): F => (fonts.get(font) as F | undefined) ?? font,
+        runes: <F extends object>(font: F, steady = false): F => (fonts.get(font)?.[steady ? 'steady' : 'runes'] as F | undefined) ?? font,
     };
 }
 
@@ -108,21 +109,22 @@ export function patchThemeFont(code: string, warn: Warn): readonly KaspEdit[] | 
     return [instead(made, own, `${HOOK}.font(t,i,n.${size},n.${reach},${ways})`)];
 }
 
-// The parts that get the runes: each asks for the font when it is made, between ‹ and › (the row's, as the game has it since December 2026,
-// with the emoji button).
+// The parts that get the runes: each asks for the font when it is made, between ‹ and ›, with ¹ after it for the steady
+// figures (the row's, as the game has it since December 2026, with the emoji button).
 //     r=function(t){var n=t.a12c_1;if(null!=n)return n;Sj("fontTextures")}(t).p65(ZA()),e=t.mzf(),u=q_t().g12c_1,…
 //     this.n1hk_1=new hHn(ZGn(),i,u,r.p65(ZA()),n,o,_),…,s=e.ec2_1>0?new fHn(n,this.m1hk_1,r.p65(ZA()),24,16,2,…
 //     this.i1hs_1=new XA(this.g1hs_1.p65(ZA()),r,""+n,A$,A$,A$,o,A$,A$,A$,u,s),_R(this.i1hs_1,t),
 //     (function(t){var n=t.q121_1;if(null!=n)return n;Sj("fontTextures")}(this).p65(ZA()),function(t){var n=t.r121_1;…Sj("batchedUI")}(this)),
 //     new _6t(p$(d$(zTn)).e132(Qb,.5,.5),t.p65(ZA())));
 //     return t.q12v(r,n.t1i0_1.p65(ZA()),n.w1i0_1,n.u1i0_1,e,u,n.x1i0_1,n.y1i0_1),
+const MARKS = /[‹›¹]/g;
 const ASKS = '.«font»(«face»())';
 const FONTS = 'function(t){var n=t.«fonts»;if(null!=n)return n;«missing»("fontTextures")}';
 const half = (side: string): string => `this.«${side}Half»=new «half»(«${side}»(),i,u,‹r${ASKS}›,n,«bar»,«score»),`;
 const PLACES: Readonly<Record<string, string>> = {
     "the row's buttons": `r=‹${FONTS}(t)${ASKS}›,e=t.«scene»(),u=«service»().«kept»,`,
-    'the score': `${half('blue')}${half('red')}s=e.«limit»>0?new «timed»(n,this.«clock»,‹r${ASKS}›,24,16,2,`,
-    'the clock with no time limit': `this.«number»=new «text»(‹this.«fonts»${ASKS}›,r,""+n,«none»,«none»,«none»,«bold»,«none»,«none»,«none»,u,s),«scaled»(this.«number»,t),`,
+    'the score': `${half('blue')}${half('red')}s=e.«limit»>0?new «timed»(n,this.«clock»,‹r${ASKS}›¹,24,16,2,`,
+    'the clock with no time limit': `this.«number»=new «text»(‹this.«fonts»${ASKS}›¹,r,""+n,«none»,«none»,«none»,«bold»,«none»,«none»,«none»,u,s),«scaled»(this.«number»,t),`,
     'the fund': `,‹${FONTS}(this)${ASKS}›,function(t){var n=t.«batched»;if(null!=n)return n;«missing»("batchedUI")}(this)),`,
     "Magnum's numbers": `new «numbers»(«service»(«scales»(«kinds»)).«of»(«kind»,.5,.5),‹«fonts»${ASKS}›)`,
     'the overdrive': `return t.«make»(r,‹n.«fonts»${ASKS}›,n.«a»,n.«b»,e,u,n.«c»,n.«d»),`,
@@ -130,14 +132,18 @@ const PLACES: Readonly<Record<string, string>> = {
 
 export function patchThemeRunes(code: string, warn: Warn): readonly KaspEdit[] | null {
     const edits = Object.entries(PLACES).flatMap(([place, shape]) => {
-        const found = findShape(code, shape.replace(/[‹›]/g, ''));
+        const found = findShape(code, shape.replace(MARKS, ''));
         if (found === null) {
             warn(`could not find where the font goes to ${place} in this bundle, the game's figures stay there`);
             return [];
         }
-        // the same words as in the game's code, with our two signs still in them
+        // the same words as in the game's code, with our signs still in them
         const words = shape.replace(/«(\w+)»/g, (_, role: string) => found.names[role] ?? '');
-        return [...words.matchAll(/‹([^›]+)›/g)].map(([, asks = ''], n, all): KaspEdit => ({ at: found.at + (all[n]?.index ?? 0) - 2 * n, length: asks.length, text: `${HOOK}.runes(${asks})` }));
+        return [...words.matchAll(/‹([^›]+)›(¹?)/g)].map(({ index, 1: asks = '', 2: steady }): KaspEdit => ({
+            at: found.at + words.slice(0, index).replace(MARKS, '').length,
+            length: asks.length,
+            text: `${HOOK}.runes(${asks}${steady === '' ? '' : ',!0'})`,
+        }));
     });
     return edits.length === 0 ? null : edits;
 }
