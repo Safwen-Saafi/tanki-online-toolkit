@@ -4,7 +4,7 @@
 // With a full theme (build-plan 52h) its colours and frames are in the same sheet. Where its files are is written on the page by the extension's own
 // world, which starts after this file: so the sheet is made once the page is read, still long before a battle.
 import { HUD_KEY, HUD_SWITCH, readHudChoices } from '../../hud_choices';
-import { hudSheet } from '../../hud_page';
+import { HUD_THEME_MARK, hudSheet } from '../../hud_page';
 import type { HudPaint } from '../../hud_page';
 import { hudThemeOn, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
@@ -29,6 +29,8 @@ startBox('hud-page-sheet', (box) => {
     function put(): void {
         const saved = readHudChoices(window.__kaspPage?.choice(HUD_KEY) ?? null);
         const theme = hudThemeOn(document.documentElement, saved);
+        // (the translation buttons beside the chat box stand in the theme's frame: chat_translation.ts)
+        if (theme !== null) document.documentElement.setAttribute(HUD_THEME_MARK, theme.name);
         const sheet = theme === null ? hudSheet(saved) : hudSheet(themedChoices(saved, theme), theme.folder);
         if (sheet === null) return;
         const style = document.createElement('style');

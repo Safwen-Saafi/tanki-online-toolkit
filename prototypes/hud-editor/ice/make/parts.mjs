@@ -166,17 +166,20 @@ PARTS.news = () => {
     for (const s of [1, -1]) b.rocks([[27, 38, 8, 5.500, 6], [40, 6.500, 9, 4, 6], [23, 23, 7, 9, 6], [28, 9.500, 9, 6.500, 6]].map(([x, ...r]) => [s === 1 ? x : 460 - x, ...r]), { seed: 14 + s * 3 });
     return b.outline(1, 0.5);
 };
-PARTS['chat-box'] = () => {
-    const b = new Ice(656, 92, 4, 1), slot = 'M24 21H632L637 26V67L632 72H24L19 67V26Z', m = (l, s) => (s === 1 ? l : flip(l, 656));
+// `w`: with the three translation buttons in it the box is longer; the heaps of rocks are [middle, how many, seed]
+const chatBox = (w, above, below) => () => {
+    const b = new Ice(w, 92, 4, 1), slot = `M24 21H${w - 24}L${w - 19} 26V67L${w - 24} 72H24L19 67V26Z`, m = (l, s) => (s === 1 ? l : flip(l, w));
     b.pit(at(slot), { deep: 3, colour: '#0a0d11', solid: 0.8 });
-    icicles(b, 40, 616, 19, 12, 9.5, { seed: 6, gap: 0.3 }); icicles(b, 40, 616, 78, 11, 10, { seed: 9, gap: 0.35 });
+    icicles(b, 40, w - 40, 19, 12, 9.5, { seed: 6, gap: 0.3 }); icicles(b, 40, w - 40, 78, 11, 10, { seed: 9, gap: 0.35 });
     for (const s of [1, -1]) { const mid = s === 1 ? 0.42 : 0.58; b.shard(...m([[8, 24], [24, 14], [3, 1.500]], s), { seed: 3 + s, at: mid, lift: 0 }); b.shard(...m([[26, 16], [44, 15], [31, 1.500]], s), { seed: 6 + s, at: mid, cold: 0.5, lift: 0 }); b.shard(...m([[8, 68], [22, 80], [3, 90.500]], s), { seed: 9 + s, at: mid, lift: 0 }); }
-    steel(b, `<path fill-rule="evenodd" d="M16 13H640L645.500 19V74L640 80H16L10.500 74V19Z${slot}"/>`, { r: 2.4, seed: 61, far: 3, tone: 1.05, lift: 0.8 });
+    steel(b, `<path fill-rule="evenodd" d="M16 13H${w - 16}L${w - 10.5} 19V74L${w - 16} 80H16L10.500 74V19Z${slot}"/>`, { r: 2.4, seed: 61, far: 3, tone: 1.05, lift: 0.8 });
     const heap = (x, y, n, seed) => Array.from({ length: n }, (_, i) => [x + (i - (n - 1) / 2) * 15 + 5 * rnd(seed + i), y, 9 + 4 * rnd(seed + i + 9), 4.200 + 1.500 * rnd(seed + i + 20), 6]);
-    b.rocks([...heap(180, 15.500, 3, 1), ...heap(410, 15.500, 4, 5), ...heap(300, 77, 4, 8), ...heap(520, 77.500, 3, 3)], { seed: 41 });
-    for (const s of [1, -1]) b.rocks([[14, 46, 5.500, 11, 6], [50, 16, 12, 5, 6], [44, 78, 12, 5, 6], [33, 16, 10, 6.500, 6], [28, 77, 11, 6, 6], [15.500, 31, 7, 9, 6], [15, 62, 7, 9, 6], [17, 18, 10, 9, 6], [16, 75, 9.500, 8.500, 6]].map(([x, ...r]) => [s === 1 ? x : 656 - x, ...r]), { seed: 61 + s * 4 });
+    b.rocks([...above.flatMap(([x, n, seed]) => heap(x, 15.500, n, seed)), ...below.flatMap(([x, n, seed]) => heap(x, n === 4 ? 77 : 77.500, n, seed))], { seed: 41 });
+    for (const s of [1, -1]) b.rocks([[14, 46, 5.500, 11, 6], [50, 16, 12, 5, 6], [44, 78, 12, 5, 6], [33, 16, 10, 6.500, 6], [28, 77, 11, 6, 6], [15.500, 31, 7, 9, 6], [15, 62, 7, 9, 6], [17, 18, 10, 9, 6], [16, 75, 9.500, 8.500, 6]].map(([x, ...r]) => [s === 1 ? x : w - x, ...r]), { seed: 61 + s * 4 });
     return b.outline(1, 0.5);
 };
+PARTS['chat-box'] = chatBox(656, [[180, 3, 1], [410, 4, 5]], [[300, 4, 8], [520, 3, 3]]);
+PARTS['chat-box-wide'] = chatBox(804, [[180, 3, 1], [410, 4, 5], [630, 3, 12]], [[300, 4, 8], [520, 3, 3], [685, 3, 15]]);
 const fund = (own) => () => { const b = new Ice(136, 36); b.shard([4, 10], [14, 4], [1, 0.800], { seed: 3, lift: 0 }); b.shard([122, 32], [132, 26], [135, 35.500], { seed: 4, lift: 0, cold: 0.4 }); steel(b, 'M8 4H128L132.500 9V28L128 33H8L3.500 28V9Z', { r: 1.8, seed: 71, far: 2.4, lift: 0.6 }); b.pit(at('M12 7.500H124L127 10.500V26L124 29H12L9 26V10.500Z'), { deep: 1.8, solid: 0.92 }); b.rocks([[20, 4.500, 7, 3.500, 6], [5.500, 19, 3.800, 6, 6], [8.500, 7.500, 7, 6, 6], [116, 32, 7, 3.300, 6], [128, 29.500, 7, 5.500, 6]], { seed: 8 });
     if (own) b.pieces([[[26, 9.500, 0], [33, 14, 0], [26, 16.500, 5]], [[26, 9.500, 0], [26, 16.500, 5], [19, 14, 0]], [[33, 14, 0], [31.500, 22, 0], [26, 16.500, 5]], [[19, 14, 0], [26, 16.500, 5], [20.500, 22, 0]], [[31.500, 22, 0], [26, 27, 0], [26, 16.500, 5]], [[26, 16.500, 5], [26, 27, 0], [20.500, 22, 0]]], { seed: 3, cold: 1 }); return b.outline(0.8, 0.5); };
 PARTS.fund = fund(true); PARTS['game-fund'] = fund(false);

@@ -1152,13 +1152,35 @@ html[data-kasp-hud-editor] #modal-root {
     mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/team.svg") center / calc(28 * var(--kasp-hud-px)) no-repeat;
 }
 
-/* the button of the chat's history beside it: a sample of ours */
+/* the game's button after it: a red "!" in a box with a thin edge */
 .kasp-hud-chatBox > i {
     position: static;
+    display: grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
     width: calc(68 * var(--kasp-hud-px));
     height: calc(64 * var(--kasp-hud-px));
-    background: rgb(255 255 255 / 0.8);
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M4 4h16v12h-8l-5 4v-4H4zM8 8.5h8M8 11.5h5'/%3E%3C/svg%3E") center / 60% no-repeat;
+    border: var(--kasp-hud-px) solid rgb(255 255 255 / 0.2);
+    border-radius: calc(8 * var(--kasp-hud-px));
+    background: rgb(0 10 15 / 0.5);
+}
+
+.kasp-hud-chatBox > i::before {
+    content: '!';
+    width: calc(26 * var(--kasp-hud-px));
+    height: calc(26 * var(--kasp-hud-px));
+    border: calc(4 * var(--kasp-hud-px)) solid rgb(255 102 102 / 0.4);
+    border-radius: 50%;
+    background: #ff6666 padding-box;
+    color: #001926;
+    font: normal calc(21 * var(--kasp-hud-px)) / calc(26 * var(--kasp-hud-px)) BaseFontBold, FallbackFontBold, sans-serif;
+    text-align: center;
+}
+
+/* the translation buttons in the box: only with a theme (hud_editor_themes.css) */
+.kasp-hud-translate {
+    display: none;
 }
 
 /* the battle messages: each as wide as its words, 8 between two, on the side they hang on; at the bottom they go up */

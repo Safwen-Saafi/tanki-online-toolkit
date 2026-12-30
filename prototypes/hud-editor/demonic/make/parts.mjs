@@ -228,15 +228,18 @@ PARTS.news = () => {
     for (const s of [1, -1]) for (const [p, w, q] of [[[[25, 3], [31, 6], [39, 15]], 5, 1], [[[25, 44], [31, 41], [38, 33]], 5, 2]]) claw(b, s === 1 ? p : flip(p, 460), w, { seed: q + s });
     return b.outline(1, 0.5);
 };
-PARTS['chat-box'] = () => {
-    const b = new Art(656, 92, 4, 1), d = 'M14 14L90 11L180 14L300 10.500L420 14L540 11L640 14L645 30L641 46L645.500 64L638 78L540 81L420 78L300 81.500L180 78L90 81L15 78L10 62L14 46L9.500 30Z', slot = 'M24 21H632L637 26V67L632 72H24L19 67V26Z';
+// `more`: how much longer the box is with the three translation buttons in it, and the waves of its hide there
+const chatBox = (more, top = '', under = '', lip = '') => () => {
+    const w = 656 + more, b = new Art(w, 92, 4, 1), d = `M14 14L90 11L180 14L300 10.500L420 14L540 11${top}L${w - 16} 14L${w - 11} 30L${w - 15} 46L${w - 10.5} 64L${w - 18} 78${under}L540 81L420 78L300 81.500L180 78L90 81L15 78L10 62L14 46L9.500 30Z`, slot = `M24 21H${w - 24}L${w - 19} 26V67L${w - 24} 72H24L19 67V26Z`;
     b.lay(b.slab(`<path fill-rule="evenodd" d="${d}${slot}"/>`, { r: 3.6 }), 'hide', { seed: 61, grain: 1.2, warm: 0.5, lift: 0 });
     b.hollow(at(slot), { deep: 3, colour: '#0c0809', solid: 0.8 });
-    teeth(b, 60, 596, 20.500, 13, 7, 1, { seed: 6 });
-    b.lay(b.slab(at('M22 13L90 12L180 15L300 11.500L420 15L540 12L634 14V21.500H22Z'), { r: 2.4 }), 'hide', { seed: 61, grain: 1, lift: 0.8 });
-    for (const s of [1, -1]) for (const [p, w, q] of [[[[6, 8], [20, 9], [31, 28]], 9, 1], [[[8, 86], [20, 84], [30, 68]], 8, 2]]) claw(b, s === 1 ? p : flip(p, 656), w, { seed: q + s });
+    teeth(b, 60, w - 60, 20.500, 13, 7, 1, { seed: 6 });
+    b.lay(b.slab(at(`M22 13L90 12L180 15L300 11.500L420 15L540 12${lip}L${w - 22} 14V21.500H22Z`), { r: 2.4 }), 'hide', { seed: 61, grain: 1, lift: 0.8 });
+    for (const s of [1, -1]) for (const [p, thick, q] of [[[[6, 8], [20, 9], [31, 28]], 9, 1], [[[8, 86], [20, 84], [30, 68]], 8, 2]]) claw(b, s === 1 ? p : flip(p, w), thick, { seed: q + s });
     return b.outline(1, 0.5);
 };
+PARTS['chat-box'] = chatBox(0);
+PARTS['chat-box-wide'] = chatBox(148, 'L625 14L710 10.500', 'L710 81.500L625 78', 'L625 15L710 11.500');
 // `own`: with a crystal of ours on it; the game draws its own
 const fund = (own) => {
     const b = new Art(136, 36), d = 'M6 4L30 2.500L60 4.300L92 2.500L130 4L133.500 12L132 20L133.500 28L128 33.500L92 32.500L60 34L30 32.500L7 33.800L2.500 26L4 18L2 10Z';

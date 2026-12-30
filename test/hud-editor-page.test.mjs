@@ -57,6 +57,9 @@ class Element {
     setAttribute(name, value) {
         this.attributes.set(name, value);
     }
+    getAttribute(name) {
+        return this.attributes.get(name) ?? null;
+    }
     hasAttribute(name) {
         return this.attributes.has(name);
     }
@@ -1680,6 +1683,24 @@ test("the messages' words, the chat box's frame and the points' rings have the g
     assert.deepEqual(seen(), ['#40e0d0', '#40e0d0', '#40e0d0', '#ff7c7c', '#fe6666', '#ff7c7c']);
     press(bar('Undo'));
     assert.deepEqual(seen(), game);
+    assert.deepEqual(failures, []);
+});
+
+test('with a theme on, the chat box stands lower, is longer by the translation buttons while they are switched on, and has them in it', () => {
+    const flags = () => all(part('chatBox'), '.kasp-hud-translate').flatMap((made) => all(made, 'i')).map((made) => /flags\/([\w-]+)\.webp/.exec(made.style['background-image'])[1]);
+    root.setAttribute('data-kasp-hud-base', `chrome-extension://${'a'.repeat(32)}/hud_editor/`);
+    const saveTheme = (theme) => store.set('kasp_hud', JSON.stringify({ v: 1, parts: theme === null ? {} : { theme: { designs: { screen: theme } } } }));
+    for (const [theme, codes, top, width] of [[null, 'ru en pt', 702, 640], ['ice', 'zh-CN en pt', 714, 788], ['demonic', null, 714, 640]]) {
+        saveTheme(theme);
+        if (codes === null) root.removeAttribute('data-kasp-chat-buttons');
+        else root.setAttribute('data-kasp-chat-buttons', codes);
+        press(icon());
+        assert.deepEqual([spot('chatBox'), flags()], [[16, top, width, 80], codes?.split(' ') ?? []], String(theme));
+        // a click on it changes nothing: it is still where the game has it
+        drag(part('chatBox'), 0, 0);
+        assert.equal(bar('Save').disabled, true, String(theme));
+        press(closeButton());
+    }
     assert.deepEqual(failures, []);
 });
 

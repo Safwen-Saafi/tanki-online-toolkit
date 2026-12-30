@@ -32,6 +32,7 @@ import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
 import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, HUD_SWITCH, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
+import { CHAT_BUTTONS_MARK, HUD_CHAT_LOWER, HUD_CHAT_WIDE } from '../../hud_page';
 import { HUD_THEMES, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
@@ -137,7 +138,14 @@ startBox('hud-editor', (feature) => {
     let pageStage: HudStage = stage;
     // ... and for the target warning, which the game draws in the window's own pixels
     let plainStage: HudStage = stage;
-    const stageOf = (name: HudPartName | undefined): HudStage => (name === undefined ? stage : isOnPage(name) ? pageStage : name === 'alert' ? plainStage : stage);
+    // ... and for the chat box, which with a theme on stands a little lower, and is longer by the translation buttons while they are switched on
+    const chatStage = (): HudStage => {
+        if (draft === null || themeOf(draft.choices) === null) return pageStage;
+        const lower = { chatBox: HUD_CHAT_LOWER };
+        return root.hasAttribute(CHAT_BUTTONS_MARK) ? { ...pageStage, lower, wide: { ...pageStage.wide, chatBox: HUD_CHAT_WIDE } } : { ...pageStage, lower };
+    };
+    const stageOf = (name: HudPartName | undefined): HudStage =>
+        name === undefined ? stage : name === 'chatBox' ? chatStage() : isOnPage(name) ? pageStage : name === 'alert' ? plainStage : stage;
 
     // The window as the battle would draw on it: one interface pixel is the game's own number (its text size over 16) times its
     // interface size slider, which it saves with a number for the account in front of the key. Its page elements have no slider, and the

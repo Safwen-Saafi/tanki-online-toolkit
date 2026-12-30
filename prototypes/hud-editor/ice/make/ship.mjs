@@ -20,7 +20,7 @@ const SHIP = {
     flag: () => { const b = new Ice(24, 24); b.flat(sign('flag', 0.600, 0.600, 22.800), '#ffffff'); return one(b.outline(0.5, 0.6)); },
     // the left shard of a sign over the map: its foot is in the picture's lower right corner
     horn: () => { const b = new Ice(16, 18); b.shard([0.700, 11], [9, 16.500], [0.900, 3.600], { seed: 6, cold: 0.6, lift: 0 }); b.shard([3, 15.500], [15, 14], [5, 0.500], { seed: 4, lift: 0.6, high: 0.45, body: 0.5 }); return one(b.outline(0.8, 0.6), 4); },
-    rank: same('ship-rank'), xp: same('ship-xp'), 'top-button': same('top-button'), news: same('news'), 'chat-box': same('chat-box'),
+    rank: same('ship-rank'), xp: same('ship-xp'), 'top-button': same('top-button'), news: same('news'), 'chat-box': same('chat-box'), 'chat-box-wide': same('chat-box-wide'),
 };
 const [, , out, ...only] = process.argv; fs.mkdirSync(out, { recursive: true });
 for (const [name, make] of Object.entries(SHIP)) { if (only.length && !only.includes(name)) continue; const data = make(); fs.writeFileSync(path.join(out, `${name}.png`), data); console.log(name, data.readUInt32BE(16), data.readUInt32BE(20), Math.round(data.length / 1024) + ' KB'); }

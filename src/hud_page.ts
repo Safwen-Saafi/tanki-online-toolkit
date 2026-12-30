@@ -92,6 +92,8 @@ const PARTS: Readonly<Record<HudPageName, string>> = {
 // is as wide as its words; the middle is stretched. `on`: a piece of the part, or when it is there.
 interface PageFrame {
     readonly file: string;
+    // the longer picture for a chat box with the translation buttons in it
+    readonly wide?: string;
     readonly out: readonly [number, number, number, number];
     readonly ends?: readonly [right: number, left: number];
     readonly on?: string;
@@ -104,10 +106,25 @@ const FRAMES: Readonly<Partial<Record<HudPageName, PageFrame>>> = {
     pause: BUTTON_FRAME,
     table: BUTTON_FRAME,
     // (its place is on the page also while nobody types)
-    chatBox: { file: 'chat-box', out: [11, 7, 1, 9], on: `:has(${having(GAME_CLASS.battleChatInputBox)})` },
+    chatBox: { file: 'chat-box', wide: 'chat-box-wide', out: [11, 7, 1, 9], on: `:has(${having(GAME_CLASS.battleChatInputBox)})` },
     news: { file: 'news', out: [5.5, 38, 5.5, 38], ends: [48, 48], on: ` ${dot(GAME_CLASS.battleNewsLine)}` },
 };
-export const HUD_PAGE_FILES: readonly string[] = [...new Set(Object.values(FRAMES).map(({ file }) => file))];
+export const HUD_PAGE_FILES: readonly string[] = [...new Set(Object.values(FRAMES).flatMap(({ file, wide }) => (wide === undefined ? [file] : [file, wide])))];
+
+// On the page's root element. The first: which theme is on (hud_page_sheet.ts writes it). The second, while the translation buttons are switched
+// on: their languages, as "ru en pt" (chat_translation.ts writes it, in the extension's own world; styles/chat_translation.css goes by the first).
+export const HUD_THEME_MARK = 'data-kasp-hud-theme';
+export const CHAT_BUTTONS_MARK = 'data-kasp-chat-buttons';
+// With a theme on, its frame is all there is of the chat box: the game's own box has no ground and no edge, and what is in it stands in the hole of
+// the frame, which starts so far in from the part's sides (top, right, bottom, left). With the translation buttons on, the box is longer by the room
+// they take (three of 44, 4 between two, 8 before them) and they stand in it too: no longer, or it lies over the player's tank in the window's
+// middle. The editor's page draws it with the same numbers (hud_editor_themes.css).
+// The frame goes 11 over the box, and the chat's newest line ends right over it: so a box the player has not moved stands so much lower.
+const CHAT_HOLE = [11, 18, 20, 14] as const;
+const CHAT_BUTTONS_ROOM = 148;
+export const HUD_CHAT_LOWER = 12;
+export const HUD_CHAT_WIDE = HUD_PAGE_HOMES.chatBox.w + CHAT_BUTTONS_ROOM;
+const WITH_BUTTONS = `:root[${CHAT_BUTTONS_MARK}]`;
 
 // A picture of the game painted in one colour: the shape stays the game's own, whatever file it is.
 export interface HudPaint {
@@ -159,13 +176,31 @@ function placedNews({ at, x, y, size }: HudPlace): readonly string[] {
     ];
 }
 
+const rems = (sides: readonly number[]): string => sides.map((n) => (n === 0 ? '0' : `${short(n / 16)}rem`)).join(' ');
+
+function fittedChat(): readonly string[] {
+    const part = PARTS.chatBox;
+    const inside = `${part} > ${dot(GAME_CLASS.battleChat)}`;
+    const field = `${part} ${having(GAME_CLASS.battleChatInputBox)}`;
+    return [
+        rule(inside, ['box-sizing: border-box', `padding: ${rems(CHAT_HOLE)}`]),
+        rule(`${inside} > *`, ['height: 100%', 'align-items: center']),
+        // (to whom he writes is still said by the round button and by the words, both in the colour the edge had)
+        rule(field, ['height: 100%', 'border: 0']),
+        // the button after it, a red "!": its picture is higher than the hole and has a box of its own drawn in it, so only the round sign is left
+        rule(`${field} ~ * > img`, ['width: 3rem', 'height: 3rem', 'clip-path: circle(27%)']),
+        rule(`${WITH_BUTTONS} ${part}`, [`width: ${rems([HUD_CHAT_WIDE])}`]),
+        rule(`${WITH_BUTTONS} ${inside}`, [`padding-right: ${rems([CHAT_HOLE[1] + CHAT_BUTTONS_ROOM])}`]),
+    ];
+}
+
 function framed(name: HudPageName, folder: string): readonly string[] {
     const frame = FRAMES[name];
     if (frame === undefined) return [];
-    const { file, out, ends = [0, 0], on = '' } = frame;
-    const rems = (sides: readonly number[]): string => sides.map((n) => (n === 0 ? '0' : `${short(n / 16)}rem`)).join(' ');
+    const { file, wide, out, ends = [0, 0], on = '' } = frame;
     const [right, left] = ends;
-    return [rule(`${PARTS[name]}${on}`, [`border-image: url("${folder}${file}.png") 0 ${right * 2} 0 ${left * 2} fill / ${rems([0, right, 0, left])} / ${rems(out)}`])];
+    const picture = (before: string, of: string): string => rule(`${before}${PARTS[name]}${on}`, [`border-image: url("${folder}${of}.png") 0 ${right * 2} 0 ${left * 2} fill / ${rems([0, right, 0, left])} / ${rems(out)}`]);
+    return [picture('', file), ...(wide === undefined ? [] : [picture(`${WITH_BUTTONS} `, wide)]), ...(name === 'chatBox' ? fittedChat() : [])];
 }
 
 function rulesOf(name: HudPageName, { place, solid, off, colours }: HudChoice, paints: HudPaint[], folder: string | null): readonly string[] {
@@ -173,6 +208,7 @@ function rulesOf(name: HudPageName, { place, solid, off, colours }: HudChoice, p
     if (off === true) return [rule(part, ['visibility: hidden'])];
     const own = [...(place === undefined ? [] : name === 'news' ? placedNews(place) : placed(name, place)), ...(solid === undefined ? [] : [`opacity: ${short(solid / 100)}`])];
     const more: string[] = [];
+    if (name === 'chatBox' && folder !== null && place === undefined) own.push(`margin-top: ${rems([HUD_CHAT_LOWER])}`);
     if (name === 'name' && colours?.['text'] !== undefined) {
         // (under the mouse it keeps the game's own colour: a click there opens the player's menu)
         more.push(rule(`${part}:not(:hover), ${part}:not(:hover) *`, letters(colours['text'])));

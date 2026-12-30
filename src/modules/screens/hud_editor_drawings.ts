@@ -12,7 +12,7 @@ import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
 import { HUD_PARTS } from '../../hud_choices';
 import type { HudPartName, HudSide, HudThemeName } from '../../hud_choices';
-import { HUD_PAGE_COLOURS } from '../../hud_page';
+import { CHAT_BUTTONS_MARK, HUD_PAGE_COLOURS } from '../../hud_page';
 import { HUD_THEMES } from '../../hud_theme_choices';
 import { texts } from './hud_editor_texts';
 
@@ -172,8 +172,19 @@ const rate = (words: string, number: string): HTMLElement => holding('kasp-hud-r
 // the box one types in, as it is when he types to his team: the round button that changes to whom, to whom, his words
 function typing(): HTMLElement {
     const made = holding(`kasp-hud-typing ${BLUE}`, element('i', ''), element('b', '', texts().typing.to), element('b', '', texts().typing.words));
-    // ... and beside it the button of the chat's history
-    return holding('', made, element('i', ''));
+    // ... and beside it the game's red "!"
+    const sign = element('i', '');
+    // ... and the translation buttons, while they are switched on: they show only with a theme, whose frame has them in it
+    const page = document.documentElement;
+    const codes = page.hasAttribute(CHAT_BUTTONS_MARK) ? (page.getAttribute(CHAT_BUTTONS_MARK) ?? '').split(' ') : [];
+    if (codes.length === 0) return holding('', made, sign);
+    const flags = (page.getAttribute('data-kasp-hud-base') ?? '').replace(/hud_editor\/$/, 'flags/');
+    const buttons = codes.map((code, i) => {
+        const flag = element('i', '');
+        flag.style.setProperty('background-image', `url("${flags}${code}.webp")`);
+        return holding('', flag, element('b', '', `Alt+${i + 1}`));
+    });
+    return holding('kasp-hud-translated', made, sign, holding('kasp-hud-translate', ...buttons));
 }
 // the battle messages: one of each side, in one piece that is as wide as they are (hud_editor.ts measures it)
 function news(): HTMLElement {

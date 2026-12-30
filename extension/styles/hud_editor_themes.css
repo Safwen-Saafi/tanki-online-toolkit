@@ -28,6 +28,7 @@
     --kasp-ht-xp: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/xp.png");
     --kasp-ht-top-button: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/top-button.png");
     --kasp-ht-chat-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/chat-box.png");
+    --kasp-ht-chat-box-wide: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/chat-box-wide.png");
     --kasp-ht-news: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/news.png");
     --kasp-ht-inner: #23222b;
     --kasp-ht-middle: #5d5c6e;
@@ -60,6 +61,7 @@
     --kasp-ht-xp: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/xp.png");
     --kasp-ht-top-button: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/top-button.png");
     --kasp-ht-chat-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/chat-box.png");
+    --kasp-ht-chat-box-wide: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/chat-box-wide.png");
     --kasp-ht-news: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/news.png");
     --kasp-ht-inner: #0d2534;
     --kasp-ht-middle: #e6effd;
@@ -251,8 +253,68 @@
         border-image: var(--kasp-ht-top-button) 0 50 0 34 fill / 0 calc(25 * var(--kasp-hud-px)) 0 calc(17 * var(--kasp-hud-px)) / 0;
     }
 
+    /* all that is in the box stands in the frame's hole, and the game's own box is gone */
     .kasp-hud-chatBox {
+        box-sizing: border-box;
+        align-items: center;
+        padding: calc(11 * var(--kasp-hud-px)) calc(18 * var(--kasp-hud-px)) calc(20 * var(--kasp-hud-px)) calc(14 * var(--kasp-hud-px));
         border-image: var(--kasp-ht-chat-box) 0 fill / 0 / calc(11 * var(--kasp-hud-px)) calc(7 * var(--kasp-hud-px)) calc(1 * var(--kasp-hud-px)) calc(9 * var(--kasp-hud-px));
+    }
+
+    .kasp-hud-chatBox.kasp-hud-translated {
+        border-image-source: var(--kasp-ht-chat-box-wide);
+    }
+
+    .kasp-hud-typing {
+        height: 100%;
+        border: 0;
+    }
+
+    .kasp-hud-chatBox > i {
+        width: calc(48 * var(--kasp-hud-px));
+        height: calc(48 * var(--kasp-hud-px));
+        border: 0;
+        background: none;
+    }
+
+    .kasp-hud-chatBox > i::before {
+        width: calc(18 * var(--kasp-hud-px));
+        height: calc(18 * var(--kasp-hud-px));
+        border-width: calc(3 * var(--kasp-hud-px));
+        font-size: calc(15 * var(--kasp-hud-px));
+        line-height: calc(18 * var(--kasp-hud-px));
+    }
+
+    /* the translation buttons, as styles/chat_translation.css has them with a theme */
+    .kasp-hud-translate {
+        display: flex;
+        gap: calc(4 * var(--kasp-hud-px));
+        box-sizing: border-box;
+        height: 100%;
+        padding: calc(4 * var(--kasp-hud-px)) 0;
+    }
+
+    .kasp-hud-translate > * {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: calc(2.4 * var(--kasp-hud-px));
+        width: calc(44 * var(--kasp-hud-px));
+        border-radius: calc(4.8 * var(--kasp-hud-px));
+        background: rgb(255 255 255 / 0.08);
+    }
+
+    .kasp-hud-translate i {
+        position: static;
+        width: calc(24 * var(--kasp-hud-px));
+        height: calc(16 * var(--kasp-hud-px));
+        background: center / 100% 100% no-repeat;
+    }
+
+    .kasp-hud-translate b {
+        color: rgb(255 255 255 / 0.5);
+        font: normal calc(12 * var(--kasp-hud-px)) / 1 BaseFontRegular, FallbackFontRegular, sans-serif;
     }
 
     .kasp-hud-news b {

@@ -18,13 +18,15 @@ export interface HudBox {
 
 // The window, in pixels, and how many of them one interface pixel of the game is. The parts that are elements of the game's page
 // (src/hud_page.ts) have one of their own: its unit is without the interface size slider, they always hang on the window's own edges
-// (`edge`), and `wide` is how wide the player's own name and numbers are, in interface pixels. What is picked is all of one kind.
+// (`edge`), `wide` is how wide the player's own name and numbers are, in interface pixels, and `lower` how much lower than usual the game's own
+// place of a part is (the chat box with a theme on). What is picked is all of one kind.
 export interface HudStage {
     readonly w: number;
     readonly h: number;
     readonly unit: number;
     readonly edge?: true;
     readonly wide?: { readonly [P in HudPageName]?: number };
+    readonly lower?: { readonly [P in HudPageName]?: number };
 }
 // how far the sides that parts hang on are from the window's edges
 const sideIn = ({ w, h, edge }: HudStage): number => (edge === true ? 0 : sideOf(w, h));
@@ -107,9 +109,9 @@ function magnumHome(choices: HudChoices): Home {
     const { w, h, top } = gaugesOf(choices).box;
     return { place: { at: 'middle', x: 0, y: top + h / 2, size: 100 }, w, h };
 }
-function pageHome(name: HudPageName, { h: high, unit, wide }: HudStage): Home {
+function pageHome(name: HudPageName, { h: high, unit, wide, lower }: HudStage): Home {
     const { at, down = 0, x, y, w, h, out } = HUD_PAGE_HOMES[name];
-    return { place: { at, x, y: y + (down * high) / unit, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
+    return { place: { at, x, y: y + (lower?.[name] ?? 0) + (down * high) / unit, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
 }
 // (`choices` is for a part whose place goes by its design)
 export function homeOf(name: HudPartName, stage: HudStage, choices: HudChoices = new Map()): Home {

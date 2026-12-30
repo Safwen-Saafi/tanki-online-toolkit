@@ -241,28 +241,62 @@ const frameOf = (says) => {
 
 test('with a theme each framed part has one picture round it, that is as big as the file is, with nothing changed too', () => {
     const rules = rulesOf({}, FOLDER).filter(({ says }) => says['border-image'] !== undefined);
-    assert.deepEqual(rules.map(({ on, says }) => [on.slice(BATTLE.length + 1), frameOf(says).file]), [
+    const chat = '.BattleChatComponentStyle-rootDesktop:has([class*="BattleChatComponentStyle-inputContainer"])';
+    assert.deepEqual(rules.map(({ on, says }) => [on.replace(`${BATTLE} `, ''), frameOf(says).file]), [
         ['.UserInfoContainerStyle-titleRankIcon', 'rank'],
         ['.UserInfoContainerStyle-containerProgressMainScreen > :nth-last-child(2)', 'xp'],
         [`.${HUD}-fullScreenButton`, 'top-button'],
         [`.${HUD}-pauseButton`, 'top-button'],
         [`.${HUD}-tabButton`, 'top-button'],
         // (while somebody types)
-        ['.BattleChatComponentStyle-rootDesktop:has([class*="BattleChatComponentStyle-inputContainer"])', 'chat-box'],
+        [chat, 'chat-box'],
+        // (... and the translation buttons are on)
+        [`:root[data-kasp-chat-buttons] ${chat}`, 'chat-box-wide'],
         ['.BattleMessagesComponentStyle-container .BattleMessagesComponentStyle-message', 'news'],
     ]);
-    const boxes = { rank: 'rank', xp: 'xpBar', 'top-button': 'pause', 'chat-box': 'chatBox', news: null };
+    const boxes = { rank: 'rank', xp: 'xpBar', 'top-button': 'pause', 'chat-box': 'chatBox', 'chat-box-wide': 'chatBox', news: null };
     for (const { file, cut, ends, out: [top, right, bottom, left] } of rules.map(({ says }) => frameOf(says))) {
         const png = fs.readFileSync(path.join(ROOT, 'extension', 'hud_editor', 'demonic', `${file}.png`));
         const [wide, high] = [png.readUInt32BE(16), png.readUInt32BE(20)];
         // (a battle message is 35 high and as wide as its words)
-        const { w, h } = boxes[file] === null ? { w: wide / 2 - left - right, h: 35 } : hud.HUD_PAGE_HOMES[boxes[file]];
+        const { w: usual, h } = boxes[file] === null ? { w: wide / 2 - left - right, h: 35 } : hud.HUD_PAGE_HOMES[boxes[file]];
+        const w = file === 'chat-box-wide' ? hud.HUD_CHAT_WIDE : usual;
         assert.deepEqual([(w + left + right) * 2, (h + top + bottom) * 2], [wide, high], file);
         // the ends are as big on the screen as in the file, two of its pixels for one
         assert.deepEqual(cut, ends.map((n) => n * 2), file);
         assert.ok(cut[0] + cut[1] < wide);
     }
     assert.deepEqual([...new Set(rules.map(({ says }) => frameOf(says).file))].sort(), [...hud.HUD_PAGE_FILES].sort());
+});
+
+test("with a theme the game's own chat box is gone, and what is in it stands in the frame's hole, with the translation buttons too", () => {
+    const part = `${BATTLE} .BattleChatComponentStyle-rootDesktop`;
+    const says = Object.fromEntries(rulesOf({ chatBox: { colours: { ground: '#00000000' } } }, FOLDER).filter(({ on, says: all }) => on.includes(part) && all['border-image'] === undefined).map(({ on, says: all }) => [on.replace(part, 'BOX'), all]));
+    const field = 'BOX [class*="BattleChatComponentStyle-inputContainer"]';
+    const buttons = ':root[data-kasp-chat-buttons] ';
+    assert.deepEqual(Object.keys(says).sort(), ['BOX', field, `${field} ~ * > img`, 'BOX > .BattleChatComponentStyle-container', 'BOX > .BattleChatComponentStyle-container > *', `${buttons}BOX`, `${buttons}BOX > .BattleChatComponentStyle-container`].sort());
+    const rems = (text) => text.split(' ').map((one) => Number.parseFloat(one) * 16);
+    // the hole of the two pictures, two of their pixels for one: 38 to 1274 (or 1722) across and 42 to 144 down, and the frame starts 9 left of the
+    // part and 11 over it
+    const [top, right, bottom, left] = rems(says['BOX > .BattleChatComponentStyle-container'].padding);
+    const { w, h } = hud.HUD_PAGE_HOMES.chatBox;
+    const hole = (wide) => ({ left: 38 / 2 - 9, right: wide + 9 + 7 - 38 / 2 - 9, top: 42 / 2 - 11, bottom: 144 / 2 - 11 });
+    assert.ok(left >= hole(w).left && w - right <= hole(w).right && top >= hole(w).top && h - bottom <= hole(w).bottom);
+    // the button of the chat's history is no higher than it, nor are the translation buttons, which are as high as the box one types in
+    assert.ok(rems(says[`${field} ~ * > img`].height)[0] <= h - top - bottom);
+    // (its own box, drawn in the picture, is cut off: only the round sign is left)
+    assert.equal(says[`${field} ~ * > img`]['clip-path'], 'circle(27%)');
+    // three buttons of 44, 4 between two and 8 before them, and the same space right of them
+    assert.deepEqual(rems(says[`${buttons}BOX`].width), [hud.HUD_CHAT_WIDE]);
+    assert.equal(rems(says[`${buttons}BOX > .BattleChatComponentStyle-container`]['padding-right'])[0] - right, 8 + 3 * 44 + 2 * 4);
+    assert.equal(hud.HUD_CHAT_WIDE - w, 8 + 3 * 44 + 2 * 4);
+    // the longest frame ends well before the player's tank, which begins about 150 left of the window's middle
+    assert.ok(hud.HUD_PAGE_HOMES.chatBox.x + hud.HUD_CHAT_WIDE + 7 < 960 - 140);
+    // it is clear of the chat's newest line, which ends where the box begins; one the player has moved stands where he put it
+    assert.ok(rems(says.BOX['margin-top'])[0] >= 11);
+    assert.equal(rulesOf({ chatBox: { place: { at: 'top', x: 0, y: 0, size: 100 } } }, FOLDER).some(({ says: all }) => all['margin-top'] !== undefined), false);
+    // without a theme the game's box is as it was
+    assert.deepEqual(rulesOf({ chatBox: { solid: 40 } }).map(({ on }) => on), [part]);
 });
 
 test("a frame goes with the part's own changes, and an off part has none", () => {
@@ -301,6 +335,8 @@ async function started(saved, on = () => true, { base = BASE, state = 'complete'
 test("the theme's sheet waits until the page is read, for where its files are is written on the page later", async () => {
     for (const state of ['loading', 'complete']) {
         const [style, svg, ...more] = await started('{"v":1,"parts":{"rank":{"solid":40},"name":{"colours":{"text":"#ff4fd8"}},"theme":{"designs":{"screen":"ice"}}}}', () => true, { state });
+        // (the translation buttons beside the chat box go by it)
+        assert.equal(globalThis.document.documentElement.about['data-kasp-hud-theme'], 'ice', state);
         assert.deepEqual([style.tag, svg.tag, more], ['style', 'svg', []], state);
         const { textContent: text } = style;
         assert.ok(text.includes(`${BASE}ice/rank.png`) && text.includes('opacity: 0.4') && !text.includes('#ff4fd8'), state);
@@ -308,6 +344,7 @@ test("the theme's sheet waits until the page is read, for where its files are is
         for (const [theme, base] of [['', BASE], [',"theme":{"designs":{"screen":"ice"}}', null]]) {
             const [plain] = await started(`{"v":1,"parts":{"name":{"colours":{"text":"#ff4fd8"}}${theme}}}`, () => true, { base, state });
             assert.ok(plain.textContent.includes('#ff4fd8') && !plain.textContent.includes('border-image'), state);
+            assert.equal(globalThis.document.documentElement.about['data-kasp-hud-theme'], undefined, state);
         }
         assert.deepEqual(await started('{"v":1,"parts":{"theme":{"designs":{"screen":"ice"}}}}', (key) => key !== 'kasp_hudedit', { state }), [], state);
     }
