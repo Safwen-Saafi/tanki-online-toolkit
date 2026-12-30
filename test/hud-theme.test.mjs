@@ -8,14 +8,19 @@ import vm from 'node:vm';
 import { build } from 'esbuild';
 import { ROOT, openPage } from './page.mjs';
 
-const FOLDER = `chrome-extension://${'a'.repeat(32)}/hud_editor/demonic/`;
+// where the extension's files are, as its other world writes it on the page, and the theme the player picked
+const BASE = `chrome-extension://${'a'.repeat(32)}/hud_editor/`;
+const FOLDER = `${BASE}demonic/`;
+const pageWith = (base) => ({ getAttribute: (name) => (name === 'data-kasp-hud-base' ? base : null) });
+const picked = (screen) => ({ theme: { designs: { screen } } });
+const themeOn = (name = 'demonic') => hud.hudThemeOn(pageWith(BASE), hud.readHudChoices(JSON.stringify({ v: 1, parts: picked(name) })));
 let hud;
 const said = [];
 const warn = (line) => said.push(line);
 // every file the theme asked for, by its address; each is loaded, 30 by 40, until a test says otherwise
 const asked = new Map();
 before(async () => {
-    const contents = "export * from './src/hud_theme'; export * from './src/hud_theme_choices'; export * from './src/hud_theme_paint'; export * from './src/hud_runes'; export { hudPictures } from './src/hud_pictures'; export { HUD_PAGE_FILES } from './src/hud_page'; export { gaugesOf, readHudChoices } from './src/hud_choices'; export { hudParts, findHudNames } from './src/hud_parts';";
+    const contents = "export * from './src/hud_theme'; export * from './src/hud_theme_choices'; export * from './src/hud_theme_paint'; export * from './src/hud_runes'; export { hudPictures } from './src/hud_pictures'; export { HUD_PAGE_FILES } from './src/hud_page'; export { gaugesOf, HUD_THEME_NAMES, readHudChoices } from './src/hud_choices'; export { hudParts, findHudNames } from './src/hud_parts';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
     globalThis.Image = class {
@@ -53,36 +58,61 @@ const size = ({ im }) => [im.width, im.height];
 
 test("under a theme the player's places stay and his colours are set aside, but for the teams'", () => {
     const place = { at: 'right', x: -24, y: 0, size: 70 };
-    const saved = { v: 1, parts: { radar: { place }, health: { colours: { fill: '#ff4fd8' } }, overdrive: { solid: 50, colours: { ring: '#ff4fd8' } }, lock: { designs: { gauss: 'corners' } }, mine: { off: true }, teams: { colours: { allies: '#40e0d0' } } } };
-    const themed = hud.themedChoices(hud.readHudChoices(JSON.stringify(saved)));
-    assert.deepEqual([...themed.keys()].sort(), ['armour', 'chat', 'chatBox', 'clock', 'damage', 'emoji', 'fullscreen', 'gold', 'grenade', 'health', 'hull', 'lock', 'log', 'magnum', 'mine', 'name', 'news', 'nuclear', 'overdrive', 'pause', 'radar', 'reload', 'repair', 'speed', 'table', 'teams', 'turret', 'xpBar', 'xpText']);
-    assert.notEqual(themed.get('health').colours.fill, '#ff4fd8');
-    assert.deepEqual([themed.get('radar'), themed.get('mine').off, themed.get('teams')], [{ place }, true, saved.parts.teams]);
-    const { solid, colours } = themed.get('overdrive');
-    assert.equal(solid, 50);
-    assert.notEqual(colours.ring, '#ff4fd8');
-    // his design of a lock mark goes with his colours: the theme has its own
-    assert.equal(themed.get('lock').designs, undefined);
-    // with nothing saved the theme's own are there, each a colour the reader takes; Magnum's gauges are the theme's alone, so nobody can save them
-    const alone = Object.fromEntries(hud.themedChoices(new Map()));
-    const read = Object.fromEntries(hud.readHudChoices(JSON.stringify({ v: 1, parts: alone })));
-    assert.equal(read.magnum.designs, undefined);
-    assert.deepEqual({ ...read, magnum: { ...read.magnum, designs: alone.magnum.designs } }, alone);
-    assert.notDeepEqual(hud.gaugesOf(hud.themedChoices(new Map())), hud.gaugesOf(new Map()));
+    const own = { radar: { place }, health: { colours: { fill: '#ff4fd8' } }, overdrive: { solid: 50, colours: { ring: '#ff4fd8' } }, lock: { designs: { gauss: 'corners' } }, magnum: { designs: { gauges: 'round' } }, effects: { colours: { ring: '#ff4fd8' } }, mine: { off: true }, teams: { colours: { allies: '#40e0d0' } } };
+    for (const name of hud.HUD_THEME_NAMES) {
+        const theme = themeOn(name);
+        const saved = hud.readHudChoices(JSON.stringify({ v: 1, parts: { ...own, ...picked(name) } }));
+        const themed = hud.themedChoices(saved, theme);
+        assert.ok(!JSON.stringify([...themed]).includes('#ff4fd8'), name);
+        assert.deepEqual([themed.get('radar'), themed.get('mine').off, themed.get('teams'), themed.get('theme'), themed.has('effects')], [{ place }, true, own.teams, picked(name).theme, false]);
+        assert.equal(themed.get('overdrive').solid, 50);
+        // his design of a lock mark and of Magnum's two goes with his colours: the theme has its own
+        assert.equal(themed.get('lock').designs, undefined);
+        assert.deepEqual(hud.gaugesOf(themed), hud.gaugesOf(saved));
+        assert.notDeepEqual(hud.gaugesOf(themed), hud.gaugesOf(hud.readHudChoices(JSON.stringify({ v: 1, parts: own }))));
+        // with nothing else saved the theme's own are there, each a colour the reader takes; Magnum's gauges are the themes' alone, so nobody can save them
+        const alone = Object.fromEntries(hud.themedChoices(new Map(), theme));
+        const read = Object.fromEntries(hud.readHudChoices(JSON.stringify({ v: 1, parts: alone })));
+        assert.equal(read.magnum.designs, undefined);
+        assert.deepEqual({ ...read, magnum: { ...read.magnum, designs: alone.magnum.designs } }, alone);
+    }
+    // each has colours of its own, for the same parts (the fund's number is the game's cyan in the first one)
+    const [demonic, ice] = hud.HUD_THEME_NAMES.map((name) => themeOn(name).looks);
+    assert.deepEqual(Object.keys(ice).filter((name) => demonic[name] === undefined), ['fund']);
+    for (const name of ['health', 'overdrive', 'clock', 'mine', 'chat', 'xpBar']) assert.notDeepEqual(demonic[name], ice[name], name);
 });
 
-test("only the extension's own folder turns a theme on", () => {
-    const page = (folder) => ({ getAttribute: (name) => (name === 'data-kasp-hud-theme' ? folder : null) });
-    assert.equal(hud.hudThemeFolder(page(FOLDER)), FOLDER);
-    for (const other of [null, '', 'https://example.com/hud_editor/demonic/', `${FOLDER}x`, FOLDER.replace('demonic', '..')]) assert.equal(hud.hudThemeFolder(page(other)), null);
+test('there is a theme only when the player picked one, and only from the extension\'s own folder', () => {
+    for (const name of hud.HUD_THEME_NAMES) assert.deepEqual([themeOn(name).name, themeOn(name).folder], [name, `${BASE}${name}/`]);
+    const read = (parts) => hud.readHudChoices(JSON.stringify({ v: 1, parts }));
+    for (const parts of [{}, picked('fire'), picked('../demonic'), picked(1), { theme: { colours: { screen: '#ff4fd8' } } }]) assert.equal(hud.hudThemeOn(pageWith(BASE), read(parts)), null);
+    for (const other of [null, '', 'https://example.com/hud_editor/', `${BASE}x`, FOLDER]) assert.equal(hud.hudThemeOn(pageWith(other), read(picked('ice'))), null);
+});
+
+const shipped = (name) => path.join(ROOT, 'extension', 'hud_editor', name);
+const sizeOf = (file) => {
+    const png = fs.readFileSync(file);
+    return [png.readUInt32BE(16), png.readUInt32BE(20)];
+};
+test('each theme has every file that is asked for and no other, all of the same sizes', () => {
+    const folders = hud.HUD_THEME_NAMES.map((name) => {
+        asked.clear();
+        hud.hudTheme('im', themeOn(name), new Map(), null, warn);
+        assert.ok([...asked.keys()].every((address) => path.posix.dirname(address) === `${BASE}${name}`), name);
+        // (the rest are the page's, by its style sheet)
+        const files = [...[...asked.keys()].map((address) => path.posix.basename(address)), ...hud.HUD_PAGE_FILES.map((file) => `${file}.png`)].sort();
+        assert.deepEqual(files, fs.readdirSync(shipped(name)).sort(), name);
+        return files.map((file) => [file, ...sizeOf(path.join(shipped(name), file))]);
+    });
+    for (const sizes of folders) assert.deepEqual(sizes, folders[0]);
+    // and a page may load them
+    const { web_accessible_resources: [{ resources }] } = JSON.parse(fs.readFileSync(path.join(ROOT, 'extension', 'manifest.json'), 'utf8'));
+    for (const name of hud.HUD_THEME_NAMES) assert.ok(resources.includes(`hud_editor/${name}/*`), name);
 });
 
 test("a picture of the game's shared sheet keeps the game's size, one drawn alone has the file's, and each is made once", () => {
     asked.clear();
-    const theme = hud.hudTheme('im', FOLDER, new Map(), null, warn);
-    const files = [...asked.keys()];
-    // every file is there to load, and none is there that nothing asks for: the rest are the page's, by its style sheet
-    assert.deepEqual([...files.map((address) => path.basename(address)), ...hud.HUD_PAGE_FILES.map((name) => `${name}.png`)].sort(), fs.readdirSync(path.join(ROOT, 'extension', 'hud_editor', 'demonic')).sort());
+    const theme = hud.hudTheme('im', themeOn(), new Map(), null, warn);
     assert.ok([...asked.values()].every((file) => file.crossOrigin === 'anonymous'));
 
     const plate = new Held(88, 88);
@@ -105,7 +135,7 @@ test("a picture of the game's shared sheet keeps the game's size, one drawn alon
 
 test("a picture that is not there leaves the game's own, said once", () => {
     asked.clear();
-    const theme = hud.hudTheme('im', FOLDER, new Map(), null, warn);
+    const theme = hud.hudTheme('im', themeOn(), new Map(), null, warn);
     asked.get(`${FOLDER}mark.png`).complete = false;
     asked.get(`${FOLDER}key.png`).naturalWidth = 0;
     const [first, second] = [new Loaded(new Held(24, 24)), new Loaded(new Held(24, 24))];
@@ -162,7 +192,7 @@ function stage(parts = {}) {
     asked.clear();
     drawn.length = 0;
     const made = [];
-    const theme = hud.hudTheme('im', FOLDER, new Map(), { names: NAMES, fund: 'back', drive: { holder: 'keys', box: 'back' } }, warn);
+    const theme = hud.hudTheme('im', themeOn(), new Map(), { names: NAMES, fund: 'back', drive: { holder: 'keys', box: 'back' } }, warn);
     const name = (canvas) => /([\w-]+)\.png$/.exec([...asked].find(([, file]) => file === canvas.drawn[0][0])[0])[1];
     const maker = (canvas) => {
         made.push(name(canvas));
@@ -285,22 +315,24 @@ class Font {
         }
     }
 }
-const sheet = path.join(ROOT, 'extension', 'hud_editor', 'demonic', 'runes.png');
 
-test('each rune has a place of its own in our picture, under the game\'s letters, and the small letters are the same runes', () => {
-    const png = fs.readFileSync(sheet);
-    const [wide, high] = [png.readUInt32BE(16), png.readUInt32BE(20)];
-    const { letters } = new Font(null, hud.runeLines(1264));
-    assert.equal([...letters.keys()].sort().join(''), '%+,-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz');
-    const runes = [...letters].filter(([letter]) => !/[a-z]/.test(letter)).map(([, rune]) => rune);
-    for (const { x, y, width, height } of runes) assert.ok(x >= 0 && x + width <= wide && y >= 1264 && y + height <= 1264 + high);
-    for (const a of runes) assert.equal(runes.filter((b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).length, 1);
-    for (const letter of 'aeqz') assert.deepEqual({ ...letters.get(letter), id: 0 }, { ...letters.get(letter.toUpperCase()), id: 0 });
+test('each letter of a theme has a place of its own in its picture, under the game\'s letters, and the small letters are the same ones', () => {
+    for (const name of hud.HUD_THEME_NAMES) {
+        const [wide, high] = sizeOf(path.join(shipped(name), 'runes.png'));
+        const { letters } = new Font(null, hud.runeLines(1264, themeOn(name).next));
+        assert.equal([...letters.keys()].sort().join(''), '%+,-./0123456789:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz');
+        const runes = [...letters].filter(([letter]) => !/[a-z]/.test(letter)).map(([, rune]) => rune);
+        for (const { x, y, width, height } of runes) assert.ok(x >= 0 && x + width <= wide && y >= 1264 && y + height <= 1264 + high);
+        for (const a of runes) assert.equal(runes.filter((b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).length, 1, name);
+        for (const letter of 'aeqz') assert.deepEqual({ ...letters.get(letter), id: 0 }, { ...letters.get(letter.toUpperCase()), id: 0 });
+        // the numbers are about as wide as the game's, so nothing beside them moves
+        for (const number of '023456789') assert.ok(Math.abs(letters.get(number).xadvance - 39) <= 1, name);
+    }
 });
 
 test('the font for the figures has the runes and every other letter, on one picture with the game\'s own font', () => {
     asked.clear();
-    const theme = hud.hudTheme('im', FOLDER, new Map(), null, warn, 'texture');
+    const theme = hud.hudTheme('im', themeOn(), new Map(), null, warn, 'texture');
     Object.assign(asked.get(`${FOLDER}runes.png`), { width: 1258, height: 240 });
     const letters = new Loaded(new Held(1264, 1264));
     const plain = theme.font(letters, GAME_TABLE, 64, 32, open, (canvas) => new Loaded({ im: canvas }), (picture, table) => new Font(picture, table));
@@ -332,7 +364,7 @@ test("with anything not as it was, the game's font is made as the game makes it,
     for (const [words, texture, before, size, reach, step] of cases) {
         asked.clear();
         said.length = 0;
-        const theme = hud.hudTheme('im', FOLDER, new Map(), null, warn, texture);
+        const theme = hud.hudTheme('im', themeOn(), new Map(), null, warn, texture);
         const file = asked.get(`${FOLDER}runes.png`);
         Object.assign(file, { width: 1258, height: 240 });
         before(file);
@@ -400,9 +432,37 @@ test('a sign over the map gets a bigger picture and a bigger place, together or 
 });
 
 test('beside the score a theme has the points and the flags, and leaves every other sign the game\'s', () => {
-    const { paints } = hud.hudTheme('im', FOLDER, new Map(), null, warn);
+    const { paints } = hud.hudTheme('im', themeOn(), new Map(), null, warn);
     for (const name of ['hudBattleScoreCPBlueA', 'hudBattleScoreCPRedH', 'hudBattleScoreCPNeutralC', 'hudBattleScoreCTFBlueIndicator', 'hudBattleScoreCTFLeftWhiteIndicator']) assert.equal(typeof paints.side(name), 'function', name);
     for (const name of ['hudCPBlueA', 'hudBattleScoreTDMBlueIndicator', 'hudBattleScoreCPBlueI', 'undefined']) assert.equal(paints.side(name), null, name);
+});
+
+test("a theme's own colours are on a point nobody holds and on the rim of a sign over the map", () => {
+    const { document } = globalThis;
+    // a canvas that keeps the colours it was filled with, and has the same grey everywhere
+    const filled = [];
+    const canvas = () => {
+        const made = { width: 8, height: 8 };
+        const on = { canvas: made, getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4).fill(200) }), fillRect: () => filled.push(on.fillStyle) };
+        for (const step of ['drawImage', 'putImageData', 'save', 'restore', 'translate', 'scale', 'beginPath', 'arc', 'fill']) on[step] = () => undefined;
+        made.getContext = () => on;
+        return made;
+    };
+    globalThis.document = { createElement: canvas };
+    try {
+        for (const name of hud.HUD_THEME_NAMES) {
+            const theme = themeOn(name);
+            const { paints } = hud.hudTheme('im', theme, new Map(), null, warn);
+            filled.length = 0;
+            paints.side('hudBattleScoreCPNeutralC')(canvas().getContext(), 8, 8);
+            paints.marker(canvas().getContext(), 8, 8);
+            assert.deepEqual(filled, [theme.neutral, ...theme.rims.map(([, colour]) => colour)], name);
+        }
+        assert.notDeepEqual(themeOn('demonic').rims, themeOn('ice').rims);
+    } finally {
+        globalThis.document = document;
+    }
+    assert.deepEqual(said, []);
 });
 
 const folder = path.join(ROOT, 'scripts', 'game-update-check', 'bundles');
@@ -479,19 +539,19 @@ test('the font is made and asked for in the same places in every saved game file
     }
 });
 
-test("the theme goes in beside everything the player chose, and not at all with the editor's switch off", { skip }, async () => {
+test("the theme he picked goes in beside everything he chose, and not at all with none picked or with the editor's switch off", { skip }, async () => {
     const colours = (...names) => ({ colours: Object.fromEntries(names.map((name) => [name, '#ff4fd8'])) });
     const parts = { radar: { place: { at: 'right', x: -24, y: 0, size: 70 } }, repair: colours('key', 'icon'), emoji: colours('key', 'icon'), overdrive: colours('ground', 'ring'), nuclear: colours('ground') };
     const code = fs.readFileSync(path.join(folder, files.at(-1)), 'utf8');
-    const run = async (storage, theme) => {
-        const page = await openPage({ kasp_hud: JSON.stringify({ v: 1, parts }), ...storage });
-        if (theme) page.page.document.documentElement.setAttribute('data-kasp-hud-theme', FOLDER);
+    const run = async (theme, storage = {}) => {
+        const page = await openPage({ kasp_hud: JSON.stringify({ v: 1, parts: { ...parts, ...theme } }), ...storage });
+        page.page.document.documentElement.setAttribute('data-kasp-hud-base', BASE);
         const { hooked, patchedCode, failed } = await page.giveBundle(files.at(-1), code);
         assert.equal(failed, null);
         new vm.Script(patchedCode);
         return { hooks: hooked.filter((name) => name.startsWith('hud-')), warnings: page.lines.warn.filter((line) => /hud|picture/i.test(line)) };
     };
-    const [on, off, none] = [await run({}, true), await run({ kasp_hudedit: '0' }, true), await run({}, false)];
+    const [on, off, none] = [await run(picked('ice')), await run(picked('ice'), { kasp_hudedit: '0' }), await run({})];
     assert.deepEqual([...on.hooks].sort(), ['hud-alert-pictures', 'hud-chat-colours', 'hud-destroy-pictures', 'hud-effects-ground', 'hud-emoji', 'hud-fund', 'hud-health-colour', 'hud-lock-marks', 'hud-lock-ring', 'hud-log-marks', 'hud-magnum', 'hud-magnum-colours', 'hud-magnum-design', 'hud-nuclear', 'hud-overdrive', 'hud-pictures', 'hud-radar', 'hud-reload', 'hud-reload-colour', 'hud-score', 'hud-supplies', 'hud-team-pictures', 'hud-theme-font', 'hud-theme-maker', 'hud-theme-markers', 'hud-theme-overdrive', 'hud-theme-radar', 'hud-theme-row', 'hud-theme-runes', 'hud-theme-score']);
     assert.deepEqual(off.hooks, []);
     assert.ok(!none.hooks.some((name) => name.startsWith('hud-theme')) && none.hooks.includes('hud-pictures'));

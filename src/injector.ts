@@ -48,7 +48,7 @@ import { patchHudEffects, patchHudEffectsGround, patchHudHealth, patchHudHealthC
 import { patchHudTeamPictures, patchHudTeams } from './hud_teams';
 import { findFontTexture, patchThemeFont, patchThemeRunes } from './hud_runes';
 import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeOverdrive, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
-import { hudThemeFolder, themedChoices } from './hud_theme_choices';
+import { hudThemeOn, themedChoices } from './hud_theme_choices';
 import { patchClanReturn } from './clan_return';
 import { patchMissionsClick, patchMissionsSections } from './missions_screen';
 import { patchPlayWheel } from './play_wheel';
@@ -4295,11 +4295,11 @@ import { patchShopPage } from './shop_screen';
         // the battle screen's parts at the player's places (build-plan 52a): read once, here, and only a part he changed gets an edit
         // (those that are page elements need none: hud_page.ts)
         const hudSaved = readHudChoices(isOn(HUD_SWITCH) ? choice(HUD_KEY) : null);
-        // a full theme brings its own colours and pictures (hud_theme.ts); in a test for now: on whenever the editor's switch is
-        const hudFolder = isOn(HUD_SWITCH) ? hudThemeFolder(document.documentElement) : null;
-        const hudChoices = hudFolder === null ? hudSaved : themedChoices(hudSaved);
+        // the full theme he picked brings its own colours and pictures (hud_theme.ts)
+        const hudThemed = hudThemeOn(document.documentElement, hudSaved);
+        const hudChoices = hudThemed === null ? hudSaved : themedChoices(hudSaved, hudThemed);
         const hudWarn = (line: string): void => warn(`${LOG} ${line}`);
-        const hudThemeParts = hudFolder === null ? [] : HUD_THEME_PARTS;
+        const hudThemeParts = hudThemed === null ? [] : HUD_THEME_PARTS;
         const hudChanged = new Set(HUD_PART_NAMES.filter((name) => !isOnPage(name) && (hudThemeParts.includes(name) || changesParts(name, hudChoices.get(name) ?? {}))));
         const hudNames = hudChanged.size === 0 ? null : findHudNames(code, hudWarn);
         const hasGauges = addGroup('hud-magnum-design', patchHudMagnumDesign(code, hudChoices, hudWarn));
@@ -4338,7 +4338,7 @@ import { patchShopPage } from './shop_screen';
         addGroup('hud-destroy', patchHudDestroy(code, hudChoices.get('destroy'), hudWarn));
         addGroup('hud-alert', patchHudAlert(code, hudChoices.get('alert'), hudWarn));
         // their pictures in the player's colours, or a theme's: nothing is searched or edited when he recoloured none and there is no theme
-        const isThemed = hudFolder !== null;
+        const isThemed = hudThemed !== null;
         const hudPainted = [
             ['hud-pictures', patchHudRowPictures(code, hudChoices, hudWarn)],
             ['hud-emoji-pictures', patchHudEmojiPictures(code, hudChoices, hudWarn)],
@@ -4353,12 +4353,12 @@ import { patchShopPage } from './shop_screen';
         ] as const;
         const hudImage = isThemed || hudPainted.some(([, edits]) => edits !== null) ? findHudImage(code, hudWarn) : null;
         if (hudImage !== null) {
-            if (hudFolder !== null) window.__kaspHudTheme = hudTheme(hudImage, hudFolder, hudChoices, hudNames === null ? null : findHudHooks(code, hudNames, hudWarn), hudWarn, findFontTexture(code));
+            if (hudThemed !== null) window.__kaspHudTheme = hudTheme(hudImage, hudThemed, hudChoices, hudNames === null ? null : findHudHooks(code, hudNames, hudWarn), hudWarn, findFontTexture(code));
             window.__kaspHudPictures = hudPictures(hudImage, hudChoices, hudWarn, window.__kaspHudTheme?.paints);
             for (const [name, edits] of hudPainted) addGroup(name, edits);
         }
         if (hudImage !== null && isThemed) {
-            const hudThemed = [
+            const hudThemeEdits = [
                 ['hud-theme-radar', patchThemeRadar(code, hudWarn)],
                 ['hud-theme-overdrive', patchThemeOverdrive(code, hudWarn)],
                 ['hud-theme-row', patchThemeRow(code, hudWarn)],
@@ -4368,7 +4368,7 @@ import { patchShopPage } from './shop_screen';
                 ['hud-theme-font', patchThemeFont(code, hudWarn)],
                 ['hud-theme-runes', patchThemeRunes(code, hudWarn)],
             ] as const;
-            for (const [name, edits] of hudThemed) addGroup(name, edits);
+            for (const [name, edits] of hudThemeEdits) addGroup(name, edits);
         }
         addGroup('hud-teams', patchHudTeams(code, hudChoices, hudWarn));
         const healthColours = hudChoices.get('health')?.colours;

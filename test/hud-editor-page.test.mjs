@@ -3,6 +3,7 @@
 // hud-editor.test.mjs; how the page looks is checked by hand.
 import { before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { ROOT } from './page.mjs';
@@ -1555,7 +1556,7 @@ test('in a Russian game there is no English word on the page, wherever he goes o
         }
         assert.ok(said.includes('Стр и Ско') && said.includes('Джаггернаут') && said.includes('Разорванные кольца') && said.includes('Прямые шкалы'));
         // the looks with a kept one and both its questions, the two colours, what became of Save, and of one the browser refused
-        press(bar('Наборы'));
+        press(bar('Темы и наборы'));
         hear();
         for (const words of ['Перезаписать', 'Удалить']) {
             press(all(veil().querySelector('.kasp-hud-looks'), '.kasp-hud-small').find((one) => one.textContent === words));
@@ -1903,8 +1904,8 @@ test('Looks opens on the tab with everything, one click puts a look on the photo
     press(tab('Buttons'));
     drag(part('mine'), 0, -100, { altKey: true });
     const before = spot('mine');
-    press(bar('Looks'));
-    assert.deepEqual([openTabs(), looksBox().hidden, card().hidden, bar('Looks').attributes.get('aria-expanded')], [['Everything'], false, true, 'true']);
+    press(bar('Themes and looks'));
+    assert.deepEqual([openTabs(), looksBox().hidden, card().hidden, bar('Themes and looks').attributes.get('aria-expanded')], [['Everything'], false, true, 'true']);
     assert.deepEqual(all(looksBox(), '.kasp-hud-look').map((one) => one.children[1].textContent), ['Clean', 'Close to the tank', 'Big', 'Neon', 'My look 1 · empty', 'My look 2 · empty', 'My look 3 · empty']);
     assert.deepEqual(wornNow(), []);
     press(lookOf('Clean'));
@@ -1927,22 +1928,22 @@ test('Looks opens on the tab with everything, one click puts a look on the photo
 test('the looks, the list and the tabs open one at a time; Esc and a press on the photo close the looks first', () => {
     press(icon());
     press(bar('List of parts'));
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     assert.deepEqual([veil().querySelector('.kasp-hud-list').hidden, looksBox().hidden], [true, false]);
     press(bar('List of parts'));
     assert.deepEqual([veil().querySelector('.kasp-hud-list').hidden, looksBox().hidden], [false, true]);
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     key('Escape');
     assert.deepEqual([veil() !== null, looksBox().hidden], [true, true]);
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     drag(part('radar'), 0, 0);
     assert.equal(looksBox().hidden, true);
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     press(tab('Team colours'));
     assert.deepEqual([looksBox().hidden, veil().querySelector('.kasp-hud-teams').hidden], [true, false]);
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     assert.deepEqual([looksBox().hidden, veil().querySelector('.kasp-hud-teams').hidden, openTabs()], [false, true, ['Everything']]);
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     assert.equal(looksBox().hidden, true);
     assert.deepEqual(failures, []);
 });
@@ -1951,7 +1952,7 @@ test("a ready-made look keeps the team colours, one of the player's own brings i
     store.set('kasp_hud', JSON.stringify({ v: 1, parts: { teams: { colours: { allies: '#40e0d0' } } } }));
     press(icon());
     const allies = () => veil().querySelector('.kasp-hud-field').style['--kasp-hud-allies'];
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     press(lookOf('Neon'));
     assert.deepEqual([allies(), part('health').style['--kasp-hud-fill'], wornNow()], ['#40e0d0', '#ff4fd8', ['Neon']]);
     // the small pictures have them too
@@ -1969,7 +1970,7 @@ test("a ready-made look keeps the team colours, one of the player's own brings i
 
 test("the player's three places: kept at once, asked once before one is lost, and Reset all, Save and Close leave them", () => {
     press(icon());
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     // the game's own screen is nothing to keep
     const saver = (place) => all(ownPlace(place), '.kasp-hud-small')[0];
     assert.deepEqual([ownButtons(0), saver(0).disabled, lookOf('My look 1 · empty').disabled], [['Save here'], true, true]);
@@ -1994,7 +1995,7 @@ test("the player's three places: kept at once, asked once before one is lost, an
     press(closeButton());
     assert.ok(store.has('kasp_hudlook_1'));
     press(icon());
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     press(lookOf('My look 1'));
     assert.equal(spot('radar')[2], 210);
     ownPress(0, 'Remove');
@@ -2013,7 +2014,7 @@ test('a look a hand has broken is an empty place, and a browser that refuses to 
     store.set('kasp_hudlook_2', JSON.stringify({ v: 1, parts: { radar: { place: { at: 'nowhere', x: 0, y: 0, size: 100 } } } }));
     store.set('kasp_hudlook_3', JSON.stringify({ v: 1, parts: { mine: { off: true, solid: 900 } } }));
     press(icon());
-    press(bar('Looks'));
+    press(bar('Themes and looks'));
     assert.deepEqual([0, 1, 2].map((place) => ownButtons(place).length), [1, 1, 2]);
     press(lookOf('My look 3'));
     assert.deepEqual([part('mine').hidden, part('mine').style.opacity], [true, '1']);
@@ -2025,6 +2026,83 @@ test('a look a hand has broken is an empty place, and a browser that refuses to 
     ownPress(0, 'Save here');
     assert.deepEqual(JSON.parse(store.get('kasp_hudlook_1')).parts, { mine: { off: true } });
     assert.deepEqual(failures, []);
+});
+
+// ---- the themes (52h), first in the same box ----
+const themeTile = (words) => all(looksBox(), '.kasp-hud-theme').find((one) => one.children[1].textContent === words);
+const themeNow = () => all(looksBox(), '.kasp-hud-theme').filter((one) => one.attributes.get('aria-pressed') === 'true').map((one) => one.children[1].textContent);
+const photo = () => veil().querySelector('.kasp-hud-field');
+
+test('a theme is put on the photo with one click and saved with the rest; a look and Reset all do with it what they say', () => {
+    store.set('kasp_hud', JSON.stringify({ v: 1, parts: { health: { colours: { fill: '#ff4fd8' } }, magnum: { designs: { gauges: 'round' } } } }));
+    press(icon());
+    const seen = () => [photo().dataset.hudTheme, part('health').style['--kasp-hud-fill']];
+    press(bar('Themes and looks'));
+    assert.deepEqual([all(looksBox(), '.kasp-hud-theme').map((one) => one.children[1].textContent), themeNow(), seen()], [["The game's own", 'Demonic', 'Ice'], ["The game's own"], [undefined, '#ff4fd8']]);
+    // each sample is of its own theme, with its colours
+    assert.deepEqual(all(looksBox(), '.kasp-hud-worn').map((one) => [one.dataset.hudTheme, one.children[1].style['--kasp-hud-count']]), [[undefined, '#ffffff'], ['demonic', '#f3e4c6'], ['ice', '#eaf3ff']]);
+    press(themeTile('Ice'));
+    assert.deepEqual([seen(), themeNow(), looksBox().hidden, part('magnum').dataset.design], [['ice', '#2fe3ff'], ['Ice'], false, 'gauges facets']);
+    // a look leaves the theme, and one of his own is kept without it
+    press(lookOf('Big'));
+    assert.deepEqual([seen(), spot('radar')[2], themeNow(), wornNow()], [['ice', '#2fe3ff'], 210, ['Ice'], ['Big']]);
+    ownPress(0, 'Save here');
+    assert.equal(JSON.parse(store.get('kasp_hudlook_1')).parts.theme, undefined);
+    press(themeTile('Demonic'));
+    assert.deepEqual([seen(), spot('radar')[2], wornNow()], [['demonic', '#ff3b12'], 210, ['Big', 'My look 1']]);
+    press(lookOf('My look 1'));
+    assert.deepEqual(seen(), ['demonic', '#ff3b12']);
+    press(bar('Undo'));
+    assert.deepEqual([seen()[0], themeNow()], ['ice', ['Ice']]);
+    press(bar('Save'));
+    assert.deepEqual(JSON.parse(store.get('kasp_hud')).parts.theme, { designs: { screen: 'ice' } });
+    // the game's own again: his colours were only set aside
+    press(bar('Undo'));
+    press(bar('Undo'));
+    assert.deepEqual([seen(), part('magnum').dataset.design], [[undefined, '#ff4fd8'], 'gauges round']);
+    press(bar('Redo'));
+    press(bar('Reset all'));
+    assert.deepEqual(seen(), [undefined, '#33bbff']);
+    assert.deepEqual(failures, []);
+});
+
+test('with a theme on, a card has no colours and no designs but says why; places, sizes and signs stay his', () => {
+    store.set('kasp_hud', JSON.stringify({ v: 1, parts: { theme: { designs: { screen: 'demonic' } }, mine: { colours: { key: '#ff4fd8' } } } }));
+    press(icon());
+    assert.equal(photo().dataset.hudTheme, 'demonic');
+    const says = () => all(card(), 'p').some((one) => !one.hidden && one.textContent.startsWith('The theme has its own colours'));
+    const shown = (look) => all(card(), look).some((one) => !one.hidden);
+    for (const [name, themed] of [['Mine', true], ['Lock mark', true], ['Radar', false]]) {
+        press(row(name).children[0]);
+        assert.deepEqual([shown('.kasp-hud-colours'), shown('.kasp-hud-designs'), says()], [false, false, themed], name);
+    }
+    drag(part('mine'), 0, -100, { altKey: true });
+    press(bar('Themes and looks'));
+    press(themeTile("The game's own"));
+    assert.equal(part('mine').style['--kasp-hud-key'], '#ff4fd8');
+    press(row('Mine').children[0]);
+    assert.deepEqual([shown('.kasp-hud-colours'), says()], [true, false]);
+    press(row('Lock mark').children[0]);
+    assert.deepEqual([shown('.kasp-hud-designs'), says()], [true, false]);
+    assert.deepEqual(failures, []);
+});
+
+test('the photo gets every picture of a theme that a part of it shows, from each theme\'s own folder', () => {
+    const style = fs.readFileSync(path.join(ROOT, 'extension', 'styles', 'hud_editor_themes.css'), 'utf8');
+    const used = new Set([...style.matchAll(/var\((--kasp-ht-[\w-]+)\)/g)].map(([, name]) => name));
+    for (const theme of ['demonic', 'ice']) {
+        const [, block] = new RegExp(`\\[data-hud-theme="${theme}"\\] \\{([^}]+)\\}`).exec(style);
+        const given = new Map([...block.matchAll(/(--kasp-ht-[\w-]+): ([^;]+);/g)].map(([, name, value]) => [name, value]));
+        for (const [name, value] of given) {
+            if (value.startsWith('#')) continue;
+            const file = name.slice('--kasp-ht-'.length);
+            assert.equal(value, `url("chrome-extension://__MSG_@@extension_id__/hud_editor/${theme}/${file}.png")`);
+            assert.ok(fs.existsSync(path.join(ROOT, 'extension', 'hud_editor', theme, `${file}.png`)), `${theme} ${file}`);
+        }
+        // (the fund's two are sums of its own)
+        assert.deepEqual([...used].filter((name) => !given.has(name)).sort(), ['--kasp-ht-high', '--kasp-ht-wide'], theme);
+        assert.deepEqual([...given.keys()].filter((name) => !used.has(name)), [], theme);
+    }
 });
 
 // ---- the switch in our settings tab (52g) ----

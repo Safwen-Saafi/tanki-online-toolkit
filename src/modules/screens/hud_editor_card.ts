@@ -5,7 +5,7 @@
 // For a whole row it shows what its first button has, and what it changes goes on every button that has it: a colour, a sign. The row's
 // place and size are those of all its buttons together. What only one button has (the nuclear charge's ring) stays on that one's card.
 import { element } from '../../dom';
-import { HUD_PARTS, HUD_POINTS, isPlaced, staysOn } from '../../hud_choices';
+import { HUD_PARTS, HUD_POINTS, isPlaced, staysOn, themeOf } from '../../hud_choices';
 import type { HudChoice, HudPartName, HudPoint, HudSignName } from '../../hud_choices';
 import type { KaspBox } from '../core/box';
 import { hudDesigns } from './hud_editor_designs';
@@ -207,8 +207,9 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
     // the way to the two colours that are on more than this part
     const teams = hudButton(feature, 'kasp-hud-small', texts().tabs.teams, openTeams);
     const note = element('p', '');
+    const themed = element('p', '', texts().themes.card);
     const back = hudButton(feature, 'kasp-hud-small', texts().back, () => ask(({ names, draft }) => withEach(draft, names, { place: undefined, solid: undefined, off: undefined, signs: undefined, colours: undefined, designs: undefined })));
-    box.append(head.row, two, designs.box, size.row, solid.row, place, note, colours, teams, signs, back);
+    box.append(head.row, two, designs.box, size.row, solid.row, place, note, colours, themed, teams, signs, back);
 
     // the colour boxes and the blocks of the signs, made when something else is picked
     let ofNames = '';
@@ -252,7 +253,6 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
         const fill = (into: HTMLElement, own: (colour: string) => boolean): void => {
             const mine = rows.filter(({ colour }) => own(colour)).map(({ row }) => row);
             into.replaceChildren(...mine);
-            into.hidden = mine.length === 0;
         };
         fill(colours, (colour) => !ON_SIGNS.includes(colour));
         for (const block of blocks) fill(block.colours, (colour) => SIGN_COLOURS[block.sign].includes(colour));
@@ -273,6 +273,11 @@ export function hudCard(feature: KaspBox, change: (next: HudDraft, from?: HTMLEl
         if (names.join() !== ofNames) makeFor(names, ofRow === null ? texts().notes[pick.name] : texts().rowNotes[ofRow]);
         two.hidden = row === null;
         designs.show(pick.name, draft.choices, turret);
+        // (a theme has its own colours and designs: the player's are kept, but not seen)
+        const isThemed = themeOf(draft.choices) !== null;
+        themed.hidden = !isThemed || (designs.box.hidden && boxes.length === 0);
+        if (isThemed) designs.box.hidden = true;
+        for (const own of [colours, ...blocks.map((block) => block.colours)]) own.hidden = isThemed || own.children.length === 0;
         teams.hidden = !names.some((name) => SHOWS_SIDES.has(name));
         for (const { whole, made } of choose) made.setAttribute('aria-checked', String(whole === pick.whole));
         head.title.textContent = pickedWords(pick);

@@ -101,6 +101,19 @@ test('the two team colours are read and written beside the parts, each alone, an
     assert.deepEqual([read({ radar: teams, scoreBlue: teams }), hud.HUD_PART_NAMES.includes('teams')], [{}, false]);
 });
 
+test('the theme is read and written beside the parts, only one there is', () => {
+    const themed = (screen) => ({ theme: { designs: { screen } } });
+    for (const name of hud.HUD_THEME_NAMES) {
+        const choices = hud.readHudChoices(JSON.stringify({ v: 1, parts: themed(name) }));
+        assert.equal(hud.themeOf(choices), name);
+        assert.deepEqual(JSON.parse(hud.writeHudChoices(null, choices)), { v: 1, parts: themed(name) });
+    }
+    for (const wrong of ['', 'fire', 7, null]) assert.deepEqual(read(themed(wrong)), {});
+    assert.deepEqual([hud.themeOf(new Map()), hud.HUD_PART_NAMES.includes('theme')], [null, false]);
+    // the game's own again: nothing is left of it
+    assert.equal(hud.writeHudChoices(JSON.stringify({ v: 1, parts: themed('ice') }), new Map()), null);
+});
+
 test('a colour is red, green, blue and how solid it is, whole when it does not say', () => {
     assert.deepEqual([hud.rgbaOf('#ff4fd8'), hud.rgbaOf('#FF4FD800'), hud.rgbaOf('#1a1a1a80')], [[255, 79, 216, 1], [255, 79, 216, 0], [26, 26, 26, 128 / 255]]);
 });

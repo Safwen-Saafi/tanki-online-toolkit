@@ -11,8 +11,9 @@
 import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
 import { HUD_PARTS } from '../../hud_choices';
-import type { HudPartName, HudSide } from '../../hud_choices';
+import type { HudPartName, HudSide, HudThemeName } from '../../hud_choices';
 import { HUD_PAGE_COLOURS } from '../../hud_page';
+import { HUD_THEMES } from '../../hud_theme_choices';
 import { texts } from './hud_editor_texts';
 
 const GROUND = '#1a1a1a80';
@@ -250,6 +251,25 @@ const DRAWINGS: Readonly<Record<HudPartName, () => HTMLElement>> = {
 export function drawPart(name: HudPartName): HTMLElement {
     const made = DRAWINGS[name]();
     made.classList.add('kasp-hud-part', `kasp-hud-${name}`);
+    return made;
+}
+
+// A theme's pictures are put on the parts by styles/hud_editor_themes.css, for all that is in an element with this mark; none for the game's own.
+export function wearTheme(made: HTMLElement, theme: HudThemeName | null): void {
+    if (theme === null) delete made.dataset['hudTheme'];
+    else made.dataset['hudTheme'] = theme;
+}
+// A theme's small sample: three real parts, by their left upper corner in a box of 218 by 123 of the game's pixels.
+const SAMPLED = [['overdrive', 10, 33], ['repair', 112, 42], ['mine', 162, 42]] as const satisfies readonly (readonly [HudPartName, number, number])[];
+export function themeSample(theme: HudThemeName | null): HTMLElement {
+    const made = element('div', 'kasp-hud-worn');
+    wearTheme(made, theme);
+    for (const [name, x, y] of SAMPLED) {
+        const part = drawPart(name);
+        tint(part, name, theme === null ? undefined : HUD_THEMES[theme].looks[name]?.colours);
+        [x, y].forEach((n, i) => part.style.setProperty(POSITIONS[i] ?? '', String(n)));
+        made.append(part);
+    }
     return made;
 }
 

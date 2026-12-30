@@ -5,7 +5,7 @@
 //       "gold": { "place": { "at": "bottom-right", "x": -10, "y": -58, "size": 100, "edge": true } },
 //       "health": { "colours": { "fill": "#ff4fd8", "rest": "#2b1052" } }, "teams": { "colours": { "allies": "#40e0d0" } },
 //       "repair": { "signs": { "key": { "size": 150 }, "count": { "off": true } }, "colours": { "key": "#ff4fd8" } },
-//       "lock": { "designs": { "gauss": "corners" } } } }
+//       "lock": { "designs": { "gauss": "corners" } }, "theme": { "designs": { "screen": "ice" } } } }
 // A colour is #rrggbb, or #rrggbbaa when it can be seen through (aa: 00 is not there at all).
 import { isRecord } from './dom';
 import { GAME_GAUGES, LOCK_DESIGNS, MAGNUM_DESIGNS, THEME_GAUGES, type HudGauges, type HudStrokes } from './hud_designs';
@@ -131,8 +131,12 @@ export const isOnPage = (name: HudPartName): name is HudPageName => (HUD_PAGE_NA
 export const HUD_SIDES = { allies: '#33bbff', enemies: '#ff6666' } as const;
 export type HudSide = keyof typeof HUD_SIDES;
 export const HUD_SIDE_NAMES = Object.keys(HUD_SIDES) as readonly HudSide[];
-export type HudSavedName = HudPartName | 'teams';
-const SAVED: Readonly<Record<HudSavedName, HudPart>> = { ...HUD_PARTS, teams: { colours: HUD_SIDE_NAMES, signs: [] } };
+// The full themes (src/hud_theme_choices.ts, build-plan 52h): another drawing of all of the battle screen. Saved beside the parts too, as the
+// design of `theme`; not there: the game's own drawing.
+export const HUD_THEME_NAMES = ['demonic', 'ice'] as const;
+export type HudThemeName = (typeof HUD_THEME_NAMES)[number];
+export type HudSavedName = HudPartName | 'teams' | 'theme';
+const SAVED: Readonly<Record<HudSavedName, HudPart>> = { ...HUD_PARTS, teams: { colours: HUD_SIDE_NAMES, signs: [] }, theme: { colours: [], signs: [], designs: { screen: HUD_THEME_NAMES } } };
 const SAVED_NAMES = Object.keys(SAVED) as readonly HudSavedName[];
 export const staysOn = (name: HudSavedName): boolean => SAVED[name].always === true;
 export const isPlaced = (name: HudSavedName): boolean => SAVED[name].follows !== true;
@@ -173,16 +177,19 @@ export type HudChoices = ReadonlyMap<HudSavedName, HudChoice>;
 // the player's colour of a side, #rrggbb, or null for the game's own
 export const sideColour = (choices: HudChoices, side: HudSide): string | null => choices.get('teams')?.colours?.[side]?.slice(0, 7) ?? null;
 
+// the theme he picked, or null for the game's own drawing
+export const themeOf = (choices: HudChoices): HudThemeName | null => (choices.get('theme')?.designs?.['screen'] as HudThemeName | undefined) ?? null;
+
 // The design he picked for one of the three lock marks, or null for the game's own, and Magnum's gauges, his, a theme's or the game's own.
 const GAUGES = { ...MAGNUM_DESIGNS, ...THEME_GAUGES } as const;
 export function lockDesign(choices: HudChoices, turret: string): HudStrokes | null {
     const name = choices.get('lock')?.designs?.[turret];
     return name === undefined ? null : LOCK_DESIGNS[name as keyof typeof LOCK_DESIGNS];
 }
-export function gaugesOf(choices: HudChoices): HudGauges {
-    const name = choices.get('magnum')?.designs?.['gauges'];
-    return name === undefined ? GAME_GAUGES : GAUGES[name as keyof typeof GAUGES];
-}
+export const gaugesNamed = (name: string | undefined): HudGauges => (name === undefined ? GAME_GAUGES : GAUGES[name as keyof typeof GAUGES]);
+// (all themes have the same)
+export const THEME_DESIGN = 'facets' satisfies keyof typeof THEME_GAUGES;
+export const gaugesOf = (choices: HudChoices): HudGauges => gaugesNamed(themeOf(choices) === null ? choices.get('magnum')?.designs?.['gauges'] : THEME_DESIGN);
 
 // A colour as numbers: red, green and blue, 0 to 255, and how solid it is, 0 to 1.
 export type Rgba = readonly [red: number, green: number, blue: number, solid: number];

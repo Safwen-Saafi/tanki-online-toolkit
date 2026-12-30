@@ -1,59 +1,141 @@
-// What a full theme of the battle screen (build-plan 52h, src/hud_theme.ts) sets without a picture: the colours of what the game draws itself
-// and Magnum's gauge. Pure: the injector and the file with the page's style sheet (src/modules/battle/hud_page_sheet.ts) both import it.
-import type { HudChoice, HudChoices, HudSavedName } from './hud_choices';
+// The full themes of the battle screen (build-plan 52h, src/hud_theme.ts): which one the player picked, where its pictures are, and what it
+// sets without a picture: the colours of what the game draws itself, Magnum's gauge, the colours of what is painted out of the game's own
+// pictures (src/hud_theme_paint.ts) and how wide its letters are (src/hud_runes.ts). Pure: the injector, the file with the page's style sheet
+// (src/modules/battle/hud_page_sheet.ts) and the editor's page all import it.
+// A new theme: its name in HUD_THEME_NAMES (src/hud_choices.ts), its colours here, its pictures in extension/hud_editor/<name> with the names
+// and the sizes of the others', its line in the manifest, and its pictures' addresses in styles/hud_editor_themes.css.
+import { THEME_DESIGN, themeOf, type HudChoice, type HudChoices, type HudSavedName, type HudThemeName } from './hud_choices';
 
-// Where the files are: the extension's world writes it on the page (hangar_files_base.ts). Null: no theme.
-export function hudThemeFolder(page: Element): string | null {
-    const folder = page.getAttribute('data-kasp-hud-theme');
-    return folder !== null && /^chrome-extension:\/\/[a-p]{32}\/hud_editor\/demonic\/$/.test(folder) ? folder : null;
+const NONE = '#00000000';
+
+// What a theme says of itself; the rest is alike in all of them (looksOf).
+interface Palette {
+    // all that is written, and what the game writes in a colour of its own: its lines in the chat, the XP
+    readonly text: string;
+    readonly accent: string;
+    // the letter on a key's sign, and the overdrive's sign itself
+    readonly letter: string;
+    readonly key: string;
+    readonly wait: string;
+    readonly clock: string;
+    readonly percent: string;
+    // the overdrive's ring, and what of it is still empty
+    readonly ring: string;
+    readonly rest: string;
+    // the two bars, which Magnum's two and the lock mark's ring go by, and what is empty of them
+    readonly health: string;
+    readonly reload: string;
+    readonly empty: string;
+    readonly gauge: string;
+    readonly lock: string;
+    readonly angle: string;
+    // the icons of the player's own two devices, and the kill log's weapon signs: the game's drawings
+    readonly device: string;
+    readonly mark: string;
+    readonly xp: string;
+    readonly xpEmpty: string;
+    readonly next: string;
+    // the fund's number; none: the game's cyan
+    readonly fund?: string;
 }
 
-const BONE = '#f3e4c6';
-const EMBER = '#ffb45e';
-const NONE = '#00000000';
-const FIGURES = { letter: '#1d0f07', count: BONE, wait: '#ffe9c4' } as const;
-// (turret, hull: the icons of the player's own devices stay the game's, in bone. FPS and ping keep the game's colours.)
-const BUTTON = { text: BONE, icon: BONE, ground: NONE } as const;
 type Look = Pick<HudChoice, 'colours' | 'designs'>;
-const LOOKS: Readonly<Partial<Record<HudSavedName, Look>>> = {
-    overdrive: { colours: { ring: '#ff7a18', rest: '#7a1606', percent: BONE, key: '#d9c7a1', letter: '#1d0f07' } },
-    health: { colours: { fill: '#ff3b12', rest: '#1a0b08' } },
-    reload: { colours: { fill: '#ffbf4a', rest: '#1a0b08' } },
-    clock: { colours: { text: '#ffe9c4' } },
-    repair: { colours: FIGURES },
-    armour: { colours: FIGURES },
-    damage: { colours: FIGURES },
-    speed: { colours: FIGURES },
-    mine: { colours: FIGURES },
-    gold: { colours: FIGURES },
-    grenade: { colours: FIGURES },
-    nuclear: { colours: { count: FIGURES.count, wait: FIGURES.wait } },
-    turret: { colours: { icon: '#efe0bd' } },
-    hull: { colours: { icon: '#efe0bd' } },
-    emoji: { colours: { letter: FIGURES.letter, wait: FIGURES.wait } },
-    log: { colours: { mark: '#ffd69e' } },
-    chat: { colours: { text: BONE, system: EMBER } },
-    lock: { colours: { ring: '#ffbf4a' } },
-    magnum: { colours: { angle: '#ffbf4a', power: '#ff3b12', rest: '#0b070699', text: BONE }, designs: { gauges: 'facets' } },
-    // (the page's: what is behind them is in the theme's pictures, src/hud_page.ts)
-    name: { colours: { text: BONE } },
-    xpBar: { colours: { fill: '#ff5a12', rest: '#120304' } },
-    xpText: { colours: { text: EMBER, next: '#b98a5c', icon: EMBER } },
-    fullscreen: { colours: BUTTON },
-    pause: { colours: BUTTON },
-    table: { colours: BUTTON },
-    chatBox: { colours: { ground: NONE } },
-    news: { colours: { ground: NONE } },
+type Looks = Readonly<Partial<Record<HudSavedName, Look>>>;
+// (FPS and ping keep the game's colours)
+function looksOf(of: Palette): Looks {
+    const figures = { colours: { letter: of.letter, count: of.text, wait: of.wait } };
+    const button = { colours: { text: of.text, icon: of.text, ground: NONE } };
+    const device = { colours: { icon: of.device } };
+    return {
+        overdrive: { colours: { ring: of.ring, rest: of.rest, percent: of.percent, key: of.key, letter: of.letter } },
+        health: { colours: { fill: of.health, rest: of.empty } },
+        reload: { colours: { fill: of.reload, rest: of.empty } },
+        clock: { colours: { text: of.clock } },
+        repair: figures,
+        armour: figures,
+        damage: figures,
+        speed: figures,
+        mine: figures,
+        gold: figures,
+        grenade: figures,
+        nuclear: { colours: { count: of.text, wait: of.wait } },
+        turret: device,
+        hull: device,
+        emoji: { colours: { letter: of.letter, wait: of.wait } },
+        log: { colours: { mark: of.mark } },
+        chat: { colours: { text: of.text, system: of.accent } },
+        ...(of.fund === undefined ? {} : { fund: { colours: { text: of.fund } } }),
+        lock: { colours: { ring: of.lock } },
+        magnum: { colours: { angle: of.angle, power: of.health, rest: of.gauge, text: of.text }, designs: { gauges: THEME_DESIGN } },
+        // (the page's: what is behind them is in the theme's pictures, src/hud_page.ts)
+        name: { colours: { text: of.text } },
+        xpBar: { colours: { fill: of.xp, rest: of.xpEmpty } },
+        xpText: { colours: { text: of.accent, next: of.next, icon: of.accent } },
+        fullscreen: button,
+        pause: button,
+        table: button,
+        chatBox: { colours: { ground: NONE } },
+        news: { colours: { ground: NONE } },
+    };
+}
+
+export interface HudThemeStyle {
+    readonly looks: Looks;
+    // the rim round a sign over the map, from the outside in: how far each colour goes, in pixels of the game's smallest sign
+    readonly rims: readonly (readonly [far: number, colour: string])[];
+    // a point no side holds
+    readonly neutral: string;
+    // how far a letter of runes.png goes on, in 64ths of its height: all of them, but for these
+    readonly next: { readonly all: number; readonly but: Readonly<Record<string, number>> };
+}
+
+export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
+    // iron, bone and fire
+    demonic: {
+        looks: looksOf({
+            text: '#f3e4c6', accent: '#ffb45e', letter: '#1d0f07', key: '#d9c7a1', wait: '#ffe9c4', clock: '#ffe9c4', percent: '#f3e4c6',
+            ring: '#ff7a18', rest: '#7a1606', health: '#ff3b12', reload: '#ffbf4a', empty: '#1a0b08', gauge: '#0b070699', lock: '#ffbf4a', angle: '#ffbf4a',
+            device: '#efe0bd', mark: '#ffd69e', xp: '#ff5a12', xpEmpty: '#120304', next: '#b98a5c',
+        }),
+        rims: [[2.6, '#0b0a0f'], [2, '#5d5c6e'], [1.1, '#23222b']],
+        neutral: '#e6d3ae',
+        next: { all: 38, but: { 1: 29, ':': 16, '.': 16, ',': 16, '-': 32, I: 17, M: 39, W: 39 } },
+    },
+    // steel, snow and ice. (An ally is blue: the theme's own light is a green blue, and nothing blue stands behind a side's colour.)
+    ice: {
+        looks: looksOf({
+            text: '#eaf3ff', accent: '#9deaff', letter: '#0b2d47', key: '#c9dcf0', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#2fe3ff', rest: '#0e4058cc', health: '#2fe3ff', reload: '#eef4ff', empty: '#0a1a26', gauge: '#06121c99', lock: '#2fe3ff', angle: '#eef4ff',
+            device: '#eaf3ff', mark: '#85e0ff', xp: '#2fe3ff', xpEmpty: '#0b0e12', next: '#8fb2cf', fund: '#8ff0ff',
+        }),
+        rims: [[2.6, '#07202f'], [2, '#e6effd'], [1.1, '#0d2534']],
+        neutral: '#dfe9f7',
+        next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
+    },
 };
 
+export interface HudThemeOn extends HudThemeStyle {
+    readonly name: HudThemeName;
+    readonly folder: string;
+}
+
+// The theme the player picked, or null. Its files' address needs the extension's own, which its other world writes on the page
+// (hangar_files_base.ts): without it, or with one that is not ours, there is no theme.
+export function hudThemeOn(page: Element, choices: HudChoices): HudThemeOn | null {
+    const name = themeOf(choices);
+    const base = page.getAttribute('data-kasp-hud-base');
+    if (name === null || base === null || !/^chrome-extension:\/\/[a-p]{32}\/hud_editor\/$/.test(base)) return null;
+    return { name, folder: `${base}${name}/`, ...HUD_THEMES[name] };
+}
+
 // The player's own colours and designs are set aside while a theme is on; his places, sizes, what is off and the colours of the teams stay.
-export function themedChoices(choices: HudChoices): HudChoices {
+export function themedChoices(choices: HudChoices, { looks }: HudThemeStyle): HudChoices {
     const themed = new Map<HudSavedName, HudChoice>();
     for (const [name, choice] of choices) {
         const { colours, designs, ...rest } = choice;
-        if (name === 'teams') themed.set(name, choice);
+        if (name === 'teams' || name === 'theme') themed.set(name, choice);
         else if (Object.keys(rest).length > 0) themed.set(name, rest);
     }
-    for (const [name, look] of Object.entries(LOOKS) as [HudSavedName, Look][]) themed.set(name, { ...themed.get(name), ...look });
+    for (const [name, look] of Object.entries(looks) as [HudSavedName, Look][]) themed.set(name, { ...themed.get(name), ...look });
     return themed;
 }

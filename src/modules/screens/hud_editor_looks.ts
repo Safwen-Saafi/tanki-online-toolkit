@@ -1,15 +1,18 @@
-// The ready-made looks of the battle screen and the player's own three (build-plan 52g), in a box under the bar of the editor's page
-// (hud_editor.ts). A look is only what it does to the parts, in the saved shape (src/hud_choices.ts): it is not saved by its name. Its places
-// hang on the points of the screen, so it fits every window. A click puts one on the photo; the battle has it after Save.
+// The box under the bar of the editor's page (hud_editor.ts): the themes, another drawing of the whole battle screen (build-plan 52h), the
+// ready-made looks and the player's own three (52g). A look is only what it does to the parts, in the saved shape (src/hud_choices.ts): it
+// is not saved by its name. Its places hang on the points of the screen, so it fits every window. A click puts one on the photo; the battle
+// has it after Save.
 // - A ready-made one first puts every part back to the game's, so it always gives the same screen, and leaves the team colours as they are.
 // - One of the player's own is the whole screen as it was when he kept it, his team colours too. It is kept at once under a key of its own;
 //   Reset all never touches it. Overwrite and Remove ask once, in the place itself, as the battle tab editor's own presets do.
+// - A theme is the drawings, a look the places, sizes and colours: any look goes with any theme, and no look changes the theme.
 import { element } from '../../dom';
-import { HUD_SIDES, isOnPage, readHudChoices, sideColour, writeHudChoices } from '../../hud_choices';
-import type { HudChoice, HudChoices, HudPartName, HudPoint, HudSavedName, HudSide } from '../../hud_choices';
+import { HUD_SIDES, HUD_THEME_NAMES, isOnPage, readHudChoices, sideColour, writeHudChoices } from '../../hud_choices';
+import type { HudChoice, HudChoices, HudPartName, HudPoint, HudSavedName, HudSide, HudThemeName } from '../../hud_choices';
 import type { KaspBox } from '../core/box';
 import { hudButton } from './hud_editor_card';
-import { HUD_GROUPS, HUD_ROWS, boxOf, placeOf, sameDraft, shapeOf } from './hud_editor_sums';
+import { themeSample } from './hud_editor_drawings';
+import { HUD_GROUPS, HUD_ROWS, boxOf, placeOf, sameDraft, shapeOf, withTheme } from './hud_editor_sums';
 import type { HudDraft, HudGroupName } from './hud_editor_sums';
 import { texts } from './hud_editor_texts';
 
@@ -86,12 +89,17 @@ export const HUD_LOOKS = {
 export type HudLookName = keyof typeof HUD_LOOKS;
 export const HUD_LOOK_NAMES = Object.keys(HUD_LOOKS) as readonly HudLookName[];
 
-export function withLook(draft: HudDraft, name: HudLookName): HudDraft {
-    const choices = new Map<HudSavedName, HudChoice>(HUD_LOOKS[name]);
-    const teams = draft.choices.get('teams');
-    if (teams !== undefined) choices.set('teams', teams);
+// A look on the draft, which keeps what of its own the look says nothing of.
+function wearing(draft: HudDraft, look: HudChoices, kept: readonly HudSavedName[]): HudDraft {
+    const choices = new Map<HudSavedName, HudChoice>(look);
+    for (const name of kept) {
+        const own = draft.choices.get(name);
+        if (own === undefined) choices.delete(name);
+        else choices.set(name, own);
+    }
     return { ...draft, choices };
 }
+export const withLook = (draft: HudDraft, name: HudLookName): HudDraft => wearing(draft, HUD_LOOKS[name], ['teams', 'theme']);
 
 // ---- the box ----
 
@@ -136,21 +144,27 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
     box.hidden = true;
     const ready = element('div', 'kasp-hud-shelf');
     const own = element('div', 'kasp-hud-shelf');
-    box.append(element('h4', '', texts().looks.ready), ready, element('h4', '', texts().looks.own), own, element('p', '', texts().looks.note));
+    const themes = element('div', 'kasp-hud-shelf');
+    box.append(element('h4', '', texts().themes.title), themes, element('h4', '', texts().looks.ready), ready, element('h4', '', texts().looks.own), own, element('p', '', texts().looks.note));
 
     // By its name or its key: the button that puts a look on, with what the photo would then show, and the one that keeps the photo there.
     const worn = new Map<string, { readonly made: HTMLElement; readonly next: (from: HudDraft) => HudDraft }>();
     const keepers = new Map<string, HTMLButtonElement>();
 
-    function wearButton(id: string, choices: HudChoices, words: string, line: string, next: (from: HudDraft) => HudDraft): HTMLButtonElement {
-        const made = hudButton(feature, 'kasp-hud-look', '', () => {
+    function wearButton(id: string, look: string, picture: HTMLElement, words: string, line: string, next: (from: HudDraft) => HudDraft): HTMLButtonElement {
+        const made = hudButton(feature, look, '', () => {
             const from = now();
             if (from !== null) wear(next(from));
         });
-        made.append(drawn(choices), element('b', '', words));
+        made.append(picture, element('b', '', words));
         if (line !== '') made.append(element('span', '', line));
         worn.set(id, { made, next });
         return made;
+    }
+    const lookButton = (id: string, choices: HudChoices, words: string, line: string, next: (from: HudDraft) => HudDraft): HTMLButtonElement => wearButton(id, 'kasp-hud-look', drawn(choices), words, line, next);
+    function themeButton(theme: HudThemeName | null): HTMLButtonElement {
+        const name = theme ?? 'game';
+        return wearButton(`theme ${name}`, 'kasp-hud-theme', themeSample(theme), texts().themes.names[name], texts().themes.lines[name], (from) => withTheme(from, theme));
     }
 
     function ownPlace(key: string, words: string): HTMLElement {
@@ -171,13 +185,13 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
         };
         const save = (): void => {
             const from = now();
-            if (from !== null) keep(writeHudChoices(null, from.choices));
+            if (from !== null) keep(writeHudChoices(null, withTheme(from, null).choices));
         };
         // `asking`: the question in the place of the buttons; `back`: after one the keyboard is where it was
         const render = (asking: 'overwrite' | 'remove' | null, back = false): void => {
             const choices = readHudChoices(window.__kaspPage?.choice(key) ?? null);
             const empty = choices.size === 0;
-            const wearIt = wearButton(key, choices, empty ? `${words} · ${texts().looks.empty}` : words, '', (from) => ({ ...from, choices }));
+            const wearIt = lookButton(key, choices, empty ? `${words} · ${texts().looks.empty}` : words, '', (from) => wearing(from, choices, ['theme']));
             wearIt.disabled = empty;
             // (the photo with nothing changed is not an empty place)
             if (empty) worn.delete(key);
@@ -203,14 +217,15 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
     }
 
     function fill(): void {
-        ready.replaceChildren(...HUD_LOOK_NAMES.map((name) => wearButton(name, HUD_LOOKS[name], texts().looks.names[name], texts().looks.lines[name], (from) => withLook(from, name))));
+        themes.replaceChildren(...[null, ...HUD_THEME_NAMES].map(themeButton));
+        ready.replaceChildren(...HUD_LOOK_NAMES.map((name) => lookButton(name, HUD_LOOKS[name], texts().looks.names[name], texts().looks.lines[name], (from) => withLook(from, name))));
         own.replaceChildren(...HUD_OWN_LOOKS.map((key, i) => ownPlace(key, `${texts().looks.mine} ${i + 1}`)));
     }
     function show(draft: HudDraft): void {
         if (box.hidden) return;
         for (const { made, next } of worn.values()) made.setAttribute('aria-pressed', String(sameDraft(draft, next(draft))));
         // (the game's own screen is no look to keep: Reset all has it)
-        for (const keeper of keepers.values()) keeper.disabled = draft.choices.size === 0;
+        for (const keeper of keepers.values()) keeper.disabled = withTheme(draft, null).choices.size === 0;
     }
     return { box, fill, show };
 }

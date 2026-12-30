@@ -7,8 +7,9 @@
 //   faint and let the mouse through. "Everything" has all of them, "Team colours" none: it opens the box of the two colours
 //   (hud_editor_teams.ts). The list of parts has those of the open tab, and is where a part that is off is found again. An Undo or a Redo
 //   of something that is in another tab opens that one, so the player sees what it did. Nothing about the tabs is saved.
-// - "Looks" opens the box of the ready-made looks and the player's own three (hud_editor_looks.ts), on the tab with everything: a look
-//   changes all of it. The box stays open while he tries them.
+// - "Themes and looks" opens the box of the themes, the ready-made looks and the player's own three (hud_editor_looks.ts), on the tab with
+//   everything: each changes all of it. The box stays open while he tries them. With a theme on, the photo shows its pictures and colours
+//   (hud_editor_themes.css), and the cards have no colours and no designs: his own are set aside, as in the battle (hud_theme_choices.ts).
 // - A row of buttons (the supplies, the left ones) can be picked as one: by "Whole row" on the card of one of them, or by the row's title in
 //   the list. The frame is then round all of it and every change goes on all of it, one Undo each. It stays picked as one until another
 //   part or "This one" is clicked. Nothing more is saved for it: each button has its own choice (52c).
@@ -29,14 +30,15 @@
 //   what is saved shows from the next time the game loads.
 import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
-import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, HUD_SWITCH, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, writeHudChoices } from '../../hud_choices';
+import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, HUD_SWITCH, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
+import { HUD_THEMES, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
 import { HELD, SHOWS_SIDES, hudButton, hudCard, pickedWords } from './hud_editor_card';
 import type { HudCard } from './hud_editor_card';
 import { dressPart, turretChanged } from './hud_editor_designs';
-import { GAME_SIDES, drawPart, drawScene, tint } from './hud_editor_drawings';
+import { GAME_SIDES, drawPart, drawScene, tint, wearTheme } from './hud_editor_drawings';
 import { hudLooks } from './hud_editor_looks';
 import type { HudLooks } from './hud_editor_looks';
 import { HUD_GROUPS, HUD_TABS, HUD_TAB_NAMES, boxOf, cardSpot, changedIn, hudSteps, interfaceScale, isRow, membersOf, movedPlaces, namesOf, nudgedPlaces, overlap, partsOf, placeOf, pulledPlaces, rowOf, sameDraft, seenBoxOf, seenOf, shapeOf, sizeOf, sizedPlaces, snapped, tabOf, withPart, withPlaces } from './hud_editor_sums';
@@ -185,18 +187,21 @@ startBox('hud-editor', (feature) => {
         }
         page.scene.style.setProperty('--kasp-hud-px', `${stage.unit}px`);
         page.scene.classList.toggle('kasp-hud-faint', tab !== 'all' && tab !== 'teams');
+        const theme = themeOf(draft.choices);
+        wearTheme(page.field, theme);
+        const choices = theme === null ? draft.choices : themedChoices(draft.choices, HUD_THEMES[theme]);
         for (const [name, made] of page.parts) {
-            const { solid, off, signs, colours } = draft.choices.get(name) ?? {};
+            const { solid, off, signs, colours } = choices.get(name) ?? {};
             const on = stageOf(name);
-            const place = placeOf(draft.choices, name, on);
-            put(made, boxOf(shapeOf(draft.choices, name, on), place, on));
+            const place = placeOf(choices, name, on);
+            put(made, boxOf(shapeOf(choices, name, on), place, on));
             // the side its lines stand on, for the kill log
             made.dataset['at'] = place.at;
             made.style.setProperty('--kasp-hud-px', `${(on.unit * place.size) / 100}px`);
             made.style.opacity = String((solid ?? 100) / 100);
             made.hidden = off === true;
             tint(made, name, colours);
-            dressPart(made, name, draft.choices, turret);
+            dressPart(made, name, choices, turret);
             for (const sign of HUD_PARTS[name].signs) {
                 made.style.setProperty(`--kasp-hud-${sign}-size`, String((signs?.[sign]?.size ?? 100) / 100));
                 made.classList.toggle(`kasp-hud-no-${sign}`, signs?.[sign]?.off === true);

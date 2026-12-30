@@ -12,8 +12,8 @@ import { kaspSwitches } from '../core/switches';
         document.documentElement.setAttribute('data-kasp-sounds-base', chrome.runtime.getURL('sounds/'));
         // the Containers screen's 3D (47b, containers_3d_loader.ts) whatever the lobby look
         document.documentElement.setAttribute('data-kasp-containers-base', chrome.runtime.getURL('containers/'));
-        // the pictures of the battle screen's theme (52h, src/hud_theme.ts) whatever the lobby look
-        document.documentElement.setAttribute('data-kasp-hud-theme', chrome.runtime.getURL('hud_editor/demonic/'));
+        // the pictures of the battle screen's themes (52h, src/hud_theme_choices.ts) whatever the lobby look
+        document.documentElement.setAttribute('data-kasp-hud-base', chrome.runtime.getURL('hud_editor/'));
         if (!kaspSwitches.isOn('kasp_lobby')) return;
         document.documentElement.setAttribute('data-kasp-hangar-base', chrome.runtime.getURL('hangars/'));
         // the lobby's own pictures (the Tanki logo on the waiting room's walls, lobby.ts)

@@ -1,0 +1,261 @@
+/* The full themes on the battle screen editor's page (build-plan 52h; hud_editor.ts marks the photo with the theme picked, and the box of the
+   themes each of its samples): the same pictures that the battle gets (src/hud_theme.ts, src/hud_page.ts), on the parts that hud_editor.css
+   draws. The colours come from the page (src/hud_theme_choices.ts). What is a sample here: a sign over the map has the theme's rim without its
+   horns, and the letters are the usual ones. No picture is loaded while the page is closed. */
+[data-hud-theme="demonic"] {
+    --kasp-ht-radar: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/radar.png");
+    --kasp-ht-mark: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/mark.png");
+    --kasp-ht-drive: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/drive.png");
+    --kasp-ht-key: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/key.png");
+    --kasp-ht-key-wide: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/key-wide.png");
+    --kasp-ht-buttons: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/buttons.png");
+    --kasp-ht-ground: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/ground.png");
+    --kasp-ht-emoji: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/emoji.png");
+    --kasp-ht-score-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/score-box.png");
+    --kasp-ht-score-bar: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/score-bar.png");
+    --kasp-ht-score-teeth: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/score-teeth.png");
+    --kasp-ht-clock: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/clock.png");
+    --kasp-ht-jaw: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/jaw.png");
+    --kasp-ht-effect: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/effect.png");
+    --kasp-ht-alert: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/alert.png");
+    --kasp-ht-teeth: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/teeth.png");
+    --kasp-ht-lock-striker: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/lock-striker.png");
+    --kasp-ht-lock-gauss: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/lock-gauss.png");
+    --kasp-ht-lock-terminator: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/lock-terminator.png");
+    --kasp-ht-fund: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/fund.png");
+    --kasp-ht-points: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/points.png");
+    --kasp-ht-rank: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/rank.png");
+    --kasp-ht-xp: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/xp.png");
+    --kasp-ht-top-button: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/top-button.png");
+    --kasp-ht-chat-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/chat-box.png");
+    --kasp-ht-news: url("chrome-extension://__MSG_@@extension_id__/hud_editor/demonic/news.png");
+    --kasp-ht-inner: #23222b;
+    --kasp-ht-middle: #5d5c6e;
+    --kasp-ht-outer: #0b0a0f;
+}
+
+[data-hud-theme="ice"] {
+    --kasp-ht-radar: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/radar.png");
+    --kasp-ht-mark: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/mark.png");
+    --kasp-ht-drive: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/drive.png");
+    --kasp-ht-key: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/key.png");
+    --kasp-ht-key-wide: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/key-wide.png");
+    --kasp-ht-buttons: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/buttons.png");
+    --kasp-ht-ground: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/ground.png");
+    --kasp-ht-emoji: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/emoji.png");
+    --kasp-ht-score-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/score-box.png");
+    --kasp-ht-score-bar: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/score-bar.png");
+    --kasp-ht-score-teeth: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/score-teeth.png");
+    --kasp-ht-clock: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/clock.png");
+    --kasp-ht-jaw: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/jaw.png");
+    --kasp-ht-effect: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/effect.png");
+    --kasp-ht-alert: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/alert.png");
+    --kasp-ht-teeth: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/teeth.png");
+    --kasp-ht-lock-striker: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/lock-striker.png");
+    --kasp-ht-lock-gauss: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/lock-gauss.png");
+    --kasp-ht-lock-terminator: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/lock-terminator.png");
+    --kasp-ht-fund: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/fund.png");
+    --kasp-ht-points: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/points.png");
+    --kasp-ht-rank: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/rank.png");
+    --kasp-ht-xp: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/xp.png");
+    --kasp-ht-top-button: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/top-button.png");
+    --kasp-ht-chat-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/chat-box.png");
+    --kasp-ht-news: url("chrome-extension://__MSG_@@extension_id__/hud_editor/ice/news.png");
+    --kasp-ht-inner: #0d2534;
+    --kasp-ht-middle: #e6effd;
+    --kasp-ht-outer: #07202f;
+}
+
+[data-hud-theme] {
+    .kasp-hud-radar {
+        border-radius: 0;
+        background-image: var(--kasp-ht-radar);
+    }
+
+    .kasp-hud-tank {
+        left: calc((var(--kasp-hud-x) - 7.5) * var(--kasp-hud-px));
+        top: calc((var(--kasp-hud-y) - 7.5) * var(--kasp-hud-px));
+        width: calc(15 * var(--kasp-hud-px));
+        height: calc(15 * var(--kasp-hud-px));
+        transform: none;
+        mask: var(--kasp-ht-mark) center / 100% 100% no-repeat;
+    }
+
+    /* ---------- the buttons ---------- */
+    .kasp-hud-overdrive {
+        border-radius: 0;
+        background: var(--kasp-ht-drive) center / 100% 100% no-repeat;
+    }
+
+    .kasp-hud-key {
+        border-radius: 0;
+        background: var(--kasp-ht-key) center / 100% 100% no-repeat;
+    }
+
+    .kasp-hud-overdrive .kasp-hud-key {
+        background-image: var(--kasp-ht-key-wide);
+    }
+
+    .kasp-hud-button {
+        border-radius: 0;
+        background: var(--kasp-ht-ground) center / 100% 100% no-repeat;
+    }
+
+    /* (the sheet has a whole button in each cell, ten across, and the ready ones in the first of its four rows; the nuclear charge's is only
+       its sign) */
+    .kasp-hud-supply {
+        background: none;
+    }
+
+    .kasp-hud-supply .kasp-hud-icon {
+        background: var(--kasp-ht-buttons) calc(var(--kasp-hud-cell) * -44 * var(--kasp-hud-px)) 0 / 1000% 400% no-repeat;
+        mask: none;
+    }
+
+    .kasp-hud-nuclear .kasp-hud-icon {
+        background: var(--kasp-ht-buttons) 100% 0 / 1000% 400% no-repeat;
+        mask: none;
+    }
+
+    .kasp-hud-emoji .kasp-hud-icon {
+        inset: calc(8.8 * var(--kasp-hud-px));
+        background: var(--kasp-ht-emoji) center / 100% 100% no-repeat;
+        mask: none;
+    }
+
+    /* ---------- the score ---------- */
+    .kasp-hud-score {
+        border-radius: 0;
+        background: var(--kasp-ht-score-box) center / 100% 100% no-repeat;
+    }
+
+    .kasp-hud-bar {
+        border-radius: 0;
+        background: var(--kasp-ht-score-bar) center / 100% 100% no-repeat;
+    }
+
+    /* (over the filling) */
+    .kasp-hud-bar::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: var(--kasp-ht-score-teeth) center / 100% 100% no-repeat;
+    }
+
+    .kasp-hud-clock::before {
+        content: '';
+        position: absolute;
+        left: calc(50% - 118 * var(--kasp-hud-px));
+        top: calc(-13 * var(--kasp-hud-px));
+        width: calc(236 * var(--kasp-hud-px));
+        height: calc(64 * var(--kasp-hud-px));
+        background: var(--kasp-ht-clock) center / 100% 100% no-repeat;
+        pointer-events: none;
+    }
+
+    /* (a plate, then the letters A to H) */
+    .kasp-hud-points b {
+        background: var(--kasp-ht-points) 0 0 / 900% 100% no-repeat;
+        color: var(--kasp-hud-team);
+    }
+
+    /* ---------- round the tank ---------- */
+    /* (round both bars, over them; one pixel more for the bar's own border) */
+    .kasp-hud-reload::after {
+        content: '';
+        position: absolute;
+        left: calc(-48 * var(--kasp-hud-px));
+        top: calc(-28 * var(--kasp-hud-px));
+        width: calc(396 * var(--kasp-hud-px));
+        height: calc(52 * var(--kasp-hud-px));
+        background: var(--kasp-ht-jaw) center / 100% 100% no-repeat;
+        pointer-events: none;
+    }
+
+    /* (one picture: what is behind the sign, then what is over it) */
+    .kasp-hud-effect {
+        background:
+            var(--kasp-ht-effect) 100% 0 / 200% 100% no-repeat,
+            url("chrome-extension://__MSG_@@extension_id__/hud_editor/effects.svg") calc(var(--kasp-hud-cell) * -32 * var(--kasp-hud-px)) 0 / 300% 100% no-repeat,
+            var(--kasp-ht-effect) 0 0 / 200% 100% no-repeat;
+    }
+
+    /* ---------- now and then ---------- */
+    .kasp-hud-mark {
+        background: var(--kasp-ht-lock-striker) center / 100% 100% no-repeat;
+        mask: none;
+    }
+
+    .kasp-hud-mark[data-own="gauss"] {
+        background-image: var(--kasp-ht-lock-gauss);
+    }
+
+    .kasp-hud-mark[data-own="terminator"] {
+        background-image: var(--kasp-ht-lock-terminator);
+    }
+
+    .kasp-hud-mark[data-own="line"] {
+        display: none;
+    }
+
+    .kasp-hud-alert i::before {
+        background: var(--kasp-ht-alert) center / 100% 100% no-repeat;
+        mask: none;
+    }
+
+    .kasp-hud-alert i::after {
+        translate: 0 -9.7%;
+    }
+
+    .kasp-hud-destroy i::after {
+        background: var(--kasp-ht-teeth) 0 0 / auto 100% repeat-x;
+        mask: none;
+    }
+
+    /* (its hole, 118 by 21.5 of its 136 by 36, is 2 inside the box, however wide the number is; under what is on the box) */
+    .kasp-hud-fund {
+        isolation: isolate;
+        background: none;
+    }
+
+    .kasp-hud-fund::before {
+        --kasp-ht-wide: calc((100% - 4 * var(--kasp-hud-px)) / 118);
+        --kasp-ht-high: calc((100% - 4 * var(--kasp-hud-px)) / 21.5);
+        content: '';
+        position: absolute;
+        z-index: -1;
+        left: calc(2 * var(--kasp-hud-px) - 9 * var(--kasp-ht-wide));
+        top: calc(2 * var(--kasp-hud-px) - 7.5 * var(--kasp-ht-high));
+        width: calc(136 * var(--kasp-ht-wide));
+        height: calc(36 * var(--kasp-ht-high));
+        background: var(--kasp-ht-fund) center / 100% 100% no-repeat;
+    }
+
+    .kasp-hud-sign {
+        box-shadow: 0 0 0 calc(1.2 * var(--kasp-hud-px)) var(--kasp-ht-inner), 0 0 0 calc(2.2 * var(--kasp-hud-px)) var(--kasp-ht-middle), 0 0 0 calc(2.9 * var(--kasp-hud-px)) var(--kasp-ht-outer);
+    }
+
+    /* ---------- the page's own parts: the frames of src/hud_page.ts, with its numbers ---------- */
+    .kasp-hud-rank::before {
+        content: '';
+        position: absolute;
+        inset: calc(-5 * var(--kasp-hud-px)) calc(-13 * var(--kasp-hud-px)) calc(-9 * var(--kasp-hud-px)) calc(-12 * var(--kasp-hud-px));
+        background: var(--kasp-ht-rank) center / 100% 100% no-repeat;
+    }
+
+    .kasp-hud-xpBar {
+        border-image: var(--kasp-ht-xp) 0 52 0 20 fill / 0 calc(26 * var(--kasp-hud-px)) 0 calc(10 * var(--kasp-hud-px)) / calc(6 * var(--kasp-hud-px)) calc(20 * var(--kasp-hud-px)) calc(6 * var(--kasp-hud-px)) calc(5 * var(--kasp-hud-px));
+    }
+
+    .kasp-hud-screen {
+        border-image: var(--kasp-ht-top-button) 0 50 0 34 fill / 0 calc(25 * var(--kasp-hud-px)) 0 calc(17 * var(--kasp-hud-px)) / 0;
+    }
+
+    .kasp-hud-chatBox {
+        border-image: var(--kasp-ht-chat-box) 0 fill / 0 / calc(11 * var(--kasp-hud-px)) calc(7 * var(--kasp-hud-px)) calc(1 * var(--kasp-hud-px)) calc(9 * var(--kasp-hud-px));
+    }
+
+    .kasp-hud-news b {
+        border-image: var(--kasp-ht-news) 0 96 0 96 fill / 0 calc(48 * var(--kasp-hud-px)) 0 calc(48 * var(--kasp-hud-px)) / calc(5.5 * var(--kasp-hud-px)) calc(38 * var(--kasp-hud-px));
+    }
+}

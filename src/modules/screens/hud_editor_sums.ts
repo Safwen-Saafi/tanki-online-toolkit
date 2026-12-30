@@ -6,7 +6,7 @@
 // snapping go by that one.
 // What is picked on the page is one part or a whole row of buttons (52c): the sums that move and size take all of it and move it as one.
 import { HUD_PARTS, HUD_POINTS, acrossOf, gaugesOf, isOnPage, isPlaced, rgbaOf, sideOf, writeHudChoices } from '../../hud_choices';
-import type { HudChoice, HudChoices, HudPageName, HudPartName, HudPlace, HudPoint, HudSavedName, HudSign, HudSignName } from '../../hud_choices';
+import type { HudChoice, HudChoices, HudPageName, HudPartName, HudPlace, HudPoint, HudSavedName, HudSign, HudSignName, HudThemeName } from '../../hud_choices';
 import { HUD_PAGE_HOMES } from '../../hud_page';
 
 export interface HudBox {
@@ -161,8 +161,11 @@ export function partsOf(tab: HudTabName): ReadonlySet<HudPartName> {
     const columns: readonly (readonly HudGroupName[])[] = HUD_TABS[tab];
     return new Set(columns.flat().flatMap((group): readonly HudPartName[] => HUD_GROUPS[group]));
 }
-// the tab of its own that a part or the team colours are in
-export const tabOf = (name: HudSavedName): HudTabName => HUD_TAB_NAMES.find((tab) => tab !== 'all' && name !== 'teams' && partsOf(tab).has(name)) ?? 'teams';
+// the tab of its own that a part or the team colours are in (a theme is of all the parts)
+export function tabOf(name: HudSavedName): HudTabName {
+    if (name === 'teams') return name;
+    return name === 'theme' ? 'all' : (HUD_TAB_NAMES.find((tab) => tab !== 'all' && partsOf(tab).has(name)) ?? 'all');
+}
 
 // What is picked: a part, alone or with its whole row.
 export interface HudPick {
@@ -464,6 +467,9 @@ export const solidColour = (colour: string, percent: number): string =>
     colour.slice(0, 7) + (percent >= 100 ? '' : Math.round((percent * 255) / 100).toString(16).padStart(2, '0'));
 
 // One colour of a part changed; undefined: the game's own again.
+// The theme of the whole screen; null: the game's own drawing.
+export const withTheme = (draft: HudDraft, theme: HudThemeName | null): HudDraft => withPart(draft, 'theme', { designs: theme === null ? undefined : { screen: theme } });
+
 export function withColour(draft: HudDraft, name: HudSavedName, colour: string, value: string | undefined): HudDraft {
     const others = Object.fromEntries(Object.entries(draft.choices.get(name)?.colours ?? {}).filter(([other]) => other !== colour));
     return withPart(draft, name, { colours: value === undefined ? others : { ...others, [colour]: value } });

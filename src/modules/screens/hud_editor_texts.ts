@@ -1,7 +1,7 @@
 // Every text of the battle screen editor's page (build-plan 52b), in the game's two languages (52g), and texts(), which gives the ones of the
 // game's language to the page's files. The Russian ones say the game's own words (the official Russian manual, its settings and its news):
 // blueprint/context/russian-texts.md.
-import type { HudPartName, HudPoint, HudSide, HudSignName } from '../../hud_choices';
+import type { HudPartName, HudPoint, HudSide, HudSignName, HudThemeName } from '../../hud_choices';
 import type { HudLookName } from './hud_editor_looks';
 import type { HudGroupName, HudRowName, HudTabName } from './hud_editor_sums';
 
@@ -39,12 +39,20 @@ const EN = {
     close: 'Close',
     drop: 'Close without saving',
 
+    // the themes, another drawing of the whole battle screen, first in the box of the looks
+    themes: {
+        title: 'Theme',
+        names: { game: "The game's own", demonic: 'Demonic', ice: 'Ice' } satisfies Readonly<Record<HudThemeName | 'game', string>>,
+        lines: { game: 'Every part as the game draws it.', demonic: 'Iron, bone and fire.', ice: 'Steel, snow and ice.' } satisfies Readonly<Record<HudThemeName | 'game', string>>,
+        // on the card of a part
+        card: "The theme has its own colours and designs. Yours are kept: they come back when you pick the game's own theme.",
+    },
     // the box of the looks: the four ready-made ones, and three places for his own
     looks: {
-        open: 'Looks',
+        open: 'Themes and looks',
         ready: 'Ready-made looks',
         own: 'My looks',
-        note: 'A click shows a look on the photo, and Undo takes it back. In battle you see it after Save. A ready-made look keeps your team colours, one of yours brings its own.',
+        note: 'A click shows it on the photo, and Undo takes it back. In battle you see it after Save. Any look goes with any theme: a theme has its own colours, so from a look you see the places and the sizes. A ready-made look keeps your team colours, one of yours brings its own.',
         names: { clean: 'Clean', close: 'Close to the tank', big: 'Big', neon: 'Neon' } satisfies Readonly<Record<HudLookName, string>>,
         lines: {
             clean: 'No rank, name, XP, top right buttons or key signs: their keys go on working. The radar stands in the corner. Radar, kill log, FPS and ping are a little see-through.',
@@ -272,11 +280,17 @@ const RU: typeof EN = {
     close: 'Закрыть',
     drop: 'Закрыть без сохранения',
 
+    themes: {
+        title: 'Тема',
+        names: { game: 'Как в игре', demonic: 'Демоническая', ice: 'Ледяная' },
+        lines: { game: 'Всё выглядит так, как рисует сама игра.', demonic: 'Железо, кости и огонь.', ice: 'Сталь, снег и лёд.' },
+        card: 'У темы свои цвета и дизайн. Ваши никуда не денутся: они вернутся, если выбрать тему «Как в игре».',
+    },
     looks: {
-        open: 'Наборы',
+        open: 'Темы и наборы',
         ready: 'Готовые наборы',
         own: 'Мои наборы',
-        note: 'Нажмите на набор, и он появится на фото; «Отменить» вернёт всё как было. В бою вы увидите его после сохранения. Готовый набор оставляет ваши цвета команд, а в вашем наборе они свои.',
+        note: 'Нажмите на тему или набор, и всё появится на фото; «Отменить» вернёт всё как было. В бою вы увидите это после сохранения. Любой набор подходит к любой теме: цвета у темы свои, поэтому от набора видны места и размеры. Готовый набор оставляет ваши цвета команд, а в вашем наборе они свои.',
         names: { clean: 'Чистый экран', close: 'Ближе к танку', big: 'Крупный', neon: 'Неон' },
         lines: {
             clean: 'Без звания, никнейма, опыта, кнопок справа вверху и значков клавиш: сами клавиши продолжают работать. Радар стоит в углу. Радар, лог битвы, FPS и пинг немного прозрачные.',

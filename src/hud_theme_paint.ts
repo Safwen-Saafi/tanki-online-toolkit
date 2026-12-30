@@ -4,6 +4,7 @@
 // the colour of a side, the sign over the map itself.
 import { drawnOn, HUD_SIDES, rgbaOf, sideColour, type HudChoices } from './hud_choices';
 import { repaintBehind } from './hud_pictures';
+import type { HudThemeStyle } from './hud_theme_choices';
 
 type Context = CanvasRenderingContext2D;
 // The game's picture is on the canvas, this wide and high; ours is what it leaves there, of any size (the game draws all these at sizes of its own).
@@ -62,10 +63,9 @@ export function hornsOn(data: Uint8ClampedArray, w: number, across: number): { r
 
 const POINT = /^hudBattleScoreCP(Blue|Red|Neutral)([A-H])$/;
 const FLAG = /^hudBattleScoreCTF(?:(Blue|Red)|(?:Left|Right)White)Indicator$/;
-const NEUTRAL = '#e6d3ae';
 
 // `file`: a loaded file of the theme's, an error when it is not there (then the game's picture stays).
-export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, choices: HudChoices): HudThemePaints {
+export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, choices: HudChoices, { rims, neutral }: Pick<HudThemeStyle, 'rims' | 'neutral'>): HudThemePaints {
     const canvasOf = (w: number, h: number): Context => {
         const canvas = document.createElement('canvas');
         canvas.width = w;
@@ -87,7 +87,7 @@ export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, c
     const colourOf = (side: string | undefined): string => {
         if (side === 'Blue') return sideColour(choices, 'allies') ?? HUD_SIDES.allies;
         if (side === 'Red') return sideColour(choices, 'enemies') ?? HUD_SIDES.enemies;
-        return side === 'Neutral' ? NEUTRAL : '#ffffff';
+        return side === 'Neutral' ? neutral : '#ffffff';
     };
     // one of our white drawings in a colour, its dark edge still dark: a square of the file, as big as this canvas
     const tinted = (from: HTMLImageElement, left: number, w: number, h: number, colour: string): HTMLCanvasElement => {
@@ -115,7 +115,7 @@ export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, c
             on.drawImage(from, 0, 0, cell, cell, 0, 0, w, h);
             if (drawnOn(rgbaOf(colour), 'dark') === 'white') {
                 // (a colour so dark that it would not be seen on ours)
-                on.fillStyle = NEUTRAL;
+                on.fillStyle = neutral;
                 on.beginPath();
                 on.arc(w / 2, h / 2, w * 0.4, 0, 2 * Math.PI);
                 on.fill();
@@ -130,7 +130,7 @@ export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, c
             on.drawImage(sign, 0, 0);
         };
 
-    // Round the sign goes a rim of iron that follows its own outline, and a horn on each side of its top. All of it is as solid as the sign.
+    // Round the sign goes a rim that follows its own outline, and a horn (or a shard of ice) on each side of its top. All of it is as solid as the sign.
     const MORE = 1.44;
     const marker: HudPaintOver = (on, w, h) => {
         const horn = file('horn');
@@ -153,7 +153,7 @@ export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, c
             under.drawImage(horn, -tall * 0.62, -tall * 0.72, (tall * horn.naturalWidth) / horn.naturalHeight, tall);
             under.restore();
         }
-        for (const [far, colour] of [[2.6, '#0b0a0f'], [2, '#5d5c6e'], [1.1, '#23222b']] as const) {
+        for (const [far, colour] of rims) {
             const rim = canvasOf(wide, high);
             for (let turn = 0; turn < 24; turn++) {
                 const way = (turn / 24) * 2 * Math.PI;

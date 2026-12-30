@@ -230,7 +230,8 @@ test('a moved, sized or hidden button leaves the others where they are: nothing 
 
 // ---- a full theme's frames (build-plan 52h) ----
 
-const FOLDER = `chrome-extension://${'a'.repeat(32)}/hud_editor/demonic/`;
+const BASE = `chrome-extension://${'a'.repeat(32)}/hud_editor/`;
+const FOLDER = `${BASE}demonic/`;
 // each frame's rule: its file, how much of its sides keeps its shape in the file's pixels and on the screen, and how far it goes out
 const frameOf = (says) => {
     const [, file, ...numbers] = /^url\("chrome-extension:\/\/a+\/hud_editor\/demonic\/([\w-]+)\.png"\) 0 ([\d.]+) 0 ([\d.]+) fill \/ 0 ([\d.]+)(?:rem)? 0 ([\d.]+)(?:rem)? \/ ([\d.]+)(?:rem)? ([\d.]+)(?:rem)? ([\d.]+)(?:rem)? ([\d.]+)(?:rem)?$/.exec(says['border-image']);
@@ -276,13 +277,13 @@ test("a frame goes with the part's own changes, and an off part has none", () =>
 
 // ---- the file that puts it on the page ----
 
-async function started(saved, on = () => true, { theme = null, state = 'complete' } = {}) {
+async function started(saved, on = () => true, { base = BASE, state = 'complete' } = {}) {
     const made = (tag) => ({ tag, about: {}, held: [], setAttribute(name, value) { this.about[name] = value; }, append(...more) { this.held.push(...more); } });
     const root = made('html');
     const page = globalThis;
     page.window = page;
-    root.getAttribute = (name) => (name === 'data-kasp-hud-theme' ? root.about[name] ?? null : null);
-    if (state === 'complete' && theme !== null) root.setAttribute('data-kasp-hud-theme', theme);
+    root.getAttribute = (name) => (name === 'data-kasp-hud-base' ? root.about[name] ?? null : null);
+    if (state === 'complete' && base !== null) root.setAttribute('data-kasp-hud-base', base);
     const waits = [];
     page.document = { documentElement: root, readyState: state, createElement: made, createElementNS: (_, tag) => made(tag), addEventListener: (type, action) => waits.push([type, action]), removeEventListener: () => undefined };
     page.__kaspPage = { isOn: on, choice: (key) => (key === 'kasp_hud' ? saved : null) };
@@ -290,23 +291,25 @@ async function started(saved, on = () => true, { theme = null, state = 'complete
     await run(`${await load({ entryPoints: [path.join(ROOT, 'src/modules/battle/hud_page_sheet.ts')] })}\n// ${Math.random()}`);
     if (state === 'loading') {
         assert.deepEqual([waits.map(([type]) => type), root.held], [on('kasp_hudedit') ? ['DOMContentLoaded'] : [], []]);
-        // the extension's own world writes the folder after this file has run
-        if (theme !== null) root.setAttribute('data-kasp-hud-theme', theme);
+        // the extension's own world writes where its files are after this file has run
+        if (base !== null) root.setAttribute('data-kasp-hud-base', base);
         for (const [, action] of waits) action({});
     }
     return root.held;
 }
 
-test("the theme's sheet waits until the page is read, for its folder is written on the page later", async () => {
+test("the theme's sheet waits until the page is read, for where its files are is written on the page later", async () => {
     for (const state of ['loading', 'complete']) {
-        const [style, svg, ...more] = await started('{"v":1,"parts":{"rank":{"solid":40},"name":{"colours":{"text":"#ff4fd8"}}}}', () => true, { theme: FOLDER, state });
+        const [style, svg, ...more] = await started('{"v":1,"parts":{"rank":{"solid":40},"name":{"colours":{"text":"#ff4fd8"}},"theme":{"designs":{"screen":"ice"}}}}', () => true, { state });
         assert.deepEqual([style.tag, svg.tag, more], ['style', 'svg', []], state);
         const { textContent: text } = style;
-        assert.ok(text.includes(`${FOLDER}rank.png`) && text.includes('opacity: 0.4') && !text.includes('#ff4fd8'), state);
-        // no theme: his own colours, and no frame
-        const [plain] = await started('{"v":1,"parts":{"name":{"colours":{"text":"#ff4fd8"}}}}', () => true, { state });
-        assert.ok(plain.textContent.includes('#ff4fd8') && !plain.textContent.includes('border-image'), state);
-        assert.deepEqual(await started(null, (key) => key !== 'kasp_hudedit', { theme: FOLDER, state }), [], state);
+        assert.ok(text.includes(`${BASE}ice/rank.png`) && text.includes('opacity: 0.4') && !text.includes('#ff4fd8'), state);
+        // no theme, or nowhere to take its files from: his own colours, and no frame
+        for (const [theme, base] of [['', BASE], [',"theme":{"designs":{"screen":"ice"}}', null]]) {
+            const [plain] = await started(`{"v":1,"parts":{"name":{"colours":{"text":"#ff4fd8"}}${theme}}}`, () => true, { base, state });
+            assert.ok(plain.textContent.includes('#ff4fd8') && !plain.textContent.includes('border-image'), state);
+        }
+        assert.deepEqual(await started('{"v":1,"parts":{"theme":{"designs":{"screen":"ice"}}}}', (key) => key !== 'kasp_hudedit', { state }), [], state);
     }
 });
 

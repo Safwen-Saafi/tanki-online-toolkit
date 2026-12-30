@@ -1,7 +1,8 @@
-// The rune figures of a full theme (build-plan 52h, step 3). The battle writes all its texts with one font: a grey picture with every letter
+// The figures of a full theme, runes or letters of ice (build-plan 52h). The battle writes all its texts with one font: a grey picture with every letter
 // and a table that says where each is. Where the game makes it, once, it is given a copy of that picture with our runes (runes.png) under its
 // own letters, and a second font on the same picture whose table has ours in the place of 0 to 9, A to Z and a few signs. The parts that write
 // numbers and keys get the second one; the names, the kill log and the chat keep the first. Nothing of this runs while the game draws.
+import type { HudThemeStyle } from './hud_theme_choices';
 import type { KaspEdit } from './patch_edits';
 import { findShape, instead } from './patch_search';
 import { findHudSteps, type HudHeld } from './hud_pictures';
@@ -9,20 +10,19 @@ import { findHudSteps, type HudHeld } from './hud_pictures';
 type Warn = (line: string) => void;
 
 // runes.png is made as the game's letters are: 64 pixels a letter, and each pixel says how far it is from the letter's edge, 32 pixels from
-// black to white. Cells of 74 by 80, 17 in a row, in this order; how far each letter goes on is 38 but for these, and its picture is that
-// and 17 more on each side (the game's numbers are 39 each: ours are as wide).
+// black to white. Cells of 74 by 80, 17 in a row, in this order; how far each letter goes on is the theme's to say (`next`, 40 at most), and
+// its picture is that and 17 more on each side (the game's numbers are 39 each: ours are about as wide).
 const EM = 64;
 const REACH = 32;
 const LETTERS = '0123456789%:.,-+/ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-const NEXT: Readonly<Record<string, number>> = { 1: 29, ':': 16, '.': 16, ',': 16, '-': 32, I: 17, M: 39, W: 39 };
 const [CELL, ROW, COLUMNS, AROUND, HIGH] = [74, 80, 17, 17, 79];
 
 // Our lines for the game's table: a later line of a letter counts, so they go after its own. `top`: where our picture starts in the copy.
 // The small letters are the same runes.
-export function runeLines(top: number): string {
+export function runeLines(top: number, { all, but }: HudThemeStyle['next']): string {
     return [...LETTERS]
         .flatMap((letter, n) => {
-            const next = NEXT[letter] ?? 38;
+            const next = but[letter] ?? all;
             const where = `x=${(n % COLUMNS) * CELL} y=${top + Math.floor(n / COLUMNS) * ROW} width=${next + 2 * AROUND} height=${HIGH} xoffset=${-AROUND} yoffset=2 xadvance=${next}`;
             return [...new Set([letter, letter.toLowerCase()])].map((one) => `id=${one.charCodeAt(0)} ${where}\n`);
         })
@@ -47,7 +47,7 @@ export interface HudRunes {
 
 // `image`: the field of the game's holder with the picture itself. `texture`: the font's field with what the graphics card gets, shared by
 // the two fonts, or null when this build of the game has other code there: no runes then.
-export function hudRunes(image: string, file: HTMLImageElement | undefined, texture: string | null, warn: Warn): HudRunes {
+export function hudRunes(image: string, file: HTMLImageElement | undefined, next: HudThemeStyle['next'], texture: string | null, warn: Warn): HudRunes {
     const fonts = new WeakMap<object, object>();
     return {
         font(picture, table, size, reach, open, load, make) {
@@ -67,7 +67,7 @@ export function hudRunes(image: string, file: HTMLImageElement | undefined, text
                 on.drawImage(file, 0, letters.height);
                 const both = load(canvas);
                 const plain = make(both, table);
-                const runes = make(both, `${table}\n${runeLines(letters.height)}`);
+                const runes = make(both, `${table}\n${runeLines(letters.height, next)}`);
                 const shared = Object.getOwnPropertyDescriptor(plain, texture);
                 if (shared === undefined) throw new Error("the font's picture is not where it was");
                 Object.defineProperty(runes, texture, shared);

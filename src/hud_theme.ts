@@ -1,12 +1,12 @@
-// A full theme of the battle screen (build-plan 52h): pictures of our own in the place of the game's. Demonic is the first; for now it is on
-// whenever the editor's switch is. Four ways, by what the game has there:
+// A full theme of the battle screen (build-plan 52h): pictures of our own in the place of the game's. The player picks one in the editor
+// (src/hud_theme_choices.ts), and all of them go through here. Four ways, by what the game has there:
 // - Swaps: where the game hands on a picture it has loaded, one call of ours gives it ours, so the game draws as many pictures as before and
 //   nothing of this runs while it draws. The radar's ground (with the player's arrow on it) and its four marks, the overdrive's plate and what
 //   it shows when it is full, the signs with the keys, the score's box and bar, the supplies' buttons, the emoji button.
 // - Six pictures the game has none for (the second half of hudTheme, below).
 // - Pictures made out of the game's own: the effects, the lock marks, the signs over the map and more (src/hud_theme_paint.ts).
-// - The rune figures (src/hud_runes.ts). And without a picture: the colours (src/hud_theme_choices.ts); the page's parts (src/hud_page.ts).
-// The files are in extension/hud_editor/demonic. Built into js/injector.js; the game's edited code reaches it as window.__kaspHudTheme.
+// - The figures (src/hud_runes.ts). And without a picture: the colours (src/hud_theme_choices.ts); the page's parts (src/hud_page.ts).
+// Each theme's files are in a folder of its own, extension/hud_editor/<theme>, all with the same names and sizes. Built into js/injector.js; the game's edited code reaches it as window.__kaspHudTheme.
 import type { KaspEdit } from './patch_edits';
 import { findShape, instead } from './patch_search';
 import { findDriveSign } from './hud_buttons';
@@ -14,6 +14,7 @@ import { findEmojiPictures, findHudSteps, findRowPictures, findScoreGrounds, han
 import type { HudChoices, HudPartName } from './hud_choices';
 import type { HudNames, Picture } from './hud_parts';
 import { hudRunes, type HudRunes } from './hud_runes';
+import type { HudThemeOn } from './hud_theme_choices';
 import { hudThemePaints, THEME_PAINT_FILES, type HudThemePaints } from './hud_theme_paint';
 
 type Warn = (line: string) => void;
@@ -57,7 +58,7 @@ type Draw = (this: Picture, frame: unknown, renderer: unknown) => void;
 type Answer = (this: Picture) => number;
 
 // `image`: the field of the game's holder with the picture itself, `texture`: the one of its font (src/hud_runes.ts). The files are asked for here, while the game loads, long before a battle.
-export function hudTheme(image: string, folder: string, choices: HudChoices, hooks: HudHooks | null, warn: Warn, texture: string | null = null): HudTheme {
+export function hudTheme(image: string, { folder, next, ...style }: HudThemeOn, choices: HudChoices, hooks: HudHooks | null, warn: Warn, texture: string | null = null): HudTheme {
     const files = new Map<(typeof FILES)[number], HTMLImageElement>();
     for (const name of FILES) {
         const file = new Image();
@@ -225,8 +226,8 @@ export function hudTheme(image: string, folder: string, choices: HudChoices, hoo
     const dressing = hooks === null ? {} : dressed(hooks);
 
     return {
-        ...hudRunes(image, files.get('runes'), texture, warn),
-        paints: hudThemePaints(fileOf, choices),
+        ...hudRunes(image, files.get('runes'), next, texture, warn),
+        paints: hudThemePaints(fileOf, choices, style),
         held: (name, game) => ours(name, game) ?? game,
         picture: <T extends object>(name: HudThemePicture, game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T): T => {
             let picture = pictures.get(name);

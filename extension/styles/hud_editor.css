@@ -233,7 +233,7 @@ html[data-kasp-hud-editor] #modal-root {
     grid-template-columns: 5.4em 1fr 3.4em;
 }
 
-.kasp-hud-page[lang="ru"] .kasp-hud-look {
+.kasp-hud-page[lang="ru"] :is(.kasp-hud-look, .kasp-hud-theme) {
     width: 16.2em;
 }
 
@@ -363,7 +363,7 @@ html[data-kasp-hud-editor] #modal-root {
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7zM4 20L20 4'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
 }
 
-/* ---------- the looks: the four ready-made ones, then the player's own three ---------- */
+/* ---------- the themes, the four ready-made looks, then the player's own three ---------- */
 .kasp-hud-top > .kasp-hud-looks {
     flex-shrink: 1;
     box-sizing: border-box;
@@ -389,7 +389,7 @@ html[data-kasp-hud-editor] #modal-root {
     margin-bottom: 1.1em;
 }
 
-.kasp-hud-look {
+:is(.kasp-hud-look, .kasp-hud-theme) {
     display: flex;
     flex-direction: column;
     gap: 0.5em;
@@ -402,7 +402,7 @@ html[data-kasp-hud-editor] #modal-root {
     text-align: left;
 }
 
-.kasp-hud-look:hover {
+:is(.kasp-hud-look, .kasp-hud-theme):hover {
     border-color: var(--kasp-lu-edge-hover);
     background: var(--kasp-lu-cell-hover);
 }
@@ -412,18 +412,44 @@ html[data-kasp-hud-editor] #modal-root {
     pointer-events: none;
 }
 
-.kasp-hud-look[aria-pressed="true"] {
+:is(.kasp-hud-look, .kasp-hud-theme)[aria-pressed="true"] {
     border-color: var(--kasp-hud-green);
 }
 
-.kasp-hud-look b {
+:is(.kasp-hud-look, .kasp-hud-theme) > b {
     font: normal 1.05em BaseFontMedium, FallbackFontMedium, sans-serif;
 }
 
-.kasp-hud-look span:not(.kasp-hud-mini) {
+:is(.kasp-hud-look, .kasp-hud-theme) > span:not(.kasp-hud-mini) {
     color: var(--kasp-lu-muted);
     font-size: 0.85em;
     line-height: 1.4;
+}
+
+/* three real parts in a theme (themeSample in hud_editor_drawings.ts), in a box of 218 by 123 of the game's pixels, however wide it is */
+.kasp-hud-worn {
+    --kasp-hud-key-size: 1;
+    --kasp-hud-count-size: 1;
+    position: relative;
+    overflow: hidden;
+    container-type: inline-size;
+    aspect-ratio: 218 / 123;
+    border-radius: 0.4em;
+    background: rgb(0 0 0 / 0.4);
+    pointer-events: none;
+}
+
+.kasp-hud-worn .kasp-hud-part {
+    --kasp-hud-px: calc(100cqw / 218);
+    left: calc(var(--kasp-hud-x) * var(--kasp-hud-px));
+    top: calc(var(--kasp-hud-y) * var(--kasp-hud-px));
+    width: calc(44 * var(--kasp-hud-px));
+    height: calc(44 * var(--kasp-hud-px));
+}
+
+.kasp-hud-worn .kasp-hud-overdrive {
+    width: calc(88 * var(--kasp-hud-px));
+    height: calc(88 * var(--kasp-hud-px));
 }
 
 /* the battle screen, small: a dot for each part */

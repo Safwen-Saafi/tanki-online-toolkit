@@ -1,12 +1,12 @@
 // The battle screen's parts that are elements of the game's page (build-plan 52e): puts the player's style sheet for them on the page, once,
 // when the game loads. The sheet itself is made in src/hud_page.ts, from what the editor's page saved (hud_editor.ts).
 // Nothing changed, or the editor switched off: nothing is put on the page. In a battle no code of ours runs for them.
-// With a full theme (build-plan 52h) its colours and frames are in the same sheet. Its folder is written on the page by the extension's own
+// With a full theme (build-plan 52h) its colours and frames are in the same sheet. Where its files are is written on the page by the extension's own
 // world, which starts after this file: so the sheet is made once the page is read, still long before a battle.
 import { HUD_KEY, HUD_SWITCH, readHudChoices } from '../../hud_choices';
 import { hudSheet } from '../../hud_page';
 import type { HudPaint } from '../../hud_page';
-import { hudThemeFolder, themedChoices } from '../../hud_theme_choices';
+import { hudThemeOn, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
 
 startBox('hud-page-sheet', (box) => {
@@ -27,9 +27,9 @@ startBox('hud-page-sheet', (box) => {
     }
 
     function put(): void {
-        const folder = hudThemeFolder(document.documentElement);
         const saved = readHudChoices(window.__kaspPage?.choice(HUD_KEY) ?? null);
-        const sheet = hudSheet(folder === null ? saved : themedChoices(saved), folder);
+        const theme = hudThemeOn(document.documentElement, saved);
+        const sheet = theme === null ? hudSheet(saved) : hudSheet(themedChoices(saved, theme), theme.folder);
         if (sheet === null) return;
         const style = document.createElement('style');
         style.id = 'kasp-hud-sheet';

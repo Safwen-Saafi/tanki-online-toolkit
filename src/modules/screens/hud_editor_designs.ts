@@ -3,10 +3,10 @@
 // (with Scorpion), Gauss and Juggernaut each have a lock mark of their own. The shapes are the battle's own (src/hud_designs.ts), each drawn as a mask over
 // its colour, so a new colour needs no new drawing. The angle, the power and how far the ring is filled are samples.
 import { element } from '../../dom';
-import { designsOf } from '../../hud_choices';
+import { designsOf, gaugesNamed } from '../../hud_choices';
 import type { HudChoices, HudPartName } from '../../hud_choices';
-import { GAME_GAUGES, LOCK_DESIGNS, LOCK_GLOW, LOCK_SIDE, MAGNUM_DESIGNS } from '../../hud_designs';
-import type { HudArc, HudGauges, HudNumber, HudStrokes } from '../../hud_designs';
+import { LOCK_DESIGNS, LOCK_GLOW, LOCK_SIDE } from '../../hud_designs';
+import type { HudArc, HudNumber, HudStrokes } from '../../hud_designs';
 import type { KaspBox } from '../core/box';
 import { tint } from './hud_editor_drawings';
 import { texts } from './hud_editor_texts';
@@ -51,9 +51,8 @@ function drawLock(made: HTMLElement, turret: string, design: string | undefined)
     made.replaceChildren(...marks, element('i', 'kasp-hud-ring'));
 }
 
-const gaugesFor = (design: string | undefined): HudGauges => (design === undefined ? GAME_GAUGES : MAGNUM_DESIGNS[design as keyof typeof MAGNUM_DESIGNS]);
 function drawMagnum(made: HTMLElement, _gauges: string, design: string | undefined): void {
-    const { angle, power, numbers, box } = gaugesFor(design);
+    const { angle, power, numbers, box } = gaugesNamed(design);
     const piece = (look: string, arc: HudArc, first: number, last: number): HTMLElement => {
         const one = element('i', look);
         one.style.setProperty('mask', mask([-box.w / 2, box.top, box.w, box.h], pieceOf(arc, first, last)));
@@ -79,7 +78,7 @@ interface Designed {
 }
 const DESIGNED: Readonly<Partial<Record<HudPartName, Designed>>> = {
     lock: { draw: drawLock, room: [4.7, 4.7], size: () => ({ w: 100, h: 100 }) },
-    magnum: { draw: drawMagnum, room: [8.8, 3.6], size: (design) => gaugesFor(design).box },
+    magnum: { draw: drawMagnum, room: [8.8, 3.6], size: (design) => gaugesNamed(design).box },
 };
 
 // what of a part has a design of its own, and which of it shows: this turret's mark, or the only one there is
