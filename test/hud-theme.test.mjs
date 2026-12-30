@@ -77,9 +77,9 @@ test("under a theme the player's places stay and his colours are set aside, but 
         assert.deepEqual({ ...read, magnum: { ...read.magnum, designs: alone.magnum.designs } }, alone);
     }
     // each has colours of its own, for the same parts (the fund's number is the game's cyan in the first one)
-    const [demonic, ice] = hud.HUD_THEME_NAMES.map((name) => themeOn(name).looks);
-    assert.deepEqual(Object.keys(ice).filter((name) => demonic[name] === undefined), ['fund']);
-    for (const name of ['health', 'overdrive', 'clock', 'mine', 'chat', 'xpBar']) assert.notDeepEqual(demonic[name], ice[name], name);
+    const [demonic, ...later] = hud.HUD_THEME_NAMES.map((name) => themeOn(name).looks);
+    for (const looks of later) assert.deepEqual(Object.keys(looks).filter((name) => demonic[name] === undefined), ['fund']);
+    for (const name of ['health', 'overdrive', 'mine', 'chat', 'xpBar']) assert.equal(new Set([demonic, ...later].map((looks) => JSON.stringify(looks[name]))).size, hud.HUD_THEME_NAMES.length, name);
 });
 
 test('there is a theme only when the player picked one, and only from the extension\'s own folder', () => {

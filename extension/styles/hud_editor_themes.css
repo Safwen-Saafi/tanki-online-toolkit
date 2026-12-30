@@ -68,6 +68,39 @@
     --kasp-ht-outer: #07202f;
 }
 
+[data-hud-theme="retrofuture"] {
+    --kasp-ht-radar: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/radar.png");
+    --kasp-ht-mark: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/mark.png");
+    --kasp-ht-drive: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/drive.png");
+    --kasp-ht-key: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/key.png");
+    --kasp-ht-key-wide: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/key-wide.png");
+    --kasp-ht-buttons: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/buttons.png");
+    --kasp-ht-ground: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/ground.png");
+    --kasp-ht-emoji: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/emoji.png");
+    --kasp-ht-score-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/score-box.png");
+    --kasp-ht-score-bar: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/score-bar.png");
+    --kasp-ht-score-teeth: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/score-teeth.png");
+    --kasp-ht-clock: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/clock.png");
+    --kasp-ht-jaw: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/jaw.png");
+    --kasp-ht-effect: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/effect.png");
+    --kasp-ht-alert: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/alert.png");
+    --kasp-ht-teeth: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/teeth.png");
+    --kasp-ht-lock-striker: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/lock-striker.png");
+    --kasp-ht-lock-gauss: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/lock-gauss.png");
+    --kasp-ht-lock-terminator: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/lock-terminator.png");
+    --kasp-ht-fund: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/fund.png");
+    --kasp-ht-points: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/points.png");
+    --kasp-ht-rank: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/rank.png");
+    --kasp-ht-xp: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/xp.png");
+    --kasp-ht-top-button: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/top-button.png");
+    --kasp-ht-chat-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/chat-box.png");
+    --kasp-ht-chat-box-wide: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/chat-box-wide.png");
+    --kasp-ht-news: url("chrome-extension://__MSG_@@extension_id__/hud_editor/retrofuture/news.png");
+    --kasp-ht-inner: #2a0c10;
+    --kasp-ht-middle: #dfe5ee;
+    --kasp-ht-outer: #14080a;
+}
+
 [data-hud-theme] {
     .kasp-hud-radar {
         border-radius: 0;

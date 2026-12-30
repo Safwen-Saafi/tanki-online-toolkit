@@ -112,6 +112,18 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         neutral: '#dfe9f7',
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
     },
+    // red car paint, chrome and jet engines. (An enemy is red: no red paint stands behind a side's colour. The two bars keep the game's own
+    // meaning, blue and yellow.)
+    retrofuture: {
+        looks: looksOf({
+            text: '#fff4dc', accent: '#ffc04a', letter: '#2a0c10', key: '#efe3c8', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#ffb020', rest: '#4a2a08e6', health: '#22b8ff', reload: '#ffb428', empty: '#120c0e', gauge: '#0c050799', lock: '#ffb428', angle: '#ffb428',
+            device: '#fff4dc', mark: '#ffd175', xp: '#ffab1f', xpEmpty: '#120c0e', next: '#c9a97a', fund: '#ffc04a',
+        }),
+        rims: [[2.6, '#14080a'], [2, '#dfe5ee'], [1.1, '#2a0c10']],
+        neutral: '#f2e6c9',
+        next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
+    },
 };
 
 export interface HudThemeOn extends HudThemeStyle {

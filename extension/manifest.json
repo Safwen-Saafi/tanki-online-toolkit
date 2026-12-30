@@ -108,7 +108,8 @@
         "containers/basis/*",
         "hud_editor/*",
         "hud_editor/demonic/*",
-        "hud_editor/ice/*"
+        "hud_editor/ice/*",
+        "hud_editor/retrofuture/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"
