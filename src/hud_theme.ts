@@ -262,16 +262,10 @@ const HOOK = 'window.__kaspHudTheme';
 type Steps = NonNullable<ReturnType<typeof findHudSteps>>;
 const pictureCall = (name: HudThemePicture, game: string, { held, make }: Steps): string => `${HOOK}.picture("${name}",${game},function(t){return t.${held}()},function(t){return ${make}(t)})`;
 
-// How far from the radar's middle a tank's mark stands, of the game's own distance. The game shows a tank up to the edge of the radar, 75 from its
-// middle, where a theme's frame is: the glass ends at about 65, and a mark is 15 wide. (hud_editor_themes.css has the same number.)
-const NEARER = '.77';
-
-// The radar's ground, and the four marks of a tank: on the player's level, above it, below it, destroyed. And where the marks stand: the way
-// from the player to the tank, as a share of how far the radar sees.
+// The radar's ground, and the four marks of a tank: on the player's level, above it, below it, destroyed.
 //     y$(Mst).b126=function(t,n,i,r,e){this.o124_1=r,this.q124_1=n.wji_1;var u=pJ().r87();this.p124_1=new Dst(t,i,u,r,e)}
 //     return new Lst(t.c6h(mJ().r87(),A$,"radar same level"),t.c6h(gJ().r87(),A$,"radar above"),t.c6h(bJ().r87(),A$,"radar below"),
 //     t.c6h(zJ().r87(),A$,"radar dead"),new wP(12,12).h6h(n),…
-//     Pst().v124_1.r21(n.s7x(),i),Pst().v124_1.h20_1=0,Pst().v124_1.x27(1/t.q124_1);var r=…
 export function patchThemeRadar(code: string, warn: Warn): readonly KaspEdit[] | null {
     const radar = findShape(code, 'function «get»(t){var n=t.«radar»;if(null!=n)return n;«missing»("radarVisual")}')?.names['radar'];
     const ground =
@@ -290,13 +284,7 @@ export function patchThemeRadar(code: string, warn: Warn): readonly KaspEdit[] |
         const game = `${marks.names[role]}().${marks.names['load']}()`;
         return instead(marks, game, pictureCall(name, game, steps));
     });
-    const edits = [instead(ground, file, pictureCall('radar', file, steps)), ...own];
-    const way = findShape(code, '.«z»=0,«sums»().«way».«times»(1/t.«far»);var ', { far: ground.names['far'] ?? '' });
-    if (way === null) {
-        warn("could not find where the radar's marks stand in this bundle, some may lie on the theme's frame");
-        return edits;
-    }
-    return [...edits, instead(way, '(1/', `(${NEARER}/`)];
+    return [instead(ground, file, pictureCall('radar', file, steps)), ...own];
 }
 
 // The overdrive's plate, and the picture of the hull's overdrive that it shows when it is full. That one is 80% of the plate in the game:

@@ -500,13 +500,6 @@ test('every place is found in every saved game file, and only a picture or a siz
         for (const { at, length, text } of groups.flat()) {
             const game = code.slice(at, at + length);
             if (game === '=.8,') assert.equal(text, '=1,');
-            // the marks nearer to the radar's middle: the one place where the way to a tank is made a share of how far the radar sees
-            else if (game === '(1/') {
-                assert.equal(text, '(.77/', file);
-                const [, far] = new RegExp(`^\\(1/t\\.(${N})\\);var `).exec(code.slice(at, at + 60));
-                assert.equal(code.split(`(1/t.${far})`).length, 2, file);
-                assert.ok(code.includes(`.${far}=n.`), file);
-            }
             else {
                 assert.match(game, new RegExp(`^${N}\\(\\)(\\.${N}\\(t?\\))*$`), file);
                 assert.ok(/[(=]/.test(code[at - 1]), `${file} ${game}`);
@@ -514,7 +507,6 @@ test('every place is found in every saved game file, and only a picture or a siz
                 assert.match(text, new RegExp(`^window\\.__kaspHudTheme\\.(held\\("[\\w-]+",${own}\\)|picture\\("[\\w-]+",${own},${steps}\\))$`), file);
             }
         }
-        assert.equal(groups[0].filter(({ text }) => text === '(.77/').length, 1, file);
         // a sign over the map: its picture, and how big it is drawn, asked with the same picture
         const markers = hud.patchThemeMarkers(code, warn);
         const [picture, big] = markers.map(({ at, length }) => code.slice(at, at + length));
