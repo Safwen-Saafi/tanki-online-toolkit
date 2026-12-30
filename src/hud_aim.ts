@@ -80,10 +80,10 @@ export function patchHudLockRing(code: string, choice: HudChoice | undefined, wa
     ];
 }
 
-// The pictures of the turrets whose mark he recoloured or gave a design: the edits, or null: with none, or (with a warning) when this build
-// has other code there.
-export function patchHudLockMarks(code: string, choices: HudChoices, warn: Warn): readonly KaspEdit[] | null {
-    const isColoured = colourOf(choices, 'lock', 'target') !== null;
+// The pictures of the turrets whose mark he recoloured or gave a design, or of all three with a theme: the edits, or null: with none, or
+// (with a warning) when this build has other code there.
+export function patchHudLockMarks(code: string, choices: HudChoices, warn: Warn, isThemed = false): readonly KaspEdit[] | null {
+    const isColoured = isThemed || colourOf(choices, 'lock', 'target') !== null;
     const painted = LOCKS.filter((turret) => isColoured || lockDesign(choices, turret) !== null);
     if (painted.length === 0 || choices.get('lock')?.off === true) return null;
     const [looks, steps] = [findLock(code), findHudSteps(code)];

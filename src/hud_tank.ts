@@ -196,8 +196,8 @@ export function patchHudEffects(code: string, choice: HudChoice | undefined, war
 // What is behind their signs: the edit, or null: with no colour for it, or (with a warning) when this build has other code there. The
 // effects over the other tanks are loaded from the same files by the same words, only from `this.`: they stay the game's.
 //     o=e.w1(),_=t.c6h(o.r87(),A$,"status "+s.toString());i.g3(u,_)}return i}(t.mzf().j3j().e39_1)
-export function patchHudEffectsGround(code: string, choices: HudChoices, warn: (line: string) => void): readonly KaspEdit[] | null {
-    if (colourOf(choices, 'effects', 'ground') === null) return null;
+export function patchHudEffectsGround(code: string, choices: HudChoices, warn: (line: string) => void, isThemed = false): readonly KaspEdit[] | null {
+    if (!isThemed && colourOf(choices, 'effects', 'ground') === null) return null;
     const made = findShape(
         code,
         '«ready»=t.«load»(«file».«value»(),«none»,"status "+«type».toString());«all».«put»(«key»,«ready»)}return «all»}(t.«world»().«engine»().«pictures»)'

@@ -3,6 +3,7 @@
 // that puts it on the page (src/modules/battle/hud_page_sheet.ts) does it once, and only when there is something to change.
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
 import { ROOT } from './page.mjs';
@@ -23,8 +24,8 @@ const BLOCK = `${BATTLE} .UserInfoContainerStyle-containerProgressMainScreen`;
 const WINDOWS = [[1920, 1080], [1920, 953], [2560, 1080], [1000, 900]].map(([w, h]) => ({ w, h, unit: Math.min((h * 1600) / 1080 / 100, w / 100) / 16, edge: true }));
 
 // a sheet as rules: what they are on, and what they say
-const rulesOf = (parts) => {
-    const sheet = hud.hudSheet(hud.readHudChoices(JSON.stringify({ v: 1, parts })));
+const rulesOf = (parts, folder) => {
+    const sheet = hud.hudSheet(hud.readHudChoices(JSON.stringify({ v: 1, parts })), folder);
     return (sheet?.rules ?? []).map((text) => {
         const [, on, lines] = /^(.+?) \{ (.+) \}$/.exec(text);
         return { on, says: Object.fromEntries(lines.split(' !important;').map((line) => line.trim()).filter(Boolean).map((line) => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 2)])) };
@@ -227,19 +228,87 @@ test('a moved, sized or hidden button leaves the others where they are: nothing 
     }
 });
 
+// ---- a full theme's frames (build-plan 52h) ----
+
+const FOLDER = `chrome-extension://${'a'.repeat(32)}/hud_editor/demonic/`;
+// each frame's rule: its file, how much of its sides keeps its shape in the file's pixels and on the screen, and how far it goes out
+const frameOf = (says) => {
+    const [, file, ...numbers] = /^url\("chrome-extension:\/\/a+\/hud_editor\/demonic\/([\w-]+)\.png"\) 0 ([\d.]+) 0 ([\d.]+) fill \/ 0 ([\d.]+)(?:rem)? 0 ([\d.]+)(?:rem)? \/ ([\d.]+)(?:rem)? ([\d.]+)(?:rem)? ([\d.]+)(?:rem)? ([\d.]+)(?:rem)?$/.exec(says['border-image']);
+    const [cutRight, cutLeft, right, left, ...out] = numbers.map(Number);
+    return { file, cut: [cutRight, cutLeft], ends: [right, left].map((n) => n * 16), out: out.map((n) => n * 16) };
+};
+
+test('with a theme each framed part has one picture round it, that is as big as the file is, with nothing changed too', () => {
+    const rules = rulesOf({}, FOLDER).filter(({ says }) => says['border-image'] !== undefined);
+    assert.deepEqual(rules.map(({ on, says }) => [on.slice(BATTLE.length + 1), frameOf(says).file]), [
+        ['.UserInfoContainerStyle-titleRankIcon', 'rank'],
+        ['.UserInfoContainerStyle-containerProgressMainScreen > :nth-last-child(2)', 'xp'],
+        [`.${HUD}-fullScreenButton`, 'top-button'],
+        [`.${HUD}-pauseButton`, 'top-button'],
+        [`.${HUD}-tabButton`, 'top-button'],
+        // (while somebody types)
+        ['.BattleChatComponentStyle-rootDesktop:has([class*="BattleChatComponentStyle-inputContainer"])', 'chat-box'],
+        ['.BattleMessagesComponentStyle-container .BattleMessagesComponentStyle-message', 'news'],
+    ]);
+    const boxes = { rank: 'rank', xp: 'xpBar', 'top-button': 'pause', 'chat-box': 'chatBox', news: null };
+    for (const { file, cut, ends, out: [top, right, bottom, left] } of rules.map(({ says }) => frameOf(says))) {
+        const png = fs.readFileSync(path.join(ROOT, 'extension', 'hud_editor', 'demonic', `${file}.png`));
+        const [wide, high] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+        // (a battle message is 35 high and as wide as its words)
+        const { w, h } = boxes[file] === null ? { w: wide / 2 - left - right, h: 35 } : hud.HUD_PAGE_HOMES[boxes[file]];
+        assert.deepEqual([(w + left + right) * 2, (h + top + bottom) * 2], [wide, high], file);
+        // the ends are as big on the screen as in the file, two of its pixels for one
+        assert.deepEqual(cut, ends.map((n) => n * 2), file);
+        assert.ok(cut[0] + cut[1] < wide);
+    }
+    assert.deepEqual([...new Set(rules.map(({ says }) => frameOf(says).file))].sort(), [...hud.HUD_PAGE_FILES].sort());
+});
+
+test("a frame goes with the part's own changes, and an off part has none", () => {
+    assert.deepEqual(rulesOf({ rank: { off: true } }, FOLDER)[0].says, { visibility: 'hidden' });
+    assert.equal(rulesOf({ rank: { off: true } }, FOLDER).filter(({ on }) => on.endsWith('titleRankIcon')).length, 1);
+    const [own, frame] = rulesOf({ rank: { solid: 40, place: { at: 'top', x: 0, y: 0, size: 150 } } }, FOLDER);
+    assert.equal(own.on, frame.on);
+    assert.deepEqual([own.says.opacity, own.says.scale, frameOf(frame.says).file], ['0.4', '1.5', 'rank']);
+    // without a theme no rule asks for a picture
+    assert.ok(rulesOf({ rank: { solid: 40 }, news: { colours: { ground: '#ff4fd8' } } }).every(({ says }) => says['border-image'] === undefined));
+});
+
 // ---- the file that puts it on the page ----
 
-async function started(saved, on = () => true) {
+async function started(saved, on = () => true, { theme = null, state = 'complete' } = {}) {
     const made = (tag) => ({ tag, about: {}, held: [], setAttribute(name, value) { this.about[name] = value; }, append(...more) { this.held.push(...more); } });
     const root = made('html');
     const page = globalThis;
     page.window = page;
-    page.document = { documentElement: root, createElement: made, createElementNS: (_, tag) => made(tag) };
+    root.getAttribute = (name) => (name === 'data-kasp-hud-theme' ? root.about[name] ?? null : null);
+    if (state === 'complete' && theme !== null) root.setAttribute('data-kasp-hud-theme', theme);
+    const waits = [];
+    page.document = { documentElement: root, readyState: state, createElement: made, createElementNS: (_, tag) => made(tag), addEventListener: (type, action) => waits.push([type, action]), removeEventListener: () => undefined };
     page.__kaspPage = { isOn: on, choice: (key) => (key === 'kasp_hud' ? saved : null) };
     // (a word of its own each time, or the second import would be the first one's)
     await run(`${await load({ entryPoints: [path.join(ROOT, 'src/modules/battle/hud_page_sheet.ts')] })}\n// ${Math.random()}`);
+    if (state === 'loading') {
+        assert.deepEqual([waits.map(([type]) => type), root.held], [on('kasp_hudedit') ? ['DOMContentLoaded'] : [], []]);
+        // the extension's own world writes the folder after this file has run
+        if (theme !== null) root.setAttribute('data-kasp-hud-theme', theme);
+        for (const [, action] of waits) action({});
+    }
     return root.held;
 }
+
+test("the theme's sheet waits until the page is read, for its folder is written on the page later", async () => {
+    for (const state of ['loading', 'complete']) {
+        const [style, svg, ...more] = await started('{"v":1,"parts":{"rank":{"solid":40},"name":{"colours":{"text":"#ff4fd8"}}}}', () => true, { theme: FOLDER, state });
+        assert.deepEqual([style.tag, svg.tag, more], ['style', 'svg', []], state);
+        const { textContent: text } = style;
+        assert.ok(text.includes(`${FOLDER}rank.png`) && text.includes('opacity: 0.4') && !text.includes('#ff4fd8'), state);
+        // no theme: his own colours, and no frame
+        const [plain] = await started('{"v":1,"parts":{"name":{"colours":{"text":"#ff4fd8"}}}}', () => true, { state });
+        assert.ok(plain.textContent.includes('#ff4fd8') && !plain.textContent.includes('border-image'), state);
+        assert.deepEqual(await started(null, (key) => key !== 'kasp_hudedit', { theme: FOLDER, state }), [], state);
+    }
+});
 
 test('the sheet is put on the page once, with its filters, and not at all with nothing to change', async () => {
     assert.deepEqual(await started(null), []);

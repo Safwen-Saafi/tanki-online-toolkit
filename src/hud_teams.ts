@@ -84,8 +84,8 @@ export function patchHudTeams(code: string, choices: HudChoices, warn: Warn): re
 // pictures more at the end of the same list (patchAimFlash in src/injector.ts), which have no name here: ours ends with the names, as the
 // game's own pairing does. No battle opens without this list, so whatever goes wrong in ours, the game gets its own.
 //     function C$(t,n){return function(){var i=t?new wq(n):vq(n);return dq.g6g(i)}}
-export function patchHudTeamPictures(code: string, choices: HudChoices, warn: Warn): readonly KaspEdit[] | null {
-    if (HUD_SIDE_NAMES.every((side) => sideColour(choices, side) === null)) return null;
+export function patchHudTeamPictures(code: string, choices: HudChoices, warn: Warn, isThemed = false): readonly KaspEdit[] | null {
+    if (!isThemed && HUD_SIDE_NAMES.every((side) => sideColour(choices, side) === null)) return null;
     const made = findShape(
         code,
         'for(var «names»=«all»(),«asked»=«list»(«count»(«names»,10)),«walk»=«names».«each»();«walk».«more»();){var «name»=«walk».«next»();' +

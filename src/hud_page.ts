@@ -86,6 +86,29 @@ const PARTS: Readonly<Record<HudPageName, string>> = {
     news: `${BATTLE} ${dot(GAME_CLASS.battleNews)}`,
 };
 
+// A full theme's pictures behind the parts (build-plan 52h, src/hud_theme.ts), in the same pixels, two of the file's for each. Each is the
+// `border-image` of the part itself: that takes no room and is under what the part shows, and it goes, grows, fades and hides with the part.
+// `out`: how far it goes past the part (top, right, bottom, left). `ends`: how much of its right and left side keeps its shape on a part that
+// is as wide as its words; the middle is stretched. `on`: a piece of the part, or when it is there.
+interface PageFrame {
+    readonly file: string;
+    readonly out: readonly [number, number, number, number];
+    readonly ends?: readonly [right: number, left: number];
+    readonly on?: string;
+}
+const BUTTON_FRAME: PageFrame = { file: 'top-button', out: [0, 0, 0, 0], ends: [25, 17] };
+const FRAMES: Readonly<Partial<Record<HudPageName, PageFrame>>> = {
+    rank: { file: 'rank', out: [5, 13, 9, 12] },
+    xpBar: { file: 'xp', out: [6, 20, 6, 5], ends: [26, 10] },
+    fullscreen: BUTTON_FRAME,
+    pause: BUTTON_FRAME,
+    table: BUTTON_FRAME,
+    // (its place is on the page also while nobody types)
+    chatBox: { file: 'chat-box', out: [11, 7, 1, 9], on: `:has(${having(GAME_CLASS.battleChatInputBox)})` },
+    news: { file: 'news', out: [5.5, 38, 5.5, 38], ends: [48, 48], on: ` ${dot(GAME_CLASS.battleNewsLine)}` },
+};
+export const HUD_PAGE_FILES: readonly string[] = [...new Set(Object.values(FRAMES).map(({ file }) => file))];
+
 // A picture of the game painted in one colour: the shape stays the game's own, whatever file it is.
 export interface HudPaint {
     readonly id: string;
@@ -136,7 +159,16 @@ function placedNews({ at, x, y, size }: HudPlace): readonly string[] {
     ];
 }
 
-function rulesOf(name: HudPageName, { place, solid, off, colours }: HudChoice, paints: HudPaint[]): readonly string[] {
+function framed(name: HudPageName, folder: string): readonly string[] {
+    const frame = FRAMES[name];
+    if (frame === undefined) return [];
+    const { file, out, ends = [0, 0], on = '' } = frame;
+    const rems = (sides: readonly number[]): string => sides.map((n) => (n === 0 ? '0' : `${short(n / 16)}rem`)).join(' ');
+    const [right, left] = ends;
+    return [rule(`${PARTS[name]}${on}`, [`border-image: url("${folder}${file}.png") 0 ${right * 2} 0 ${left * 2} fill / ${rems([0, right, 0, left])} / ${rems(out)}`])];
+}
+
+function rulesOf(name: HudPageName, { place, solid, off, colours }: HudChoice, paints: HudPaint[], folder: string | null): readonly string[] {
     const part = PARTS[name];
     if (off === true) return [rule(part, ['visibility: hidden'])];
     const own = [...(place === undefined ? [] : name === 'news' ? placedNews(place) : placed(name, place)), ...(solid === undefined ? [] : [`opacity: ${short(solid / 100)}`])];
@@ -169,7 +201,7 @@ function rulesOf(name: HudPageName, { place, solid, off, colours }: HudChoice, p
         const on = name === 'news' ? dot(GAME_CLASS.battleNewsLine) : having(GAME_CLASS.battleChatInputBox);
         if (colours?.['ground'] !== undefined) more.push(rule(`${part} ${on}`, [`background-color: ${colours['ground']}`]));
     }
-    return [...(own.length === 0 ? [] : [rule(part, own)]), ...more];
+    return [...(own.length === 0 ? [] : [rule(part, own)]), ...more, ...(folder === null ? [] : framed(name, folder))];
 }
 
 function painted(name: HudPageName, colour: string, paints: HudPaint[]): string {
@@ -178,12 +210,12 @@ function painted(name: HudPageName, colour: string, paints: HudPaint[]): string 
     return id;
 }
 
-// The sheet for what the player changed; null when none of these parts is changed.
-export function hudSheet(choices: HudChoices): HudSheet | null {
+// The sheet for what the player changed; null when none of these parts is changed. `folder`: where a full theme's pictures are, if one is on.
+export function hudSheet(choices: HudChoices, folder: string | null = null): HudSheet | null {
     const paints: HudPaint[] = [];
     const rules = HUD_PAGE_NAMES.flatMap((name) => {
-        const choice = choices.get(name);
-        return choice === undefined ? [] : rulesOf(name, choice, paints);
+        const choice = choices.get(name) ?? (folder === null ? undefined : {});
+        return choice === undefined ? [] : rulesOf(name, choice, paints, folder);
     });
     return rules.length === 0 ? null : { rules, paints };
 }

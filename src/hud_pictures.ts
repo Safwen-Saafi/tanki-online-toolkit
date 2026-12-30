@@ -6,6 +6,7 @@
 import type { KaspEdit } from './patch_edits';
 import { findShape } from './patch_search';
 import { LOCK_GLOW, LOCK_SIDE, type HudStrokes } from './hud_designs';
+import type { HudThemePaints } from './hud_theme_paint';
 import { HUD_DRAWN, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, lockDesign, rgbaOf, sideColour, type HudChoices, type HudPartName, type HudSavedName, type HudSide, type Rgba } from './hud_choices';
 
 // ---- the pixels: four numbers each, red, green, blue and how solid, 0 to 255 ----
@@ -353,6 +354,9 @@ export interface HudPictures {
     readonly alert: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
     // One of all the battle screen's pictures, by the game's name of it: a sign of a side in the player's colour of that side.
     readonly team: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T, name: unknown) => T;
+    // One of the signs over the map, only with a theme, and the size the game draws it at, by its two fields: ours has room round the sign.
+    readonly marker: <T extends object>(game: T, open: (game: T) => HudHeld, make: (held: HudHeld) => T) => T;
+    readonly markerSize: <S extends object>(game: object, size: S, wide: string, high: string) => S;
 }
 
 // The signs of a side, by the game's names: those of the battle screen's pictures ("ctfBlueBase", "hudBattleScoreCPRedA"), and those on the
@@ -366,8 +370,8 @@ export const colourOf = (choices: HudChoices, name: HudSavedName, part: Part | '
     return colour === undefined ? null : rgbaOf(colour);
 };
 
-// `image`: the holder's field with the picture itself.
-export function hudPictures(image: string, choices: HudChoices, warn: (line: string) => void): HudPictures {
+// `image`: the holder's field with the picture itself. `theme`: what a full theme makes of some of them, in the stead of his colours.
+export function hudPictures(image: string, choices: HudChoices, warn: (line: string) => void, theme: HudThemePaints | null = null): HudPictures {
     // one copy for each of the game's pictures: it keeps those it has drawn, and its canvas for them has an end (a copy goes when the game
     // lets its picture go: those of the target warning come from its server)
     const made = new WeakMap<HudHeld, Map<string, HudHeld>>();
@@ -477,11 +481,13 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
             }
         },
         effect: (game, open, make) => {
+            if (theme !== null) return reload(game, open, make, 'the active effects', theme.effect);
             const colour = colourOf(choices, 'effects', 'ground');
             if (colour === null) return game;
             return reload(game, open, make, "the effects' ground", whole((data, w) => repaintBehind(data, w, colour)));
         },
         lock: (game, open, make, turret) => {
+            if (theme !== null) return reload(game, open, make, 'the lock mark', theme.lock(turret));
             const colour = colourOf(choices, 'lock', 'target');
             const design = lockDesign(choices, turret);
             // (a mark made bigger is drawn finer than the game's own, which is 128 pixels)
@@ -491,11 +497,13 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
         },
         // (the shade is as solid as its colour says, a stripe keeps how it fades)
         destroy: (game, open, make, isStripe) => {
+            if (theme !== null) return isStripe ? reload(game, open, make, 'the self-destruct stripes', theme.stripes) : game;
             const colour = colourOf(choices, 'destroy', isStripe ? 'stripes' : 'glow');
             const what = isStripe ? 'the self-destruct stripes' : 'the shade of the self-destruct stripes';
             return colour === null ? game : reload(game, open, make, what, (on, w, h) => flat(on, w, h, colour, !isStripe));
         },
         alert: (game, open, make) => {
+            if (theme !== null) return reload(game, open, make, 'the target warning', theme.alert);
             const [icon, ground] = [colourOf(choices, 'alert', 'icon'), colourOf(choices, 'alert', 'ground')];
             if (icon === null && ground === null) return game;
             return reload(game, open, make, 'the target warning', whole((data) => repaintAlert(data, icon, ground)));
@@ -523,8 +531,18 @@ export function hudPictures(image: string, choices: HudChoices, warn: (line: str
             });
         },
         team: (game, open, make, name) => {
+            const own = theme?.side(String(name)) ?? null;
+            if (own !== null) return reload(game, open, make, 'the signs beside the score', own);
             if (!hasSides || !SIDE_PICTURE.test(String(name))) return game;
             return reload(game, open, make, 'the signs of the teams', whole((data, w) => repaintSide(data, w, sides)));
+        },
+        marker: (game, open, make) => (theme === null ? game : reload(game, open, make, 'the signs over the map', theme.marker)),
+        // (one that could not be painted is still the game's, and as big as it was)
+        markerSize: (game, size, wide, high) => {
+            if (theme === null || (loaded.get(game) ?? game) === game) return size;
+            const was = size as Record<string, number>;
+            const more = (field: string): number => (was[field] ?? 0) * theme.markerSize;
+            return Object.assign(Object.create(Object.getPrototypeOf(size)), size, { [wide]: more(wide), [high]: more(high) });
         },
     };
 }
@@ -545,16 +563,26 @@ export function findHudImage(code: string, warn: (line: string) => void): string
 // code there. The way back stands in many places, always in the same words: this is where it makes a picture of a text.
 //     u.fillStyle="white",u.fillText(t,4,18.5);var a=new HK(r),h=VK.g6g(a);return new xC(h)}
 //     Ms(Mj).q6f=function(){if(this.z64_1.r())throw lo(co("Empty texture data"));return this.z64_1.g1(0)}
-export function findHudSteps(code: string): { readonly held: string; readonly make: string } | null {
+export function findHudSteps(code: string): { readonly held: string; readonly make: string; readonly holder: string; readonly kind: string } | null {
     const back = findShape(code, '«on».fillStyle="white",«on».fillText(«text»,4,18.5);var «one»=new «holder»(«canvas»),«two»=«maker».«make»(«one»);return new «kind»(«two»)}');
     const opened = findShape(code, '=function(){if(this.«levels».«empty»())throw «error»(«say»("Empty texture data"));return this.«levels».«get»(0)}');
     const held = opened === null ? undefined : /([\w$]+)$/.exec(code.slice(Math.max(0, opened.at - 60), opened.at))?.[1];
-    return back === null || held === undefined ? null : { held, make: `${back.names['maker']}.${back.names['make']}` };
+    if (back === null || held === undefined) return null;
+    const { maker, make, holder = '', kind = '' } = back.names;
+    return { held, make: `${maker}.${make}`, holder, kind };
 }
 
 // A loaded picture of the game's own, given to one of our calls with both steps.
-export const handOver = (call: 'effect' | 'marks' | 'team' | 'lock' | 'destroy' | 'alert', game: string, { held, make }: { readonly held: string; readonly make: string }, more = ''): string =>
+export const handOver = (call: 'effect' | 'marks' | 'team' | 'lock' | 'destroy' | 'alert' | 'marker', game: string, { held, make }: { readonly held: string; readonly make: string }, more = ''): string =>
     `${HOOK}.${call}(${game},function(t){return t.${held}()},function(t){return ${make}(t)}${more})`;
+
+// Where the row's pictures are made ready for the game's shared sheet: the buttons' icons, the ground of three of them, the key signs' box.
+export const findRowPictures = (code: string): ReturnType<typeof findShape> =>
+    findShape(
+        code,
+        '«turret»=«file»(«first»).«load»(),«hull»=«file»(«second»).«load»(),«icons»=«maker».«cut»(«sheet»().«held»(),«whole»(«size»().«w»),«whole»(«size»().«h»),' +
+            '«turret».«held»(),«hull».«held»(),«world»),«ground»=«world».«batch».«put»(«back»().«held»()),«keys»=«world».«batch».«put»(«sign»().«held»()),'
+    );
 
 // The row's buttons: the sheet, the two devices' icons and the ground of three of them. The edits, or null: with nothing to paint, or (with
 // a warning) when this build of the game has other code there.
@@ -566,11 +594,7 @@ export function patchHudRowPictures(code: string, choices: HudChoices, warn: (li
     const grounds = (['nuclear', 'turret', 'hull'] as const).some((name) => has(name, 'ground'));
     const devices = (['turret', 'hull'] as const).filter((name) => has(name, 'icon'));
     if (!sheet && !grounds && devices.length === 0) return null;
-    const made = findShape(
-        code,
-        '«turret»=«file»(«first»).«load»(),«hull»=«file»(«second»).«load»(),«icons»=«maker».«cut»(«sheet»().«held»(),«whole»(«size»().«w»),«whole»(«size»().«h»),' +
-            '«turret».«held»(),«hull».«held»(),«world»),«ground»=«world».«batch».«put»(«back»().«held»()),«keys»=«world».«batch».«put»(«sign»().«held»()),'
-    );
+    const made = findRowPictures(code);
     const { icons, ground, keys } = made?.names ?? {};
     const used =
         icons === undefined || ground === undefined || keys === undefined
@@ -599,15 +623,18 @@ export function patchHudRowPictures(code: string, choices: HudChoices, warn: (li
 }
 
 // The emoji button's three pictures, each made once for the page.
-//     function AHn(){return MHn(),IHn(PZ().r87())}function RHn(){return MHn(),IHn(MZ().r87())}function PHn(){return MHn(),IHn(FHn())}
-export function patchHudEmojiPictures(code: string, choices: HudChoices, warn: (line: string) => void): readonly KaspEdit[] | null {
-    const parts = (['icon', 'ground', 'key'] as const).filter((part) => colourOf(choices, 'emoji', part) !== null);
-    if (parts.length === 0) return null;
-    const own = findShape(
+export const findEmojiPictures = (code: string): ReturnType<typeof findShape> =>
+    findShape(
         code,
         '{return «ready»(),«texture»(«icon»().«load»())}function «second»(){return «ready»(),«texture»(«ground»().«load»())}' +
             'function «third»(){return «ready»(),«texture»(«key»())}'
     );
+
+//     function AHn(){return MHn(),IHn(PZ().r87())}function RHn(){return MHn(),IHn(MZ().r87())}function PHn(){return MHn(),IHn(FHn())}
+export function patchHudEmojiPictures(code: string, choices: HudChoices, warn: (line: string) => void): readonly KaspEdit[] | null {
+    const parts = (['icon', 'ground', 'key'] as const).filter((part) => colourOf(choices, 'emoji', part) !== null);
+    if (parts.length === 0) return null;
+    const own = findEmojiPictures(code);
     const steps = findHudSteps(code);
     if (own === null || steps === null) {
         warn("could not find the emoji button's pictures in this bundle, hud-emoji-pictures hook skipped");
@@ -635,15 +662,20 @@ export function patchHudOverdriveGround(code: string, choices: HudChoices, warn:
     return [{ at: made.at + made.text.indexOf(own), length: own.length, text: `${HOOK}.picture("overdrive","ground",${own})` }];
 }
 
+// Where the game puts the ground of a score bar and the one behind a score into its shared sheet, one of each, and hands both to the two sides.
+export function findScoreGrounds(code: string): ReturnType<typeof findShape> {
+    const half = (side: string): string => `this.«${side}Half»=new «half»(«${side}»(),«mode»,«world»,«fonts».«font»(«kind»()),«hang»,«bar»,«score»),`;
+    return findShape(
+        code,
+        `«bar»=«world».«batch».«put»(«barPicture»().«load»().«held»()),«score»=«world».«batch».«put»(«scorePicture»().«load»().«held»());${half('blue')}${half('red')}`
+    );
+}
+
 // What is behind the scores and their bars: the game makes the two pictures ready once and gives them to both halves of the score.
 //     var s,o=u.c4m_1.w4s(jJ().r87().q6f()),_=u.c4m_1.w4s(yJ().r87().q6f());this.n1hk_1=new hHn(ZGn(),i,u,r.p65(ZA()),n,o,_),
 export function patchHudScoreGrounds(code: string, choices: HudChoices, warn: (line: string) => void): readonly KaspEdit[] | null {
     if (!ON_SCORE.some((name) => colourOf(choices, name, 'ground') !== null)) return null;
-    const half = (side: string): string => `this.«${side}Half»=new «half»(«${side}»(),«mode»,«world»,«fonts».«font»(«kind»()),«hang»,«bar»,«score»),`;
-    const made = findShape(
-        code,
-        `«bar»=«world».«batch».«put»(«barPicture»().«load»().«held»()),«score»=«world».«batch».«put»(«scorePicture»().«load»().«held»());${half('blue')}${half('red')}`
-    );
+    const made = findScoreGrounds(code);
     if (made === null) {
         warn("could not find the score's grounds in this bundle, hud-score-grounds hook skipped");
         return null;

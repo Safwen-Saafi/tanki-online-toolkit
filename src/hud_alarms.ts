@@ -55,8 +55,8 @@ export function patchHudDestroy(code: string, choice: HudChoice | undefined, war
 // this build has other code there. The game opens both by one function: which one it has is asked by the name of its file.
 //     this.j15t_1=wyt(this,yO()),this.k15t_1=wyt(this,SO());   function ayt(t){var n=t.j15t_1;if(null!=n)return n;Sj("stripesTexture")}
 //     function wyt(t,n){var i=RS().wq0(n);return t.mzf().j3j().e39_1.c6h(i,!1,"suicide image")}
-export function patchHudDestroyPictures(code: string, choices: HudChoices, warn: Warn): readonly KaspEdit[] | null {
-    if (colourOf(choices, 'destroy', 'stripes') === null && colourOf(choices, 'destroy', 'glow') === null) return null;
+export function patchHudDestroyPictures(code: string, choices: HudChoices, warn: Warn, isThemed = false): readonly KaspEdit[] | null {
+    if (!isThemed && colourOf(choices, 'destroy', 'stripes') === null && colourOf(choices, 'destroy', 'glow') === null) return null;
     const opened = findShape(code, 'function «open»(t,n){var «picture»=«files»().«file»(n);return t.«world»().«view»().«loader».«load»(«picture»,!1,"suicide image")}');
     const getter = findShape(code, '(t){var n=t.«stripes»;if(null!=n)return n;«missing»("stripesTexture")}');
     const made =
@@ -142,8 +142,8 @@ export function patchHudAlert(code: string, choice: HudChoice | undefined, warn:
 // the game's server, one with a frame and one without for each kind of turret, and the game loads them in two loops when a battle starts.
 //     for(var o=t.y87(),…,h=o.t();h.u();){var c=h.v(),l=_T(c.ql6_1,this.mzf().j3j().e39_1.c6h(c.rl6().r87()));a.g3(l.ya_1,l.za_1)}this.w14s_1=a;
 //     for(…){var b=g.v(),z=_T(b.ql6_1,this.mzf().j3j().e39_1.c6h(RC(b.ol6_1).r87()));m.g3(z.ya_1,z.za_1)}this.x14s_1=m;
-export function patchHudAlertPictures(code: string, choices: HudChoices, warn: Warn): readonly KaspEdit[] | null {
-    if (colourOf(choices, 'alert', 'icon') === null && colourOf(choices, 'alert', 'ground') === null) return null;
+export function patchHudAlertPictures(code: string, choices: HudChoices, warn: Warn, isThemed = false): readonly KaspEdit[] | null {
+    if (!isThemed && colourOf(choices, 'alert', 'icon') === null && colourOf(choices, 'alert', 'ground') === null) return null;
     const loop = (picture: string): Found | null =>
         findShape(
             code,

@@ -1,0 +1,229 @@
+// A theme's pictures that are made of the game's own (build-plan 52h, src/hud_theme.ts): the active effects, the lock marks, the self-destruct
+// stripes, the target warning, the signs beside the score and those over the map. Each is painted once, on a copy of the game's picture, when
+// the game loads that one (src/hud_pictures.ts calls these). What says something in the game's sign stays: an effect's and a turret's sign,
+// the colour of a side, the sign over the map itself.
+import { drawnOn, HUD_SIDES, rgbaOf, sideColour, type HudChoices } from './hud_choices';
+import { repaintBehind } from './hud_pictures';
+
+type Context = CanvasRenderingContext2D;
+// The game's picture is on the canvas, this wide and high; ours is what it leaves there, of any size (the game draws all these at sizes of its own).
+export type HudPaintOver = (on: Context, w: number, h: number) => void;
+export const THEME_PAINT_FILES = ['effect', 'lock-striker', 'lock-gauss', 'lock-terminator', 'alert', 'teeth', 'points', 'flag', 'horn'] as const;
+type HudPaintFile = (typeof THEME_PAINT_FILES)[number];
+
+export interface HudThemePaints {
+    readonly effect: HudPaintOver;
+    readonly lock: (turret: string) => HudPaintOver;
+    readonly stripes: HudPaintOver;
+    readonly alert: HudPaintOver;
+    // by the game's name of the picture; null for one that stays the game's
+    readonly side: (name: string) => HudPaintOver | null;
+    // a sign over the map, and how much bigger the picture is than the game's: the sign on it is as big as before
+    readonly marker: HudPaintOver;
+    readonly markerSize: number;
+}
+
+// A sign of the target warning, a white turret sign on a red triangle: leaves the white sign alone, and says whether it was the one with
+// the half solid frame, which the game shows in turn with the other once the lock is complete.
+export function turretSign(data: Uint8ClampedArray): boolean {
+    let half = 0;
+    for (let i = 0; i < data.length; i += 4) {
+        const solid = data[i + 3] ?? 0;
+        const [red, green, blue] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
+        if (solid > 60 && solid < 200) half++;
+        const covers = solid < 250 ? 0 : 1 - Math.min(1, (Math.max(red, green, blue) - Math.min(red, green, blue)) / 205);
+        data[i] = data[i + 1] = data[i + 2] = 255;
+        data[i + 3] = covers * 255;
+    }
+    return half > (data.length / 4) * 0.05;
+}
+
+// Where a horn stands on a sign over the map: the highest solid pixel this far across what is drawn, from the left (0) to the right (1); and
+// how solid the sign is.
+export function hornsOn(data: Uint8ClampedArray, w: number, across: number): { readonly feet: readonly [left: readonly [number, number], right: readonly [number, number]]; readonly solid: number } | null {
+    let [first, last, most] = [w, -1, 0];
+    for (let i = 3; i < data.length; i += 4) {
+        const solid = data[i] ?? 0;
+        most = Math.max(most, solid);
+        if (solid < 40) continue;
+        const x = ((i - 3) / 4) % w;
+        first = Math.min(first, x);
+        last = Math.max(last, x);
+    }
+    if (last < first) return null;
+    const foot = (share: number): readonly [number, number] => {
+        const x = Math.round(first + (last - first) * share);
+        let y = 0;
+        while ((data[(y * w + x) * 4 + 3] ?? 255) < 40) y++;
+        return [x, y];
+    };
+    return { feet: [foot(across), foot(1 - across)], solid: most / 255 };
+}
+
+const POINT = /^hudBattleScoreCP(Blue|Red|Neutral)([A-H])$/;
+const FLAG = /^hudBattleScoreCTF(?:(Blue|Red)|(?:Left|Right)White)Indicator$/;
+const NEUTRAL = '#e6d3ae';
+
+// `file`: a loaded file of the theme's, an error when it is not there (then the game's picture stays).
+export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, choices: HudChoices): HudThemePaints {
+    const canvasOf = (w: number, h: number): Context => {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const on = canvas.getContext('2d');
+        if (on === null) throw new Error('no canvas');
+        on.imageSmoothingQuality = 'high';
+        return on;
+    };
+    // takes what is on the canvas off it, onto one of its own, and leaves the canvas empty at this size
+    const lift = (on: Context, w: number, h: number): HTMLCanvasElement => {
+        const was = canvasOf(on.canvas.width, on.canvas.height);
+        was.drawImage(on.canvas, 0, 0);
+        on.canvas.width = w;
+        on.canvas.height = h;
+        on.imageSmoothingQuality = 'high';
+        return was.canvas;
+    };
+    const colourOf = (side: string | undefined): string => {
+        if (side === 'Blue') return sideColour(choices, 'allies') ?? HUD_SIDES.allies;
+        if (side === 'Red') return sideColour(choices, 'enemies') ?? HUD_SIDES.enemies;
+        return side === 'Neutral' ? NEUTRAL : '#ffffff';
+    };
+    // one of our white drawings in a colour, its dark edge still dark: a square of the file, as big as this canvas
+    const tinted = (from: HTMLImageElement, left: number, w: number, h: number, colour: string): HTMLCanvasElement => {
+        const on = canvasOf(w, h);
+        const side = from.naturalHeight;
+        const draw = (): void => on.drawImage(from, left, 0, side, side, 0, 0, w, h);
+        draw();
+        on.globalCompositeOperation = 'multiply';
+        on.fillStyle = colour;
+        on.fillRect(0, 0, w, h);
+        on.globalCompositeOperation = 'destination-in';
+        draw();
+        return on.canvas;
+    };
+
+    // the file: a dark disc and a letter from A to H, each a square
+    const point =
+        (side: string | undefined, letter: string): HudPaintOver =>
+        (on, w, h) => {
+            const from = file('points');
+            const cell = from.naturalHeight;
+            const colour = colourOf(side);
+            const sign = tinted(from, cell * (letter.charCodeAt(0) - 64), w, h, colour);
+            lift(on, w, h);
+            on.drawImage(from, 0, 0, cell, cell, 0, 0, w, h);
+            if (drawnOn(rgbaOf(colour), 'dark') === 'white') {
+                // (a colour so dark that it would not be seen on ours)
+                on.fillStyle = NEUTRAL;
+                on.beginPath();
+                on.arc(w / 2, h / 2, w * 0.4, 0, 2 * Math.PI);
+                on.fill();
+            }
+            on.drawImage(sign, 0, 0);
+        };
+    const flag =
+        (side: string | undefined): HudPaintOver =>
+        (on, w, h) => {
+            const sign = tinted(file('flag'), 0, w, h, colourOf(side));
+            lift(on, w, h);
+            on.drawImage(sign, 0, 0);
+        };
+
+    // Round the sign goes a rim of iron that follows its own outline, and a horn on each side of its top. All of it is as solid as the sign.
+    const MORE = 1.44;
+    const marker: HudPaintOver = (on, w, h) => {
+        const horn = file('horn');
+        const found = hornsOn(on.getImageData(0, 0, w, h).data, w, 0.2);
+        if (found === null) return;
+        // (a small picture is painted bigger, for the horns)
+        const scale = Math.max(1, Math.ceil(64 / Math.min(w, h)));
+        const [wide, high] = [Math.round(w * MORE) * scale, Math.round(h * MORE) * scale];
+        const sign = lift(on, wide, high);
+        const [left, top] = [(wide - w * scale) / 2, (high - h * scale) / 2];
+        // one of the 32 pixels the smallest of the game's signs is wide
+        const one = (Math.min(w, h) * scale) / 32;
+        const under = canvasOf(wide, high);
+        for (const [n, [x, y]] of found.feet.entries()) {
+            const tall = 13.5 * one;
+            under.save();
+            under.translate(left + x * scale, top + y * scale);
+            if (n === 1) under.scale(-1, 1);
+            // (its foot is in the lower right corner of the file)
+            under.drawImage(horn, -tall * 0.62, -tall * 0.72, (tall * horn.naturalWidth) / horn.naturalHeight, tall);
+            under.restore();
+        }
+        for (const [far, colour] of [[2.6, '#0b0a0f'], [2, '#5d5c6e'], [1.1, '#23222b']] as const) {
+            const rim = canvasOf(wide, high);
+            for (let turn = 0; turn < 24; turn++) {
+                const way = (turn / 24) * 2 * Math.PI;
+                rim.drawImage(sign, left + Math.cos(way) * far * one, top + Math.sin(way) * far * one, w * scale, h * scale);
+            }
+            rim.globalCompositeOperation = 'source-in';
+            rim.fillStyle = colour;
+            rim.fillRect(0, 0, wide, high);
+            under.drawImage(rim.canvas, 0, 0);
+        }
+        on.globalAlpha = found.solid;
+        on.drawImage(under.canvas, 0, 0);
+        on.globalAlpha = 1;
+        on.drawImage(sign, left, top, w * scale, h * scale);
+    };
+
+    return {
+        // the file: what is behind the sign, then the teeth over it, each a square
+        effect: (on, w, h) => {
+            const from = file('effect');
+            const side = from.naturalHeight;
+            const pixels = on.getImageData(0, 0, w, h);
+            repaintBehind(pixels.data, w, [0, 0, 0, 0]);
+            on.putImageData(pixels, 0, 0);
+            const sign = lift(on, w, h);
+            on.drawImage(from, 0, 0, side, side, 0, 0, w, h);
+            on.drawImage(sign, w * 0.07, h * 0.07, w * 0.86, h * 0.86);
+            on.drawImage(from, side, 0, side, side, 0, 0, w, h);
+        },
+        lock: (turret) => (on) => {
+            const mark = file(`lock-${turret}` as HudPaintFile);
+            lift(on, mark.naturalWidth, mark.naturalHeight);
+            on.drawImage(mark, 0, 0);
+        },
+        // (as big as the game's: it lays them side by side)
+        stripes: (on, w, h) => {
+            const teeth = file('teeth');
+            lift(on, w, h);
+            on.drawImage(teeth, 0, 0, w, h);
+        },
+        alert: (on, w, h) => {
+            const head = file('alert');
+            const pixels = on.getImageData(0, 0, w, h);
+            const isFramed = turretSign(pixels.data);
+            on.putImageData(pixels, 0, 0);
+            const sign = lift(on, w, h);
+            if (isFramed) {
+                on.shadowColor = '#ff2a1e';
+                on.shadowBlur = w * 0.14;
+                on.drawImage(head, 0, 0, w, h);
+                on.drawImage(head, 0, 0, w, h);
+                on.shadowColor = 'transparent';
+            }
+            on.drawImage(head, 0, 0, w, h);
+            if (isFramed) {
+                on.globalCompositeOperation = 'lighter';
+                on.globalAlpha = 0.45;
+                on.drawImage(head, 0, 0, w, h);
+                on.globalCompositeOperation = 'source-over';
+                on.globalAlpha = 1;
+            }
+            on.drawImage(sign, 0, -h * 0.097);
+        },
+        side: (name) => {
+            const [, held, letter] = POINT.exec(name) ?? [];
+            if (letter !== undefined) return point(held, letter);
+            const found = FLAG.exec(name);
+            return found === null ? null : flag(found[1]);
+        },
+        marker,
+        markerSize: MORE,
+    };
+}

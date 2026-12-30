@@ -98,7 +98,10 @@ export const changesParts = (name: HudPartName, choice: HudChoice): boolean =>
 
 const nothing = (): void => undefined;
 
-export function hudParts(names: HudNames, choices: HudChoices, warn: (line: string) => void, looks: HudLooks = NO_LOOKS): HudParts {
+// `theme`: a full theme's own pictures for a part, hung on it before the player's changes, so what he turned off stays off (src/hud_theme.ts).
+type Theme = (name: HudPartName, pictures: readonly Picture[], stays: boolean) => void;
+
+export function hudParts(names: HudNames, choices: HudChoices, warn: (line: string) => void, looks: HudLooks = NO_LOOKS, theme: Theme = nothing): HudParts {
     const { x, y, width, height, place, tall, add, remove, each, draw, solid, point } = names;
     // the parts with an error of ours, at the game's own place for good, and those whose signs had one
     const failed = new Set<HudPartName>();
@@ -316,6 +319,7 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
 
     return {
         part(name, picture, stays = false, texts = []) {
+            theme(name, [picture], stays);
             if (texts.length > 0) dress(name, (chosen) => dressTexts(texts, chosen, looks));
             return change(name, name === 'emoji' || name === 'overdrive' ? name : null, picture, stays, FITS[name] ?? null);
         },
@@ -326,6 +330,7 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
         ring: (picture) => change('nuclear', 'ring', picture, false, onButton),
         score(name, pictures, signs = []) {
             const there = pictures.filter((one): one is Picture => one !== null && one !== undefined);
+            theme(name, there, false);
             if (name === 'clock') dress(name, (chosen) => dressTexts(there, chosen, looks));
             const [first, ...more] = there;
             if (first !== undefined) change(name, null, first, false, name === 'clock' ? asClock : null, [...more, ...signs]);

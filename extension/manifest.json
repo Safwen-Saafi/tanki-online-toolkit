@@ -105,7 +105,8 @@
         "js/containers_3d.js",
         "containers/*",
         "containers/basis/*",
-        "hud_editor/*"
+        "hud_editor/*",
+        "hud_editor/demonic/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"

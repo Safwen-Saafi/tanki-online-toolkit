@@ -1,12 +1,15 @@
 // The battle screen's parts that are elements of the game's page (build-plan 52e): puts the player's style sheet for them on the page, once,
 // when the game loads. The sheet itself is made in src/hud_page.ts, from what the editor's page saved (hud_editor.ts).
 // Nothing changed, or the editor switched off: nothing is put on the page. In a battle no code of ours runs for them.
+// With a full theme (build-plan 52h) its colours and frames are in the same sheet. Its folder is written on the page by the extension's own
+// world, which starts after this file: so the sheet is made once the page is read, still long before a battle.
 import { HUD_KEY, HUD_SWITCH, readHudChoices } from '../../hud_choices';
 import { hudSheet } from '../../hud_page';
 import type { HudPaint } from '../../hud_page';
+import { hudThemeFolder, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
 
-startBox('hud-page-sheet', () => {
+startBox('hud-page-sheet', (box) => {
     'use strict';
 
     const SVG = 'http://www.w3.org/2000/svg';
@@ -23,16 +26,23 @@ startBox('hud-page-sheet', () => {
         return made;
     }
 
+    function put(): void {
+        const folder = hudThemeFolder(document.documentElement);
+        const saved = readHudChoices(window.__kaspPage?.choice(HUD_KEY) ?? null);
+        const sheet = hudSheet(folder === null ? saved : themedChoices(saved), folder);
+        if (sheet === null) return;
+        const style = document.createElement('style');
+        style.id = 'kasp-hud-sheet';
+        style.textContent = sheet.rules.join('\n');
+        document.documentElement.append(style);
+        if (sheet.paints.length === 0) return;
+        // (an element with no size, and not `display: none`: a filter in one of those paints nothing)
+        const paints = drawing('svg', { id: 'kasp-hud-paints', width: '0', height: '0', 'aria-hidden': 'true', style: 'position: absolute' });
+        paints.append(...sheet.paints.map(filter));
+        document.documentElement.append(paints);
+    }
+
     if (!(window.__kaspPage?.isOn(HUD_SWITCH) ?? true)) return;
-    const sheet = hudSheet(readHudChoices(window.__kaspPage?.choice(HUD_KEY) ?? null));
-    if (sheet === null) return;
-    const style = document.createElement('style');
-    style.id = 'kasp-hud-sheet';
-    style.textContent = sheet.rules.join('\n');
-    document.documentElement.append(style);
-    if (sheet.paints.length === 0) return;
-    // (an element with no size, and not `display: none`: a filter in one of those paints nothing)
-    const paints = drawing('svg', { id: 'kasp-hud-paints', width: '0', height: '0', 'aria-hidden': 'true', style: 'position: absolute' });
-    paints.append(...sheet.paints.map(filter));
-    document.documentElement.append(paints);
+    if (document.readyState === 'loading') box.listen(document, 'DOMContentLoaded', put, { once: true });
+    else put();
 });

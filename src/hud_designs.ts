@@ -89,3 +89,7 @@ export const MAGNUM_DESIGNS = {
     },
     fans: mirrored({ x: -112, y: 24, inner: 0, outer: 58, from: TURN / 4, to: TURN / 2, steps: 20 }, { x: -141, y: 38, side: 0.5 }, { w: 342, h: 84, top: -35 }),
 } as const satisfies Readonly<Record<string, HudGauges>>;
+// A theme's own (src/hud_theme_choices.ts), never in the editor's list: a gauge of three straight pieces.
+export const THEME_GAUGES = {
+    facets: mirrored({ x: -150, y: 0, inner: 47.75, outer: 56.25, from: TURN / 4, to: TURN / 2, steps: 3 }, { x: -176, y: -13, side: 0.5 }, { w: 414, h: 57, top: -57 }),
+} as const satisfies Readonly<Record<string, HudGauges>>;

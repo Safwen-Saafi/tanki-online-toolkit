@@ -46,6 +46,9 @@ import { changesParts, findHudNames, findHudPoint, HUD_SUPPLIES, hudParts, patch
 import { patchHudScore } from './hud_score';
 import { patchHudEffects, patchHudEffectsGround, patchHudHealth, patchHudHealthColours, patchHudReload, patchHudReloadColours } from './hud_tank';
 import { patchHudTeamPictures, patchHudTeams } from './hud_teams';
+import { findFontTexture, patchThemeFont, patchThemeRunes } from './hud_runes';
+import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeOverdrive, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
+import { hudThemeFolder, themedChoices } from './hud_theme_choices';
 import { patchClanReturn } from './clan_return';
 import { patchMissionsClick, patchMissionsSections } from './missions_screen';
 import { patchPlayWheel } from './play_wheel';
@@ -4291,9 +4294,13 @@ import { patchShopPage } from './shop_screen';
         if (isOn('kasp_dmgtotal')) addGroup('damage-total', patchDamageTotal(code));
         // the battle screen's parts at the player's places (build-plan 52a): read once, here, and only a part he changed gets an edit
         // (those that are page elements need none: hud_page.ts)
-        const hudChoices = readHudChoices(isOn(HUD_SWITCH) ? choice(HUD_KEY) : null);
+        const hudSaved = readHudChoices(isOn(HUD_SWITCH) ? choice(HUD_KEY) : null);
+        // a full theme brings its own colours and pictures (hud_theme.ts); in a test for now: on whenever the editor's switch is
+        const hudFolder = isOn(HUD_SWITCH) ? hudThemeFolder(document.documentElement) : null;
+        const hudChoices = hudFolder === null ? hudSaved : themedChoices(hudSaved);
         const hudWarn = (line: string): void => warn(`${LOG} ${line}`);
-        const hudChanged = new Set(HUD_PART_NAMES.filter((name) => !isOnPage(name) && changesParts(name, hudChoices.get(name) ?? {})));
+        const hudThemeParts = hudFolder === null ? [] : HUD_THEME_PARTS;
+        const hudChanged = new Set(HUD_PART_NAMES.filter((name) => !isOnPage(name) && (hudThemeParts.includes(name) || changesParts(name, hudChoices.get(name) ?? {}))));
         const hudNames = hudChanged.size === 0 ? null : findHudNames(code, hudWarn);
         const hasGauges = addGroup('hud-magnum-design', patchHudMagnumDesign(code, hudChoices, hudWarn));
         if (hudNames !== null) {
@@ -4308,7 +4315,7 @@ import { patchShopPage } from './shop_screen';
             // (a design of Magnum's two that did not go in: they are where the game has them)
             const { designs, ...magnum } = hudChoices.get('magnum') ?? {};
             if (designs !== undefined && !hasGauges) kept.set('magnum', magnum);
-            window.__kaspHud = hudParts({ ...hudNames, point: findHudPoint(code, kept, hudWarn) }, kept, hudWarn, findHudLooks(code, kept, hudWarn));
+            window.__kaspHud = hudParts({ ...hudNames, point: findHudPoint(code, kept, hudWarn) }, kept, hudWarn, findHudLooks(code, kept, hudWarn), (name, pictures, stays) => window.__kaspHudTheme?.dress(name, pictures, stays));
             if (hudChanged.has('emoji')) addGroup('hud-emoji', patchHudEmoji(code, hudWarn));
             if (hudChanged.has('overdrive')) addGroup('hud-overdrive', patchHudOverdrive(code, hudWarn));
             if (hudChanged.has('health')) addGroup('hud-health', patchHudHealth(code, hudWarn));
@@ -4330,23 +4337,38 @@ import { patchShopPage } from './shop_screen';
         addGroup('hud-magnum-colours', patchHudMagnumColours(code, hudChoices.get('magnum'), hudWarn));
         addGroup('hud-destroy', patchHudDestroy(code, hudChoices.get('destroy'), hudWarn));
         addGroup('hud-alert', patchHudAlert(code, hudChoices.get('alert'), hudWarn));
-        // their pictures in the player's colours: nothing is searched or edited when he recoloured none
+        // their pictures in the player's colours, or a theme's: nothing is searched or edited when he recoloured none and there is no theme
+        const isThemed = hudFolder !== null;
         const hudPainted = [
             ['hud-pictures', patchHudRowPictures(code, hudChoices, hudWarn)],
             ['hud-emoji-pictures', patchHudEmojiPictures(code, hudChoices, hudWarn)],
             ['hud-overdrive-ground', patchHudOverdriveGround(code, hudChoices, hudWarn)],
             ['hud-score-grounds', patchHudScoreGrounds(code, hudChoices, hudWarn)],
-            ['hud-effects-ground', patchHudEffectsGround(code, hudChoices, hudWarn)],
+            ['hud-effects-ground', patchHudEffectsGround(code, hudChoices, hudWarn, isThemed)],
             ['hud-log-marks', patchHudLogMarks(code, hudChoices, hudWarn)],
-            ['hud-lock-marks', patchHudLockMarks(code, hudChoices, hudWarn)],
-            ['hud-destroy-pictures', patchHudDestroyPictures(code, hudChoices, hudWarn)],
-            ['hud-alert-pictures', patchHudAlertPictures(code, hudChoices, hudWarn)],
-            ['hud-team-pictures', patchHudTeamPictures(code, hudChoices, hudWarn)],
+            ['hud-lock-marks', patchHudLockMarks(code, hudChoices, hudWarn, isThemed)],
+            ['hud-destroy-pictures', patchHudDestroyPictures(code, hudChoices, hudWarn, isThemed)],
+            ['hud-alert-pictures', patchHudAlertPictures(code, hudChoices, hudWarn, isThemed)],
+            ['hud-team-pictures', patchHudTeamPictures(code, hudChoices, hudWarn, isThemed)],
         ] as const;
-        const hudImage = hudPainted.some(([, edits]) => edits !== null) ? findHudImage(code, hudWarn) : null;
+        const hudImage = isThemed || hudPainted.some(([, edits]) => edits !== null) ? findHudImage(code, hudWarn) : null;
         if (hudImage !== null) {
-            window.__kaspHudPictures = hudPictures(hudImage, hudChoices, hudWarn);
+            if (hudFolder !== null) window.__kaspHudTheme = hudTheme(hudImage, hudFolder, hudChoices, hudNames === null ? null : findHudHooks(code, hudNames, hudWarn), hudWarn, findFontTexture(code));
+            window.__kaspHudPictures = hudPictures(hudImage, hudChoices, hudWarn, window.__kaspHudTheme?.paints);
             for (const [name, edits] of hudPainted) addGroup(name, edits);
+        }
+        if (hudImage !== null && isThemed) {
+            const hudThemed = [
+                ['hud-theme-radar', patchThemeRadar(code, hudWarn)],
+                ['hud-theme-overdrive', patchThemeOverdrive(code, hudWarn)],
+                ['hud-theme-row', patchThemeRow(code, hudWarn)],
+                ['hud-theme-score', patchThemeScore(code, hudWarn)],
+                ['hud-theme-markers', patchThemeMarkers(code, hudWarn)],
+                ['hud-theme-maker', patchThemeMaker(code, hudWarn)],
+                ['hud-theme-font', patchThemeFont(code, hudWarn)],
+                ['hud-theme-runes', patchThemeRunes(code, hudWarn)],
+            ] as const;
+            for (const [name, edits] of hudThemed) addGroup(name, edits);
         }
         addGroup('hud-teams', patchHudTeams(code, hudChoices, hudWarn));
         const healthColours = hudChoices.get('health')?.colours;

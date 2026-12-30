@@ -86,6 +86,12 @@ function kindNames(code: string, kind: HudKind): OnButton | null {
     return { holder: drive.holder, percent: drive.percent, arc: drive.arc, box: sign.box, letter: sign.letter };
 }
 
+// The overdrive's key sign and the box under its letter, for a theme (src/hud_theme.ts).
+export function findDriveSign(code: string): { readonly holder: string; readonly box: string } | null {
+    const { holder, box } = kindNames(code, 'overdrive') ?? {};
+    return holder === undefined || box === undefined ? null : { holder, box };
+}
+
 const KIND_WORDS: Readonly<Record<HudKind, string>> = {
     supply: "the supplies' signs and numbers",
     flag: "the flag and ball button's sign",

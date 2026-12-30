@@ -8,7 +8,7 @@
 //       "lock": { "designs": { "gauss": "corners" } } } }
 // A colour is #rrggbb, or #rrggbbaa when it can be seen through (aa: 00 is not there at all).
 import { isRecord } from './dom';
-import { GAME_GAUGES, LOCK_DESIGNS, MAGNUM_DESIGNS, type HudGauges, type HudStrokes } from './hud_designs';
+import { GAME_GAUGES, LOCK_DESIGNS, MAGNUM_DESIGNS, THEME_GAUGES, type HudGauges, type HudStrokes } from './hud_designs';
 
 export const HUD_KEY = 'kasp_hud';
 // The editor's switch in our settings tab (52g). Off: no icon in the lobby, and what is saved under HUD_KEY stays there unread, so the battle
@@ -173,14 +173,15 @@ export type HudChoices = ReadonlyMap<HudSavedName, HudChoice>;
 // the player's colour of a side, #rrggbb, or null for the game's own
 export const sideColour = (choices: HudChoices, side: HudSide): string | null => choices.get('teams')?.colours?.[side]?.slice(0, 7) ?? null;
 
-// The design he picked for one of the three lock marks, or null for the game's own, and Magnum's gauges, his or the game's own.
+// The design he picked for one of the three lock marks, or null for the game's own, and Magnum's gauges, his, a theme's or the game's own.
+const GAUGES = { ...MAGNUM_DESIGNS, ...THEME_GAUGES } as const;
 export function lockDesign(choices: HudChoices, turret: string): HudStrokes | null {
     const name = choices.get('lock')?.designs?.[turret];
     return name === undefined ? null : LOCK_DESIGNS[name as keyof typeof LOCK_DESIGNS];
 }
 export function gaugesOf(choices: HudChoices): HudGauges {
     const name = choices.get('magnum')?.designs?.['gauges'];
-    return name === undefined ? GAME_GAUGES : MAGNUM_DESIGNS[name as keyof typeof MAGNUM_DESIGNS];
+    return name === undefined ? GAME_GAUGES : GAUGES[name as keyof typeof GAUGES];
 }
 
 // A colour as numbers: red, green and blue, 0 to 255, and how solid it is, 0 to 1.
