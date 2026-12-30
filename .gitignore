@@ -29,3 +29,6 @@ Thumbs.db
 
 # The smaller media copies and their check page (scripts/compress-media)
 /scripts/compress-media/compare/
+
+# Python cache, made when a drawing script runs (prototypes/hud-editor/ice/make/3d)
+__pycache__/
