@@ -30,11 +30,5 @@ Thumbs.db
 # The smaller media copies and their check page (scripts/compress-media)
 /scripts/compress-media/compare/
 
-# Python cache, made when a drawing script runs (prototypes/hud-editor/ice/make/3d)
-__pycache__/
-
-# The draft pictures of the battle HUD editor's idea pages: 120 MB that nothing in the extension or the tests uses
-prototypes/hud-editor/**/*.png
-prototypes/hud-editor/**/*.jpg
-prototypes/hud-editor/**/*.jpeg
-prototypes/hud-editor/**/*.webp
+# The battle HUD editor's idea pages with their pictures and drawing tools: nothing in the extension, the build or the tests uses them
+prototypes/hud-editor/

@@ -1,6 +1,0 @@
-// One place of the screen in all the themes, beside one another. node sheet.mjs <photo> <out.png> <columns> <look> <x y w h> [samples as JSON] [ground #rrggbb]
-import fs from 'node:fs'; import { THEMES, Z, photo, toPng, onto, words } from './parts.mjs'; import { view } from './look.mjs'; import { SAMPLES, FULL } from './screen.mjs';
-const [, , file, out, columns, look, x, y, w, h, more = '{}', only = ''] = process.argv, cut = [x, y, w, h].map(Number), p = photo(file, 1920, 1080), ground = { w: 1920, h: 1080, px: new Uint8Array(p.pixels) }, { isWide, unit = 1, ...samples } = JSON.parse(more), some = only ? only.split(',') : THEMES;
-const [n, W, H] = [Number(columns), cut[2] * Z + 6, cut[3] * Z + 6 + 14 * Z], rows = Math.ceil(some.length / n), all = { x: 0, y: 0, w: n * W, h: rows * H, px: new Uint8Array(n * W * rows * H * 4).fill(255) };
-some.forEach((theme, i) => { const one = view(ground, theme, look, cut, { samples: { ...SAMPLES, ...samples }, stage: { ...FULL, isWide, unit } }), [X, Y] = [(i % n) * W, Math.floor(i / n) * H]; for (let r = 0; r < one.h; r++) all.px.set(one.px.subarray(r * one.w * 4, (r + 1) * one.w * 4), ((Y + 14 * Z + r) * all.w + X) * 4); onto(all, words(theme, X / Z + 2, Y / Z, 13, 11, '#000000', 700)); });
-fs.writeFileSync(out, toPng(all));

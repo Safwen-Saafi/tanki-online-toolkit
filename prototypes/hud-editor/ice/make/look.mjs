@@ -1,5 +1,0 @@
-// Pieces of pictures, large, on a middle grey, to look at: node look.mjs <out.png> <wide> <file:x,y,w,h:zoom>...   (x, y, w, h in the picture's own pixels; all of it without them)
-import { Resvg } from '@resvg/resvg-js'; import fs from 'node:fs';
-const [, , out, wide, ...list] = process.argv; let x = 10, y = 10, row = 0, all = '';
-for (const one of list) { const [file, box, zoom = '1'] = one.split('@'), b = fs.readFileSync(file), W = b.readUInt32BE(16), H = b.readUInt32BE(20), [l, t, w, h] = box ? box.split(',').map(Number) : [0, 0, W, H], z = +zoom; if (x + w * z > +wide) { x = 10; y += row + 10; row = 0; } all += `<svg x="${x}" y="${y}" width="${w * z}" height="${h * z}" viewBox="${l} ${t} ${w} ${h}"><image href="data:image/png;base64,${b.toString('base64')}" width="${W}" height="${H}"/></svg>`; x += w * z + 10; row = Math.max(row, h * z); }
-fs.writeFileSync(out, new Resvg(`<svg xmlns="http://www.w3.org/2000/svg" width="${wide}" height="${y + row + 10}"><rect width="100%" height="100%" fill="#6a7078"/>${all}</svg>`).render().asPng());
