@@ -1,18 +1,20 @@
 // The garage's floor in a battle (src/modules/garage/showroom.ts, battle performance 2026-12-26): a hidden canvas keeps all its video
 // memory, so while a battle hides the floor its canvas is one pixel, and it is drawn again at the screen's size in the very frame the
-// garage opens over the battle or the battle ends. And where its camera stands as the garage opens (2026-12-31). The two files are bundled here with esbuild (nothing written) and run on a small
+// garage opens over the battle or the battle ends. And where its camera stands as the garage opens (2026-12-31) and on the Grenades screen (2027-01-01). The two files are bundled here with esbuild (nothing written) and run on a small
 // stand-in page. How the floor looks, and the memory itself, are checked by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
-import { ROOT } from './page.mjs';
+import { knownGood, runInjector } from '../scripts/game-update-check/lib.mjs';
+import { INJECTOR, ROOT } from './page.mjs';
 import { fakeCanvas, standInBrowser } from './webgl.mjs';
 
 const PICTURE = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/showroom/floor.png';
 const BATTLE = 'BattleComponentStyle-canvasContainer';
 const GARAGE = 'GarageCommonStyle-garageContainer';
+const GRENADES = 'TanksPartComponentStyle-amountItems';
 const bundle = build({
     stdin: { contents: "import './src/modules/core/page_marks'; import './src/modules/garage/showroom';", resolveDir: ROOT, loader: 'ts' },
     bundle: true,
@@ -54,6 +56,7 @@ async function openGarage(t) {
         document: page,
         innerWidth: 1920,
         innerHeight: 1080,
+        getComputedStyle: () => ({ fontSize: '14px' }),
         requestAnimationFrame: (action) => queue.push(action),
         addEventListener: (type, action) => void heard.set(type, (heard.get(type) ?? new Set()).add(action)),
         removeEventListener: (type, action) => void heard.get(type)?.delete(action),
@@ -173,4 +176,51 @@ test('in a battle the aiming is not heard, and the click that opens the garage o
     let turn = 0;
     for (let i = 0; i < 1000; i++) turn = window.__kaspShowroom.camera(0, false).angle;
     near(turn, turnAt(360), 'the moves are heard again with the garage open');
+});
+
+// a tank as the game keeps it, its turret turned a little; more: a grenade on it, or only its turret's point for one
+const PARTS = { turret: 'gun', grenade: 'bomb', turn: 'turn', place: 'at', x: 'x', y: 'y', z: 'z', supplies: true, spot: 'spot' };
+const tank = (more) => ({ at: { x: 0, y: 0, z: 0 }, gun: { at: { x: 0, y: -10, z: 60 }, turn: { x: 0, y: 0, z: 0.3 } }, ...more });
+
+test('on the Grenades screen the camera goes to the same place with no grenade left as with one', async (t) => {
+    const page = await openGarage(t);
+    page.on.add(GARAGE);
+    page.on.add(GRENADES);
+    page.frame();
+    const look = (model, parts = PARTS) => ({ ...window.__kaspShowroom.camera(0, false, model, parts) });
+    const bare = look(tank());
+    // Thunder's on the right, Tsunami's on the left; the game puts the grenade 15 above the turret's point
+    for (const [x, y, z] of [[64.4, -164.5, 82.9], [-91.4, -75.3, 75.2]]) {
+        const spot = { x, y, z: z - 15 };
+        const full = look(tank({ bomb: { at: { x, y, z } }, spot }));
+        const empty = look(tank({ bomb: null, spot }));
+        for (const key of ['angle', 'distance', 'height', 'side', 'look']) near(empty[key], full[key], key);
+        assert.notDeepEqual(empty, bare);
+        assert.deepEqual(spot, { x, y, z: z - 15 }, "the game's own point is only read");
+    }
+    assert.deepEqual(look(tank({ bomb: null, spot: { x: 1, y: 1, z: 1 } }), { ...PARTS, spot: null }), bare, 'the point not found in the game: the camera stays');
+});
+
+const saved = knownGood(path.join(ROOT, 'scripts', 'game-update-check', 'bundles'));
+const skip = saved === null ? 'no saved game file: save one with the game update check (scripts/game-update-check/start.cmd)' : false;
+
+test("the saved game file gives the turret's point for the grenade, with or without a grenade", { skip }, async () => {
+    const run = await runInjector(INJECTOR, fs.readFileSync(saved.file, 'utf8'), saved.name);
+    assert.equal(run.failed, null, `the stand-in run went wrong: ${run.failed}`);
+    const parts = JSON.parse(/window\.__kaspShowroomParts=(\{[^{}]*\})/.exec(run.patchedCode)[1]);
+    assert.equal(typeof parts.spot, 'string');
+    // our line in the game's code, run on a turret made of the names it reads
+    const line = /t\.\$kaspSpot=function\(\)\{var ([\w$]+)=t\.([\w$]+);if\(\1=\1&&\1\.([\w$]+)\)for\(var ([\w$]+)=\1\.([\w$]+)\.([\w$]+)\.([\w$]+)\(\);\4\.([\w$]+)\(\);\)\{var ([\w$]+)=\4\.([\w$]+)\(\);if\(([\w$]+)\(\)\.([\w$]+)\.([\w$]+)\(\9\.([\w$]+)\)\)return \9\.([\w$]+)\}return null\}\(\);/.exec(run.patchedCode);
+    assert.ok(line !== null, 'our line is not in the edited game code');
+    const [text, , data, resource, , model, nodes, iterator, hasNext, , next, names, mount, matches, name, place] = line;
+    const read = new Function(names, `return function(t){${text}return t.${parts.spot}}`)(() => ({ [mount]: { [matches]: (one) => one === 'fmnt' } }));
+    const turret = (points) => ({
+        [data]: { [resource]: { [model]: { [nodes]: { [iterator]: () => { let i = 0; return { [hasNext]: () => i < points.length, [next]: () => points[i++] }; } } } } },
+    });
+    const point = { x: 1, y: 2, z: 3 };
+    assert.equal(read(turret([{ [name]: 'muzzle', [place]: {} }, { [name]: 'fmnt', [place]: point }])), point);
+    assert.equal(read(turret([{ [name]: 'muzzle', [place]: {} }])), null, 'a turret with no such point');
+    assert.equal(read({ [data]: null }), null, 'no turret yet');
+    // it runs before the game stops for a tank with no grenade
+    assert.match(run.patchedCode.slice(line.index + text.length, line.index + text.length + 80), new RegExp(`^var ([\\w$]+)=t\\.${parts.grenade.replace(/\$/g, '\\$')};if\\(null==\\1\\)return`));
 });

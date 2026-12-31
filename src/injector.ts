@@ -2019,6 +2019,8 @@ import { patchShopPage } from './shop_screen';
     //             hNn().f1iy());E2t().aar().gaq(new iE(n))}}(t);break;default:FPn(t)}   (show the tank, or hide it: FPn)
     //   turret:   var g=this.vah_1.rae_1,m=null==g?null:g.u35_1;null==m||(m.h20_1=o)   (in the camera function: the turret and its turn)
     //   grenade:  var l=t.pae_1;if(null==l)return te;var v,w=l,...;w.e24(b.i4e_1);var k=w.t35_1;k.h20_1=k.h20_1+15;  (the "fmnt" point)
+    //   spot:     d=t.aah_1,p=null==d?null:d.uaf_1;...for(var m=p.h92_1.i4g_1.t();m.u();){var g=m.v();if(Z_().rai_1.ad(g.p4f_1))...
+    //             w.e24(z.r4f_1);   (inside "grenade": the turret model's "fmnt" point; the game stops before it with no grenade left)
     // The switch also sends the grenades category down the "show" branch, so the game's own state keeps the tank shown there; the
     // camera call also passes the tank model and the field names, so showroom.ts can turn the camera to the grenade.
     // The Supplies screen (25f4) rides on that part, found the same way (if it is missing, Supplies keeps the game's look):
@@ -2066,6 +2068,9 @@ import { patchShopPage } from './shop_screen';
         if (!code.includes('"fmnt"')) return skip('mount point');
         const grenade = exactlyOne(code, new RegExp(`var (${N})=t\\.(${N});if\\(null==\\1\\)return ${N};var ${N},(${N})=\\1,[\\s\\S]{0,400}?\\3\\.${N}\\(${N}\\.${N}\\);var (${N})=\\3\\.${asPattern(place)};\\4\\.${asPattern(z)}=\\4\\.${asPattern(z)}\\+15;`, 'g'));
         if (grenade === null) return skip('place');
+        // With 0 grenades the game puts none on the tank, so our line, before the game stops for that, keeps the turret's own point.
+        const spot = new RegExp(`,(${N})=t\\.(${N}),(${N})=null==\\1\\?null:\\1\\.(${N});if\\(null==\\3\\)return ${N};${N}:\\{(for\\(var (${N})=\\3(?:\\.${N})+\\(\\);\\6\\.${N}\\(\\);\\)\\{var (${N})=\\6\\.${N}\\(\\);if\\(${N}\\(\\)\\.${N}\\.${N}\\(\\7\\.${N}\\)\\))[\\s\\S]*?\\.${N}\\(${N}\\.(${N})\\);var ${N}=[^;]*;[^;]*\\+15;$`).exec(grenade[0]);
+        if (spot === null) warn(`${LOG} could not find the garage turret's grenade point in this bundle, the Grenades screen's camera stays with no grenade left`);
         const switchHead = `switch(${category}.${shows[1]})`;
         const supplies = pictureCategory('"GarageSuppliesPreviewComponentStyle"');
         const withSupplies = supplies !== null && supplies.category === category && Math.abs(shows.index - supplies.index) <= SHOWROOM_SWITCH_RANGE;
@@ -2073,8 +2078,11 @@ import { patchShopPage } from './shop_screen';
         // the Combos screen (build-plan 31b) is the empty INVISIBLE category: it keeps the tank shown too
         const shown = `${category}.equals(${getter}())${withSupplies ? `||${category}.equals(${supplies.getter}())` : ''}||(window.__kaspCombosTab?window.__kaspCombosTab.shows(${category}):!1)`;
         return {
-            edits: [{ at: shows.index, length: switchHead.length, text: `switch(${shown}?${firstCase[1]}:${category}.${shows[1]})` }],
-            parts: { turret: turret[2], grenade: grenade[2], turn: turret[4], place, x, y, z, supplies: withSupplies },
+            edits: [
+                ...(spot === null ? [] : [{ at: grenade.index, length: 0, text: `t.$kaspSpot=function(){var ${spot[3]}=t.${spot[2]};if(${spot[3]}=${spot[3]}&&${spot[3]}.${spot[4]})${spot[5]}return ${spot[7]}.${spot[8]}}return null}();` }]),
+                { at: shows.index, length: switchHead.length, text: `switch(${shown}?${firstCase[1]}:${category}.${shows[1]})` },
+            ],
+            parts: { turret: turret[2], grenade: grenade[2], turn: turret[4], place, x, y, z, supplies: withSupplies, spot: spot === null ? null : '$kaspSpot' },
         };
     }
 

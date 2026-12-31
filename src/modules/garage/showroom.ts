@@ -169,6 +169,8 @@ startBox('showroom', (feature) => {
     // the bottom. Measured boxes are never used: the item cards slide up as the screen opens, and aiming at them shook the camera.
     const GRENADE_FAR = 800;
     const GRENADE_UP = 250;
+    // How far above the turret's own point for it the game puts a grenade.
+    const GRENADE_LIFT = 15;
     const FREE_LEFT_EM = 28.5;
     const FREE_RIGHT_EM = 5.6;
     const FREE_TOP_EM = 7.3;
@@ -876,7 +878,7 @@ startBox('showroom', (feature) => {
 
     // Where the grenade is (game units, the tank's floor axes) and which way it sticks out from the turret's middle: the tank's
     // place + the turret's place on the hull + the grenade's place on the turret (the game puts it at the turret model's "fmnt"
-    // point, 15 up), turned with the turret. Null with no grenade seen on this turret.
+    // point, 15 up), turned with the turret. With 0 grenades left the game puts none on the tank: the point itself is read then.
     function grenadePlace(model: unknown, parts: KaspShowroomParts): { readonly at: Point; readonly outX: number; readonly outY: number } | null {
         const turret = field(model, parts.turret);
         if (typeof turret !== 'object' || turret === null) return null;
@@ -884,7 +886,10 @@ startBox('showroom', (feature) => {
         if (mount === null) return null;
         let local = point(field(field(model, parts.grenade), parts.place), parts);
         if (local !== null) lastGrenade.set(turret, local);
-        else local = lastGrenade.get(turret) ?? null;
+        else {
+            const spot = parts.spot === null ? null : point(field(model, parts.spot), parts);
+            local = spot === null ? (lastGrenade.get(turret) ?? null) : { x: spot.x, y: spot.y, z: spot.z + GRENADE_LIFT };
+        }
         if (local === null) return null;
         const tank = point(field(model, parts.place), parts) ?? { x: 0, y: 0, z: 0 };
         const turn = field(field(turret, parts.turn), parts.z);

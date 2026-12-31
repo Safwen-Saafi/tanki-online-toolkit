@@ -152,6 +152,8 @@ interface KaspShowroomParts {
     readonly z: string;
     // The injector also keeps the tank shown on the Supplies screen (25f4).
     readonly supplies: boolean;
+    // The tank model's field with the turret's point for the grenade, there with no grenade left too; null when not found.
+    readonly spot: string | null;
 }
 
 // The tank model's parts the combo equip animation moves (build-plan 31), read from the bundle by the injector: the hull, turret and
