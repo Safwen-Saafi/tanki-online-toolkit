@@ -1529,7 +1529,7 @@ test('a lock mark is picked for each turret, one goes to all three by one button
 // every word on the page: what stands on it, what the mouse says over it and what is read out
 const wordsOn = (from) => [from.textContent, from.title, from.attributes.get('aria-label'), ...from.children.flatMap(wordsOn)].filter((words) => (words ?? '') !== '');
 // the English ones among them that are no key, no FPS and ping as the game writes them, no letter of a point or a side, no PRO battle, no name the Russian game leaves in English
-const NOT_WORDS = new Set(['FPS', 'Ping', 'PRO', 'F11', 'P', 'TAB', 'L', 'Shift', 'X', 'Y', 'RetroFuture', 'XT', 'Dark', 'Steampunk', 'GT', 'VT']);
+const NOT_WORDS = new Set(['FPS', 'Ping', 'PRO', 'F11', 'P', 'TAB', 'L', 'Shift', 'X', 'Y', 'RetroFuture', 'XT', 'Dark', 'Steampunk', 'GT', 'VT', 'Legacy']);
 const englishIn = (said) => [...new Set(said.flatMap((words) => words.match(/[A-Za-z][A-Za-z0-9]*/g) ?? []))].filter((word) => word.length > 1 && !NOT_WORDS.has(word));
 
 test('in a Russian game there is no English word on the page, wherever he goes on it, and its icon has a Russian name', () => {
@@ -1598,7 +1598,7 @@ test('each text is in both languages, no Russian line is left in English, and ea
     assert.deepEqual(russian.map(([name]) => name).sort(), english.map(([name]) => name).sort());
     const inRussian = new Map(russian);
     // the same in both: a name and a word the Russian game has too, and a picture
-    assert.deepEqual(english.filter(([name, words]) => inRussian.get(name) === words).map(([name]) => name), ['themes.names.xt', 'themes.names.dark', 'themes.names.steampunk', 'themes.names.gt', 'themes.names.vt', 'chat.emoji', 'parts.fps']);
+    assert.deepEqual(english.filter(([name, words]) => inRussian.get(name) === words).map(([name]) => name), ['themes.names.xt', 'themes.names.dark', 'themes.names.steampunk', 'themes.names.gt', 'themes.names.vt', 'themes.names.legacy', 'chat.emoji', 'parts.fps']);
     const numbers = (words) => (words.match(/\d+/g) ?? []).join();
     assert.deepEqual(english.filter(([name, words]) => numbers(words) !== numbers(inRussian.get(name))).map(([name]) => name), []);
     assert.deepEqual(englishIn(russian.map(([, words]) => words)), []);
@@ -2059,9 +2059,9 @@ test('a theme is put on the photo with one click and saved with the rest; a look
     press(icon());
     const seen = () => [photo().dataset.hudTheme, part('health').style['--kasp-hud-fill']];
     press(bar('Themes and looks'));
-    assert.deepEqual([all(looksBox(), '.kasp-hud-theme').map((one) => one.children[1].textContent), themeNow(), seen()], [["The game's own", 'Demonic', 'Ice', 'Retrofuture', 'XT', 'Dark', 'Steampunk', 'GT', 'VT'], ["The game's own"], [undefined, '#ff4fd8']]);
+    assert.deepEqual([all(looksBox(), '.kasp-hud-theme').map((one) => one.children[1].textContent), themeNow(), seen()], [["The game's own", 'Demonic', 'Ice', 'Retrofuture', 'XT', 'Dark', 'Steampunk', 'GT', 'VT', 'Legacy'], ["The game's own"], [undefined, '#ff4fd8']]);
     // each sample is of its own theme, with its colours
-    assert.deepEqual(all(looksBox(), '.kasp-hud-worn').map((one) => [one.dataset.hudTheme, one.children[1].style['--kasp-hud-count']]), [[undefined, '#ffffff'], ['demonic', '#f3e4c6'], ['ice', '#eaf3ff'], ['retrofuture', '#fff4dc'], ['xt', '#f6f1dd'], ['dark', '#eef1f3'], ['steampunk', '#f3ead2'], ['gt', '#f4f7f2'], ['vt', '#eeeadb']]);
+    assert.deepEqual(all(looksBox(), '.kasp-hud-worn').map((one) => [one.dataset.hudTheme, one.children[1].style['--kasp-hud-count']]), [[undefined, '#ffffff'], ['demonic', '#f3e4c6'], ['ice', '#eaf3ff'], ['retrofuture', '#fff4dc'], ['xt', '#f6f1dd'], ['dark', '#eef1f3'], ['steampunk', '#f3ead2'], ['gt', '#f4f7f2'], ['vt', '#eeeadb'], ['legacy', '#eff3e2']]);
     press(themeTile('Ice'));
     assert.deepEqual([seen(), themeNow(), looksBox().hidden, part('magnum').dataset.design], [['ice', '#2fe3ff'], ['Ice'], false, 'gauges facets']);
     // a look leaves the theme, and one of his own is kept without it
@@ -2111,7 +2111,7 @@ test('with a theme on, a card has no colours and no designs but says why; places
 test('the photo gets every picture of a theme that a part of it shows, from each theme\'s own folder', () => {
     const style = fs.readFileSync(path.join(ROOT, 'extension', 'styles', 'hud_editor_themes.css'), 'utf8');
     const used = new Set([...style.matchAll(/var\((--kasp-ht-[\w-]+)\)/g)].map(([, name]) => name));
-    for (const theme of ['demonic', 'ice', 'retrofuture', 'xt', 'dark', 'steampunk', 'gt', 'vt']) {
+    for (const theme of ['demonic', 'ice', 'retrofuture', 'xt', 'dark', 'steampunk', 'gt', 'vt', 'legacy']) {
         const [, block] = new RegExp(`\\[data-hud-theme="${theme}"\\] \\{([^}]+)\\}`).exec(style);
         const given = new Map([...block.matchAll(/(--kasp-ht-[\w-]+): ([^;]+);/g)].map(([, name, value]) => [name, value]));
         for (const [name, value] of given) {

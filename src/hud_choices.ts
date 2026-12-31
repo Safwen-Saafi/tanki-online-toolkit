@@ -133,7 +133,7 @@ export type HudSide = keyof typeof HUD_SIDES;
 export const HUD_SIDE_NAMES = Object.keys(HUD_SIDES) as readonly HudSide[];
 // The full themes (src/hud_theme_choices.ts, build-plan 52h): another drawing of all of the battle screen. Saved beside the parts too, as the
 // design of `theme`; not there: the game's own drawing.
-export const HUD_THEME_NAMES = ['demonic', 'ice', 'retrofuture', 'xt', 'dark', 'steampunk', 'gt', 'vt'] as const;
+export const HUD_THEME_NAMES = ['demonic', 'ice', 'retrofuture', 'xt', 'dark', 'steampunk', 'gt', 'vt', 'legacy'] as const;
 export type HudThemeName = (typeof HUD_THEME_NAMES)[number];
 export type HudSavedName = HudPartName | 'teams' | 'theme';
 const SAVED: Readonly<Record<HudSavedName, HudPart>> = { ...HUD_PARTS, teams: { colours: HUD_SIDE_NAMES, signs: [] }, theme: { colours: [], signs: [], designs: { screen: HUD_THEME_NAMES } } };

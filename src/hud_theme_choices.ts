@@ -184,6 +184,18 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         neutral: '#e8e5d8',
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
     },
+    // the old Tanki and its Legacy skins: moss green turrets with rivets, silver lids and guns, wooden drop boxes, a gold box as the overdrive. (Its keys
+    // are dark with a white letter. The two bars keep the game's own meaning, blue and yellow.)
+    legacy: {
+        looks: looksOf({
+            text: '#eff3e2', accent: '#93dd4e', letter: '#f5f8ee', key: '#11130d', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#ffc21f', rest: '#2b2608e6', health: '#22b8ff', reload: '#ffb82e', empty: '#0c0e09', gauge: '#0a0c0799', lock: '#ff9a2e', angle: '#ffb82e',
+            device: '#e9ecdd', mark: '#e9ecdd', xp: '#5fae2c', xpEmpty: '#0c0e09', next: '#98a288', fund: '#eff3e2',
+        }),
+        rims: [[2.6, '#0a0c07'], [2, '#b7bcc2'], [1.1, '#232a12']],
+        neutral: '#e9ecdd',
+        next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
+    },
 };
 
 export interface HudThemeOn extends HudThemeStyle {
