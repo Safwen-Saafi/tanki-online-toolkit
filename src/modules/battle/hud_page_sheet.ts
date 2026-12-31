@@ -6,7 +6,7 @@
 import { HUD_KEY, HUD_SWITCH, readHudChoices } from '../../hud_choices';
 import { HUD_THEME_MARK, hudSheet } from '../../hud_page';
 import type { HudPaint } from '../../hud_page';
-import { hudThemeOn, themedChoices } from '../../hud_theme_choices';
+import { colouredChoices, hudThemeOn, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
 
 startBox('hud-page-sheet', (box) => {
@@ -31,7 +31,7 @@ startBox('hud-page-sheet', (box) => {
         const theme = hudThemeOn(document.documentElement, saved);
         // (the translation buttons beside the chat box stand in the theme's frame: chat_translation.ts)
         if (theme !== null) document.documentElement.setAttribute(HUD_THEME_MARK, theme.name);
-        const sheet = theme === null ? hudSheet(saved) : hudSheet(themedChoices(saved, theme), theme.folder);
+        const sheet = theme === null ? hudSheet(colouredChoices(saved)) : hudSheet(themedChoices(saved, theme), theme.folder);
         if (sheet === null) return;
         const style = document.createElement('style');
         style.id = 'kasp-hud-sheet';

@@ -10,8 +10,9 @@
 // three buttons in the top right corner and the numbers of FPS and ping are samples.
 import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
+import { HUD_COLOUR_THEMES } from '../../hud_colour_themes';
 import { HUD_PARTS } from '../../hud_choices';
-import type { HudPartName, HudSide, HudThemeName } from '../../hud_choices';
+import type { HudChoice, HudColourName, HudPartName, HudSide, HudThemeName } from '../../hud_choices';
 import { CHAT_BUTTONS_MARK, HUD_PAGE_COLOURS } from '../../hud_page';
 import { HUD_THEMES } from '../../hud_theme_choices';
 import { texts } from './hud_editor_texts';
@@ -271,18 +272,26 @@ export function wearTheme(made: HTMLElement, theme: HudThemeName | null): void {
     else made.dataset['hudTheme'] = theme;
 }
 // A theme's small sample: three real parts, by their left upper corner in a box of 218 by 123 of the game's pixels.
-const SAMPLED = [['overdrive', 10, 33], ['repair', 112, 42], ['mine', 162, 42]] as const satisfies readonly (readonly [HudPartName, number, number])[];
-export function themeSample(theme: HudThemeName | null): HTMLElement {
+type Sampled = readonly (readonly [HudPartName, number, number])[];
+const SAMPLED: Sampled = [['overdrive', 10, 33], ['repair', 112, 42], ['mine', 162, 42]];
+// ... and a colour theme's with the two bars under the buttons: they have its two colours
+const SAMPLED_COLOURS: Sampled = [['overdrive', 10, 33], ['repair', 112, 31], ['mine', 162, 31], ['health', 112, 104], ['reload', 112, 113]];
+function sample(parts: Sampled, looks: Readonly<Partial<Record<HudPartName, Pick<HudChoice, 'colours'>>>>): HTMLElement {
     const made = element('div', 'kasp-hud-worn');
-    wearTheme(made, theme);
-    for (const [name, x, y] of SAMPLED) {
+    for (const [name, x, y] of parts) {
         const part = drawPart(name);
-        tint(part, name, theme === null ? undefined : HUD_THEMES[theme].looks[name]?.colours);
+        tint(part, name, looks[name]?.colours);
         [x, y].forEach((n, i) => part.style.setProperty(POSITIONS[i] ?? '', String(n)));
         made.append(part);
     }
     return made;
 }
+export function themeSample(theme: HudThemeName | null): HTMLElement {
+    const made = sample(SAMPLED, theme === null ? {} : HUD_THEMES[theme].looks);
+    wearTheme(made, theme);
+    return made;
+}
+export const colourSample = (theme: HudColourName): HTMLElement => sample(SAMPLED_COLOURS, HUD_COLOUR_THEMES[theme]);
 
 // ---- what is behind the parts ----
 

@@ -1,7 +1,7 @@
 // Every text of the battle screen editor's page (build-plan 52b), in the game's two languages (52g), and texts(), which gives the ones of the
 // game's language to the page's files. The Russian ones say the game's own words (the official Russian manual, its settings and its news):
 // blueprint/context/russian-texts.md.
-import type { HudPartName, HudPoint, HudSide, HudSignName, HudThemeName } from '../../hud_choices';
+import type { HudColourName, HudPartName, HudPoint, HudSide, HudSignName, HudThemeName } from '../../hud_choices';
 import type { HudLookName } from './hud_editor_looks';
 import type { HudGroupName, HudRowName, HudTabName } from './hud_editor_sums';
 
@@ -46,20 +46,25 @@ const EN = {
         lines: { game: 'Every part as the game draws it.', demonic: 'Iron, bone and fire.', ice: 'Steel, snow and ice.', retrofuture: 'Red paint, chrome and jet engines.', xt: 'Green armour, gold and steel.', dark: 'Black steel, silver and red lamps.', steampunk: 'Brass, copper, cog wheels and steam.', gt: 'Lime paint, racing tyres and exhausts.', vt: 'Old green armour, canvas and battle scars.', legacy: 'Green armour and drop boxes of the old days.', kitty: 'A kitten, paws, bells and a ball of wool.' } satisfies Readonly<Record<HudThemeName | 'game', string>>,
         // on the card of a part
         card: "The theme has its own colours and designs. Yours are kept: they come back when you pick the game's own theme.",
+        // the row under them: the game's own drawing in other colours
+        colours: {
+            title: 'Colour theme',
+            names: { neon: 'Neon', cyber: 'Cyber', acid: 'Acid', emerald: 'Emerald', ocean: 'Ocean', amethyst: 'Amethyst', rose: 'Rose', ruby: 'Ruby', sunset: 'Sunset', gold: 'Gold', silver: 'Silver' } satisfies Readonly<Record<HudColourName, string>>,
+            card: "The theme has its own colours. Yours are kept: they come back when you pick the game's own theme.",
+        },
     },
     // the box of the looks: the ready-made ones, and three places for his own
     looks: {
         open: 'Themes and looks',
         ready: 'Ready-made looks',
         own: 'My looks',
-        note: 'A click shows it on the photo, and Undo takes it back. In battle you see it after Save. Any look goes with any theme: a theme has its own colours, so from a look you see the places and the sizes. A ready-made look keeps your team colours, one of yours brings its own.',
-        names: { default: 'Default', clean: 'Clean', close: 'Close to the tank', big: 'Big', neon: 'Neon' } satisfies Readonly<Record<HudLookName, string>>,
+        note: 'A click shows it on the photo, and Undo takes it back. In battle you see it after Save. One theme is on at a time. A colour theme changes only the colours: the pictures of the supplies and the warnings keep theirs. Any look goes with any theme: a theme has its own colours, so from a look you see the places and the sizes. A ready-made look keeps your team colours, one of yours brings its own.',
+        names: { default: 'Default', clean: 'Clean', close: 'Close to the tank', big: 'Big' } satisfies Readonly<Record<HudLookName, string>>,
         lines: {
             default: "Every part at the game's own place, size and colours. Your theme and your team colours stay.",
             clean: 'No rank, name, XP, top right buttons or key signs: their keys go on working. The radar stands in the corner. Radar, kill log, FPS and ping are a little see-through.',
             close: 'The buttons and the overdrive stand on both sides of your two bars. A button you do not have leaves an empty place.',
             big: 'Buttons, overdrive and radar 140%, your two bars 130%. A button you do not have leaves an empty place. With the game’s own interface size near its biggest, some parts touch.',
-            neon: "Pink and violet, in the game's own places. The pictures of the supplies and the warnings keep their colours.",
         } satisfies Readonly<Record<HudLookName, string>>,
         mine: 'My look',
         empty: 'empty',
@@ -286,19 +291,23 @@ const RU: typeof EN = {
         names: { game: 'Как в игре', demonic: 'Демоническая', ice: 'Ледяная', retrofuture: 'RetroFuture', xt: 'XT', dark: 'Dark', steampunk: 'Steampunk', gt: 'GT', vt: 'VT', legacy: 'Legacy', kitty: 'Tanki Kitty' },
         lines: { game: 'Всё выглядит так, как рисует сама игра.', demonic: 'Железо, кости и огонь.', ice: 'Сталь, снег и лёд.', retrofuture: 'Красная краска, хром и реактивные двигатели.', xt: 'Зелёная броня, золото и сталь.', dark: 'Чёрная сталь, серебро и красные огни.', steampunk: 'Латунь, медь, шестерёнки и пар.', gt: 'Салатовая краска, гоночные шины и выхлоп.', vt: 'Старая броня, брезент и следы боёв.', legacy: 'Зелёная броня и ящики из старых Танков.', kitty: 'Котёнок, лапки, колокольчики и клубок.' },
         card: 'У темы свои цвета и дизайн. Ваши никуда не денутся: они вернутся, если выбрать тему «Как в игре».',
+        colours: {
+            title: 'Цветовая тема',
+            names: { neon: 'Неон', cyber: 'Кибер', acid: 'Кислота', emerald: 'Изумруд', ocean: 'Океан', amethyst: 'Аметист', rose: 'Роза', ruby: 'Рубин', sunset: 'Закат', gold: 'Золото', silver: 'Серебро' },
+            card: 'У темы свои цвета. Ваши никуда не денутся: они вернутся, если выбрать тему «Как в игре».',
+        },
     },
     looks: {
         open: 'Темы и наборы',
         ready: 'Готовые наборы',
         own: 'Мои наборы',
-        note: 'Нажмите на тему или набор, и всё появится на фото; «Отменить» вернёт всё как было. В бою вы увидите это после сохранения. Любой набор подходит к любой теме: цвета у темы свои, поэтому от набора видны места и размеры. Готовый набор оставляет ваши цвета команд, а в вашем наборе они свои.',
-        names: { default: 'По умолчанию', clean: 'Чистый экран', close: 'Ближе к танку', big: 'Крупный', neon: 'Неон' },
+        note: 'Нажмите на тему или набор, и всё появится на фото; «Отменить» вернёт всё как было. В бою вы увидите это после сохранения. Тема может быть только одна. Цветовая тема меняет только цвета, а картинки припасов и предупреждений остаются как в игре. Любой набор подходит к любой теме: цвета у темы свои, поэтому от набора видны места и размеры. Готовый набор оставляет ваши цвета команд, а в вашем наборе они свои.',
+        names: { default: 'По умолчанию', clean: 'Чистый экран', close: 'Ближе к танку', big: 'Крупный' },
         lines: {
             default: 'Место, размер и цвета у всех элементов как в игре. Тема и цвета команд остаются вашими.',
             clean: 'Без звания, никнейма, опыта, кнопок справа вверху и значков клавиш: сами клавиши продолжают работать. Радар стоит в углу. Радар, лог битвы, FPS и пинг немного прозрачные.',
             close: 'Кнопки и овердрайв стоят по обе стороны от двух ваших полос. На месте кнопки, которой у вас нет, будет пусто.',
             big: 'Кнопки, овердрайв и радар — 140%, две ваши полосы — 130%. На месте кнопки, которой у вас нет, будет пусто. Если «Размер боевого интерфейса» в настройках игры почти на максимуме, некоторые элементы соприкасаются.',
-            neon: 'Розовый и фиолетовый, всё стоит там же, где в игре. Картинки припасов и предупреждений цвет не меняют.',
         },
         mine: 'Мой набор',
         empty: 'пусто',

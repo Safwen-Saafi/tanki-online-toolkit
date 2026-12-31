@@ -6,7 +6,7 @@
 // snapping go by that one.
 // What is picked on the page is one part or a whole row of buttons (52c): the sums that move and size take all of it and move it as one.
 import { HUD_PARTS, HUD_POINTS, acrossOf, gaugesOf, isOnPage, isPlaced, rgbaOf, sideOf, themeOf, writeHudChoices } from '../../hud_choices';
-import type { HudChoice, HudChoices, HudPageName, HudPartName, HudPlace, HudPoint, HudSavedName, HudSign, HudSignName, HudThemeName } from '../../hud_choices';
+import type { HudChoice, HudChoices, HudColourName, HudPageName, HudPartName, HudPlace, HudPoint, HudSavedName, HudSign, HudSignName, HudThemeName } from '../../hud_choices';
 import { THEME_EFFECT } from '../../hud_designs';
 import { HUD_PAGE_HOMES, HUD_RADAR_HOME, radarUnderRank } from '../../hud_page';
 
@@ -480,10 +480,10 @@ export const solidOf = (colour: string): number => Math.round(rgbaOf(colour)[3] 
 export const solidColour = (colour: string, percent: number): string =>
     colour.slice(0, 7) + (percent >= 100 ? '' : Math.round((percent * 255) / 100).toString(16).padStart(2, '0'));
 
-// One colour of a part changed; undefined: the game's own again.
-// The theme of the whole screen; null: the game's own drawing.
-export const withTheme = (draft: HudDraft, theme: HudThemeName | null): HudDraft => withPart(draft, 'theme', { designs: theme === null ? undefined : { screen: theme } });
+// The theme of the whole screen, a full one or one of colours: it takes the place of the other; null: the game's own.
+export const withTheme = (draft: HudDraft, theme: HudThemeName | HudColourName | null): HudDraft => withPart(draft, 'theme', { designs: theme === null ? undefined : { screen: theme } });
 
+// One colour of a part changed; undefined: the game's own again.
 export function withColour(draft: HudDraft, name: HudSavedName, colour: string, value: string | undefined): HudDraft {
     const others = Object.fromEntries(Object.entries(draft.choices.get(name)?.colours ?? {}).filter(([other]) => other !== colour));
     return withPart(draft, name, { colours: value === undefined ? others : { ...others, [colour]: value } });

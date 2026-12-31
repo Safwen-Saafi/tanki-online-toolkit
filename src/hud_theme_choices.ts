@@ -4,7 +4,8 @@
 // (src/modules/battle/hud_page_sheet.ts) and the editor's page all import it.
 // A new theme: its name in HUD_THEME_NAMES (src/hud_choices.ts), its colours here, its pictures in extension/hud_editor/<name> with the names
 // and the sizes of the others', its line in the manifest, and its pictures' addresses in styles/hud_editor_themes.css.
-import { THEME_DESIGN, themeOf, type HudChoice, type HudChoices, type HudSavedName, type HudThemeName } from './hud_choices';
+import { HUD_COLOUR_THEMES } from './hud_colour_themes';
+import { THEME_DESIGN, colourThemeOf, themeOf, type HudChoice, type HudChoices, type HudSavedName, type HudThemeName } from './hud_choices';
 
 const NONE = '#00000000';
 
@@ -239,13 +240,21 @@ export function hudThemeOn(page: Element, choices: HudChoices): HudThemeOn | nul
 }
 
 // The player's own colours and designs are set aside while a theme is on; his places, sizes, what is off and the colours of the teams stay.
-export function themedChoices(choices: HudChoices, { looks }: HudThemeStyle): HudChoices {
+function under(choices: HudChoices, looks: Looks, keepsDesigns: boolean): HudChoices {
     const themed = new Map<HudSavedName, HudChoice>();
     for (const [name, choice] of choices) {
-        const { colours, designs, ...rest } = choice;
+        const { colours, designs, ...others } = choice;
+        const rest: HudChoice = keepsDesigns && designs !== undefined ? { ...others, designs } : others;
         if (name === 'teams' || name === 'theme') themed.set(name, choice);
         else if (Object.keys(rest).length > 0) themed.set(name, rest);
     }
     for (const [name, look] of Object.entries(looks) as [HudSavedName, Look][]) themed.set(name, { ...themed.get(name), ...look });
     return themed;
+}
+export const themedChoices = (choices: HudChoices, { looks }: HudThemeStyle): HudChoices => under(choices, looks, false);
+
+// With no full theme on. A colour theme draws nothing, so his designs stay, in its colours; with none of these either, all is as he chose it.
+export function colouredChoices(choices: HudChoices): HudChoices {
+    const name = colourThemeOf(choices);
+    return name === null ? choices : under(choices, HUD_COLOUR_THEMES[name], true);
 }

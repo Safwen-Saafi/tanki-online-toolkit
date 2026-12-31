@@ -689,6 +689,10 @@ test("the theme he picked goes in beside everything he chose, and not at all wit
     assert.deepEqual(off.hooks, []);
     assert.ok(!none.hooks.some((name) => name.startsWith('hud-theme')) && none.hooks.includes('hud-pictures'));
     assert.deepEqual([on.warnings, off.warnings, none.warnings], [[], [], []]);
+    // a colour theme puts in what his own colours would, and nothing of a full theme
+    const neon = await run(picked('neon'));
+    assert.ok(!neon.hooks.some((name) => name.startsWith('hud-theme')) && ['hud-health-colour', 'hud-reload-colour', 'hud-supplies', 'hud-score'].every((name) => neon.hooks.includes(name)), String(neon.hooks));
+    assert.deepEqual(neon.warnings, []);
     // the radar he never moved is the game's, but with a small interface size it goes lower, under the rank's plate
     delete parts.radar;
     const [usual, small] = [await run(picked('ice')), await run(picked('ice'), { '17_settings.battle..battle_ui_scale': '0' })];

@@ -135,8 +135,11 @@ export const HUD_SIDE_NAMES = Object.keys(HUD_SIDES) as readonly HudSide[];
 // design of `theme`; not there: the game's own drawing.
 export const HUD_THEME_NAMES = ['demonic', 'ice', 'retrofuture', 'xt', 'dark', 'steampunk', 'gt', 'vt', 'legacy', 'kitty'] as const;
 export type HudThemeName = (typeof HUD_THEME_NAMES)[number];
+// The colour themes (src/hud_colour_themes.ts): the game's own drawings in other colours. Saved in the same place, so one theme is on, never two.
+export const HUD_COLOUR_NAMES = ['neon', 'cyber', 'acid', 'emerald', 'ocean', 'amethyst', 'rose', 'ruby', 'sunset', 'gold', 'silver'] as const;
+export type HudColourName = (typeof HUD_COLOUR_NAMES)[number];
 export type HudSavedName = HudPartName | 'teams' | 'theme';
-const SAVED: Readonly<Record<HudSavedName, HudPart>> = { ...HUD_PARTS, teams: { colours: HUD_SIDE_NAMES, signs: [] }, theme: { colours: [], signs: [], designs: { screen: HUD_THEME_NAMES } } };
+const SAVED: Readonly<Record<HudSavedName, HudPart>> = { ...HUD_PARTS, teams: { colours: HUD_SIDE_NAMES, signs: [] }, theme: { colours: [], signs: [], designs: { screen: [...HUD_THEME_NAMES, ...HUD_COLOUR_NAMES] } } };
 const SAVED_NAMES = Object.keys(SAVED) as readonly HudSavedName[];
 export const staysOn = (name: HudSavedName): boolean => SAVED[name].always === true;
 export const isPlaced = (name: HudSavedName): boolean => SAVED[name].follows !== true;
@@ -177,8 +180,10 @@ export type HudChoices = ReadonlyMap<HudSavedName, HudChoice>;
 // the player's colour of a side, #rrggbb, or null for the game's own
 export const sideColour = (choices: HudChoices, side: HudSide): string | null => choices.get('teams')?.colours?.[side]?.slice(0, 7) ?? null;
 
-// the theme he picked, or null for the game's own drawing
-export const themeOf = (choices: HudChoices): HudThemeName | null => (choices.get('theme')?.designs?.['screen'] as HudThemeName | undefined) ?? null;
+// the full theme he picked, or null for the game's own drawing; and the colour theme, null with none or with a full one
+const pickedOf = <T extends string>(names: readonly T[], choices: HudChoices): T | null => names.find((name) => name === choices.get('theme')?.designs?.['screen']) ?? null;
+export const themeOf = (choices: HudChoices): HudThemeName | null => pickedOf(HUD_THEME_NAMES, choices);
+export const colourThemeOf = (choices: HudChoices): HudColourName | null => pickedOf(HUD_COLOUR_NAMES, choices);
 
 // The design he picked for one of the three lock marks, or null for the game's own, and Magnum's gauges, his, a theme's or the game's own.
 const GAUGES = { ...MAGNUM_DESIGNS, ...THEME_GAUGES } as const;

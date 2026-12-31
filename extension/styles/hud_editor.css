@@ -363,7 +363,7 @@ html[data-kasp-hud-editor] #modal-root {
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7zM4 20L20 4'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
 }
 
-/* ---------- the themes, the ready-made looks, then the player's own three ---------- */
+/* ---------- the themes, the colour themes, the ready-made looks, then the player's own three ---------- */
 .kasp-hud-top > .kasp-hud-looks {
     flex-shrink: 1;
     box-sizing: border-box;
@@ -450,6 +450,12 @@ html[data-kasp-hud-editor] #modal-root {
 .kasp-hud-worn .kasp-hud-overdrive {
     width: calc(88 * var(--kasp-hud-px));
     height: calc(88 * var(--kasp-hud-px));
+}
+
+/* (the two bars, in the sample of a colour theme only) */
+.kasp-hud-worn :is(.kasp-hud-health, .kasp-hud-reload) {
+    width: calc(94 * var(--kasp-hud-px));
+    height: calc(6 * var(--kasp-hud-px));
 }
 
 /* the battle screen, small: a dot for each part */

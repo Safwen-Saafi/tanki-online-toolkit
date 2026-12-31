@@ -103,13 +103,15 @@ test('the two team colours are read and written beside the parts, each alone, an
 
 test('the theme is read and written beside the parts, only one there is', () => {
     const themed = (screen) => ({ theme: { designs: { screen } } });
-    for (const name of hud.HUD_THEME_NAMES) {
+    for (const name of [...hud.HUD_THEME_NAMES, ...hud.HUD_COLOUR_NAMES]) {
         const choices = hud.readHudChoices(JSON.stringify({ v: 1, parts: themed(name) }));
-        assert.equal(hud.themeOf(choices), name);
+        // (a full one or one of colours, never both)
+        const isFull = hud.HUD_THEME_NAMES.includes(name);
+        assert.deepEqual([hud.themeOf(choices), hud.colourThemeOf(choices)], isFull ? [name, null] : [null, name]);
         assert.deepEqual(JSON.parse(hud.writeHudChoices(null, choices)), { v: 1, parts: themed(name) });
     }
     for (const wrong of ['', 'fire', 7, null]) assert.deepEqual(read(themed(wrong)), {});
-    assert.deepEqual([hud.themeOf(new Map()), hud.HUD_PART_NAMES.includes('theme')], [null, false]);
+    assert.deepEqual([hud.themeOf(new Map()) ?? hud.colourThemeOf(new Map()), hud.HUD_PART_NAMES.includes('theme')], [null, false]);
     // the game's own again: nothing is left of it
     assert.equal(hud.writeHudChoices(JSON.stringify({ v: 1, parts: themed('ice') }), new Map()), null);
 });

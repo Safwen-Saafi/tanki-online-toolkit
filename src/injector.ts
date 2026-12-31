@@ -49,7 +49,7 @@ import { patchHudTeamPictures, patchHudTeams } from './hud_teams';
 import { findFontTexture, patchThemeFont, patchThemeRunes } from './hud_runes';
 import { interfaceSliders, radarUnderRank } from './hud_page';
 import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeNumbers, patchThemeOverdrive, patchThemePoints, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
-import { hudThemeOn, themedChoices } from './hud_theme_choices';
+import { colouredChoices, hudThemeOn, themedChoices } from './hud_theme_choices';
 import { patchClanReturn } from './clan_return';
 import { patchMissionsClick, patchMissionsSections } from './missions_screen';
 import { patchPlayWheel } from './play_wheel';
@@ -4306,7 +4306,7 @@ import { patchShopPage } from './shop_screen';
         const hudSaved = readHudChoices(isOn(HUD_SWITCH) ? choice(HUD_KEY) : null);
         // the full theme he picked brings its own colours and pictures (hud_theme.ts)
         const hudThemed = hudThemeOn(document.documentElement, hudSaved);
-        const hudChoices = hudThemed === null ? hudSaved : radarUnderRank(themedChoices(hudSaved, hudThemed), savedSliders());
+        const hudChoices = hudThemed === null ? colouredChoices(hudSaved) : radarUnderRank(themedChoices(hudSaved, hudThemed), savedSliders());
         const hudWarn = (line: string): void => warn(`${LOG} ${line}`);
         const hudThemeParts = hudThemed === null ? [] : HUD_THEME_PARTS;
         const hudChanged = new Set(HUD_PART_NAMES.filter((name) => !isOnPage(name) && (hudThemeParts.includes(name) || changesParts(name, hudChoices.get(name) ?? {}))));

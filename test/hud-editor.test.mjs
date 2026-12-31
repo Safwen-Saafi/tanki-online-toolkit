@@ -11,7 +11,7 @@ import { ROOT } from './page.mjs';
 let hud;
 
 before(async () => {
-    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { HUD_ASIDE, HUD_PAGE_HOMES, interfaceScale } from './src/hud_page'; export { HUD_LOOKS, HUD_LOOK_NAMES, wearingTheme, withLook } from './src/modules/screens/hud_editor_looks'; export { GAME_COLOURS } from './src/modules/screens/hud_editor_drawings'; export { readHudChoices, rgbaOf, writeHudChoices } from './src/hud_choices'; export { hudParts } from './src/hud_parts'; export { HUD_THEME_NAMES, HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
+    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { HUD_ASIDE, HUD_PAGE_HOMES, interfaceScale } from './src/hud_page'; export { HUD_LOOKS, HUD_LOOK_NAMES, wearingTheme, withLook } from './src/modules/screens/hud_editor_looks'; export { GAME_COLOURS } from './src/modules/screens/hud_editor_drawings'; export { HUD_COLOUR_THEMES } from './src/hud_colour_themes'; export { colouredChoices } from './src/hud_theme_choices'; export { HUD_COLOUR_NAMES, colourThemeOf, themeOf } from './src/hud_choices'; export { readHudChoices, rgbaOf, writeHudChoices } from './src/hud_choices'; export { hudParts } from './src/hud_parts'; export { HUD_THEME_NAMES, HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 });
@@ -894,7 +894,7 @@ const lookBoxes = (choices, stage) =>
     );
 
 test('each ready-made look comes back whole from the saved text, and the battle draws its parts where the page shows them', () => {
-    assert.deepEqual(hud.HUD_LOOK_NAMES, ['default', 'clean', 'close', 'big', 'neon']);
+    assert.deepEqual(hud.HUD_LOOK_NAMES, ['default', 'clean', 'close', 'big']);
     for (const name of hud.HUD_LOOK_NAMES) {
         const look = hud.HUD_LOOKS[name];
         assert.deepEqual([...hud.readHudChoices(hud.writeHudChoices(null, look))].sort(), [...look].sort(), name);
@@ -928,12 +928,10 @@ test('no part of a ready-made look leaves the window or lies on another one', ()
     assert.deepEqual(bad, []);
 });
 
-test('Neon colours every part that has a colour but the warnings, and what is written or drawn on it can be read', () => {
-    const { neon } = hud.HUD_LOOKS;
-    const plain = hud.HUD_PART_NAMES.filter((name) => hud.HUD_PARTS[name].colours.length > 0 && !neon.has(name));
-    assert.deepEqual(plain, ['destroy', 'alert']);
-    assert.equal(neon.get('effects').colours.harm, undefined);
-    assert.ok([...neon.values()].every((choice) => Object.keys(choice).join() === 'colours'), 'it moves or hides something');
+// ---- the colour themes (52h) ----
+
+test('a colour theme has a colour for every part that takes one but the warnings, and what is written or drawn on it can be read', () => {
+    assert.deepEqual(Object.keys(hud.HUD_COLOUR_THEMES), [...hud.HUD_COLOUR_NAMES]);
     // how far apart two colours are to the eye, 1 to 21; a see-through ground lies over snow, the lightest there is
     const light = (rgb) => rgb.map((n) => (n / 255 <= 0.04045 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4)).reduce((sum, n, i) => sum + n * [0.2126, 0.7152, 0.0722][i], 0);
     const seen = (colour) => {
@@ -946,16 +944,63 @@ test('Neon colours every part that has a colour but the warnings, and what is wr
     };
     const ON = { letter: 'key', icon: 'ground', text: 'ground', percent: 'ground', fill: 'rest', angle: 'rest', power: 'rest', target: 'rest', ring: 'rest', wait: 'ground' };
     const bad = [];
-    for (const [name, { colours }] of neon) {
-        const all = { ...hud.GAME_COLOURS[name], ...colours };
-        for (const [front, back] of Object.entries(ON)) {
-            // (a colour the look leaves to the game is the game's own matter; the XP bar's rest is its fill again, only fainter, as in the game)
-            if (colours[front] === undefined || all[back] === undefined || name === 'xpBar') continue;
-            const by = apart(all[front], all[back]);
-            if (by < (front === 'letter' ? 4.5 : 3)) bad.push(`${name}: ${front} on ${back}, ${by.toFixed(1)}`);
+    for (const [theme, looks] of Object.entries(hud.HUD_COLOUR_THEMES)) {
+        assert.deepEqual(hud.HUD_PART_NAMES.filter((name) => hud.HUD_PARTS[name].colours.length > 0 && looks[name] === undefined), ['destroy', 'alert'], theme);
+        assert.equal(looks.effects.colours.harm, undefined, theme);
+        // (the supplies' own pictures keep their colours)
+        assert.equal(looks.repair.colours.icon, undefined, theme);
+        const parts = Object.fromEntries(Object.entries(looks));
+        assert.deepEqual(Object.fromEntries(hud.readHudChoices(JSON.stringify({ v: 1, parts }))), parts, `${theme}: a colour that cannot be saved`);
+        for (const [name, { colours }] of Object.entries(looks)) {
+            const all = { ...hud.GAME_COLOURS[name], ...colours };
+            for (const [front, back] of Object.entries(ON)) {
+                // (a colour the theme leaves to the game is the game's own matter; the XP bar's rest is its second colour, half there)
+                if (colours[front] === undefined || all[back] === undefined || name === 'xpBar') continue;
+                const by = apart(all[front], all[back]);
+                if (by < (front === 'letter' ? 4.5 : 3)) bad.push(`${theme}, ${name}: ${front} on ${back}, ${by.toFixed(1)}`);
+            }
         }
     }
     assert.deepEqual(bad, []);
+});
+
+test('the two bars of a colour theme are told apart, and so are two themes', () => {
+    // how far apart two colours are as the eye tells them (OKLab): 0.1 is another colour at a glance
+    const lab = (colour) => {
+        const [r, g, b] = hud.rgbaOf(colour).slice(0, 3).map((n) => (n / 255 <= 0.04045 ? n / 255 / 12.92 : ((n / 255 + 0.055) / 1.055) ** 2.4));
+        const [l, m, s] = [[0.4122, 0.5363, 0.0514], [0.2119, 0.6807, 0.1074], [0.0883, 0.2817, 0.63]].map(([x, y, z]) => Math.cbrt(x * r + y * g + z * b));
+        return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
+    };
+    const apart = (a, b) => Math.hypot(...lab(a).map((n, i) => n - lab(b)[i]));
+    const bars = Object.entries(hud.HUD_COLOUR_THEMES).map(([theme, { health, reload }]) => [theme, health.colours.fill, reload.colours.fill]);
+    for (const [theme, health, reload] of bars) assert.ok(apart(health, reload) > 0.15, theme);
+    for (const [i, [one, health, reload]] of bars.entries()) {
+        for (const [other, health2, reload2] of bars.slice(i + 1)) assert.ok(apart(health, health2) + apart(reload, reload2) > 0.2, `${one} and ${other}`);
+    }
+});
+
+test('a theme takes the place of another, full or of colours; a colour theme sets aside his colours alone, and any look goes with it', () => {
+    const place = { at: 'right', x: 0, y: 0, size: 60 };
+    const own = { health: { colours: { fill: '#123456' }, solid: 40 }, destroy: { colours: { glow: '#123456' } }, lock: { designs: { gauss: 'corners' }, colours: { ring: '#123456' } }, radar: { place }, teams: { colours: { allies: '#40e0d0' } } };
+    const draft = { choices: hud.readHudChoices(JSON.stringify({ v: 1, parts: own })), others: true };
+    const on = ({ choices }) => [hud.themeOf(choices), hud.colourThemeOf(choices)];
+    const [demonic, neon] = [hud.wearingTheme(draft, 'demonic'), hud.wearingTheme(draft, 'neon')];
+    assert.deepEqual([on(demonic), on(neon)], [['demonic', null], [null, 'neon']]);
+    assert.ok(hud.sameDraft(hud.wearingTheme(demonic, 'neon'), neon) && hud.sameDraft(hud.wearingTheme(neon, 'demonic'), demonic));
+    assert.ok(hud.sameDraft(hud.wearingTheme(neon, null), draft), 'his own are not back');
+    const seen = Object.fromEntries(hud.colouredChoices(neon.choices));
+    const { neon: looks } = hud.HUD_COLOUR_THEMES;
+    assert.deepEqual([seen.health, seen.destroy, seen.lock, seen.radar, seen.teams], [{ solid: 40, ...looks.health }, undefined, { designs: { gauss: 'corners' }, ...looks.lock }, { place }, own.teams]);
+    assert.equal(hud.colouredChoices(draft.choices), draft.choices);
+    // (a full theme is not its matter)
+    assert.equal(hud.colouredChoices(demonic.choices), demonic.choices);
+    for (const name of hud.HUD_LOOK_NAMES) {
+        // it draws no frame, so the look's places are those of the game's own theme
+        const dressed = hud.withLook(neon, name);
+        assert.deepEqual(on(dressed), [null, 'neon'], name);
+        assert.ok(hud.sameDraft(hud.wearingTheme(dressed, null), hud.withLook(draft, name)), name);
+        assert.ok(hud.sameDraft(hud.wearingTheme(hud.withLook(demonic, name), 'neon'), dressed), name);
+    }
 });
 
 test('Default puts every part back to the game and leaves the theme and the team colours', () => {
@@ -972,7 +1017,6 @@ test('a ready-made look puts all else back to the game and leaves the team colou
     assert.deepEqual([next.choices.get('mine').off, next.choices.get('radar'), next.choices.get('teams')], [undefined, { solid: 75, place: { at: 'top-left', x: 24, y: 24, size: 100 } }, { colours: { allies: '#40e0d0' } }]);
     assert.equal(next.others, true);
     assert.equal(hud.HUD_LOOKS.clean.has('teams'), false, 'the look itself was changed');
-    assert.deepEqual([...hud.withLook(EMPTY, 'neon').choices.keys()].sort(), [...hud.HUD_LOOKS.neon.keys()].sort());
 });
 
 test("no button of a ready-made look lies on a theme's frame round the two bars, whichever was picked first; with no theme the look is as it was", () => {

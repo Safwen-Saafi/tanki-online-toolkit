@@ -1,18 +1,19 @@
-// The box under the bar of the editor's page (hud_editor.ts): the themes, another drawing of the whole battle screen (build-plan 52h), the
-// ready-made looks and the player's own three (52g). A look is only what it does to the parts, in the saved shape (src/hud_choices.ts): it
+// The box under the bar of the editor's page (hud_editor.ts): the themes, another drawing of the whole battle screen, and the colour themes, the
+// game's drawing in other colours (build-plan 52h), then the ready-made looks and the player's own three (52g). A look is only what it does to the parts, in the saved shape (src/hud_choices.ts): it
 // is not saved by its name. Its places hang on the points of the screen, so it fits every window. A click puts one on the photo; the battle
 // has it after Save.
 // - A ready-made one first puts every part back to the game's, so it always gives the same screen, and leaves the team colours as they are.
 // - One of the player's own is the whole screen as it was when he kept it, his team colours too. It is kept at once under a key of its own;
 //   Reset all never touches it. Overwrite and Remove ask once, in the place itself, as the battle tab editor's own presets do.
-// - A theme is the drawings, a look the places, sizes and colours: any look goes with any theme, and no look changes the theme.
+// - A theme is the drawings or the colours, a look the places and sizes: any look goes with any theme, and no look changes the theme. One theme
+//   is on at a time: one of either row takes the place of the other, and "The game's own" takes both off.
 import { element } from '../../dom';
 import { THEME_EFFECT } from '../../hud_designs';
-import { HUD_SIDES, HUD_THEME_NAMES, isOnPage, readHudChoices, sideColour, themeOf, writeHudChoices } from '../../hud_choices';
-import type { HudChoice, HudChoices, HudPartName, HudPoint, HudSavedName, HudSide, HudThemeName } from '../../hud_choices';
+import { HUD_COLOUR_NAMES, HUD_SIDES, HUD_THEME_NAMES, isOnPage, readHudChoices, sideColour, themeOf, writeHudChoices } from '../../hud_choices';
+import type { HudChoice, HudChoices, HudColourName, HudPartName, HudPoint, HudSavedName, HudSide, HudThemeName } from '../../hud_choices';
 import type { KaspBox } from '../core/box';
 import { hudButton } from './hud_editor_card';
-import { themeSample } from './hud_editor_drawings';
+import { colourSample, themeSample } from './hud_editor_drawings';
 import { HUD_GROUPS, HUD_ROWS, boxOf, placeOf, sameDraft, shapeOf, withTheme } from './hud_editor_sums';
 import type { HudDraft, HudGroupName } from './hud_editor_sums';
 import { texts } from './hud_editor_texts';
@@ -44,13 +45,6 @@ const overBars = (up: number): Part => put('effects', 'bottom', 0, -87 - up);
 const AT_BARS = look(...beside(0), overBars(0));
 const AT_FRAME = look(...beside(38), overBars(THEME_EFFECT.up));
 
-const [PINK, VIOLET, PALE, SOFT, NIGHT] = ['#ff4fd8', '#8a5cff', '#ffb8f1', '#cbb8ff', '#2b1052'];
-// (dark enough for the light signs also over snow, and what is still empty of a ring for its pink)
-const GLASS = `${NIGHT}b3`;
-const REST = `${NIGHT}d9`;
-const KEY = { key: PINK, letter: '#1a0b33' };
-const SCREEN_BUTTON = { text: PALE, icon: PALE, ground: GLASS };
-
 export const HUD_LOOKS = {
     // every part back to the game's: a theme alone, as it was drawn (Reset all takes the theme and the team colours off too)
     default: look(),
@@ -71,30 +65,6 @@ export const HUD_LOOKS = {
         put('reload', 'bottom', 0, -59, 130),
         put('health', 'bottom', 0, -72, 130),
         overBars(0),
-    ),
-    // The supplies' pictures keep their colours: they tell one from another in a fight. What warns the player does too: a harmful effect, the
-    // target warning, the self-destruct.
-    neon: look(
-        ...each(HUD_ROWS.supplies, { colours: { ...KEY, count: PALE, wait: SOFT, ground: GLASS } }),
-        ['grenade', { colours: { ...KEY, count: PALE, wait: SOFT, icon: PALE, ground: GLASS } }],
-        ['nuclear', { colours: { count: PALE, wait: SOFT, ring: PINK, icon: PALE, ground: GLASS } }],
-        ...each(['turret', 'hull'], { colours: { icon: PALE, ground: GLASS } }),
-        ['emoji', { colours: { ...KEY, wait: SOFT, icon: PALE, ground: GLASS } }],
-        ['overdrive', { colours: { ...KEY, ring: PINK, rest: REST, percent: PALE, ground: GLASS } }],
-        ...each(['scoreBlue', 'barBlue', 'barRed', 'scoreRed', 'chatBox', 'news'], { colours: { ground: GLASS } }),
-        ['clock', { colours: { text: PALE } }],
-        ['health', { colours: { fill: PINK, rest: NIGHT } }],
-        ['reload', { colours: { fill: VIOLET, rest: NIGHT } }],
-        ['effects', { colours: { ring: SOFT, ground: NIGHT } }],
-        ['log', { colours: { mark: PALE } }],
-        ['name', { colours: { text: PALE } }],
-        ['xpBar', { colours: { fill: PINK, rest: `${VIOLET}80` } }],
-        ['xpText', { colours: { text: PALE, next: SOFT, icon: PALE } }],
-        ...each(HUD_ROWS.screen, { colours: SCREEN_BUTTON }),
-        ['chat', { colours: { text: '#ffe3fa', system: PINK } }],
-        ['fund', { colours: { text: PALE, ground: GLASS } }],
-        ['magnum', { colours: { angle: PINK, power: SOFT, rest: REST, text: PALE } }],
-        ['lock', { colours: { target: PINK, ring: SOFT, rest: REST } }],
     ),
 } as const satisfies Readonly<Record<string, HudChoices>>;
 export type HudLookName = keyof typeof HUD_LOOKS;
@@ -125,7 +95,7 @@ function wearing(draft: HudDraft, look: HudChoices, kept: readonly HudSavedName[
     return besideBars({ ...draft, choices });
 }
 export const withLook = (draft: HudDraft, name: HudLookName): HudDraft => wearing(draft, HUD_LOOKS[name], ['teams', 'theme']);
-export const wearingTheme = (draft: HudDraft, theme: HudThemeName | null): HudDraft => besideBars(withTheme(draft, theme));
+export const wearingTheme = (draft: HudDraft, theme: HudThemeName | HudColourName | null): HudDraft => besideBars(withTheme(draft, theme));
 
 // ---- the box ----
 
@@ -171,7 +141,8 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
     const ready = element('div', 'kasp-hud-shelf');
     const own = element('div', 'kasp-hud-shelf');
     const themes = element('div', 'kasp-hud-shelf');
-    box.append(element('h4', '', texts().themes.title), themes, element('h4', '', texts().looks.ready), ready, element('h4', '', texts().looks.own), own, element('p', '', texts().looks.note));
+    const colours = element('div', 'kasp-hud-shelf');
+    box.append(element('h4', '', texts().themes.title), themes, element('h4', '', texts().themes.colours.title), colours, element('h4', '', texts().looks.ready), ready, element('h4', '', texts().looks.own), own, element('p', '', texts().looks.note));
 
     // By its name or its key: the button that puts a look on, with what the photo would then show, and the one that keeps the photo there.
     const worn = new Map<string, { readonly made: HTMLElement; readonly next: (from: HudDraft) => HudDraft }>();
@@ -192,6 +163,9 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
         const name = theme ?? 'game';
         return wearButton(`theme ${name}`, 'kasp-hud-theme', themeSample(theme), texts().themes.names[name], texts().themes.lines[name], (from) => wearingTheme(from, theme));
     }
+
+    const colourButton = (theme: HudColourName): HTMLButtonElement =>
+        wearButton(`theme ${theme}`, 'kasp-hud-theme', colourSample(theme), texts().themes.colours.names[theme], '', (from) => wearingTheme(from, theme));
 
     function ownPlace(key: string, words: string): HTMLElement {
         const made = element('div', 'kasp-hud-own');
@@ -244,6 +218,7 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
 
     function fill(): void {
         themes.replaceChildren(...[null, ...HUD_THEME_NAMES].map(themeButton));
+        colours.replaceChildren(...HUD_COLOUR_NAMES.map(colourButton));
         ready.replaceChildren(...HUD_LOOK_NAMES.map((name) => lookButton(name, HUD_LOOKS[name], texts().looks.names[name], texts().looks.lines[name], (from) => withLook(from, name))));
         own.replaceChildren(...HUD_OWN_LOOKS.map((key, i) => ownPlace(key, `${texts().looks.mine} ${i + 1}`)));
     }

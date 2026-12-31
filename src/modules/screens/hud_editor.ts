@@ -34,7 +34,7 @@ import { GAME_CLASS, dot } from '../../game_classes';
 import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, HUD_SWITCH, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
 import { CHAT_BUTTONS_MARK, HUD_ASIDE, HUD_CHAT_WIDE, HUD_LOWER, interfaceScale, interfaceSliders } from '../../hud_page';
-import { HUD_THEMES, themedChoices } from '../../hud_theme_choices';
+import { HUD_THEMES, colouredChoices, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
 import { HELD, SHOWS_SIDES, hudButton, hudCard, pickedWords } from './hud_editor_card';
@@ -196,7 +196,7 @@ startBox('hud-editor', (feature) => {
         page.scene.classList.toggle('kasp-hud-faint', tab !== 'all' && tab !== 'teams');
         const theme = themeOf(draft.choices);
         wearTheme(page.field, theme);
-        const choices = theme === null ? draft.choices : themedChoices(draft.choices, HUD_THEMES[theme]);
+        const choices = theme === null ? colouredChoices(draft.choices) : themedChoices(draft.choices, HUD_THEMES[theme]);
         for (const [name, made] of page.parts) {
             const { solid, off, signs, colours } = choices.get(name) ?? {};
             const on = stageOf(name);

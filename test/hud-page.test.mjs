@@ -358,6 +358,10 @@ test("the theme's sheet waits until the page is read, for where its files are is
             assert.ok(plain.textContent.includes('#ff4fd8') && !plain.textContent.includes('border-image'), state);
             assert.equal(globalThis.document.documentElement.about['data-kasp-hud-theme'], undefined, state);
         }
+        // a colour theme: its colours over his own, no frame and no mark
+        const [neon] = await started('{"v":1,"parts":{"name":{"colours":{"text":"#123456"}},"theme":{"designs":{"screen":"neon"}}}}', () => true, { base: BASE, state });
+        assert.ok(neon.textContent.includes('#ffb8f1') && !/#123456|border-image/.test(neon.textContent), state);
+        assert.equal(globalThis.document.documentElement.about['data-kasp-hud-theme'], undefined, state);
         assert.deepEqual(await started('{"v":1,"parts":{"theme":{"designs":{"screen":"ice"}}}}', (key) => key !== 'kasp_hudedit', { state }), [], state);
     }
 });
