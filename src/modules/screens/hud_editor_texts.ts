@@ -42,8 +42,8 @@ const EN = {
     // the themes, another drawing of the whole battle screen, first in the box of the looks
     themes: {
         title: 'Theme',
-        names: { game: "The game's own", demonic: 'Demonic', ice: 'Ice', retrofuture: 'Retrofuture', xt: 'XT', dark: 'Dark', steampunk: 'Steampunk', gt: 'GT' } satisfies Readonly<Record<HudThemeName | 'game', string>>,
-        lines: { game: 'Every part as the game draws it.', demonic: 'Iron, bone and fire.', ice: 'Steel, snow and ice.', retrofuture: 'Red paint, chrome and jet engines.', xt: 'Green armour, gold and steel.', dark: 'Black steel, silver and red lamps.', steampunk: 'Brass, copper, cog wheels and steam.', gt: 'Lime paint, racing tyres and exhausts.' } satisfies Readonly<Record<HudThemeName | 'game', string>>,
+        names: { game: "The game's own", demonic: 'Demonic', ice: 'Ice', retrofuture: 'Retrofuture', xt: 'XT', dark: 'Dark', steampunk: 'Steampunk', gt: 'GT', vt: 'VT' } satisfies Readonly<Record<HudThemeName | 'game', string>>,
+        lines: { game: 'Every part as the game draws it.', demonic: 'Iron, bone and fire.', ice: 'Steel, snow and ice.', retrofuture: 'Red paint, chrome and jet engines.', xt: 'Green armour, gold and steel.', dark: 'Black steel, silver and red lamps.', steampunk: 'Brass, copper, cog wheels and steam.', gt: 'Lime paint, racing tyres and exhausts.', vt: 'Old green armour, canvas and battle scars.' } satisfies Readonly<Record<HudThemeName | 'game', string>>,
         // on the card of a part
         card: "The theme has its own colours and designs. Yours are kept: they come back when you pick the game's own theme.",
     },
@@ -282,8 +282,8 @@ const RU: typeof EN = {
 
     themes: {
         title: 'Тема',
-        names: { game: 'Как в игре', demonic: 'Демоническая', ice: 'Ледяная', retrofuture: 'RetroFuture', xt: 'XT', dark: 'Dark', steampunk: 'Steampunk', gt: 'GT' },
-        lines: { game: 'Всё выглядит так, как рисует сама игра.', demonic: 'Железо, кости и огонь.', ice: 'Сталь, снег и лёд.', retrofuture: 'Красная краска, хром и реактивные двигатели.', xt: 'Зелёная броня, золото и сталь.', dark: 'Чёрная сталь, серебро и красные огни.', steampunk: 'Латунь, медь, шестерёнки и пар.', gt: 'Салатовая краска, гоночные шины и выхлоп.' },
+        names: { game: 'Как в игре', demonic: 'Демоническая', ice: 'Ледяная', retrofuture: 'RetroFuture', xt: 'XT', dark: 'Dark', steampunk: 'Steampunk', gt: 'GT', vt: 'VT' },
+        lines: { game: 'Всё выглядит так, как рисует сама игра.', demonic: 'Железо, кости и огонь.', ice: 'Сталь, снег и лёд.', retrofuture: 'Красная краска, хром и реактивные двигатели.', xt: 'Зелёная броня, золото и сталь.', dark: 'Чёрная сталь, серебро и красные огни.', steampunk: 'Латунь, медь, шестерёнки и пар.', gt: 'Салатовая краска, гоночные шины и выхлоп.', vt: 'Старая броня, брезент и следы боёв.' },
         card: 'У темы свои цвета и дизайн. Ваши никуда не денутся: они вернутся, если выбрать тему «Как в игре».',
     },
     looks: {

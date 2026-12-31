@@ -113,7 +113,8 @@
         "hud_editor/xt/*",
         "hud_editor/dark/*",
         "hud_editor/steampunk/*",
-        "hud_editor/gt/*"
+        "hud_editor/gt/*",
+        "hud_editor/vt/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"

@@ -172,6 +172,18 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         neutral: '#e6ebe4',
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
     },
+    // a veteran's tank: olive paint chipped to the steel, tracks, canvas on leather straps, stencilled numbers. (Its keys are a soldier's steel tags, dark
+    // with a white letter. The two bars keep the game's own meaning, blue and yellow.)
+    vt: {
+        looks: looksOf({
+            text: '#eeeadb', accent: '#b9c877', letter: '#f2efe2', key: '#12130e', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#f0b43a', rest: '#2a2413e6', health: '#22b8ff', reload: '#ffb82e', empty: '#0c0d09', gauge: '#0a0b0799', lock: '#ff9a2e', angle: '#ffb82e',
+            device: '#e8e5d8', mark: '#e8e5d8', xp: '#93a24a', xpEmpty: '#0c0d09', next: '#9a9a88', fund: '#eeeadb',
+        }),
+        rims: [[2.6, '#0a0b07'], [2, '#b9b6aa'], [1.1, '#20221a']],
+        neutral: '#e8e5d8',
+        next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
+    },
 };
 
 export interface HudThemeOn extends HudThemeStyle {
