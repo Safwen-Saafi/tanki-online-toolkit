@@ -160,6 +160,18 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         neutral: '#ece2ca',
         next: { all: 39, but: { 1: 33, ':': 17, '.': 17, ',': 17, '-': 33, I: 24, M: 40, W: 40 } },
     },
+    // a race car: lime paint with white stripes, fat tyres on orange rims, chrome exhausts. (Its keys are a dashboard's black switches, so the letter
+    // on them is white. The two bars keep the game's own meaning, blue and yellow.)
+    gt: {
+        looks: looksOf({
+            text: '#f4f7f2', accent: '#9be22d', letter: '#ffffff', key: '#0e110e', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#93e51f', rest: '#16240ae6', health: '#22b8ff', reload: '#ffb82e', empty: '#0b0d0b', gauge: '#080a0899', lock: '#ff9a2e', angle: '#ffb82e',
+            device: '#e6ebe4', mark: '#e6ebe4', xp: '#8fd422', xpEmpty: '#0b0d0b', next: '#98a08f', fund: '#f4f7f2',
+        }),
+        rims: [[2.6, '#080a08'], [2, '#c9ced3'], [1.1, '#1a1d1a']],
+        neutral: '#e6ebe4',
+        next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
+    },
 };
 
 export interface HudThemeOn extends HudThemeStyle {
