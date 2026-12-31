@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "language": "EN",
-  "generatedAt": "2026-12-28T14:42:25Z",
+  "generatedAt": "2026-12-31T13:21:26Z",
   "items": {
     "firebird": {
       "Adrenaline": {
@@ -3982,9 +3982,9 @@
       "Phoenix": {
         "name": "Phoenix",
         "advantages": [
-          "Freeze speed: -50%",
-          "Heating speed: -50%",
-          "Immunity from jammer, emp, stun, ap"
+          "{freeze|Freezing} speed: -50%",
+          "{burning|Heating} speed: -50%",
+          "Immunity from {jammer|Jammer}, {emp|Electromagnetic Pulse}, {stun|Stun}, and {armor_piercing|Armor-Piercing}"
         ],
         "disadvantages": [
           "Overdrive does not charge passively"
@@ -3994,12 +3994,12 @@
       "Special Protection": {
         "name": "Special Protection",
         "advantages": [
-          "Immunity from jammer",
-          "Immunity from emp",
-          "Immunity from stun",
-          "Immunity from ap",
-          "Immunity from burning",
-          "Immunity from freezing"
+          "Immunity from {jammer|Jammer}",
+          "Immunity from {emp|Electromagnetic Pulse}",
+          "Immunity from {stun|Stun}",
+          "Immunity from {armor_piercing|Armor-Piercing}",
+          "Immunity from {burning|Burning}",
+          "Immunity from {freeze|Freezing}"
         ],
         "disadvantages": [],
         "rarity": "exotic"
