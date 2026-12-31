@@ -308,6 +308,40 @@
     --kasp-ht-warning: 73.5;
 }
 
+[data-hud-theme="kitty"] {
+    --kasp-ht-radar: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/radar.png");
+    --kasp-ht-mark: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/mark.png");
+    --kasp-ht-drive: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/drive.png");
+    --kasp-ht-key: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/key.png");
+    --kasp-ht-key-wide: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/key-wide.png");
+    --kasp-ht-buttons: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/buttons.png");
+    --kasp-ht-ground: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/ground.png");
+    --kasp-ht-emoji: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/emoji.png");
+    --kasp-ht-score-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/score-box.png");
+    --kasp-ht-score-bar: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/score-bar.png");
+    --kasp-ht-score-teeth: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/score-teeth.png");
+    --kasp-ht-clock: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/clock.png");
+    --kasp-ht-jaw: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/jaw.png");
+    --kasp-ht-effect: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/effect.png");
+    --kasp-ht-alert: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/alert.png");
+    --kasp-ht-teeth: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/teeth.png");
+    --kasp-ht-lock-striker: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/lock-striker.png");
+    --kasp-ht-lock-gauss: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/lock-gauss.png");
+    --kasp-ht-lock-terminator: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/lock-terminator.png");
+    --kasp-ht-fund: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/fund.png");
+    --kasp-ht-points: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/points.png");
+    --kasp-ht-rank: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/rank.png");
+    --kasp-ht-xp: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/xp.png");
+    --kasp-ht-top-button: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/top-button.png");
+    --kasp-ht-chat-box: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/chat-box.png");
+    --kasp-ht-chat-box-wide: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/chat-box-wide.png");
+    --kasp-ht-news: url("chrome-extension://__MSG_@@extension_id__/hud_editor/kitty/news.png");
+    --kasp-ht-inner: #2b0f1d;
+    --kasp-ht-middle: #fffaf3;
+    --kasp-ht-outer: #2b0f1d;
+    --kasp-ht-warning: 73.2;
+}
+
 [data-hud-theme] {
     .kasp-hud-radar {
         border-radius: 0;

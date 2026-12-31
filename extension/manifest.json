@@ -115,7 +115,8 @@
         "hud_editor/steampunk/*",
         "hud_editor/gt/*",
         "hud_editor/vt/*",
-        "hud_editor/legacy/*"
+        "hud_editor/legacy/*",
+        "hud_editor/kitty/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"

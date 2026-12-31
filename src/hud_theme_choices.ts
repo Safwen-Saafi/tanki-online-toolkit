@@ -207,6 +207,19 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         warning: 73.5,
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
     },
+    // our own kitten Mochi, flat and simple: one dark line round plain colours, a caramel ear, paws, golden bells, soft pink. (Its keys are white with
+    // a dark letter. The two bars keep the game's own meaning, blue and yellow, and the scores have white frames.)
+    kitty: {
+        looks: looksOf({
+            text: '#fff3f8', accent: '#ffa9cb', letter: '#7a1742', key: '#fffaf3', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#ff6fa6', rest: '#2b0f1de6', health: '#22b8ff', reload: '#ffb82e', empty: '#3a1528', gauge: '#2b0f1d99', lock: '#ff9a2e', angle: '#ffb82e',
+            device: '#ffffff', mark: '#ffe6f0', xp: '#ff6fa6', xpEmpty: '#3a1528', next: '#e3a8c0', fund: '#fff3f8',
+        }),
+        rims: [[2.6, '#2b0f1d'], [2, '#fffaf3'], [0.6, '#2b0f1d']],
+        neutral: '#ffffff',
+        warning: 73.2,
+        next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
+    },
 };
 
 export interface HudThemeOn extends HudThemeStyle {
