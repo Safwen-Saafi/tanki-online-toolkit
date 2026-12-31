@@ -1,6 +1,6 @@
 // The garage's floor in a battle (src/modules/garage/showroom.ts, battle performance 2026-12-26): a hidden canvas keeps all its video
 // memory, so while a battle hides the floor its canvas is one pixel, and it is drawn again at the screen's size in the very frame the
-// garage opens over the battle or the battle ends. The two files are bundled here with esbuild (nothing written) and run on a small
+// garage opens over the battle or the battle ends. And where its camera stands as the garage opens (2026-12-31). The two files are bundled here with esbuild (nothing written) and run on a small
 // stand-in page. How the floor looks, and the memory itself, are checked by hand.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,9 +22,10 @@ const bundle = build({
 let opened = 0;
 
 // The page with the showroom on. on: the screens' class names on the page now; frame(): one frame of the page; load(): the floor's
-// picture comes in; drawn: the canvas size of each drawing.
+// picture comes in; drawn: the canvas size of each drawing; mouse(): a mouse event of the window at a place.
 async function openGarage(t) {
     const drawn = [];
+    const heard = new Map();
     const on = new Set();
     const attributes = new Map([['data-kasp-showroom-picture', PICTURE], ['data-kasp-showroom-floor', '']]);
     const box = { classList: { contains: () => false }, style: {}, children: [], parentElement: null, isConnected: true, getElementsByClassName: () => [], querySelector: () => null };
@@ -54,8 +55,8 @@ async function openGarage(t) {
         innerWidth: 1920,
         innerHeight: 1080,
         requestAnimationFrame: (action) => queue.push(action),
-        addEventListener() {},
-        removeEventListener() {},
+        addEventListener: (type, action) => void heard.set(type, (heard.get(type) ?? new Set()).add(action)),
+        removeEventListener: (type, action) => void heard.get(type)?.delete(action),
         Image: class {
             constructor() {
                 picture = this;
@@ -71,6 +72,9 @@ async function openGarage(t) {
         drawn,
         on,
         load: () => picture.onload(),
+        mouse(type, clientX, clientY) {
+            for (const action of [...(heard.get(type) ?? [])]) action({ type, clientX, clientY });
+        },
         frame() {
             const now = queue;
             queue = [];
@@ -131,4 +135,42 @@ test('the floor asks for no depth buffer, and draws without one', async (t) => {
     const source = fs.readFileSync(path.join(ROOT, 'src/modules/garage/showroom.ts'), 'utf8');
     assert.match(source, /gl\.disable\(gl\.DEPTH_TEST\)/);
     assert.doesNotMatch(source, /gl\.enable\(gl\.DEPTH_TEST\)/);
+});
+
+// the camera's turn for a mouse at this place, in the main pose, once it has got there (showroom.ts's numbers)
+const turnAt = (clientX) => (53.4 * Math.PI) / 180 + Math.atan2(((clientX / 1920 - 0.5) * 4) / 0.007079, 1307);
+const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a}, not ${b}`);
+
+test('the garage opens with the camera at the mouse, and a move to the left never turns it right first', async (t) => {
+    const page = await openGarage(t);
+    page.mouse('mousemove', 1416, 628);
+    page.on.add(GARAGE);
+    page.frame();
+    let turn = window.__kaspShowroom.camera(0, false).angle;
+    near(turn, turnAt(1416), 'the first picture');
+    for (let x = 1400; x >= 360; x -= 20) {
+        page.mouse('mousemove', x, 628);
+        const next = window.__kaspShowroom.camera(0, false).angle;
+        assert.ok(next < turn, `the camera turned right with the mouse going left, at ${x}`);
+        turn = next;
+    }
+    for (let i = 0; i < 1000; i++) turn = window.__kaspShowroom.camera(0, false).angle;
+    near(turn, turnAt(360), 'the mouse at rest: the camera stays at it');
+});
+
+test('in a battle the aiming is not heard, and the click that opens the garage over it is', async (t) => {
+    const page = await openGarage(t);
+    page.mouse('mousemove', 1416, 628);
+    page.on.add(BATTLE);
+    page.frame();
+    page.mouse('mousemove', 200, 200);
+    page.mouse('pointerdown', 700, 500);
+    page.mouse('mousemove', 300, 300);
+    page.on.add(GARAGE);
+    page.frame();
+    near(window.__kaspShowroom.camera(0, false).angle, turnAt(700), 'at the click');
+    page.mouse('mousemove', 360, 500);
+    let turn = 0;
+    for (let i = 0; i < 1000; i++) turn = window.__kaspShowroom.camera(0, false).angle;
+    near(turn, turnAt(360), 'the moves are heard again with the garage open');
 });

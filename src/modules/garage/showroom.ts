@@ -19,9 +19,10 @@
 // On the Paints tab (25d1) the tank moves further left, and a drag turns the whole view round it, all the way round, and up over it
 // to straight above or down to near the floor, and the mouse wheel moves it nearer or further, never through the room's walls (the
 // floor's camera follows); a 360 icon under the tank and a round button that turns the view back show there (styles/showroom_paints.css).
-// Nothing watches the page: no observer, no interval. Work happens only inside the frames the game draws for a 3D tank; the mouse
-// listener and Paints' pointer listeners take themselves away on the first mouse move after the garage stopped drawing, and come
-// back with the garage.
+// Nothing watches the page: no observer, no interval. Work happens only inside the frames the game draws for a 3D tank; Paints'
+// pointer listeners take themselves away on the first mouse move after the garage stopped drawing, and come back with the garage.
+// One small listener keeps the mouse's place on every screen (in a battle only its clicks), so the garage opens with the camera
+// already at the mouse's side.
 // It runs in a feature box (core/box.ts, build-plan 34f4): the game's calls go through it, camera and drone as hooks that answer null
 // (the game's own camera and drone) when ours throws or the box is off, and so do its listeners. Switched off, the floor goes, the
 // calm copy and the garage's mark come off and Paints ends, so the game's own background, camera and drone show.
@@ -604,23 +605,29 @@ startBox('showroom', (feature) => {
     const mouse = { x: 0, y: 0 };
     const eased = { x: 0, y: 0 };
     let listening = false;
-    let lastFrame = 0;
+    let lastFrame = -Infinity;
 
     function onMove(event: MouseEvent): void {
-        if (performance.now() - lastFrame > IDLE_MS) {
-            stopListening();
-            return;
-        }
+        if (listening && performance.now() - lastFrame > IDLE_MS) stopListening();
         mouse.x = event.clientX / innerWidth - 0.5;
         mouse.y = -(event.clientY / innerHeight - 0.5);
     }
 
-    // The mouse listener and Paints' pointer listeners (25d1) come with the garage's frames and go on the first mouse move after
-    // they stopped; Paints ends with them. Each is the box's, kept here by its remover.
+    // The mouse's place is known before the garage opens (owner 2026-12-31): heard only from the garage's first frame on, it counted as
+    // the middle of the screen until the first move, and that move sent the camera running to the mouse's side and back. In a battle
+    // only the clicks are heard (the one that opens the garage from there is enough), not the aiming.
+    let stopMouse = (): void => {};
+    function hearMouse(type: 'mousemove' | 'pointerdown'): void {
+        stopMouse();
+        stopMouse = feature.listen<MouseEvent>(window, type, onMove, { capture: true, passive: true });
+    }
+    hearMouse('mousemove');
+
+    // Paints' pointer listeners (25d1) come with the garage's frames and go on the first mouse move after they stopped (or as a battle
+    // hides the floor); Paints ends with them. Each is the box's, kept here by its remover.
     let removers: Array<() => void> = [];
     function startListening(): void {
         removers = [
-            feature.listen<MouseEvent>(window, 'mousemove', onMove, true),
             feature.listen<PointerEvent>(document, 'pointerdown', onPointerDown, true),
             feature.listen<PointerEvent>(window, 'pointermove', onPointerMove, true),
             feature.listen(window, 'pointerup', endDrag, true),
@@ -657,6 +664,8 @@ startBox('showroom', (feature) => {
         'floor-hidden',
         feature.guard((away: boolean) => {
             floorAway = away;
+            if (away && listening) stopListening();
+            hearMouse(away ? 'pointerdown' : 'mousemove');
             floor?.draw(true, false);
         }),
     );
@@ -1207,6 +1216,9 @@ startBox('showroom', (feature) => {
             viewTilt.shown = 0;
             viewZoom.goal = 1;
             viewZoom.shown = 1;
+            // at the mouse's side at once, as the lobby's camera does (lobby.ts, writeLook)
+            eased.x = mouse.x;
+            eased.y = mouse.y;
             droneSits = droneShown ? dronePose : null;
             droneIn = droneShown ? 1 : 0;
             droneComing = droneShown;
