@@ -124,6 +124,18 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         neutral: '#f2e6c9',
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
     },
+    // olive green armour, gold and steel. (A side's colour, blue or red, stands on dark or neutral ground only. The two bars keep the game's own
+    // meaning, blue and yellow.)
+    xt: {
+        looks: looksOf({
+            text: '#f6f1dd', accent: '#ffc747', letter: '#241603', key: '#e2aa45', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#ffb82e', rest: '#33310fe6', health: '#22b8ff', reload: '#ffb82e', empty: '#0c0f0a', gauge: '#080a0599', lock: '#ffb82e', angle: '#ffb82e',
+            device: '#f6f1dd', mark: '#ffd670', xp: '#f5b03a', xpEmpty: '#0c0f0a', next: '#b9b08c', fund: '#ffc747',
+        }),
+        rims: [[2.6, '#0a0c06'], [2, '#e2aa45'], [1.1, '#1c2210']],
+        neutral: '#ece6cc',
+        next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
+    },
 };
 
 export interface HudThemeOn extends HudThemeStyle {
