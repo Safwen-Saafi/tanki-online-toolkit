@@ -28,13 +28,28 @@
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
-import { allOf, asPattern, exactlyOne, findShape } from './patch_search';
+import { allOf, asPattern, exactlyOne, findShape, forgetShapes } from './patch_search';
 import { GAME_CLASS, dot } from './game_classes';
 import { colouredKeys } from './container_kinds';
 import { hidesAddress, inClan, keep as keepPrivate, sendTo, listFor, onChange as onPrivateChange, setListMaker, setView, talksByLast, viewOf, type ChatFields } from './private_chat';
 import { aimColour, aimFlashPicture, aimMarkId, aimMarkPicture, DAMAGE_HEATS, damageHeatId } from './aim_marks';
 import { damageTotal, type DamageNames } from './damage_total';
 import { panelPicture } from './panel_picture';
+import { findHudLooks } from './hud_buttons';
+import { HUD_KEY, HUD_PART_NAMES, HUD_SWITCH, isOnPage, readHudChoices } from './hud_choices';
+import { findHudImage, hudPictures, patchHudEmojiPictures, patchHudOverdriveGround, patchHudRowPictures, patchHudScoreGrounds } from './hud_pictures';
+import { patchHudLog, patchHudLogMarks, patchHudLogRows, patchHudLogSolid } from './hud_log';
+import { patchHudLock, patchHudLockMarks, patchHudLockRing, patchHudMagnum, patchHudMagnumColours, patchHudMagnumDesign } from './hud_aim';
+import { hudBeat, patchHudAlert, patchHudAlertBeat, patchHudAlertPictures, patchHudDestroy, patchHudDestroyPictures } from './hud_alarms';
+import { patchHudChat, patchHudChatColours, patchHudChatSolid, patchHudFund, patchHudFundGround } from './hud_moments';
+import { changesParts, findHudNames, findHudPoint, HUD_SUPPLIES, hudParts, patchHudEmoji, patchHudNuclear, patchHudOverdrive, patchHudRadar, patchHudSupplies } from './hud_parts';
+import { patchHudScore } from './hud_score';
+import { patchHudEffectRings, patchHudEffects, patchHudEffectsGround, patchHudHealth, patchHudHealthColours, patchHudReload, patchHudReloadColours } from './hud_tank';
+import { patchHudTeamPictures, patchHudTeams } from './hud_teams';
+import { findFontTexture, patchThemeFont, patchThemeRunes } from './hud_runes';
+import { radarUnderRank, savedSliders } from './hud_page';
+import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeNumbers, patchThemeOverdrive, patchThemePoints, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
+import { colouredChoices, hudThemeOn, themedChoices } from './hud_theme_choices';
 import { patchClanReturn } from './clan_return';
 import { patchMissionsClick, patchMissionsSections } from './missions_screen';
 import { patchPlayWheel } from './play_wheel';
@@ -4278,6 +4293,95 @@ import { patchShopPage } from './shop_screen';
             if (isOn('kasp_aimflash')) addGroup('aim-flash', patchAimFlash(code), ['aim-mark']);
         }
         if (isOn('kasp_dmgtotal')) addGroup('damage-total', patchDamageTotal(code));
+        // the battle screen's parts at the player's places (build-plan 52a): read once, here, and only a part he changed gets an edit
+        // (those that are page elements need none: hud_page.ts)
+        const hudSaved = readHudChoices(isOn(HUD_SWITCH) ? choice(HUD_KEY) : null);
+        // the full theme he picked brings its own colours and pictures (hud_theme.ts)
+        const hudThemed = hudThemeOn(document.documentElement, hudSaved);
+        const hudChoices = hudThemed === null ? colouredChoices(hudSaved) : radarUnderRank(themedChoices(hudSaved, hudThemed), savedSliders());
+        const hudWarn = (line: string): void => warn(`${LOG} ${line}`);
+        const hudThemeParts = hudThemed === null ? [] : HUD_THEME_PARTS;
+        const hudChanged = new Set(HUD_PART_NAMES.filter((name) => !isOnPage(name) && (hudThemeParts.includes(name) || changesParts(name, hudChoices.get(name) ?? {}))));
+        const hudNames = hudChanged.size === 0 ? null : findHudNames(code, hudWarn);
+        const hasGauges = addGroup('hud-magnum-design', patchHudMagnumDesign(code, hudChoices, hudWarn));
+        if (hudNames !== null) {
+            if (hudChanged.has('radar')) addGroup('hud-radar', patchHudRadar(code, hudWarn));
+            const row = HUD_SUPPLIES.some((name) => hudChanged.has(name)) ? patchHudSupplies(code, hudWarn) : null;
+            addGroup('hud-supplies', row);
+            // the nuclear charge is two parts in the game, its button and the ring round it: with one not found, both stay the game's
+            const ring = row !== null && hudChanged.has('nuclear') ? patchHudNuclear(code, hudWarn) : null;
+            addGroup('hud-nuclear', ring, ['hud-supplies']);
+            const kept = new Map(hudChoices);
+            if (ring === null) kept.delete('nuclear');
+            // (a design of Magnum's two that did not go in: they are where the game has them)
+            const { designs, ...magnum } = hudChoices.get('magnum') ?? {};
+            if (designs !== undefined && !hasGauges) kept.set('magnum', magnum);
+            window.__kaspHud = hudParts({ ...hudNames, point: findHudPoint(code, kept, hudWarn) }, kept, hudWarn, findHudLooks(code, kept, hudWarn), (name, pictures, stays) => window.__kaspHudTheme?.dress(name, pictures, stays));
+            if (hudChanged.has('emoji')) addGroup('hud-emoji', patchHudEmoji(code, hudWarn));
+            if (hudChanged.has('overdrive')) addGroup('hud-overdrive', patchHudOverdrive(code, hudWarn));
+            if (hudChanged.has('health')) addGroup('hud-health', patchHudHealth(code, hudWarn));
+            if (hudChanged.has('reload')) addGroup('hud-reload', patchHudReload(code, hudWarn));
+            if (hudChanged.has('effects')) addGroup('hud-effects', patchHudEffects(code, hudChoices.get('effects'), hudWarn));
+            addGroup('hud-score', patchHudScore(code, hudChanged, hudWarn));
+            const log = hudChoices.get('log');
+            if (addGroup('hud-log', patchHudLog(code, log, hudWarn))) addGroup('hud-log-rows', patchHudLogRows(code, log, hudWarn), ['hud-log']);
+            addGroup('hud-chat', patchHudChat(code, hudChoices.get('chat'), hudNames, hudWarn));
+            if (hudChanged.has('fund')) addGroup('hud-fund', patchHudFund(code, hudChoices.get('fund'), hudWarn));
+            if (hudChanged.has('lock')) addGroup('hud-lock', patchHudLock(code, hudChoices.get('lock'), hudWarn));
+            if (hudChanged.has('magnum')) addGroup('hud-magnum', patchHudMagnum(code, hudChoices.get('magnum'), hudWarn), hasGauges ? ['hud-magnum-design'] : undefined);
+        }
+        addGroup('hud-log-solid', patchHudLogSolid(code, hudChoices.get('log'), hudWarn));
+        addGroup('hud-chat-solid', patchHudChatSolid(code, hudChoices.get('chat'), hudWarn));
+        addGroup('hud-chat-colours', patchHudChatColours(code, hudChoices.get('chat'), hudWarn));
+        addGroup('hud-fund-ground', patchHudFundGround(code, hudChoices.get('fund'), hudWarn));
+        addGroup('hud-lock-ring', patchHudLockRing(code, hudChoices.get('lock'), hudWarn));
+        addGroup('hud-magnum-colours', patchHudMagnumColours(code, hudChoices.get('magnum'), hudWarn));
+        addGroup('hud-destroy', patchHudDestroy(code, hudChoices.get('destroy'), hudWarn));
+        addGroup('hud-alert', patchHudAlert(code, hudChoices.get('alert'), hudWarn));
+        // their pictures in the player's colours, or a theme's: nothing is searched or edited when he recoloured none and there is no theme
+        const isThemed = hudThemed !== null;
+        const hudPainted = [
+            ['hud-pictures', patchHudRowPictures(code, hudChoices, hudWarn)],
+            ['hud-emoji-pictures', patchHudEmojiPictures(code, hudChoices, hudWarn)],
+            ['hud-overdrive-ground', patchHudOverdriveGround(code, hudChoices, hudWarn)],
+            ['hud-score-grounds', patchHudScoreGrounds(code, hudChoices, hudWarn)],
+            ['hud-effects-ground', patchHudEffectsGround(code, hudChoices, hudWarn, isThemed)],
+            ['hud-log-marks', patchHudLogMarks(code, hudChoices, hudWarn)],
+            ['hud-lock-marks', patchHudLockMarks(code, hudChoices, hudWarn, isThemed)],
+            ['hud-destroy-pictures', patchHudDestroyPictures(code, hudChoices, hudWarn, isThemed)],
+            ['hud-alert-pictures', patchHudAlertPictures(code, hudChoices, hudWarn, isThemed)],
+            ['hud-team-pictures', patchHudTeamPictures(code, hudChoices, hudWarn, isThemed)],
+        ] as const;
+        const hudImage = isThemed || hudPainted.some(([, edits]) => edits !== null) ? findHudImage(code, hudWarn) : null;
+        if (hudImage !== null) {
+            if (hudThemed !== null) window.__kaspHudTheme = hudTheme(hudImage, hudThemed, hudChoices, hudNames === null ? null : findHudHooks(code, hudNames, hudWarn), hudWarn, findFontTexture(code));
+            window.__kaspHudPictures = hudPictures(hudImage, hudChoices, hudWarn, window.__kaspHudTheme?.paints);
+            for (const [name, edits] of hudPainted) addGroup(name, edits);
+        }
+        if (hudImage !== null && isThemed) {
+            const hudThemeEdits = [
+                ['hud-theme-radar', patchThemeRadar(code, hudWarn)],
+                ['hud-theme-overdrive', patchThemeOverdrive(code, hudWarn)],
+                ['hud-theme-row', patchThemeRow(code, hudWarn)],
+                ['hud-theme-score', patchThemeScore(code, hudWarn)],
+                ['hud-theme-effects', patchHudEffectRings(code, hudWarn)],
+                ['hud-theme-points', patchThemePoints(code, hudWarn)],
+                ['hud-theme-numbers', patchThemeNumbers(code, hudWarn)],
+                ['hud-theme-markers', patchThemeMarkers(code, hudWarn)],
+                ['hud-theme-maker', patchThemeMaker(code, hudWarn)],
+                ['hud-theme-font', patchThemeFont(code, hudWarn)],
+                ['hud-theme-runes', patchThemeRunes(code, hudWarn)],
+                ['hud-alert-beat', patchHudAlertBeat(code, hudWarn)],
+            ] as const;
+            // (the beat turns between the warning's two pictures, so it goes in only with ours)
+            for (const [name, edits] of hudThemeEdits) addGroup(name, edits, name === 'hud-alert-beat' ? ['hud-alert-pictures'] : undefined);
+            window.__kaspHudBeat = hudBeat(hudWarn);
+        }
+        addGroup('hud-teams', patchHudTeams(code, hudChoices, hudWarn));
+        const healthColours = hudChoices.get('health')?.colours;
+        if (healthColours !== undefined) addGroup('hud-health-colour', patchHudHealthColours(code, healthColours, hudWarn));
+        const reloadColours = hudChoices.get('reload')?.colours;
+        if (reloadColours !== undefined) addGroup('hud-reload-colour', patchHudReloadColours(code, reloadColours, hudWarn));
         if (theme !== null) {
             const coloured = patchColours(code, theme);
             if (coloured.count > 0) addGroup(`game-colour (${coloured.count} colours, ${coloured.kept} kept styles)`, coloured.edits);
@@ -4331,8 +4435,9 @@ import { patchShopPage } from './shop_screen';
             try {
                 patched = patchBundle(original);
             } finally {
-                // the border list holds the game's whole file: let it go, also when a patch threw
+                // the border list and what the searches found hold the game's whole file: let both go, also when a patch threw
                 borders = null;
+                forgetShapes();
             }
             const took = Math.round(performance.now() - started);
             injectorRecord.hooks = patched.hooked;

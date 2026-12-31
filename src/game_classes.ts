@@ -18,6 +18,8 @@ export const GAME_CLASS = {
     searchBox: 'MatchmakingWaitComponentStyle-container',
     searchModeLabel: 'MatchmakingWaitComponentStyle-battleModeLabel',
     lobbyLoader: 'LobbyLoaderComponentStyle-container',
+    // the answer box on the right: an invite, a friend who joins
+    answerBox: 'NotificationViewStyle-commonBlockNotification',
     // the player's progress block on the main screen
     progress: 'UserInfoContainerStyle-containerProgressMainScreen',
     // a menu item, in the garage's category bar and in an item's tab menu alike
@@ -50,12 +52,29 @@ export const GAME_CLASS = {
 
     // ---- the battle ----
     battleCanvas: 'BattleComponentStyle-canvasContainer',
+    // the box round all the battle screen's page elements
+    battleHud: 'BattleHudComponentStyle-hudContainer',
     battleChat: 'BattleChatComponentStyle-container',
     // the start of the battle chat box's names (its input and the box round it)
     battleChatInput: 'BattleChatComponentStyle-input',
     battleChatInputBox: 'BattleChatComponentStyle-inputContainer',
+    // the place of that box on the battle screen, there also while nobody types
+    battleChatPlace: 'BattleChatComponentStyle-rootDesktop',
+    // the box of the battle messages, as big as the window, and one of them
+    battleNews: 'BattleMessagesComponentStyle-container',
+    battleNewsLine: 'BattleMessagesComponentStyle-message',
     // a player's name and rank (the kill line's own player)
     playerNameRank: 'UserInfoContainerStyle-userNameRank',
+    // ... his rank's picture, and under his name the XP numbers with their sign (the lobby's top bar has the same ones)
+    rankIcon: 'UserInfoContainerStyle-titleRankIcon',
+    xpText: 'UserInfoContainerStyle-containerParameterProgress',
+    xpIcon: 'UserInfoContainerStyle-xpIcon',
+    xpValue: 'UserInfoContainerStyle-progressValue',
+    // the three buttons in the battle's top right corner, and the box of FPS and ping under them
+    fullScreenButton: 'BattleHudComponentStyle-fullScreenButton',
+    pauseButton: 'BattleHudComponentStyle-pauseButton',
+    tabButton: 'BattleHudComponentStyle-tabButton',
+    fpsBox: 'BattleHudFpsComponentStyle-container',
 
     // ---- the garage ----
     garage: 'GarageCommonStyle-garageContainer',

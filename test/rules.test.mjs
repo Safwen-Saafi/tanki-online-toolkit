@@ -167,9 +167,9 @@ const injectorImports = () =>
 
 test('every source file is imported by exactly one entry (core/box.ts by both)', () => {
     const imported = [...Object.keys(ENTRIES).flatMap(importsOf), ...injectorImports()];
-    // game_classes.ts (build-plan 34i), aim_marks.ts (39), container_kinds.ts (47b) and dom.ts are plain data and helpers, imported by
-    // name wherever they are used, so no entry starts them
-    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_sky_pictures.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'aim_marks.ts', 'damage_total.ts', 'panel_picture.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'dom.ts', 'containers_3d_show.ts', 'containers_3d_release.ts', 'containers_3d_spot.ts', 'containers_3d_pace.ts', ...Object.keys(ENTRIES)]);
+    // game_classes.ts (build-plan 34i), aim_marks.ts (39), container_kinds.ts (47b), hud_page.ts (52e), hud_designs.ts (52f), hud_theme_paint.ts and hud_colour_themes.ts (52h) and dom.ts are plain data and
+    // helpers, imported by name wherever they are used, so no entry starts them
+    const own = new Set(['injector.ts', 'game_file.ts', 'containers_3d.ts', 'containers_3d_key.ts', 'containers_3d_magic.ts', 'containers_3d_fall.ts', 'containers_3d_levels.ts', 'containers_3d_quads.ts', 'containers_3d_rig.ts', 'containers_3d_camera.ts', 'containers_3d_room.ts', 'containers_3d_space.ts', 'containers_3d_deep_sky.ts', 'containers_3d_sky_pictures.ts', 'containers_3d_stage.ts', 'game_classes.ts', 'hud_page.ts', 'hud_colour_themes.ts', 'hud_designs.ts', 'hud_theme_paint.ts', 'aim_marks.ts', 'damage_total.ts', 'panel_picture.ts', 'card_effects.ts', 'container_kinds.ts', 'container_show.ts', 'container_sounds.ts', 'container_view.ts', 'dom.ts', 'containers_3d_show.ts', 'containers_3d_release.ts', 'containers_3d_spot.ts', 'containers_3d_pace.ts', ...Object.keys(ENTRIES)]);
     const problems = [];
     for (const file of sourceFiles.filter((name) => !own.has(name))) {
         const times = imported.filter((name) => name === file).length;
@@ -392,6 +392,23 @@ test('no stylesheet rule makes a change in a battle restyle the whole page', asy
         }
     }
     assert.deepEqual(wide, [], `write a class before the :has(), or one above the last part outside the :is(): ${wide.join(' | ')}`);
+});
+
+// Chrome leaves such a part out without a word: the rule then styles only the others in the brackets (2026-12-29: the rings round the
+// points on the battle screen editor's page were full squares).
+test('no ::before or other part made by the style stands inside the brackets of an :is(), :where(), :not() or :has()', () => {
+    const inside = (style) => {
+        const code = style.replace(/\/\*[\s\S]*?\*\//g, '');
+        return [...code.matchAll(/:(?:is|where|not|has)\(/g)].map(({ index }) => {
+            let end = code.indexOf('(', index);
+            for (let open = 1; open > 0 && end < code.length; ) open += { '(': 1, ')': -1 }[code[++end]] ?? 0;
+            return code.slice(index, end + 1);
+        }).filter((brackets) => brackets.includes('::'));
+    };
+    assert.deepEqual(inside('/* :is(a::before) */ :is(.a, .b:not(.c)) b::before, :is(.a, .b:not(.c) i::after) {}'), [':is(.a, .b:not(.c) i::after)']);
+    const files = filesUnder(path.join(EXTENSION, 'styles')).filter((file) => file.endsWith('.css'));
+    assert.ok(files.length > 10);
+    for (const file of files) assert.deepEqual(inside(readText(`extension/styles/${file}`)), [], file);
 });
 
 test('no any type in src', () => {

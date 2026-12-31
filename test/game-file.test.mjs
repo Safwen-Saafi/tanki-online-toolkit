@@ -19,4 +19,13 @@ test('every hook goes into the saved game file, with no error, and the code stil
     assert.deepEqual(missing, [], `hooks that did not go into ${saved.name}: ${missing.join(', ')}`);
     assert.deepEqual(run.errors, []);
     assert.equal(syntaxProblem(run.patchedCode), null);
+    assert.equal(syntaxProblem(run.themedCode), null);
+});
+
+test("the update check knows every edit of the battle screen by its name, a full theme's too", () => {
+    const source = path.join(ROOT, 'src', 'injector.ts');
+    const known = sourceHooks(source);
+    const written = [...fs.readFileSync(source, 'utf8').matchAll(/'(hud-[\w-]+)'/g)].map(([, name]) => name);
+    assert.ok(written.length > 40 && written.includes('hud-theme-radar'));
+    assert.deepEqual([...new Set(written)].filter((name) => !known.includes(name)), []);
 });

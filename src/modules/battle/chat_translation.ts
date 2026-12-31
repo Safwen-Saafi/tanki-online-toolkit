@@ -13,6 +13,7 @@
 // It runs in a feature box (core/box.ts): switched off, it tells the injector translation is off, so every line gets its original
 // back and none keeps its dots, and the buttons go.
 import { GAME_CLASS, dot, having } from '../../game_classes';
+import { CHAT_BUTTONS_MARK, HUD_THEME_MARK } from '../../hud_page';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
@@ -182,6 +183,13 @@ startBox('chat-translation', (box) => {
 
     let buttonsOn = kaspSwitches.isOn(BUTTONS_KEY);
     const buttonLanguages: string[] = BUTTON_KEYS.map((key, index) => readCode(kaspSwitches.getChoice(key), BUTTON_DEFAULTS[index]));
+    // Says on the page that the buttons are on, and their languages: with a theme of the battle screen on, its chat box is longer then
+    // (src/hud_page.ts), and the battle screen editor draws it so.
+    function markButtons(): void {
+        if (buttonsOn) document.documentElement.setAttribute(CHAT_BUTTONS_MARK, buttonLanguages.join(' '));
+        else document.documentElement.removeAttribute(CHAT_BUTTONS_MARK);
+    }
+    markButtons();
     let bar: HTMLDivElement | null = null;
     let field: HTMLInputElement | null = null;
     // The last translation a button put in the chat box; it counts while the box still shows it.
@@ -308,8 +316,27 @@ startBox('chat-translation', (box) => {
 
     // Right after the game's chat row (its chat box and the button after it), as tall as the chat box and level with it. When
     // the window is too narrow for that, above the chat box, starting at its left edge.
+    // With a theme of the battle screen on: in the theme's frame, which has room for them after the game's own (src/hud_page.ts), as big and as
+    // solid as the player made the chat box.
+    function placeInFrame(input: HTMLInputElement, made: HTMLElement): void {
+        const fieldBox = input.closest<HTMLElement>(CHAT_FIELD_BOX) ?? input;
+        const inside = fieldBox.parentElement ?? fieldBox;
+        const [own, held] = [fieldBox.getBoundingClientRect(), inside.getBoundingClientRect()];
+        const size = held.width / (inside.offsetWidth || held.width || 1);
+        made.style.height = `${fieldBox.offsetHeight}px`;
+        made.style.left = `calc(${held.right}px + ${size * 0.5}rem)`;
+        made.style.top = `${own.top}px`;
+        made.style.scale = String(size);
+        const part = input.closest(dot(GAME_CLASS.battleChatPlace));
+        if (part !== null) made.style.opacity = getComputedStyle(part).opacity;
+    }
+
     function place(): void {
         if (bar === null || field === null) return;
+        if (document.documentElement.hasAttribute(HUD_THEME_MARK)) {
+            placeInFrame(field, bar);
+            return;
+        }
         const row = (field.closest(CHAT_ROW) ?? field).getBoundingClientRect();
         const fieldBox = (field.closest(CHAT_FIELD_BOX) ?? field).getBoundingClientRect();
         bar.style.height = `${fieldBox.height}px`;
@@ -417,6 +444,7 @@ startBox('chat-translation', (box) => {
     // Settings and the chat box are never open together, so a change shows the next time the chat opens.
     kaspSwitches.onChange(BUTTONS_KEY, box.guard((on: boolean) => {
         buttonsOn = on;
+        markButtons();
         if (!on) {
             bar?.remove();
             bar = null;
@@ -425,6 +453,7 @@ startBox('chat-translation', (box) => {
     BUTTON_KEYS.forEach((key, index) => {
         kaspSwitches.onChoice(key, box.guard((value: string | null) => {
             buttonLanguages[index] = readCode(value, BUTTON_DEFAULTS[index]);
+            markButtons();
         }));
     });
     // Switched off: the injector hears that translation is off, so every line gets its original back, and the buttons go.
@@ -433,6 +462,8 @@ startBox('chat-translation', (box) => {
         sendSettings();
         bar?.remove();
         bar = null;
+        buttonsOn = false;
+        markButtons();
     });
     sendSettings();
 });

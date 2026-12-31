@@ -29,3 +29,6 @@ Thumbs.db
 
 # The smaller media copies and their check page (scripts/compress-media)
 /scripts/compress-media/compare/
+
+# The battle HUD editor's idea pages with their pictures and drawing tools: nothing in the extension, the build or the tests uses them
+prototypes/hud-editor/

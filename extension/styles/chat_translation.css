@@ -100,3 +100,50 @@
 #kasp-chat-buttons .kasp-waiting .kasp-chat-dots {
     display: inline;
 }
+
+/* With a theme of the battle screen on (src/hud_page.ts): the buttons stand in the theme's own frame, after the red "!". Small ones, or the
+   frame would lie over the player's tank: the flag (the language's letters only when it has no picture) over the key. Three of 44 with 4 between two,
+   as src/hud_page.ts has room for, and 4 free over and under them. */
+:root[data-kasp-hud-theme] #kasp-chat-buttons {
+    gap: 0.25rem;
+    box-sizing: border-box;
+    padding: 0.25rem 0;
+    transform-origin: 0 0;
+}
+
+:root[data-kasp-hud-theme] #kasp-chat-buttons .kasp-chat-button {
+    gap: 0.15rem;
+    width: 2.75rem;
+    min-width: 0;
+    padding: 0;
+    border-color: transparent;
+    border-radius: 0.3rem;
+    background: rgb(255 255 255 / 0.08);
+    font-size: 1rem;
+}
+
+:root[data-kasp-hud-theme] #kasp-chat-buttons .kasp-chat-button-top {
+    height: 1rem;
+}
+
+:root[data-kasp-hud-theme] #kasp-chat-buttons .kasp-chat-button-key {
+    font-size: 0.75rem;
+    line-height: 1;
+}
+
+:root[data-kasp-hud-theme] #kasp-chat-buttons img + .kasp-chat-button-code,
+:root[data-kasp-hud-theme] #kasp-chat-buttons .kasp-waiting img {
+    display: none;
+}
+
+:root[data-kasp-hud-theme] #kasp-chat-buttons .kasp-chat-button:hover {
+    background: rgb(255 255 255 / 0.18);
+}
+
+:root[data-kasp-hud-theme] #kasp-chat-buttons .kasp-chat-button.kasp-active {
+    border-color: #76ff33;
+}
+
+:root[data-kasp-hud-theme] #kasp-chat-buttons .kasp-chat-button.kasp-failed {
+    border-color: #ff6666;
+}

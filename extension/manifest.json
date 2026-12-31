@@ -69,6 +69,8 @@
         "styles/combos_screen.css",
         "styles/battle_tiles.css",
         "styles/lobby_combos.css",
+        "styles/hud_editor.css",
+        "styles/hud_editor_themes.css",
         "styles/glass_containers.css",
         "styles/glass_passes.css",
         "styles/glass_settings.css",
@@ -103,7 +105,18 @@
         "js/game_file.js",
         "js/containers_3d.js",
         "containers/*",
-        "containers/basis/*"
+        "containers/basis/*",
+        "hud_editor/*",
+        "hud_editor/demonic/*",
+        "hud_editor/ice/*",
+        "hud_editor/retrofuture/*",
+        "hud_editor/xt/*",
+        "hud_editor/dark/*",
+        "hud_editor/steampunk/*",
+        "hud_editor/gt/*",
+        "hud_editor/vt/*",
+        "hud_editor/legacy/*",
+        "hud_editor/kitty/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"

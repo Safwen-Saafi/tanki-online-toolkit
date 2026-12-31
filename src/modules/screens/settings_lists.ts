@@ -5,6 +5,7 @@
 import { AIM_COLOUR_FALLBACK, AIM_COLOURS, AIM_MARK_FALLBACK, AIM_MARK_IDS, aimMarkPicture, DAMAGE_HEAT_FALLBACK, DAMAGE_HEAT_IDS, damageHeatPicture } from '../../aim_marks';
 import { CARD_EFFECT_FALLBACK, CARD_EFFECT_IDS, CARD_EFFECT_KEY } from '../../card_effects';
 import { CONTAINERS_LOOK_FALLBACK, CONTAINERS_LOOK_KEY, JOIN_CARDS_KEY, LIGHT_CONTAINERS_KEY } from '../../container_kinds';
+import { HUD_SWITCH } from '../../hud_choices';
 import type { AimColour, AimMarkId, DamageHeatId } from '../../aim_marks';
 import type { CardEffectId } from '../../card_effects';
 import type { KaspLoadingScreenKey } from './loading_screens';
@@ -508,6 +509,18 @@ export const SWITCHES: readonly SwitchEntry[] = [
         hint: {
             EN: 'Skips the "Press any button" screen, so the game opens straight into the lobby. Takes effect the next time the game starts.',
             RU: 'Пропускает экран «Нажмите любую кнопку», и игра сразу открывает лобби. Работает со следующего запуска игры.',
+        },
+    },
+    // Read when the game starts (52g): by the injector and hud_page_sheet.ts for the saved battle screen, and by hud_editor.ts for its icon. It
+    // needs no other switch: with "Lobby buttons" off there is no icon, but a saved battle screen stays, and this one must still take it away.
+    {
+        key: HUD_SWITCH,
+        group: 'interface',
+        live: false,
+        label: { EN: 'Battle HUD editor', RU: 'Редактор боевого интерфейса' },
+        hint: {
+            EN: 'Change any part of the battle screen on a page with a battle photo: its place, its size, its colours, how see-through it is, or take it away. Or give all of it another look with a theme: Demonic, Ice, Retrofuture, XT, Dark, Steampunk, GT, VT, Legacy or Tanki Kitty. A colour theme, such as Neon, Ocean or Gold, keeps the game\'s drawings and changes only the colours. Open the page with the small battle screen icon, the last one on the bottom bar of the lobby (it is there when "Lobby buttons" is on). Off: in battle you see the game\'s own screen again, and what you saved is kept.',
+            RU: 'Меняйте любую часть боевого интерфейса прямо на фото боя: место, размер, цвета, прозрачность, или уберите её совсем. А ещё можно сменить весь интерфейс целиком: есть темы «Демоническая», «Ледяная», «RetroFuture», «XT», «Dark», «Steampunk», «GT», «VT», «Legacy» и «Tanki Kitty». А цветовая тема, например «Неон», «Океан» или «Золото», меняет только цвета, а сам интерфейс остаётся как в игре. Редактор открывает значок с маленьким экраном боя, последний на нижней панели лобби (он есть, когда включены «Кнопки лобби»). Если выключить, в бою снова будет интерфейс самой игры, а всё, что вы сохранили, останется.',
         },
     },
     // On: the battle tab takes the colours set in the editor below, whatever the game colour (battle_tab.ts, styles/battle_tab.css).

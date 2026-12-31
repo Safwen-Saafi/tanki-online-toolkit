@@ -1,0 +1,1855 @@
+/* The battle screen editor (build-plan 52b, src/modules/screens/hud_editor.ts): its icon on the lobby's bottom bar and its page over the
+   whole window. The glass is the lobby's own (lobby_ui.css's --kasp-lu-*), so all of it needs the lobby look. The bar is sized in em, so
+   it shrinks with a small window; the parts are sized in --kasp-hud-px, one pixel of the game's battle interface with the part's own
+   size in it, which the page works out. No script runs for any of it while the page is closed. */
+
+/* ---------- the icon, in the game's menu cell (lobby_ui.css dresses it as the others): a small battle screen, owner's pick 1 ---------- */
+html[data-kasp-lobby-ui] .kasp-hud-item {
+    cursor: pointer;
+}
+
+html[data-kasp-lobby-ui] .kasp-hud-item > div {
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M3 2h26a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H3a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3zm1 4v20h24V6z' fill-rule='evenodd'/%3E%3Ccircle cx='9.5' cy='11.5' r='3.5'/%3E%3Cpath d='M19 8h7v3h-7zM7 20h3.5v3.5H7zM12 20h3.5v3.5H12zM19 20h7v3.5h-7z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* locked while the game searches for a battle, as the Combos icon beside it (lobby_combos.css) */
+html[data-kasp-lobby-ui][data-kasp-at-search] .kasp-hud-item {
+    opacity: 0.35 !important;
+    filter: grayscale(1) !important;
+    pointer-events: none !important;
+}
+
+/* ---------- the page ----------
+   Its layers: the parts, the bar (1), the picked part (2, so one left on the bar can still be taken), the gold lines (3), the green
+   frame (4), the card (5), the open box under the bar and what became of Save (6). The box round the bar and what is under it has no
+   layer of its own, or theirs would count only in it.
+   Over the lobby's highest window (its bar at 103, a pop-up at 104) and under the game's answer box on the right (999). The game's
+   pop-ups are at 60 inside #modal-root, which has no layer of its own: it gets one while the page is open, so they come over it. */
+.kasp-hud-page {
+    --kasp-hud-green: #76ff33;
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    overflow: hidden;
+    color: #fff;
+    background: #10161c center / cover no-repeat;
+    font-family: BaseFontRegular, FallbackFontRegular, sans-serif;
+    font-weight: normal;
+    user-select: none;
+    outline: none;
+}
+
+html[data-kasp-hud-editor] #modal-root {
+    position: relative;
+    z-index: 300;
+}
+
+.kasp-hud-page[data-photo="sunny"] {
+    background-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/sunny.webp");
+}
+
+.kasp-hud-page[data-photo="snow"] {
+    background-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/snow.webp");
+}
+
+.kasp-hud-page[data-photo="city"] {
+    background-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/city.webp");
+}
+
+.kasp-hud-page[data-photo="night"] {
+    background-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/night.webp");
+}
+
+.kasp-hud-page[data-photo="night-2"] {
+    background-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/night-2.webp");
+}
+
+.kasp-hud-field {
+    position: absolute;
+    inset: 0;
+    touch-action: none;
+}
+
+/* (over the display that a box has of its own, however its rule is written) */
+.kasp-hud-page [hidden] {
+    display: none !important;
+}
+
+/* ---------- the bar, under the place of the battle messages (from 10% of the height), and what opens under it ---------- */
+.kasp-hud-top {
+    position: absolute;
+    inset: calc(10vh + 5.5em) 0 1.2em;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.8em;
+    pointer-events: none;
+}
+
+.kasp-hud-top > * {
+    position: relative;
+    z-index: 6;
+    flex: none;
+    pointer-events: auto;
+}
+
+/* what the player does with everything, and under it the tabs */
+.kasp-hud-top > .kasp-hud-tools {
+    z-index: 1;
+    display: grid;
+    gap: 0.6em;
+    box-sizing: border-box;
+    max-width: calc(100% - 1.6em);
+    padding: 0.7em 0.9em;
+    background: var(--kasp-lu-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+    box-shadow: inset 0 1px 0 var(--kasp-lu-inner);
+    transition: opacity 0.15s;
+}
+
+/* the bar and the card, out of the way while a part moves */
+.kasp-hud-moving :is(.kasp-hud-tools, .kasp-hud-card) {
+    opacity: 0.1;
+}
+
+.kasp-hud-tier {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.7em;
+}
+
+.kasp-hud-photos {
+    display: flex;
+    gap: 0.5em;
+}
+
+/* a tab for each area of the battle screen; the open one is lit. In a narrow window they take a second line. */
+.kasp-hud-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.2em;
+    padding: 0.2em;
+    border-radius: 0.8em;
+    background: rgb(0 0 0 / 0.3);
+}
+
+.kasp-hud-tab {
+    padding: 0.5em 0.9em;
+    border: 1px solid transparent;
+    border-radius: 0.65em;
+    background: none;
+    font: inherit;
+    white-space: nowrap;
+}
+
+.kasp-hud-tab:hover {
+    background: var(--kasp-lu-cell-hover);
+}
+
+.kasp-hud-tab[aria-selected="true"] {
+    border-color: var(--kasp-hud-green);
+    background: rgb(118 255 51 / 0.14);
+    color: var(--kasp-hud-green);
+}
+
+.kasp-hud-page button {
+    box-sizing: border-box;
+    margin: 0;
+    color: inherit;
+    cursor: pointer;
+}
+
+.kasp-hud-page button:focus-visible {
+    outline: 2px solid rgb(255 255 255 / 0.6);
+    outline-offset: 2px;
+}
+
+.kasp-hud-photo {
+    width: 5em;
+    height: 2.86em;
+    padding: 0;
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 0.6em;
+    background: url("chrome-extension://__MSG_@@extension_id__/hud_editor/small.webp") calc(var(--kasp-hud-place) * 25%) 0 / 500% 100% no-repeat padding-box;
+}
+
+.kasp-hud-photo:hover {
+    border-color: var(--kasp-lu-edge-hover);
+}
+
+.kasp-hud-photo[aria-checked="true"] {
+    border-color: var(--kasp-hud-green);
+}
+
+.kasp-hud-small {
+    padding: 0.6em 1em;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 0.7em;
+    background: var(--kasp-lu-cell);
+    font: inherit;
+    white-space: nowrap;
+}
+
+.kasp-hud-small:hover {
+    border-color: var(--kasp-lu-edge-hover);
+    background: var(--kasp-lu-cell-hover);
+}
+
+.kasp-hud-small:disabled {
+    opacity: 0.35;
+    pointer-events: none;
+}
+
+.kasp-hud-small[aria-expanded="true"] {
+    border-color: var(--kasp-hud-green);
+    color: var(--kasp-hud-green);
+}
+
+/* the one that keeps the work */
+.kasp-hud-page .kasp-hud-save {
+    border-color: var(--kasp-hud-green);
+    background: var(--kasp-hud-green);
+    color: #0b1626;
+    font-family: BaseFontMedium, FallbackFontMedium, sans-serif;
+}
+
+.kasp-hud-page .kasp-hud-save:hover {
+    background: #a2ff75;
+}
+
+/* as wide with its long words as with the short one, so the bar never jumps */
+.kasp-hud-close {
+    min-width: 12em;
+}
+
+/* a few Russian words are longer than the room the English ones have (52g, measured with the game's own font) */
+.kasp-hud-page[lang="ru"] .kasp-hud-close {
+    min-width: 14.2em;
+}
+
+.kasp-hud-page[lang="ru"] .kasp-hud-slide {
+    grid-template-columns: 5.4em 1fr 3.4em;
+}
+
+.kasp-hud-page[lang="ru"] :is(.kasp-hud-look, .kasp-hud-theme) {
+    width: 16.2em;
+}
+
+/* a long card or list on a low window: the page's wheel lets it scroll (hud_editor.ts) */
+.kasp-hud-scroll {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+}
+
+/* ---------- the list of the open tab's parts: a column for each group or two, a name to pick the part, an eye to show or hide it ---------- */
+.kasp-hud-top > .kasp-hud-list {
+    display: flex;
+    flex-shrink: 1;
+    gap: 1.4em;
+    box-sizing: border-box;
+    min-height: 0;
+    padding: 1.1em;
+    background: var(--kasp-lu-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+}
+
+.kasp-hud-list > div {
+    width: 13.5em;
+}
+
+.kasp-hud-list h4 {
+    display: flex;
+    align-items: center;
+    height: 2.6em;
+    margin: 0 0 0.5em;
+    color: var(--kasp-lu-muted);
+    font: normal 0.85em BaseFontBold, FallbackFontBold, sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+/* (the second group of a column) */
+.kasp-hud-row + h4 {
+    margin-top: 0.8em;
+}
+
+/* the title of a row of buttons is a button too: it picks the whole row */
+.kasp-hud-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    height: 100%;
+    padding: 0 0.8em;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 0.7em;
+    background: var(--kasp-lu-cell);
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+}
+
+.kasp-hud-title span {
+    color: #fff;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+.kasp-hud-title:hover {
+    border-color: var(--kasp-lu-edge-hover);
+    background: var(--kasp-lu-cell-hover);
+}
+
+.kasp-hud-row {
+    display: flex;
+    align-items: center;
+    height: 2.6em;
+    border: 1px solid transparent;
+    border-radius: 0.6em;
+}
+
+.kasp-hud-row:hover {
+    background: var(--kasp-lu-cell-hover);
+}
+
+:is(.kasp-hud-row, .kasp-hud-title).kasp-hud-on {
+    background: var(--kasp-lu-cell-hover);
+    border-color: var(--kasp-hud-green);
+}
+
+.kasp-hud-pick {
+    flex: 1;
+    height: 100%;
+    padding: 0 0 0 0.8em;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    white-space: nowrap;
+}
+
+.kasp-hud-gone .kasp-hud-pick {
+    opacity: 0.45;
+    text-decoration: line-through;
+}
+
+.kasp-hud-eye {
+    width: 2.5em;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    opacity: 0.8;
+}
+
+.kasp-hud-eye:hover {
+    opacity: 1;
+}
+
+.kasp-hud-eye::before {
+    content: '';
+    display: block;
+    height: 1.4em;
+    background: #fff;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.kasp-hud-eye[aria-checked="false"]::before {
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7zM4 20L20 4'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
+}
+
+/* ---------- the themes, the colour themes, the ready-made looks, then the player's own three ---------- */
+.kasp-hud-top > .kasp-hud-looks {
+    flex-shrink: 1;
+    box-sizing: border-box;
+    min-height: 0;
+    max-width: calc(100% - 1.6em);
+    padding: 1.1em;
+    background: var(--kasp-lu-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+}
+
+.kasp-hud-looks h4 {
+    margin: 0 0 0.7em;
+    color: var(--kasp-lu-muted);
+    font: normal 0.85em BaseFontBold, FallbackFontBold, sans-serif;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.kasp-hud-shelf {
+    display: flex;
+    gap: 0.8em;
+    margin-bottom: 1.1em;
+}
+
+:is(.kasp-hud-look, .kasp-hud-theme) {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5em;
+    width: 15em;
+    padding: 0.7em;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 0.8em;
+    background: var(--kasp-lu-cell);
+    font: inherit;
+    text-align: left;
+}
+
+:is(.kasp-hud-look, .kasp-hud-theme):hover {
+    border-color: var(--kasp-lu-edge-hover);
+    background: var(--kasp-lu-cell-hover);
+}
+
+.kasp-hud-look:disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+:is(.kasp-hud-look, .kasp-hud-theme)[aria-pressed="true"] {
+    border-color: var(--kasp-hud-green);
+}
+
+:is(.kasp-hud-look, .kasp-hud-theme) > b {
+    font: normal 1.05em BaseFontMedium, FallbackFontMedium, sans-serif;
+}
+
+:is(.kasp-hud-look, .kasp-hud-theme) > span:not(.kasp-hud-mini) {
+    color: var(--kasp-lu-muted);
+    font-size: 0.85em;
+    line-height: 1.4;
+}
+
+/* three real parts in a theme (themeSample in hud_editor_drawings.ts), in a box of 218 by 123 of the game's pixels, however wide it is */
+.kasp-hud-worn {
+    --kasp-hud-key-size: 1;
+    --kasp-hud-count-size: 1;
+    position: relative;
+    overflow: hidden;
+    container-type: inline-size;
+    aspect-ratio: 218 / 123;
+    border-radius: 0.4em;
+    background: rgb(0 0 0 / 0.4);
+    pointer-events: none;
+}
+
+.kasp-hud-worn .kasp-hud-part {
+    --kasp-hud-px: calc(100cqw / 218);
+    left: calc(var(--kasp-hud-x) * var(--kasp-hud-px));
+    top: calc(var(--kasp-hud-y) * var(--kasp-hud-px));
+    width: calc(44 * var(--kasp-hud-px));
+    height: calc(44 * var(--kasp-hud-px));
+}
+
+.kasp-hud-worn .kasp-hud-overdrive {
+    width: calc(88 * var(--kasp-hud-px));
+    height: calc(88 * var(--kasp-hud-px));
+}
+
+/* (the two bars, in the sample of a colour theme only) */
+.kasp-hud-worn :is(.kasp-hud-health, .kasp-hud-reload) {
+    width: calc(94 * var(--kasp-hud-px));
+    height: calc(6 * var(--kasp-hud-px));
+}
+
+/* the battle screen, small: a dot for each part */
+.kasp-hud-mini {
+    position: relative;
+    overflow: hidden;
+    aspect-ratio: 16 / 9;
+    border-radius: 0.4em;
+    background: rgb(0 0 0 / 0.4);
+}
+
+.kasp-hud-mini i {
+    position: absolute;
+    min-height: 2px;
+    border-radius: 1px;
+    background: #fff;
+}
+
+.kasp-hud-own {
+    display: grid;
+    align-content: start;
+    gap: 0.5em;
+}
+
+.kasp-hud-own .kasp-hud-tier {
+    justify-content: flex-start;
+    min-height: 2.6em;
+}
+
+.kasp-hud-looks p {
+    margin: 0;
+    color: var(--kasp-lu-muted);
+    line-height: 1.45;
+}
+
+/* ---------- the two team colours, in their tab ---------- */
+.kasp-hud-teams {
+    display: grid;
+    gap: 1em;
+    box-sizing: border-box;
+    width: 26em;
+    padding: 1.2em;
+    background: var(--kasp-lu-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+}
+
+.kasp-hud-sides {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.kasp-hud-teams p {
+    margin: 0;
+    color: var(--kasp-lu-muted);
+    line-height: 1.45;
+}
+
+/* ---------- what became of Save ---------- */
+.kasp-hud-said {
+    display: flex;
+    align-items: center;
+    gap: 1.1em;
+    padding: 0.9em 1.1em;
+    background: var(--kasp-lu-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+    white-space: nowrap;
+}
+
+/* ---------- the card beside the picked part ---------- */
+.kasp-hud-card {
+    position: absolute;
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 1em;
+    box-sizing: border-box;
+    width: 23.5em;
+    max-height: calc(100vh - 24px);
+    padding: 1.2em;
+    background: var(--kasp-lu-glass);
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: var(--kasp-lu-radius);
+    box-shadow: inset 0 1px 0 var(--kasp-lu-inner);
+    transition: opacity 0.15s;
+}
+
+.kasp-hud-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.kasp-hud-head b {
+    font: normal 1.4em BaseFontMedium, FallbackFontMedium, sans-serif;
+}
+
+/* one button, or its whole row; and whose lock mark it is */
+.kasp-hud-two {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 0.7em;
+    background: var(--kasp-lu-cell);
+}
+
+.kasp-hud-two button {
+    padding: 0.55em 0;
+    border: 1px solid transparent;
+    border-radius: 0.65em;
+    background: none;
+    font: inherit;
+}
+
+.kasp-hud-two button:hover {
+    background: var(--kasp-lu-cell-hover);
+}
+
+.kasp-hud-two button[aria-checked="true"] {
+    border-color: var(--kasp-hud-green);
+    color: var(--kasp-hud-green);
+}
+
+.kasp-hud-switch {
+    position: relative;
+    width: 3.9em;
+    height: 2em;
+    padding: 0;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 1em;
+    background: rgb(0 0 0 / 0.35);
+}
+
+.kasp-hud-switch::before {
+    content: '';
+    position: absolute;
+    left: 0.25em;
+    top: 50%;
+    width: 1.4em;
+    height: 1.4em;
+    border-radius: 50%;
+    background: #9fb0c2;
+    transform: translateY(-50%);
+    transition: left 0.15s;
+}
+
+.kasp-hud-switch[aria-checked="true"] {
+    border-color: var(--kasp-hud-green);
+    background: rgb(118 255 51 / 0.3);
+}
+
+.kasp-hud-switch[aria-checked="true"]::before {
+    left: 2.1em;
+    background: var(--kasp-hud-green);
+}
+
+.kasp-hud-page input {
+    box-sizing: border-box;
+    margin: 0;
+    font: inherit;
+    color: inherit;
+    color-scheme: dark;
+}
+
+.kasp-hud-slide {
+    display: grid;
+    grid-template-columns: 3.4em 1fr 3.4em;
+    align-items: center;
+    gap: 0.7em;
+}
+
+:is(.kasp-hud-slide, .kasp-hud-colour) [type="range"] {
+    width: 100%;
+    accent-color: var(--kasp-hud-green);
+    cursor: pointer;
+}
+
+:is(.kasp-hud-slide, .kasp-hud-colour) output {
+    color: var(--kasp-lu-muted);
+    text-align: right;
+}
+
+.kasp-hud-place {
+    display: flex;
+    align-items: center;
+    gap: 1.1em;
+}
+
+.kasp-hud-spots {
+    display: grid;
+    grid-template-columns: repeat(3, 2.1em);
+    gap: 0.3em;
+    padding: 0.4em;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 0.7em;
+    background: var(--kasp-lu-cell);
+}
+
+.kasp-hud-spots button {
+    height: 1.5em;
+    padding: 0;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 0.3em;
+    background: var(--kasp-lu-cell);
+}
+
+.kasp-hud-spots button:hover {
+    background: var(--kasp-hud-green);
+}
+
+.kasp-hud-numbers {
+    flex: 1;
+    display: grid;
+    gap: 0.6em;
+}
+
+.kasp-hud-number {
+    display: flex;
+    align-items: center;
+    gap: 0.6em;
+    color: var(--kasp-lu-muted);
+}
+
+.kasp-hud-page .kasp-hud-number input {
+    width: 100%;
+    padding: 0.5em 0.6em;
+    border: 1px solid var(--kasp-lu-edge);
+    border-radius: 0.6em;
+    background: rgb(0 0 0 / 0.3);
+    color: #fff;
+}
+
+.kasp-hud-card p {
+    margin: 0;
+    color: var(--kasp-lu-muted);
+    font-size: 0.9em;
+    line-height: 1.35;
+}
+
+.kasp-hud-colours {
+    display: grid;
+    gap: 0.6em;
+}
+
+/* a colour's box and its name, then how solid it is */
+.kasp-hud-colour {
+    display: grid;
+    grid-template-columns: 9.2em 1fr 3.4em;
+    align-items: center;
+    gap: 0.7em;
+}
+
+:is(.kasp-hud-colour, .kasp-hud-sides) label {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+    cursor: pointer;
+}
+
+:is(.kasp-hud-colour, .kasp-hud-sides) [type="color"] {
+    flex: none;
+    width: 2.4em;
+    height: 2.1em;
+    padding: 0;
+    border: 1px solid var(--kasp-lu-edge-hover);
+    border-radius: 0.6em;
+    background: none;
+    cursor: pointer;
+}
+
+:is(.kasp-hud-colour, .kasp-hud-sides) [type="color"]::-webkit-color-swatch-wrapper {
+    padding: 0;
+}
+
+:is(.kasp-hud-colour, .kasp-hud-sides) [type="color"]::-webkit-color-swatch {
+    border: 0;
+    border-radius: 0.5em;
+}
+
+/* the designs of the lock mark and of Magnum's two: the turrets, a small sample of each design, then the button for all of them */
+.kasp-hud-designs {
+    display: grid;
+    gap: 0.6em;
+}
+
+.kasp-hud-samples {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.4em;
+}
+
+.kasp-hud-samples[data-of="magnum"] {
+    grid-template-columns: 1fr 1fr;
+}
+
+.kasp-hud-samples[data-of="magnum"] button {
+    height: 4.4em;
+}
+
+/* (dark enough under them for white and for black) */
+.kasp-hud-samples button {
+    display: grid;
+    place-items: center;
+    height: 5.4em;
+    padding: 0;
+    border: 2px solid var(--kasp-lu-edge);
+    border-radius: 0.7em;
+    background: #4b5a68;
+    font: inherit;
+}
+
+.kasp-hud-samples button:hover {
+    border-color: var(--kasp-lu-edge-hover);
+    background: #5a6a7a;
+}
+
+.kasp-hud-samples button[aria-checked="true"] {
+    border-color: var(--kasp-hud-green);
+}
+
+.kasp-hud-sample {
+    position: relative;
+    pointer-events: none;
+}
+
+/* the sign over a button and the number under it, each under a line of its own */
+.kasp-hud-block {
+    display: grid;
+    gap: 0.8em;
+    padding-top: 0.9em;
+    border-top: 1px solid var(--kasp-lu-edge);
+}
+
+.kasp-hud-block + .kasp-hud-block {
+    margin-top: 1em;
+}
+
+.kasp-hud-block .kasp-hud-head b {
+    font-size: 1.1em;
+}
+
+.kasp-hud-block .kasp-hud-switch {
+    transform: scale(0.8);
+    transform-origin: 100% 50%;
+}
+
+.kasp-hud-rest {
+    display: grid;
+    gap: 0.8em;
+}
+
+.kasp-hud-rest[inert] {
+    opacity: 0.35;
+}
+
+/* ---------- the picked part's green frame, its name and its eight handles; the gold lines it snaps to ---------- */
+.kasp-hud-frame {
+    position: absolute;
+    z-index: 4;
+    border-radius: 6px;
+    outline: 2px solid var(--kasp-hud-green);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 6px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+}
+
+.kasp-hud-frame b {
+    position: absolute;
+    left: -5px;
+    bottom: calc(100% + 18px);
+    padding: 3px 9px;
+    border-radius: 6px;
+    background: var(--kasp-hud-green);
+    color: #0b1626;
+    font: normal 14px / 1.3 BaseFontMedium, FallbackFontMedium, sans-serif;
+    white-space: nowrap;
+}
+
+.kasp-hud-low b {
+    bottom: auto;
+    top: calc(100% + 18px);
+}
+
+.kasp-hud-far b {
+    left: auto;
+    right: -5px;
+}
+
+/* A square on each corner, a short bar in the middle of each side (all of the side can be pulled). The sides are thin: the next supply button
+   begins 6px from this one. */
+.kasp-hud-grip {
+    position: absolute;
+    pointer-events: auto;
+}
+
+.kasp-hud-corner,
+.kasp-hud-side::before {
+    box-sizing: border-box;
+    border: 2px solid #0b1626;
+    background: var(--kasp-hud-green);
+}
+
+.kasp-hud-corner {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+}
+
+/* (on a thin part, such as the health bar, the two of a side stand further out, so neither lies on the other) */
+.kasp-hud-corner:is([data-pull='nw'], [data-pull='ne']) {
+    top: min(-13px, calc(50% - 18px));
+}
+
+.kasp-hud-corner:is([data-pull='sw'], [data-pull='se']) {
+    bottom: min(-13px, calc(50% - 18px));
+}
+
+.kasp-hud-corner:is([data-pull='nw'], [data-pull='sw']) {
+    left: min(-13px, calc(50% - 18px));
+}
+
+.kasp-hud-corner:is([data-pull='ne'], [data-pull='se']) {
+    right: min(-13px, calc(50% - 18px));
+}
+
+/* between the two corners: a side that is too short for it has none */
+.kasp-hud-side {
+    display: flex;
+    overflow: hidden;
+}
+
+.kasp-hud-side::before {
+    content: '';
+    margin: auto;
+    border-radius: 4px;
+}
+
+.kasp-hud-side:is([data-pull='n'], [data-pull='s']) {
+    inset: auto 6px;
+    height: 10px;
+}
+
+.kasp-hud-side:is([data-pull='e'], [data-pull='w']) {
+    inset: 6px auto;
+    width: 10px;
+}
+
+.kasp-hud-side:is([data-pull='n'], [data-pull='s'])::before {
+    width: 14px;
+    height: 10px;
+}
+
+.kasp-hud-side:is([data-pull='e'], [data-pull='w'])::before {
+    width: 10px;
+    height: 14px;
+}
+
+.kasp-hud-side[data-pull='n'] {
+    top: -9px;
+}
+
+.kasp-hud-side[data-pull='e'] {
+    right: -9px;
+}
+
+.kasp-hud-side[data-pull='s'] {
+    bottom: -9px;
+}
+
+.kasp-hud-side[data-pull='w'] {
+    left: -9px;
+}
+
+/* the mouse's arrows, on a handle and, while it is pulled, on the whole field */
+.kasp-hud-page :is([data-pull='n'], [data-pull='s']) {
+    cursor: ns-resize;
+}
+
+.kasp-hud-page :is([data-pull='e'], [data-pull='w']) {
+    cursor: ew-resize;
+}
+
+.kasp-hud-page :is([data-pull='nw'], [data-pull='se']) {
+    cursor: nwse-resize;
+}
+
+.kasp-hud-page :is([data-pull='ne'], [data-pull='sw']) {
+    cursor: nesw-resize;
+}
+
+/* the frame of what is as wide as the window lies in it, and has no handle to pull */
+.kasp-hud-wide {
+    border-radius: 0;
+    outline-offset: -2px;
+    box-shadow: none;
+}
+
+.kasp-hud-wide .kasp-hud-grip {
+    display: none;
+}
+
+.kasp-hud-line {
+    position: absolute;
+    z-index: 3;
+    background: var(--kasp-lu-gold);
+    pointer-events: none;
+}
+
+.kasp-hud-line-x {
+    top: 0;
+    bottom: 0;
+    width: 1px;
+}
+
+.kasp-hud-line-y {
+    left: 0;
+    right: 0;
+    height: 1px;
+}
+
+/* ---------- behind the parts: what else shows a side in battle, to see the team colours on (hud_editor_drawings.ts, drawScene) ---------- */
+.kasp-hud-scene {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.kasp-hud-scene :is(b, i) {
+    font-style: normal;
+}
+
+/* a sign over the map: its drawing on the team colour, with the game's thin dark edge; the drawing is dark on a very light colour */
+.kasp-hud-sign {
+    position: absolute;
+    width: calc(36 * var(--kasp-hud-px));
+    height: calc(36 * var(--kasp-hud-px));
+    transform: translate(-50%, -50%);
+    border-radius: calc(6 * var(--kasp-hud-px));
+    background: var(--kasp-hud-team);
+    box-shadow: 0 0 0 calc(1.5 * var(--kasp-hud-px)) rgb(0 0 0 / 0.65);
+}
+
+.kasp-hud-sign:not(.kasp-hud-point)::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-hud-on-white);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/signs.webp") calc(var(--kasp-hud-cell) * -36 * var(--kasp-hud-px)) 0 / 300% 100% no-repeat;
+}
+
+.kasp-hud-point {
+    border-radius: 50%;
+    color: var(--kasp-hud-on-dark);
+    font: normal calc(24 * var(--kasp-hud-px)) / calc(36 * var(--kasp-hud-px)) BaseFontBold, FallbackFontBold, sans-serif;
+    text-align: center;
+}
+
+/* a name over a tank with the player's rank before it, and the health bar under it */
+.kasp-hud-who {
+    position: absolute;
+    display: grid;
+    justify-items: center;
+    gap: calc(4 * var(--kasp-hud-px));
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+}
+
+.kasp-hud-who b {
+    color: var(--kasp-hud-team);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(22 * var(--kasp-hud-px)) BaseFontBold, FallbackFontBold, sans-serif;
+    text-shadow: 0 0 calc(4 * var(--kasp-hud-px)) #000, 0 0 calc(3 * var(--kasp-hud-px)) #000;
+}
+
+.kasp-hud-who i {
+    width: calc(90 * var(--kasp-hud-px));
+    height: calc(7 * var(--kasp-hud-px));
+    border-radius: calc(2 * var(--kasp-hud-px));
+    background: linear-gradient(90deg, var(--kasp-hud-team) 70%, #303030 0);
+    opacity: 0.6;
+}
+
+/* ---------- the parts, measured on the owner's battle photos (2026-12-28) ---------- */
+.kasp-hud-part {
+    position: absolute;
+    cursor: move;
+}
+
+/* the parts of another tab than the open one: faint, and the mouse goes through them to what is under. (The two team colours have a tab with
+   no part to pick: those that show a side are not faint there.) */
+.kasp-hud-part.kasp-hud-still,
+.kasp-hud-part.kasp-hud-still * {
+    pointer-events: none;
+}
+
+.kasp-hud-faint {
+    filter: opacity(0.22);
+}
+
+/* the picked one lies over the others, so it is the one the mouse takes */
+.kasp-hud-picked {
+    z-index: 2;
+}
+
+:is(.kasp-hud-part, .kasp-hud-sample) :is(i, span) {
+    position: absolute;
+    font-style: normal;
+}
+
+.kasp-hud-radar {
+    border-radius: 50%;
+    background: url("chrome-extension://__MSG_@@extension_id__/hud_editor/radar.svg") center / 100% 100% no-repeat;
+}
+
+.kasp-hud-tank {
+    left: calc((var(--kasp-hud-x) - 4.5) * var(--kasp-hud-px));
+    top: calc((var(--kasp-hud-y) - 4.5) * var(--kasp-hud-px));
+    width: calc(9 * var(--kasp-hud-px));
+    height: calc(9 * var(--kasp-hud-px));
+    transform: rotate(45deg);
+    background: var(--kasp-hud-allies);
+}
+
+.kasp-hud-enemy {
+    background: var(--kasp-hud-enemies);
+}
+
+/* the rank block: the player's own rank, name and XP, as the game draws them in a battle */
+.kasp-hud-rank img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* (no picture of the rank in the lobby: a plain star) */
+.kasp-hud-rank i {
+    inset: 17%;
+    background: #d8dde2;
+    clip-path: polygon(50% 0, 62% 35%, 98% 35%, 69% 57%, 80% 91%, 50% 70%, 20% 91%, 31% 57%, 2% 35%, 38% 35%);
+}
+
+/* (a text in one piece: hud_editor.ts measures how wide it is) */
+:is(.kasp-hud-name, .kasp-hud-xpText) > span {
+    left: 0;
+    top: 0;
+    color: var(--kasp-hud-text);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(20 * var(--kasp-hud-px)) BaseFontRegular, FallbackFontRegular, sans-serif;
+    white-space: pre;
+    text-shadow: 0 0 0.25em rgb(from var(--kasp-hud-text) 0 0 0 / calc(alpha * 0.5));
+}
+
+.kasp-hud-xpBar {
+    border-radius: calc(2 * var(--kasp-hud-px));
+    background: var(--kasp-hud-rest);
+}
+
+.kasp-hud-xpBar i {
+    inset: 0 30% 0 0;
+    border-radius: inherit;
+    background: var(--kasp-hud-fill);
+}
+
+/* (thin: the mouse takes it a little higher than it is) */
+.kasp-hud-xpBar::before {
+    content: '';
+    position: absolute;
+    inset: calc(-4 * var(--kasp-hud-px)) 0;
+}
+
+.kasp-hud-xpText > span {
+    padding-left: calc(20 * var(--kasp-hud-px));
+    font-family: BaseFontMedium, FallbackFontMedium, sans-serif;
+}
+
+.kasp-hud-xpText b {
+    font-weight: normal;
+}
+
+.kasp-hud-xpText .kasp-hud-next {
+    color: var(--kasp-hud-next);
+    text-shadow: 0 0 0.25em rgb(from var(--kasp-hud-next) 0 0 0 / calc(alpha * 0.5));
+}
+
+.kasp-hud-xpText i {
+    left: 0;
+    top: calc(1 * var(--kasp-hud-px));
+    width: calc(16 * var(--kasp-hud-px));
+    height: calc(16 * var(--kasp-hud-px));
+    background: var(--kasp-hud-icon);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/xp.svg") center / 100% 100% no-repeat;
+}
+
+/* the three buttons in the top right corner: the key, then the picture, in the middle of the button. (In the game the picture of the menu
+   button is drawn a little bigger than its file, and that of the battle table smaller.) */
+.kasp-hud-screen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(8 * var(--kasp-hud-px));
+    border-radius: calc(3 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+}
+
+.kasp-hud-screen b {
+    color: var(--kasp-hud-text);
+    font: normal calc(14 * var(--kasp-hud-px)) / calc(17 * var(--kasp-hud-px)) BaseFontBold, FallbackFontBold, sans-serif;
+}
+
+.kasp-hud-screen i {
+    position: static;
+    width: calc(16 * var(--kasp-hud-px));
+    height: calc(16 * var(--kasp-hud-px));
+    background: var(--kasp-hud-icon);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/full_screen.svg") center / contain no-repeat;
+}
+
+.kasp-hud-pause i {
+    width: calc(15 * var(--kasp-hud-px));
+    height: calc(14 * var(--kasp-hud-px));
+    mask-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/pause.svg");
+}
+
+.kasp-hud-table i {
+    width: calc(13 * var(--kasp-hud-px));
+    height: calc(12 * var(--kasp-hud-px));
+    mask-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/table.svg");
+}
+
+/* FPS and ping, always in the game's own colours (the number: its good one) */
+.kasp-hud-rate {
+    color: #fff;
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(19 * var(--kasp-hud-px)) BaseFontBold, FallbackFontBold, sans-serif;
+    white-space: pre;
+}
+
+.kasp-hud-rate b {
+    font-weight: normal;
+    text-shadow: 0 0 0.2em #000;
+}
+
+.kasp-hud-rate .kasp-hud-value {
+    margin-left: calc(3 * var(--kasp-hud-px));
+    color: #74ba3d;
+}
+
+/* the box one types in, as it is when he types to his team: 64 high, and the game keeps 16 under it */
+.kasp-hud-chatBox {
+    display: flex;
+    gap: calc(8 * var(--kasp-hud-px));
+}
+
+.kasp-hud-typing {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
+    height: calc(64 * var(--kasp-hud-px));
+    border: calc(2 * var(--kasp-hud-px)) solid var(--kasp-hud-frame);
+    border-radius: calc(8 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+    color: var(--kasp-hud-words);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(20 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    white-space: nowrap;
+}
+
+.kasp-hud-typing b {
+    margin-right: calc(12 * var(--kasp-hud-px));
+    font-weight: normal;
+}
+
+/* the button that changes to whom he writes */
+.kasp-hud-typing i {
+    position: static;
+    width: calc(64 * var(--kasp-hud-px));
+    height: 100%;
+    margin-right: calc(16 * var(--kasp-hud-px));
+    border-radius: calc(6 * var(--kasp-hud-px)) 0 0 calc(6 * var(--kasp-hud-px));
+    background: rgb(from var(--kasp-hud-frame) r g b / 0.15);
+}
+
+.kasp-hud-typing i::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--kasp-hud-frame);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/team.svg") center / calc(28 * var(--kasp-hud-px)) no-repeat;
+}
+
+/* the game's button after it: a red "!" in a box with a thin edge */
+.kasp-hud-chatBox > i {
+    position: static;
+    display: grid;
+    place-items: center;
+    flex: none;
+    box-sizing: border-box;
+    width: calc(68 * var(--kasp-hud-px));
+    height: calc(64 * var(--kasp-hud-px));
+    border: var(--kasp-hud-px) solid rgb(255 255 255 / 0.2);
+    border-radius: calc(8 * var(--kasp-hud-px));
+    background: rgb(0 10 15 / 0.5);
+}
+
+.kasp-hud-chatBox > i::before {
+    content: '!';
+    width: calc(26 * var(--kasp-hud-px));
+    height: calc(26 * var(--kasp-hud-px));
+    border: calc(4 * var(--kasp-hud-px)) solid rgb(255 102 102 / 0.4);
+    border-radius: 50%;
+    background: #ff6666 padding-box;
+    color: #001926;
+    font: normal calc(21 * var(--kasp-hud-px)) / calc(26 * var(--kasp-hud-px)) BaseFontBold, FallbackFontBold, sans-serif;
+    text-align: center;
+}
+
+/* the translation buttons in the box: only with a theme (hud_editor_themes.css) */
+.kasp-hud-translate {
+    display: none;
+}
+
+/* the battle messages: each as wide as its words, 8 between two, on the side they hang on; at the bottom they go up */
+.kasp-hud-news > span {
+    left: 0;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(8 * var(--kasp-hud-px));
+    width: max-content;
+}
+
+.kasp-hud-news[data-at$="left"] > span {
+    align-items: flex-start;
+}
+
+.kasp-hud-news[data-at$="right"] > span {
+    align-items: flex-end;
+}
+
+.kasp-hud-news[data-at^="bottom"] > span {
+    flex-direction: column-reverse;
+}
+
+.kasp-hud-news b {
+    padding: calc(8 * var(--kasp-hud-px)) calc(13 * var(--kasp-hud-px));
+    border-radius: calc(4 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+    color: var(--kasp-hud-words);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(19 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
+}
+
+/* the messages of the chat: 8 lines of 23, each with the player's rank before his name; an emoji is 24 high, a little over its line */
+.kasp-hud-chat {
+    overflow: hidden;
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(23 * var(--kasp-hud-px)) BaseFontRegular, FallbackFontRegular, sans-serif;
+    white-space: nowrap;
+}
+
+.kasp-hud-chat div {
+    height: calc(23 * var(--kasp-hud-px));
+}
+
+.kasp-hud-chat b {
+    color: var(--kasp-hud-team);
+    font-weight: normal;
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
+}
+
+.kasp-hud-chat span {
+    position: static;
+    color: var(--kasp-hud-text);
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(from var(--kasp-hud-text) 0 0 0 / calc(alpha * 0.5));
+}
+
+.kasp-hud-chat i {
+    position: static;
+    font-size: calc(18 * var(--kasp-hud-px));
+}
+
+.kasp-hud-chat .kasp-hud-system {
+    color: var(--kasp-hud-system);
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(from var(--kasp-hud-system) 0 0 0 / calc(alpha * 0.5));
+}
+
+/* the fund of a valuable battle: its sign, a crystal and the number, 4 between two of them and round them all */
+.kasp-hud-fund {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(4 * var(--kasp-hud-px));
+    border-radius: calc(6 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+}
+
+.kasp-hud-fund b {
+    color: #fff;
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(20 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    white-space: nowrap;
+}
+
+.kasp-hud-fund .kasp-hud-sum {
+    color: var(--kasp-hud-text);
+}
+
+.kasp-hud-fund i {
+    position: static;
+    width: calc(18 * var(--kasp-hud-px));
+    height: calc(18 * var(--kasp-hud-px));
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='%23ffd24a' stroke='%237a5200' stroke-width='1'%3E%3Cellipse cx='9' cy='13' rx='7' ry='3'/%3E%3Cellipse cx='9' cy='9.5' rx='7' ry='3'/%3E%3Cellipse cx='9' cy='6' rx='7' ry='3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.kasp-hud-fund .kasp-hud-crystal {
+    width: calc(14 * var(--kasp-hud-px));
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 18'%3E%3Cpath d='M7 1l5.5 6L7 17 1.5 7z' fill='%2300d4ff'/%3E%3Cpath d='M7 1l5.5 6H1.5z' fill='%23a6f1ff'/%3E%3C/svg%3E");
+}
+
+/* Magnum's angle and power: what is filled of each, what is still empty, and its number. Their shapes are masks and the numbers' places go by
+   the design (hud_editor_designs.ts). */
+.kasp-hud-magnum i {
+    inset: 0;
+    background: var(--kasp-hud-rest);
+}
+
+.kasp-hud-magnum i.kasp-hud-angle {
+    background: var(--kasp-hud-angle);
+}
+
+.kasp-hud-magnum i.kasp-hud-power {
+    background: var(--kasp-hud-power);
+}
+
+.kasp-hud-magnum span {
+    font: normal calc(22 * var(--kasp-hud-px)) / 1 BaseFontMedium, FallbackFontMedium, sans-serif;
+}
+
+/* the lock mark with its soft glow, and the ring in it, which fills up from its bottom. (It is picked, but not moved.) A design of ours is a
+   mask that hud_editor_designs.ts writes; the game's own three are on one sheet: Striker's, Gauss's, Juggernaut's, and last the thin line on
+   Gauss's, which stays white and is as solid as the mark. */
+.kasp-hud-lock {
+    cursor: pointer;
+}
+
+.kasp-hud-mark {
+    inset: 0;
+    background: var(--kasp-hud-target);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/locks.webp") 0 0 / 400% 100% no-repeat;
+}
+
+.kasp-hud-mark[data-own="gauss"] {
+    mask-position: 33.333% 0;
+}
+
+.kasp-hud-mark[data-own="terminator"] {
+    mask-position: 66.667% 0;
+}
+
+.kasp-hud-mark[data-own="line"] {
+    background: rgb(from var(--kasp-hud-target) 255 255 255 / alpha);
+    mask-position: 100% 0;
+}
+
+.kasp-hud-lock .kasp-hud-ring {
+    --kasp-hud-thick: 3;
+    inset: calc(25 * var(--kasp-hud-px));
+    background: conic-gradient(from 180deg, var(--kasp-hud-ring) 60%, var(--kasp-hud-rest) 0);
+}
+
+/* the target warning: a sign for each enemy, 72 wide with 10 to the next. The turret's sign on the triangle with its half solid frame:
+   the sheet has the triangle first, then the four turrets */
+.kasp-hud-alert {
+    display: flex;
+    gap: calc(10 * var(--kasp-hud-px));
+}
+
+.kasp-hud-alert i {
+    position: relative;
+    flex: 1;
+}
+
+.kasp-hud-alert i::before,
+.kasp-hud-alert i::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-hud-ground);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/alerts.webp") 0 0 / 500% 100% no-repeat;
+}
+
+.kasp-hud-alert i::after {
+    background: var(--kasp-hud-icon);
+    mask-position: calc(var(--kasp-hud-cell) * 25%) 0;
+}
+
+/* the self-destruct stripes: a row along the window's top that fades downwards, over a shade twice as high, and the same along its bottom,
+   turned round. (Picked, not moved, and always under the other parts: they stand on it and must stay to be picked.) */
+.kasp-hud-destroy {
+    cursor: pointer;
+}
+
+.kasp-hud-destroy.kasp-hud-picked {
+    z-index: auto;
+}
+
+.kasp-hud-destroy i {
+    inset: 0;
+}
+
+.kasp-hud-destroy i + i {
+    inset: calc(100vh - 100%) 0 auto;
+    height: 100%;
+    rotate: 180deg;
+}
+
+.kasp-hud-destroy i::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 -100%;
+    background: linear-gradient(var(--kasp-hud-glow), transparent);
+    pointer-events: none;
+}
+
+.kasp-hud-destroy i::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--kasp-hud-stripes);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/stripe.webp") 0 0 / auto 100% repeat-x;
+}
+
+/* the two bars are painted alike */
+:is(.kasp-hud-health, .kasp-hud-reload) {
+    box-sizing: border-box;
+    /* (darker than the empty part, and as solid) */
+    border: var(--kasp-hud-px) solid rgb(from var(--kasp-hud-rest) calc(r * 0.45) calc(g * 0.5) calc(b * 0.55) / alpha);
+    border-radius: calc(4 * var(--kasp-hud-px));
+    background: var(--kasp-hud-rest) padding-box;
+}
+
+:is(.kasp-hud-health, .kasp-hud-reload) i {
+    inset: 0 18% 0 0;
+    border-radius: calc(3 * var(--kasp-hud-px)) 0 0 calc(3 * var(--kasp-hud-px));
+    background: var(--kasp-hud-fill);
+}
+
+.kasp-hud-reload i {
+    right: 40%;
+}
+
+/* the bars are thin: the mouse takes each higher than it is, on the side where the other one is not */
+:is(.kasp-hud-health, .kasp-hud-reload)::before {
+    content: '';
+    position: absolute;
+    inset: calc(-12 * var(--kasp-hud-px)) 0 0;
+}
+
+.kasp-hud-reload::before {
+    inset: 0 0 calc(-12 * var(--kasp-hud-px));
+}
+
+/* a button: one flat colour in the icon's shape, on its ground */
+.kasp-hud-button {
+    border-radius: calc(8 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+}
+
+.kasp-hud-icon {
+    inset: calc(10 * var(--kasp-hud-px));
+    background: var(--kasp-hud-icon);
+    mask: center / 100% 100% no-repeat;
+}
+
+/* the icons of the game's sheet, ten across: a supply's cell is as big as its button, the nuclear charge's is the last */
+.kasp-hud-supply .kasp-hud-icon {
+    inset: 0;
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/icons.webp") calc(var(--kasp-hud-cell) * -44 * var(--kasp-hud-px)) 0 / 1000% 100% no-repeat;
+}
+
+.kasp-hud-nuclear .kasp-hud-icon {
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/icons.webp") 100% 0 / 1000% 100% no-repeat;
+}
+
+.kasp-hud-turret .kasp-hud-icon {
+    mask-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/turret.svg");
+}
+
+.kasp-hud-hull .kasp-hud-icon {
+    mask-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/hull.svg");
+}
+
+.kasp-hud-emoji .kasp-hud-icon {
+    mask-image: url("chrome-extension://__MSG_@@extension_id__/hud_editor/emoji.svg");
+}
+
+.kasp-hud-overdrive {
+    border-radius: 50%;
+    background: var(--kasp-hud-ground);
+}
+
+/* a ring that fills up from its top: the overdrive's empty part has a colour of its own, the nuclear charge's is not drawn */
+.kasp-hud-ring,
+.kasp-hud-points b::before {
+    border-radius: 50%;
+    mask: radial-gradient(closest-side, transparent calc(100% - var(--kasp-hud-thick) * var(--kasp-hud-px)), #000 calc(100% - var(--kasp-hud-thick) * var(--kasp-hud-px) + 0.5px));
+}
+
+.kasp-hud-overdrive .kasp-hud-ring {
+    --kasp-hud-thick: 3.5;
+    inset: calc(7 * var(--kasp-hud-px));
+    background: conic-gradient(var(--kasp-hud-ring) 70%, var(--kasp-hud-rest) 0);
+}
+
+.kasp-hud-nuclear .kasp-hud-ring {
+    --kasp-hud-thick: 2;
+    inset: calc(6.5 * var(--kasp-hud-px));
+    background: conic-gradient(var(--kasp-hud-ring) 40%, transparent 0);
+}
+
+.kasp-hud-percent {
+    inset: 0;
+    color: var(--kasp-hud-percent);
+    font-size: calc(25 * var(--kasp-hud-px));
+    line-height: calc(88 * var(--kasp-hud-px));
+    text-align: center;
+}
+
+.kasp-hud-key {
+    left: calc(10 * var(--kasp-hud-px));
+    top: calc(-30 * var(--kasp-hud-px));
+    width: calc(24 * var(--kasp-hud-px));
+    /* a sign grows from the middle of its lower edge, the number from its upper one, as in the battle (src/hud_parts.ts) */
+    transform: scale(var(--kasp-hud-key-size));
+    transform-origin: 50% 100%;
+    border-radius: calc(3 * var(--kasp-hud-px));
+    background: var(--kasp-hud-key);
+    color: var(--kasp-hud-letter);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(24 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    text-align: center;
+    white-space: nowrap;
+}
+
+.kasp-hud-overdrive .kasp-hud-key {
+    width: calc(68 * var(--kasp-hud-px));
+}
+
+:is(.kasp-hud-no-key .kasp-hud-key, .kasp-hud-no-count .kasp-hud-count) {
+    display: none;
+}
+
+/* the seconds counted down on a button that is not ready, and that button's fainter picture: a sample, only while the mouse is on the
+   countdown's colour or its colour is being picked */
+.kasp-hud-wait {
+    display: none;
+    inset: 0;
+    color: var(--kasp-hud-wait);
+    font: normal calc(22 * var(--kasp-hud-px)) / calc(44 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    text-align: center;
+}
+
+.kasp-hud-page:has([data-colour="wait"]:is(:hover, :focus-within)) .kasp-hud-picked .kasp-hud-wait {
+    display: block;
+}
+
+.kasp-hud-page:has([data-colour="wait"]:is(:hover, :focus-within)) .kasp-hud-picked .kasp-hud-icon {
+    opacity: 0.25;
+}
+
+/* the gaps between a button, its sign and its number belong to it */
+:is(.kasp-hud-key, .kasp-hud-count)::before {
+    content: '';
+    position: absolute;
+    inset: calc(-6 * var(--kasp-hud-px)) calc(-10 * var(--kasp-hud-px));
+}
+
+.kasp-hud-count {
+    left: 50%;
+    top: calc(48 * var(--kasp-hud-px));
+    transform: translateX(-50%) scale(var(--kasp-hud-count-size));
+    transform-origin: 50% 0;
+    color: var(--kasp-hud-count);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(22 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    white-space: nowrap;
+    -webkit-text-stroke: calc(2.5 * var(--kasp-hud-px)) rgb(from var(--kasp-hud-count) 0 0 0 / calc(alpha * 0.6));
+    paint-order: stroke fill;
+}
+
+/* the score: a side's sign and number on its ground, its bar filling away from the clock, in the team colours (hud_editor.ts writes
+   them on the photo) */
+.kasp-hud-blue {
+    --kasp-hud-team: var(--kasp-hud-allies);
+    --kasp-hud-on-white: var(--kasp-hud-allies-white);
+    --kasp-hud-on-dark: var(--kasp-hud-allies-dark);
+    --kasp-hud-words: var(--kasp-hud-allies-words);
+    --kasp-hud-frame: var(--kasp-hud-allies-frame);
+    --kasp-hud-taken: var(--kasp-hud-allies-taken);
+}
+
+.kasp-hud-red {
+    --kasp-hud-team: var(--kasp-hud-enemies);
+    --kasp-hud-on-white: var(--kasp-hud-enemies-white);
+    --kasp-hud-on-dark: var(--kasp-hud-enemies-dark);
+    --kasp-hud-words: var(--kasp-hud-enemies-words);
+    --kasp-hud-frame: var(--kasp-hud-enemies-frame);
+    --kasp-hud-taken: var(--kasp-hud-enemies-taken);
+}
+
+:is(.kasp-hud-score, .kasp-hud-bar) {
+    border-radius: calc(3 * var(--kasp-hud-px));
+    background: var(--kasp-hud-ground);
+}
+
+.kasp-hud-score i {
+    left: calc(6 * var(--kasp-hud-px));
+    top: calc(4 * var(--kasp-hud-px));
+    width: calc(16 * var(--kasp-hud-px));
+    height: calc(16 * var(--kasp-hud-px));
+    background: var(--kasp-hud-team);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/team.svg") center / 100% 100% no-repeat;
+}
+
+/* its middle is 6 aside of the ground's, away from the sign */
+.kasp-hud-score span {
+    inset: 0 0 0 calc(12 * var(--kasp-hud-px));
+    color: var(--kasp-hud-team);
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(24 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    text-align: center;
+}
+
+.kasp-hud-score.kasp-hud-red i {
+    left: auto;
+    right: calc(6 * var(--kasp-hud-px));
+}
+
+.kasp-hud-score.kasp-hud-red span {
+    inset: 0 calc(12 * var(--kasp-hud-px)) 0 0;
+}
+
+/* the points of Control Points, each 24: a letter on a round of 16 in its side's colour, white for a free one, and a ring round that. Those of
+   a side are 6 from its score, the free ones 4 under the clock. */
+.kasp-hud-points {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 6 * var(--kasp-hud-px));
+    display: flex;
+}
+
+.kasp-hud-red .kasp-hud-points {
+    right: auto;
+    left: calc(100% + 6 * var(--kasp-hud-px));
+}
+
+.kasp-hud-clock .kasp-hud-points {
+    --kasp-hud-team: #ffffff;
+    --kasp-hud-on-dark: #001926;
+    top: calc(100% + 4 * var(--kasp-hud-px));
+    right: auto;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+.kasp-hud-points b {
+    position: relative;
+    flex: none;
+    width: calc(24 * var(--kasp-hud-px));
+    height: calc(24 * var(--kasp-hud-px));
+    background: radial-gradient(circle, var(--kasp-hud-team) calc(8 * var(--kasp-hud-px)), transparent calc(8 * var(--kasp-hud-px) + 0.5px));
+    color: var(--kasp-hud-on-dark);
+    font: normal calc(12 * var(--kasp-hud-px)) / calc(24 * var(--kasp-hud-px)) BaseFontBold, FallbackFontBold, sans-serif;
+    text-align: center;
+}
+
+.kasp-hud-points b::before {
+    --kasp-hud-thick: 3;
+    content: '';
+    position: absolute;
+    inset: calc(1 * var(--kasp-hud-px));
+    background: conic-gradient(var(--kasp-hud-taken) var(--kasp-hud-left), transparent 0);
+}
+
+.kasp-hud-bar i {
+    inset: calc(2 * var(--kasp-hud-px)) calc(2 * var(--kasp-hud-px)) calc(2 * var(--kasp-hud-px)) 45%;
+    border-radius: calc(3 * var(--kasp-hud-px));
+    background: var(--kasp-hud-team);
+}
+
+.kasp-hud-bar.kasp-hud-red i {
+    inset: calc(2 * var(--kasp-hud-px)) 60% calc(2 * var(--kasp-hud-px)) calc(2 * var(--kasp-hud-px));
+}
+
+.kasp-hud-clock span {
+    inset: 0;
+    font: normal calc(24 * var(--kasp-hud-px)) / calc(30 * var(--kasp-hud-px)) BaseFontMedium, FallbackFontMedium, sans-serif;
+    text-align: center;
+}
+
+:is(.kasp-hud-clock, .kasp-hud-magnum) span {
+    color: var(--kasp-hud-text);
+    white-space: nowrap;
+    -webkit-text-stroke: calc(2 * var(--kasp-hud-px)) rgb(from var(--kasp-hud-text) 0 0 0 / calc(alpha * 0.5));
+    paint-order: stroke fill;
+}
+
+/* the active effects: rounds of 32 with 5 between two, a sign on a dark ground with a lighter rim, and a ring */
+.kasp-hud-effects {
+    display: flex;
+    gap: calc(5 * var(--kasp-hud-px));
+}
+
+.kasp-hud-effect {
+    position: relative;
+    flex: none;
+    width: calc(32 * var(--kasp-hud-px));
+    height: calc(32 * var(--kasp-hud-px));
+    border-radius: 50%;
+    background:
+        url("chrome-extension://__MSG_@@extension_id__/hud_editor/effects.svg") calc(var(--kasp-hud-cell) * -32 * var(--kasp-hud-px)) 0 / 300% 100% no-repeat,
+        radial-gradient(closest-side, var(--kasp-hud-ground) 81%, rgb(from var(--kasp-hud-ground) r g b / calc(alpha * 0.75)) 82%);
+}
+
+.kasp-hud-effect .kasp-hud-ring {
+    --kasp-hud-thick: 3;
+    inset: calc(1 * var(--kasp-hud-px));
+    background: conic-gradient(var(--kasp-hud-ring) var(--kasp-hud-left), transparent 0);
+}
+
+.kasp-hud-harm .kasp-hud-ring {
+    background: conic-gradient(var(--kasp-hud-harm) var(--kasp-hud-left), transparent 0);
+}
+
+/* the kill log: lines of 22 with 13 between two, on the side the whole log hangs on (hud_editor.ts writes it). Its place is much wider than
+   its lines and reaches under the bar's end, so the mouse takes it by the lines, with the room between them, and never by the empty rest. */
+.kasp-hud-log {
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: calc(13 * var(--kasp-hud-px));
+    overflow: hidden;
+}
+
+.kasp-hud-log[data-at$="left"] {
+    align-items: flex-start;
+}
+
+.kasp-hud-log[data-at$="right"] {
+    align-items: flex-end;
+}
+
+.kasp-hud-kill {
+    position: relative;
+    pointer-events: auto;
+    display: flex;
+    flex: none;
+    gap: calc(6 * var(--kasp-hud-px));
+    height: calc(22 * var(--kasp-hud-px));
+    padding-right: calc(6 * var(--kasp-hud-px));
+    font: normal calc(16 * var(--kasp-hud-px)) / calc(22 * var(--kasp-hud-px)) BaseFontRegular, FallbackFontRegular, sans-serif;
+    letter-spacing: 0.025em;
+    text-shadow: var(--kasp-hud-px) var(--kasp-hud-px) 0 rgb(0 0 0 / 0.5);
+    white-space: nowrap;
+}
+
+.kasp-hud-kill::before {
+    content: '';
+    position: absolute;
+    inset: calc(-6.5 * var(--kasp-hud-px)) 0;
+}
+
+/* a name with the player's rank before it, then the weapon: the page's own four icons, 22 wide each */
+.kasp-hud-kill b {
+    color: var(--kasp-hud-team);
+    font-weight: normal;
+}
+
+:is(.kasp-hud-kill, .kasp-hud-who) b::before,
+.kasp-hud-chat :is(.kasp-hud-blue, .kasp-hud-red)::before {
+    content: '';
+    display: inline-block;
+    width: calc(22 * var(--kasp-hud-px));
+    height: calc(22 * var(--kasp-hud-px));
+    background: url("chrome-extension://__MSG_@@extension_id__/hud_editor/log.webp") 100% 0 / 400% 100% no-repeat;
+    vertical-align: top;
+}
+
+.kasp-hud-weapon {
+    width: calc(22 * var(--kasp-hud-px));
+    filter: drop-shadow(0 0 calc(1.5 * var(--kasp-hud-px)) rgb(0 0 0 / 0.75));
+}
+
+.kasp-hud-weapon::before {
+    content: '';
+    display: block;
+    height: 100%;
+    background: var(--kasp-hud-mark);
+    mask: url("chrome-extension://__MSG_@@extension_id__/hud_editor/log.webp") calc(var(--kasp-hud-cell) * -22 * var(--kasp-hud-px)) 0 / 400% 100% no-repeat;
+}
