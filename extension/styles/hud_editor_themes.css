@@ -33,6 +33,7 @@
     --kasp-ht-inner: #23222b;
     --kasp-ht-middle: #5d5c6e;
     --kasp-ht-outer: #0b0a0f;
+    --kasp-ht-warning: 67.5;
 }
 
 [data-hud-theme="ice"] {
@@ -66,6 +67,7 @@
     --kasp-ht-inner: #0d2534;
     --kasp-ht-middle: #e6effd;
     --kasp-ht-outer: #07202f;
+    --kasp-ht-warning: 66.5;
 }
 
 [data-hud-theme="retrofuture"] {
@@ -99,6 +101,7 @@
     --kasp-ht-inner: #2a0c10;
     --kasp-ht-middle: #dfe5ee;
     --kasp-ht-outer: #14080a;
+    --kasp-ht-warning: 67;
 }
 
 [data-hud-theme="xt"] {
@@ -132,6 +135,7 @@
     --kasp-ht-inner: #1c2210;
     --kasp-ht-middle: #e2aa45;
     --kasp-ht-outer: #0a0c06;
+    --kasp-ht-warning: 68;
 }
 
 [data-hud-theme="dark"] {
@@ -165,6 +169,7 @@
     --kasp-ht-inner: #17190f;
     --kasp-ht-middle: #b3b9c0;
     --kasp-ht-outer: #07080a;
+    --kasp-ht-warning: 68;
 }
 
 [data-hud-theme="steampunk"] {
@@ -198,6 +203,7 @@
     --kasp-ht-inner: #24160d;
     --kasp-ht-middle: #cfae55;
     --kasp-ht-outer: #0d0906;
+    --kasp-ht-warning: 74;
 }
 
 [data-hud-theme="gt"] {
@@ -231,6 +237,7 @@
     --kasp-ht-inner: #1a1d1a;
     --kasp-ht-middle: #c9ced3;
     --kasp-ht-outer: #080a08;
+    --kasp-ht-warning: 74;
 }
 
 [data-hud-theme="vt"] {
@@ -264,6 +271,7 @@
     --kasp-ht-inner: #20221a;
     --kasp-ht-middle: #b9b6aa;
     --kasp-ht-outer: #0a0b07;
+    --kasp-ht-warning: 74;
 }
 
 [data-hud-theme="legacy"] {
@@ -297,6 +305,7 @@
     --kasp-ht-inner: #232a12;
     --kasp-ht-middle: #b7bcc2;
     --kasp-ht-outer: #0a0c07;
+    --kasp-ht-warning: 73.5;
 }
 
 [data-hud-theme] {
@@ -386,6 +395,11 @@
         pointer-events: none;
     }
 
+    /* (clear of the plate: UNDER_PLATE in hud_theme.ts) */
+    .kasp-hud-clock .kasp-hud-points {
+        top: calc(100% + 22 * var(--kasp-hud-px));
+    }
+
     /* (a plate, then the letters A to H) */
     .kasp-hud-points b {
         background: var(--kasp-ht-points) 0 0 / 900% 100% no-repeat;
@@ -436,8 +450,17 @@
         mask: none;
     }
 
+    /* (in pixels of a picture's 144: where the middle of the sign is, and where it goes, as hud_theme_paint.ts does it) */
+    .kasp-hud-alert i {
+        --kasp-ht-sign: 72.5;
+    }
+
+    .kasp-hud-alert i:nth-child(3) {
+        --kasp-ht-sign: 76;
+    }
+
     .kasp-hud-alert i::after {
-        translate: 0 -9.7%;
+        translate: 0 calc((var(--kasp-ht-warning) - var(--kasp-ht-sign)) / 144 * 100%);
     }
 
     .kasp-hud-destroy i::after {

@@ -25,18 +25,43 @@ export interface HudThemePaints {
 }
 
 // A sign of the target warning, a white turret sign on a red triangle: leaves the white sign alone, and says whether it was the one with
-// the half solid frame, which the game shows in turn with the other once the lock is complete.
-export function turretSign(data: Uint8ClampedArray): boolean {
-    let half = 0;
+// the half solid frame, which the game shows in turn with the other once the lock is complete, and how far down the middle of the white sign
+// is: not the same in all of them. (The soft edge of the triangle itself is a little pale too: a pixel with one that is not solid beside it is
+// none of the sign's.)
+export function turretSign(data: Uint8ClampedArray, w: number): { readonly isFramed: boolean; readonly middle: number } {
+    let [half, first, last] = [0, -1, -1];
+    const game = data.slice();
+    const solidAt = (i: number): number => game[i + 3] ?? 0;
     for (let i = 0; i < data.length; i += 4) {
-        const solid = data[i + 3] ?? 0;
+        const solid = solidAt(i);
+        const inside = Math.min(solid, solidAt(i - 4), solidAt(i + 4), solidAt(i - 4 * w), solidAt(i + 4 * w)) >= 250;
         const [red, green, blue] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
         if (solid > 60 && solid < 200) half++;
-        const covers = solid < 250 ? 0 : 1 - Math.min(1, (Math.max(red, green, blue) - Math.min(red, green, blue)) / 205);
+        const covers = inside ? 1 - Math.min(1, (Math.max(red, green, blue) - Math.min(red, green, blue)) / 205) : 0;
         data[i] = data[i + 1] = data[i + 2] = 255;
         data[i + 3] = covers * 255;
+        if (covers <= 0.5) continue;
+        last = Math.floor(i / 4 / w);
+        if (first < 0) first = last;
     }
-    return half > (data.length / 4) * 0.05;
+    return { isFramed: half > (data.length / 4) * 0.05, middle: (first + last + 1) / 2 };
+}
+
+// The warning's red face, hot or dark: the red that is joined to its middle, `down` pixels from the top. All round it stays as it is, a red
+// eye or a lamp in the frame too, and how solid a pixel is: so its frame stands still while the face beats (src/hud_alarms.ts, hudBeat).
+export function lightFace(data: Uint8ClampedArray, w: number, down: number, isHot: boolean): void {
+    const seen = new Set<number>();
+    const next = [Math.round(down) * w + Math.floor(w / 2)];
+    for (let at = next.pop(); at !== undefined; at = next.pop()) {
+        const i = at * 4;
+        if (at < 0 || i >= data.length || seen.has(at)) continue;
+        seen.add(at);
+        const [red, green, blue] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
+        const share = Math.min(1, (red - Math.max(green, blue) - 60) / 90);
+        if (share <= 0) continue;
+        for (const [n, [was, more, less]] of ([[red, 60, 0.3], [green, 50, 0.5], [blue, 12, 0.5]] as const).entries()) data[i + n] = was * (1 - share) + (isHot ? was + more : was * less) * share;
+        next.push(at - w, at + w, ...(at % w > 0 ? [at - 1] : []), ...(at % w < w - 1 ? [at + 1] : []));
+    }
 }
 
 // Where a horn stands on a sign over the map: the highest solid pixel this far across what is drawn, from the left (0) to the right (1); and
@@ -65,7 +90,7 @@ const POINT = /^hudBattleScoreCP(Blue|Red|Neutral)([A-H])$/;
 const FLAG = /^hudBattleScoreCTF(?:(Blue|Red)|(?:Left|Right)White)Indicator$/;
 
 // `file`: a loaded file of the theme's, an error when it is not there (then the game's picture stays).
-export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, choices: HudChoices, { rims, neutral }: Pick<HudThemeStyle, 'rims' | 'neutral'>): HudThemePaints {
+export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, choices: HudChoices, { rims, neutral, warning }: Pick<HudThemeStyle, 'rims' | 'neutral' | 'warning'>): HudThemePaints {
     const canvasOf = (w: number, h: number): Context => {
         const canvas = document.createElement('canvas');
         canvas.width = w;
@@ -197,25 +222,15 @@ export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, c
         alert: (on, w, h) => {
             const head = file('alert');
             const pixels = on.getImageData(0, 0, w, h);
-            const isFramed = turretSign(pixels.data);
+            const { isFramed, middle } = turretSign(pixels.data, w);
             on.putImageData(pixels, 0, 0);
             const sign = lift(on, w, h);
-            if (isFramed) {
-                on.shadowColor = '#ff2a1e';
-                on.shadowBlur = w * 0.14;
-                on.drawImage(head, 0, 0, w, h);
-                on.drawImage(head, 0, 0, w, h);
-                on.shadowColor = 'transparent';
-            }
             on.drawImage(head, 0, 0, w, h);
-            if (isFramed) {
-                on.globalCompositeOperation = 'lighter';
-                on.globalAlpha = 0.45;
-                on.drawImage(head, 0, 0, w, h);
-                on.globalCompositeOperation = 'source-over';
-                on.globalAlpha = 1;
-            }
-            on.drawImage(sign, 0, -h * 0.097);
+            const shield = on.getImageData(0, 0, w, h);
+            const down = (warning / 144) * h;
+            lightFace(shield.data, w, down, isFramed);
+            on.putImageData(shield, 0, 0);
+            on.drawImage(sign, 0, Math.round(down - middle));
         },
         side: (name) => {
             const [, held, letter] = POINT.exec(name) ?? [];

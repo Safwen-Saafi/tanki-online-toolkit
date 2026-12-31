@@ -85,6 +85,8 @@ export interface HudThemeStyle {
     readonly rims: readonly (readonly [far: number, colour: string])[];
     // a point no side holds
     readonly neutral: string;
+    // the middle of the red on alert.png, from its top, in pixels of its 144: a turret's sign stands there (styles/hud_editor_themes.css has it too)
+    readonly warning: number;
     // how far a letter of runes.png goes on, in 64ths of its height: all of them, but for these
     readonly next: { readonly all: number; readonly but: Readonly<Record<string, number>> };
 }
@@ -99,6 +101,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#0b0a0f'], [2, '#5d5c6e'], [1.1, '#23222b']],
         neutral: '#e6d3ae',
+        warning: 67.5,
         next: { all: 38, but: { 1: 29, ':': 16, '.': 16, ',': 16, '-': 32, I: 17, M: 39, W: 39 } },
     },
     // steel, snow and ice. (An ally is blue: the theme's own light is a green blue, and nothing blue stands behind a side's colour.)
@@ -110,6 +113,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#07202f'], [2, '#e6effd'], [1.1, '#0d2534']],
         neutral: '#dfe9f7',
+        warning: 66.5,
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
     },
     // red car paint, chrome and jet engines. (An enemy is red: no red paint stands behind a side's colour. The two bars keep the game's own
@@ -122,6 +126,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#14080a'], [2, '#dfe5ee'], [1.1, '#2a0c10']],
         neutral: '#f2e6c9',
+        warning: 67,
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
     },
     // olive green armour, gold and steel. (A side's colour, blue or red, stands on dark or neutral ground only. The two bars keep the game's own
@@ -134,6 +139,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#0a0c06'], [2, '#e2aa45'], [1.1, '#1c2210']],
         neutral: '#ece6cc',
+        warning: 68,
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
     },
     // black steel, silver and red lamps, in the shapes of the one before. (Its keys are black, so the letter on them is white. The two bars keep
@@ -146,6 +152,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#07080a'], [2, '#b3b9c0'], [1.1, '#17190f']],
         neutral: '#dfe4e8',
+        warning: 68,
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
     },
     // brass, copper, olive leather and a furnace's fire: cog wheels, pipes and gauges. (Its keys are those of a typewriter, black with a cream
@@ -158,6 +165,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#0d0906'], [2, '#cfae55'], [1.1, '#24160d']],
         neutral: '#ece2ca',
+        warning: 74,
         next: { all: 39, but: { 1: 33, ':': 17, '.': 17, ',': 17, '-': 33, I: 24, M: 40, W: 40 } },
     },
     // a race car: lime paint with white stripes, fat tyres on orange rims, chrome exhausts. (Its keys are a dashboard's black switches, so the letter
@@ -170,6 +178,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#080a08'], [2, '#c9ced3'], [1.1, '#1a1d1a']],
         neutral: '#e6ebe4',
+        warning: 74,
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
     },
     // a veteran's tank: olive paint chipped to the steel, tracks, canvas on leather straps, stencilled numbers. (Its keys are a soldier's steel tags, dark
@@ -182,6 +191,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#0a0b07'], [2, '#b9b6aa'], [1.1, '#20221a']],
         neutral: '#e8e5d8',
+        warning: 74,
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
     },
     // the old Tanki and its Legacy skins: moss green turrets with rivets, silver lids and guns, wooden drop boxes, a gold box as the overdrive. (Its keys
@@ -194,6 +204,7 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         }),
         rims: [[2.6, '#0a0c07'], [2, '#b7bcc2'], [1.1, '#232a12']],
         neutral: '#e9ecdd',
+        warning: 73.5,
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 18, M: 40, W: 40 } },
     },
 };

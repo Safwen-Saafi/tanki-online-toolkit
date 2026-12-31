@@ -535,6 +535,8 @@ interface Window {
     __kaspHudPictures?: import('./hud_pictures').HudPictures;
     // the pictures of a full theme (src/hud_theme.ts)
     __kaspHudTheme?: import('./hud_theme').HudTheme;
+    // and the target warning's beat with one (src/hud_alarms.ts)
+    __kaspHudBeat?: import('./hud_alarms').HudBeat;
     // The garage's Combos tab (31b, combos_screen.ts): the game's empty category INVISIBLE added to the garage bar's list by the
     // injector (patchComboTab), which asks it the tab's name, the tab to light, the screen title and whether the tank shows.
     __kaspCombosTab?: {

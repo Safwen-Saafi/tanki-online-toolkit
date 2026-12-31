@@ -401,15 +401,62 @@ test("with anything not as it was, the game's font is made as the game makes it,
 const pixels = (rows, colours) => new Uint8ClampedArray([...rows.join('')].flatMap((letter) => colours[letter]));
 const solids = (data) => [...data].filter((_, i) => i % 4 === 3);
 
-test('of a sign of the target warning only the white turret sign stays, and the one with the frame is told from the other', () => {
+test('of a sign of the target warning only the white turret sign stays, how far down it is, and the one with the frame is told from the other', () => {
     const colours = { '.': [0, 0, 0, 0], r: [255, 50, 51, 255], w: [255, 255, 255, 255], f: [255, 50, 51, 128], m: [255, 152, 153, 255] };
-    const plain = pixels(['....', '.rm.', '.ww.', '....'], colours);
-    assert.equal(hud.turretSign(plain), false);
-    assert.deepEqual(solids(plain), [0, 0, 0, 0, 0, 0, 127, 0, 0, 255, 255, 0, 0, 0, 0, 0]);
+    const plain = pixels(['......', '.rrrr.', '.rmwr.', '.rwwr.', '.mrrr.', '......'], colours);
+    assert.deepEqual(hud.turretSign(plain, 6), { isFramed: false, middle: 3 });
+    // (the pale one on the triangle's own edge is none of it)
+    assert.deepEqual([solids(plain).slice(12, 24), solids(plain).filter((solid) => solid > 0).length], [[0, 0, 127, 255, 0, 0, 0, 0, 255, 255, 0, 0], 4]);
     assert.ok([...plain].every((n, i) => i % 4 === 3 || n === 255));
-    const framed = pixels(['ffff', 'frmf', 'fwwf', 'ffff'], colours);
-    assert.equal(hud.turretSign(framed), true);
+    const framed = pixels(['ffffff', 'frrrrf', 'frmwrf', 'frwwrf', 'fmrrrf', 'ffffff'], colours);
+    assert.deepEqual(hud.turretSign(framed, 6), { isFramed: true, middle: 3 });
     assert.deepEqual(solids(framed), solids(plain));
+});
+
+test("a turret's sign stands in the middle of the red of each theme's warning, wherever the game has it on its own, and on the editor's photo too", () => {
+    const { document } = globalThis;
+    const style = fs.readFileSync(path.join(ROOT, 'extension', 'styles', 'hud_editor_themes.css'), 'utf8');
+    // the game's picture, 144 by 144: red, the white sign from this row to that one
+    let rows = [0, 0];
+    const canvas = () => {
+        const made = { width: 144, height: 144, drawn: [] };
+        const data = () => new Uint8ClampedArray(144 * 144 * 4).map((_, i) => (i % 4 === 3 || i % 4 === 0 || (i >= rows[0] * 576 && i < rows[1] * 576) ? 255 : 50));
+        const on = { canvas: made, getImageData: () => ({ data: data() }), putImageData: () => undefined, drawImage: (...what) => made.drawn.push(what) };
+        made.getContext = () => on;
+        return made;
+    };
+    globalThis.document = { createElement: canvas };
+    try {
+        for (const name of hud.HUD_THEME_NAMES) {
+            const theme = themeOn(name);
+            const { paints } = hud.hudTheme('im', theme, new Map(), null, warn);
+            for (rows of [[40, 105], [52, 100]]) {
+                const made = canvas();
+                paints.alert(made.getContext(), 144, 144);
+                const [, x, y] = made.drawn.at(-1);
+                const middle = (rows[0] + rows[1]) / 2 + y;
+                assert.ok(x === 0 && Math.abs(middle - theme.warning) <= 0.5, `${name}: ${middle}, not ${theme.warning}`);
+            }
+            const [, block] = new RegExp(`\\[data-hud-theme="${name}"\\] \\{([^}]+)\\}`).exec(style);
+            assert.equal(Number(/--kasp-ht-warning: ([\d.]+);/.exec(block)[1]), theme.warning, name);
+        }
+    } finally {
+        globalThis.document = document;
+    }
+    assert.deepEqual(said, []);
+});
+
+test("a warning's red face gets hot or dark, and the frame round it stays the same, a red eye in it too", () => {
+    const colours = { r: [215, 16, 16, 255], s: [215, 16, 16, 90], g: [100, 100, 100, 255], c: [150, 90, 60, 255], '.': [0, 0, 0, 0] };
+    const rows = ['ggggr', 'grrgg', 'grrsg', 'gccg.', 'rgg..'];
+    const [hot, dark, game] = [0, 1, 2].map(() => pixels(rows, colours));
+    hud.lightFace(hot, 5, 2, true);
+    hud.lightFace(dark, 5, 2.4, false);
+    const face = [6, 7, 11, 12, 13];
+    for (let at = 0; at < 25; at++) {
+        const [is, was] = [[hot, dark].map((data) => [...data.slice(at * 4, at * 4 + 4)]), [...game.slice(at * 4, at * 4 + 4)]];
+        assert.deepEqual(is, face.includes(at) ? [[255, 66, 28, was[3]], [64, 8, 8, was[3]]] : [was, was], `pixel ${at}`);
+    }
 });
 
 test('the horns stand on the top edge of a sign over the map, the same way in from its two sides', () => {
@@ -507,6 +554,10 @@ test('every place is found in every saved game file, and only a picture or a siz
                 assert.match(text, new RegExp(`^window\\.__kaspHudTheme\\.(held\\("[\\w-]+",${own}\\)|picture\\("[\\w-]+",${own},${steps}\\))$`), file);
             }
         }
+        // the row of the free points: one number for each of the two kinds of clock, 18 more
+        const rows = hud.patchThemePoints(code, warn);
+        assert.deepEqual(rows.map(({ at, length, text }) => [code.slice(at, at + length), text]), [['+6,this}', '+24,this}'], ['+6,this}', '+24,this}']], file);
+        assert.equal(new Set(rows.map(({ at }) => at)).size, 2, file);
         // a sign over the map: its picture, and how big it is drawn, asked with the same picture
         const markers = hud.patchThemeMarkers(code, warn);
         const [picture, big] = markers.map(({ at, length }) => code.slice(at, at + length));
@@ -573,7 +624,7 @@ test("the theme he picked goes in beside everything he chose, and not at all wit
         return { hooks: hooked.filter((name) => name.startsWith('hud-')), warnings: page.lines.warn.filter((line) => /hud|picture/i.test(line)) };
     };
     const [on, off, none] = [await run(picked('ice')), await run(picked('ice'), { kasp_hudedit: '0' }), await run({})];
-    assert.deepEqual([...on.hooks].sort(), ['hud-alert-pictures', 'hud-chat-colours', 'hud-destroy-pictures', 'hud-effects-ground', 'hud-emoji', 'hud-fund', 'hud-health-colour', 'hud-lock-marks', 'hud-lock-ring', 'hud-log-marks', 'hud-magnum', 'hud-magnum-colours', 'hud-magnum-design', 'hud-nuclear', 'hud-overdrive', 'hud-pictures', 'hud-radar', 'hud-reload', 'hud-reload-colour', 'hud-score', 'hud-supplies', 'hud-team-pictures', 'hud-theme-font', 'hud-theme-maker', 'hud-theme-markers', 'hud-theme-overdrive', 'hud-theme-radar', 'hud-theme-row', 'hud-theme-runes', 'hud-theme-score']);
+    assert.deepEqual([...on.hooks].sort(), ['hud-alert-beat', 'hud-alert-pictures', 'hud-chat-colours', 'hud-destroy-pictures', 'hud-effects-ground', 'hud-emoji', 'hud-fund', 'hud-health-colour', 'hud-lock-marks', 'hud-lock-ring', 'hud-log-marks', 'hud-magnum', 'hud-magnum-colours', 'hud-magnum-design', 'hud-nuclear', 'hud-overdrive', 'hud-pictures', 'hud-radar', 'hud-reload', 'hud-reload-colour', 'hud-score', 'hud-supplies', 'hud-team-pictures', 'hud-theme-font', 'hud-theme-maker', 'hud-theme-markers', 'hud-theme-overdrive', 'hud-theme-points', 'hud-theme-radar', 'hud-theme-row', 'hud-theme-runes', 'hud-theme-score']);
     assert.deepEqual(off.hooks, []);
     assert.ok(!none.hooks.some((name) => name.startsWith('hud-theme')) && none.hooks.includes('hud-pictures'));
     assert.deepEqual([on.warnings, off.warnings, none.warnings], [[], [], []]);

@@ -40,14 +40,14 @@ import { HUD_KEY, HUD_PART_NAMES, HUD_SWITCH, isOnPage, readHudChoices } from '.
 import { findHudImage, hudPictures, patchHudEmojiPictures, patchHudOverdriveGround, patchHudRowPictures, patchHudScoreGrounds } from './hud_pictures';
 import { patchHudLog, patchHudLogMarks, patchHudLogRows, patchHudLogSolid } from './hud_log';
 import { patchHudLock, patchHudLockMarks, patchHudLockRing, patchHudMagnum, patchHudMagnumColours, patchHudMagnumDesign } from './hud_aim';
-import { patchHudAlert, patchHudAlertPictures, patchHudDestroy, patchHudDestroyPictures } from './hud_alarms';
+import { hudBeat, patchHudAlert, patchHudAlertBeat, patchHudAlertPictures, patchHudDestroy, patchHudDestroyPictures } from './hud_alarms';
 import { patchHudChat, patchHudChatColours, patchHudChatSolid, patchHudFund, patchHudFundGround } from './hud_moments';
 import { changesParts, findHudNames, findHudPoint, HUD_SUPPLIES, hudParts, patchHudEmoji, patchHudNuclear, patchHudOverdrive, patchHudRadar, patchHudSupplies } from './hud_parts';
 import { patchHudScore } from './hud_score';
 import { patchHudEffects, patchHudEffectsGround, patchHudHealth, patchHudHealthColours, patchHudReload, patchHudReloadColours } from './hud_tank';
 import { patchHudTeamPictures, patchHudTeams } from './hud_teams';
 import { findFontTexture, patchThemeFont, patchThemeRunes } from './hud_runes';
-import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeOverdrive, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
+import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeOverdrive, patchThemePoints, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
 import { hudThemeOn, themedChoices } from './hud_theme_choices';
 import { patchClanReturn } from './clan_return';
 import { patchMissionsClick, patchMissionsSections } from './missions_screen';
@@ -4363,12 +4363,16 @@ import { patchShopPage } from './shop_screen';
                 ['hud-theme-overdrive', patchThemeOverdrive(code, hudWarn)],
                 ['hud-theme-row', patchThemeRow(code, hudWarn)],
                 ['hud-theme-score', patchThemeScore(code, hudWarn)],
+                ['hud-theme-points', patchThemePoints(code, hudWarn)],
                 ['hud-theme-markers', patchThemeMarkers(code, hudWarn)],
                 ['hud-theme-maker', patchThemeMaker(code, hudWarn)],
                 ['hud-theme-font', patchThemeFont(code, hudWarn)],
                 ['hud-theme-runes', patchThemeRunes(code, hudWarn)],
+                ['hud-alert-beat', patchHudAlertBeat(code, hudWarn)],
             ] as const;
-            for (const [name, edits] of hudThemeEdits) addGroup(name, edits);
+            // (the beat turns between the warning's two pictures, so it goes in only with ours)
+            for (const [name, edits] of hudThemeEdits) addGroup(name, edits, name === 'hud-alert-beat' ? ['hud-alert-pictures'] : undefined);
+            window.__kaspHudBeat = hudBeat(hudWarn);
         }
         addGroup('hud-teams', patchHudTeams(code, hudChoices, hudWarn));
         const healthColours = hudChoices.get('health')?.colours;

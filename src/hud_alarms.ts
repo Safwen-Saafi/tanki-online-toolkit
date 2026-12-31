@@ -1,6 +1,6 @@
 // The two alarms of the battle screen (build-plan 52f): the stripes that run along its top and its bottom while the player's tank destroys
 // itself, and the row of signs that warn him of each enemy whose turret is locking on him. All of it is numbers and pictures that are changed
-// once, while the game loads: no call of ours is left in a battle.
+// once, while the game loads: no call of ours is left in a battle, but one at each beep of the warning with a theme (hudBeat).
 import type { KaspEdit } from './patch_edits';
 import { findShape, instead } from './patch_search';
 import { HUD_POINTS, type HudChoice, type HudChoices, type HudPlace } from './hud_choices';
@@ -160,4 +160,80 @@ export function patchHudAlertPictures(code: string, choices: HudChoices, warn: W
     const [a, b] = [framed.names, plain.names];
     const [first, second] = [`${a['one']}.${a['icon']}().${a['picture']}()`, `${b['need']}(${b['one']}.${b['icon']}).${b['picture']}()`];
     return [instead(framed, first, handOver('alert', first, steps)), instead(plain, second, handOver('alert', second, steps))];
+}
+
+// ---- the warning's beat, with a theme ----
+
+// The game beeps faster and faster while an enemy locks on, and its sign stands still until the lock is complete. A theme's sign beats with the
+// beep: its red face is hot for a moment and dark until the next one (the game's two pictures of it, src/hud_theme_paint.ts). A complete lock
+// blinks by the game's own code. The game's beeps tell it all: nothing of ours runs at each frame.
+const HOT_MS = 90;
+
+export interface HudBeat {
+    // the game made a sign in this battle: how to give one its hot picture or its dark one
+    readonly made: (battle: object, enemy: unknown, show: (enemy: unknown, isHot: boolean) => void) => void;
+    // the game beeps for this enemy, and does it again after this many seconds
+    readonly beep: (battle: object, enemy: unknown, seconds: number) => void;
+}
+
+export function hudBeat(warn: Warn): HudBeat {
+    // (held by the battle: with it, all of it goes)
+    const signs = new WeakMap<object, (enemy: unknown, isHot: boolean) => void>();
+    let isBroken = false;
+    const safely = (what: () => void): void => {
+        if (isBroken) return;
+        try {
+            what();
+        } catch (error) {
+            isBroken = true;
+            warn(`the target warning no longer beats with the beep: ${String(error)}`);
+        }
+    };
+    const beep = (battle: object, enemy: unknown, seconds: number): void =>
+        safely(() => {
+            const show = signs.get(battle);
+            if (show === undefined) return;
+            show(enemy, true);
+            setTimeout(() => safely(() => show(enemy, false)), Math.min(HOT_MS, seconds * 500));
+        });
+    return {
+        made: (battle, enemy, show) => {
+            signs.set(battle, show);
+            beep(battle, enemy, 1);
+        },
+        beep,
+    };
+}
+
+// The edits, or null (with a warning) when this build has other code there.
+//     var r=i.v(),e=r.w1(),u=.001*Izt(this).fl6_1,s=u+(.001*Izt(this).gl6_1-u)*e.g14t_1,o=uy(s);
+//     sy(t,$y(e.d14t_1,o))>0&&(e.d14t_1=t,this.mzf().tzc(e.h14t_1.xy())),…
+//     var e=r.v();e.w1().x14t_1&&i.g3(e.v1(),e.w1())}for(var u=i.u1().t();u.u();){var s=u.v().w1(),
+//     o=(t.s14t_1?Pzt(t):Mzt(t)).z2(s.v14t_1);null!=o&&(s.w14t_1.k4x_1=o)}t.s14t_1=!t.s14t_1}(this)
+//     var u=t.q14t_1,s=n.d14u_1,o=new Lzt(n.e14u_1,e);return u.g3(s,o),t.n14t_1.k3l(e),w$}
+export function patchHudAlertBeat(code: string, warn: Warn): readonly KaspEdit[] | null {
+    const beep = findShape(
+        code,
+        'var «entry»=«each».«take»(),«alert»=«entry».«value»(),«slow»=.001*«data»(this).«longest»,«period»=«slow»+(.001*«data»(this).«shortest»-«slow»)*«alert».«far»,«time»=«seconds»(«period»);' +
+            '«after»(t,«plus»(«alert».«last»,«time»))>0&&(«alert».«last»=t,this.«world»().«play»(«alert».«pool».«one»())),',
+    );
+    const blink = findShape(
+        code,
+        'var «entry»=«walk».«take»();«entry».«value»().«blinks»&&«list».«put»(«entry».«key»(),«entry».«value»())}for(var «each»=«list».«entries»().«iterator»();«each».«more»();){' +
+            'var «one»=«each».«take»().«value»(),«next»=(t.«turn»?«framed»(t):«plain»(t)).«get»(«one».«kind»);null!=«next»&&(«one».«sign».«texture»=«next»)}t.«turn»=!t.«turn»}(this)',
+    );
+    const { framed = '', plain = '', get = '', put = '', key = '', kind = '', sign = '', texture = '', blinks = '' } = blink?.names ?? {};
+    const made = blink === null ? null : findShape(code, 'var «signs»=t.«all»,«enemy»=n.«id»,«alert»=new «Alert»(n.«kind»,«one»);return «signs».«put»(«enemy»,«alert»),t.«row».«add»(«one»),', { put });
+    if (beep === null || blink === null || made === null) {
+        warn("could not find the target warning's beep in this bundle, hud-alert-beat hook skipped");
+        return null;
+    }
+    const { entry, alert, last, world, period } = beep.names;
+    const { signs, all, enemy, alert: added } = made.names;
+    const [kept, noted] = [`${signs}.${put}(${enemy},${added}),`, `${alert}.${last}=t,`];
+    const show = `function(n,i){var r=t.${all}.${get}(n);if(null!=r&&!r.${blinks}){var e=(i?${framed}(t):${plain}(t)).${get}(r.${kind});null!=e&&(r.${sign}.${texture}=e)}}`;
+    return [
+        instead(made, kept, `${kept}window.__kaspHudBeat.made(t.${world}(),${enemy},${show}),`),
+        instead(beep, noted, `${noted}window.__kaspHudBeat.beep(this.${world}(),${entry}.${key}(),${period}),`),
+    ];
 }

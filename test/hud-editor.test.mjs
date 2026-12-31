@@ -8,7 +8,7 @@ import { ROOT } from './page.mjs';
 let hud;
 
 before(async () => {
-    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { HUD_LOOKS, HUD_LOOK_NAMES, withLook } from './src/modules/screens/hud_editor_looks'; export { GAME_COLOURS } from './src/modules/screens/hud_editor_drawings'; export { readHudChoices, rgbaOf, writeHudChoices } from './src/hud_choices'; export { hudParts } from './src/hud_parts'; export { HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
+    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { HUD_LOOKS, HUD_LOOK_NAMES, wearingTheme, withLook } from './src/modules/screens/hud_editor_looks'; export { GAME_COLOURS } from './src/modules/screens/hud_editor_drawings'; export { readHudChoices, rgbaOf, writeHudChoices } from './src/hud_choices'; export { hudParts } from './src/hud_parts'; export { HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 });
@@ -858,4 +858,28 @@ test('a ready-made look puts all else back to the game and leaves the team colou
     assert.equal(next.others, true);
     assert.equal(hud.HUD_LOOKS.clean.has('teams'), false, 'the look itself was changed');
     assert.deepEqual([...hud.withLook(EMPTY, 'neon').choices.keys()].sort(), [...hud.HUD_LOOKS.neon.keys()].sort());
+});
+
+test("no button of a ready-made look lies on a theme's frame round the two bars, whichever was picked first; with no theme the look is as it was", () => {
+    const buttons = ['emoji', 'nuclear', 'grenade', 'turret', 'hull', 'overdrive', 'repair', 'armour', 'damage', 'speed', 'mine', 'gold'];
+    const box = ({ choices }, name, stage) => hud.boxOf(shape(name, stage, choices), hud.placeOf(choices, name, stage), stage);
+    // (the frame, 396 by 52 round bars of 302: jaw in src/hud_theme.ts)
+    const frame = (draft, stage) => {
+        const bar = box(draft, 'reload', stage);
+        const one = bar.w / 302;
+        return { x: bar.x - 47 * one, y: bar.y - 27 * one, w: 396 * one, h: 52 * one };
+    };
+    const meet = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    for (const name of hud.HUD_LOOK_NAMES) {
+        const plain = hud.withLook(EMPTY, name);
+        const themed = hud.withLook(hud.wearingTheme(EMPTY, 'ice'), name);
+        assert.ok(hud.sameDraft(hud.wearingTheme(plain, 'ice'), themed), `${name}: the theme after the look`);
+        assert.ok(hud.sameDraft(hud.wearingTheme(themed, null), plain), `${name}: the theme taken off again`);
+        assert.ok(hud.sameDraft(plain, { choices: hud.HUD_LOOKS[name], others: true }), name);
+        const on = [FULL_HD, { w: 1280, h: 720, unit: 1 }].filter((stage) => name !== 'big' || stage === FULL_HD);
+        for (const stage of on) assert.deepEqual(buttons.filter((button) => meet(box(themed, button, stage), frame(themed, stage))), [], `${name} at ${stage.w}`);
+    }
+    // a button he moved himself stays where he put it
+    const moved = { ...EMPTY, choices: new Map([...hud.HUD_LOOKS.close, ['overdrive', { place: { at: 'bottom', x: -300, y: -40, size: 100 } }]]) };
+    assert.deepEqual([hud.wearingTheme(moved, 'ice').choices.get('overdrive').place.x, hud.wearingTheme(moved, 'ice').choices.get('repair').place.x], [-300, 230]);
 });

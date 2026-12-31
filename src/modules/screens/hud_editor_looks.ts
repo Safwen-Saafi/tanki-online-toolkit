@@ -7,7 +7,7 @@
 //   Reset all never touches it. Overwrite and Remove ask once, in the place itself, as the battle tab editor's own presets do.
 // - A theme is the drawings, a look the places, sizes and colours: any look goes with any theme, and no look changes the theme.
 import { element } from '../../dom';
-import { HUD_SIDES, HUD_THEME_NAMES, isOnPage, readHudChoices, sideColour, writeHudChoices } from '../../hud_choices';
+import { HUD_SIDES, HUD_THEME_NAMES, isOnPage, readHudChoices, sideColour, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudChoice, HudChoices, HudPartName, HudPoint, HudSavedName, HudSide, HudThemeName } from '../../hud_choices';
 import type { KaspBox } from '../core/box';
 import { hudButton } from './hud_editor_card';
@@ -34,6 +34,11 @@ const row = (names: readonly HudPartName[], at: HudPoint, x: number, step: numbe
 const FROM_LEFT = ['emoji', 'nuclear', 'grenade', 'turret', 'hull'] as const satisfies readonly HudPartName[];
 const FROM_RIGHT = ['grenade', 'turret', 'hull', 'nuclear', 'emoji'] as const satisfies readonly HudPartName[];
 
+// "Close to the tank": the buttons on both sides of the two bars, this much further out. (x is from the window's middle to the part's own: the
+// bars reach 151 from it, the frame a theme draws round them 198.)
+const beside = (out: number): HudChoices => look(...row(FROM_LEFT, 'bottom', -492 - out, 50), put('overdrive', 'bottom', -214 - out, -40), ...row(HUD_ROWS.supplies, 'bottom', 192 + out, 50));
+const BESIDE_FRAME = beside(38);
+
 const [PINK, VIOLET, PALE, SOFT, NIGHT] = ['#ff4fd8', '#8a5cff', '#ffb8f1', '#cbb8ff', '#2b1052'];
 // (dark enough for the light signs also over snow, and what is still empty of a ring for its pink)
 const GLASS = `${NIGHT}b3`;
@@ -48,8 +53,7 @@ export const HUD_LOOKS = {
         ...each([...HUD_ROWS.supplies, 'grenade', 'emoji', 'overdrive'], { signs: { key: { off: true } } }),
         put('radar', 'top-left', 24, 24),
     ),
-    // (x is from the window's middle to the part's own: the two bars reach 151 from it)
-    close: look(...row(FROM_LEFT, 'bottom', -492, 50), put('overdrive', 'bottom', -214, -40), ...row(HUD_ROWS.supplies, 'bottom', 192, 50)),
+    close: beside(0),
     big: look(
         put('overdrive', 'bottom-left', 26, -40, 140),
         ...row(FROM_RIGHT, 'bottom-left', 160, 70, 140),
@@ -89,6 +93,20 @@ export const HUD_LOOKS = {
 export type HudLookName = keyof typeof HUD_LOOKS;
 export const HUD_LOOK_NAMES = Object.keys(HUD_LOOKS) as readonly HudLookName[];
 
+// The parts that stand where "Close to the tank" has them, beside the bars or beside a theme's frame round them, as the draft has a theme or
+// not: any look goes with any theme, whichever was picked first.
+function besideBars(draft: HudDraft): HudDraft {
+    const [from, to] = themeOf(draft.choices) === null ? [BESIDE_FRAME, HUD_LOOKS.close] : [HUD_LOOKS.close, BESIDE_FRAME];
+    const choices = new Map(draft.choices);
+    for (const [name, { place: was }] of from) {
+        const own = choices.get(name);
+        const is = to.get(name)?.place;
+        if (own?.place === undefined || is === undefined || own.place.at !== was?.at || own.place.x !== was.x || own.place.y !== was.y) continue;
+        choices.set(name, { ...own, place: { ...own.place, x: is.x } });
+    }
+    return { ...draft, choices };
+}
+
 // A look on the draft, which keeps what of its own the look says nothing of.
 function wearing(draft: HudDraft, look: HudChoices, kept: readonly HudSavedName[]): HudDraft {
     const choices = new Map<HudSavedName, HudChoice>(look);
@@ -97,9 +115,10 @@ function wearing(draft: HudDraft, look: HudChoices, kept: readonly HudSavedName[
         if (own === undefined) choices.delete(name);
         else choices.set(name, own);
     }
-    return { ...draft, choices };
+    return besideBars({ ...draft, choices });
 }
 export const withLook = (draft: HudDraft, name: HudLookName): HudDraft => wearing(draft, HUD_LOOKS[name], ['teams', 'theme']);
+export const wearingTheme = (draft: HudDraft, theme: HudThemeName | null): HudDraft => besideBars(withTheme(draft, theme));
 
 // ---- the box ----
 
@@ -164,7 +183,7 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
     const lookButton = (id: string, choices: HudChoices, words: string, line: string, next: (from: HudDraft) => HudDraft): HTMLButtonElement => wearButton(id, 'kasp-hud-look', drawn(choices), words, line, next);
     function themeButton(theme: HudThemeName | null): HTMLButtonElement {
         const name = theme ?? 'game';
-        return wearButton(`theme ${name}`, 'kasp-hud-theme', themeSample(theme), texts().themes.names[name], texts().themes.lines[name], (from) => withTheme(from, theme));
+        return wearButton(`theme ${name}`, 'kasp-hud-theme', themeSample(theme), texts().themes.names[name], texts().themes.lines[name], (from) => wearingTheme(from, theme));
     }
 
     function ownPlace(key: string, words: string): HTMLElement {
@@ -185,7 +204,7 @@ export function hudLooks(feature: KaspBox, now: () => HudDraft | null, wear: (ne
         };
         const save = (): void => {
             const from = now();
-            if (from !== null) keep(writeHudChoices(null, withTheme(from, null).choices));
+            if (from !== null) keep(writeHudChoices(null, wearingTheme(from, null).choices));
         };
         // `asking`: the question in the place of the buttons; `back`: after one the keyboard is where it was
         const render = (asking: 'overwrite' | 'remove' | null, back = false): void => {

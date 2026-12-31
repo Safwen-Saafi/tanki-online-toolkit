@@ -2115,13 +2115,13 @@ test('the photo gets every picture of a theme that a part of it shows, from each
         const [, block] = new RegExp(`\\[data-hud-theme="${theme}"\\] \\{([^}]+)\\}`).exec(style);
         const given = new Map([...block.matchAll(/(--kasp-ht-[\w-]+): ([^;]+);/g)].map(([, name, value]) => [name, value]));
         for (const [name, value] of given) {
-            if (value.startsWith('#')) continue;
+            if (value.startsWith('#') || name === '--kasp-ht-warning') continue;
             const file = name.slice('--kasp-ht-'.length);
             assert.equal(value, `url("chrome-extension://__MSG_@@extension_id__/hud_editor/${theme}/${file}.png")`);
             assert.ok(fs.existsSync(path.join(ROOT, 'extension', 'hud_editor', theme, `${file}.png`)), `${theme} ${file}`);
         }
-        // (the fund's two are sums of its own)
-        assert.deepEqual([...used].filter((name) => !given.has(name)).sort(), ['--kasp-ht-high', '--kasp-ht-wide'], theme);
+        // (the fund's two are sums of its own, and where the middle of a turret's sign is goes for all)
+        assert.deepEqual([...used].filter((name) => !given.has(name)).sort(), ['--kasp-ht-high', '--kasp-ht-sign', '--kasp-ht-wide'], theme);
         assert.deepEqual([...given.keys()].filter((name) => !used.has(name)), [], theme);
     }
 });

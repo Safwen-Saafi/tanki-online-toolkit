@@ -1,7 +1,7 @@
 // The self-destruct stripes and the target warning as the player wants them (src/hud_alarms.ts, build-plan 52f), from the saved choices to what is
 // drawn: in the small made-up game (hud-game.mjs) with the two of them in it, beside the page's own sums, and by the searches in the saved
 // game files (skipped with none saved, as on GitHub's machines). The pictures of both are painted in hud-pictures.test.mjs.
-import { test, before } from 'node:test';
+import { test, before, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -180,6 +180,90 @@ test('nothing changed: not one edit; code that changed leaves the game\'s own th
     assert.deepEqual(await lost('"topStripes"', '"upperStripes"'), [['hud-destroy', 'hud-alert'], 2]);
 });
 
+// ---- the warning's beat with a theme ----
+
+// The game's two systems of the warning in one battle: the signs, which blink once the lock is complete, and the beeps, faster and faster.
+const BEEPS = [
+    'function Bag(){this.m=new Map}Bag.prototype={put:function(t,n){this.m.set(t,n)},get:function(t){return this.m.has(t)?this.m.get(t):null},rows:function(){return this},walk:function(){var t=[...this.m],n=0;return{more:function(){return n<t.length},next:function(){var i=t[n++];return{key:function(){return i[0]},val:function(){return i[1]}}}}}};',
+    'function bag(t){var n=new Bag;for(var i in t)n.put(i,t[i]);return n}function Plate(t){this.pic=t}function Alert(t,n){this.kind=t,this.sign=n,this.blinks=!1}function framed(t){return t.withFrame}function plain(t){return t.noFrame}function None(){}',
+    'function Signs(t){this.b=t,this.withFrame=bag({gauss:"gauss hot",striker:"striker hot"}),this.noFrame=bag({gauss:"gauss dark"}),this.signs=new Bag,this.row={add:function(){}},this.turn=!0}Signs.prototype.battle=function(){return this.b};',
+    'Signs.prototype.come=function(n){return function(t){return function(n){var r=new Plate(framed(t).get(n.kind)),e=r;var u=t.signs,s=n.who,o=new Alert(n.kind,e);return u.put(s,o),t.row.add(e),None}}(this)(n)};',
+    'Signs.prototype.blink=function(){(function(t){for(var n=t.signs,i=new Bag,r=n.rows().walk();r.more();){var e=r.next();e.val().blinks&&i.put(e.key(),e.val())}for(var u=i.rows().walk();u.more();){var s=u.next().val(),o=(t.turn?framed(t):plain(t)).get(s.kind);null!=o&&(s.sign.pic=o)}t.turn=!t.turn}(this))};',
+    'function Sounds(t){this.b=t,this.all=new Bag,this.gone=[]}function data(t){return{slowest:800,quickest:100}}function time(t){return 1e3*t}function plus(t,n){return t+n}function after(t,n){return t-n}Sounds.prototype.battle=function(){return this.b};',
+    'Sounds.prototype.frame=function(t,n){for(var i=this.all.rows().walk();i.more();){var r=i.next(),e=r.val(),u=.001*data(this).slowest,s=u+(.001*data(this).quickest-u)*e.far,o=time(s);after(t,plus(e.last,o))>0&&(e.last=t,this.battle().play(e.pool.one())),after(t,e.end)>0&&(this.gone.push(r.key()),None())}};',
+    'window.made={Signs:Signs,Sounds:Sounds};',
+].join('');
+
+test("with a theme the warning's sign is hot at each beep of its own enemy and dark until the next, and a complete lock blinks as the game does it", () => {
+    const warned = [];
+    const edits = hud.patchHudAlertBeat(BEEPS, (line) => warned.push(line));
+    const { code } = hud.joinEdits(BEEPS, [{ label: 'beat', edits }], (line) => warned.push(line));
+    const window = { __kaspHudBeat: hud.hudBeat((line) => warned.push(line)) };
+    vm.runInNewContext(code, { window });
+    mock.timers.enable({ apis: ['setTimeout'] });
+    try {
+        const battle = { beeps: 0, play: () => battle.beeps++ };
+        const [signs, sounds] = [new window.made.Signs(battle), new window.made.Sounds(battle)];
+        const come = (who, kind) => (signs.come({ who, kind }), sounds.all.put(who, { far: 0, last: 0, end: 1e9, pool: { one: () => who } }));
+        const seen = (who) => signs.signs.get(who).sign.pic;
+        come('a', 'gauss');
+        come('b', 'gauss');
+        // (a turret with one picture alone keeps it)
+        come('c', 'striker');
+        assert.deepEqual(['a', 'b', 'c'].map(seen), ['gauss hot', 'gauss hot', 'striker hot']);
+        mock.timers.tick(90);
+        assert.deepEqual(['a', 'b', 'c'].map(seen), ['gauss dark', 'gauss dark', 'striker hot']);
+        // a beep of one of them
+        sounds.all.get('b').last = 700;
+        sounds.frame(801);
+        assert.deepEqual([battle.beeps, seen('a'), seen('b')], [2, 'gauss hot', 'gauss dark']);
+        mock.timers.tick(89);
+        assert.equal(seen('a'), 'gauss hot');
+        mock.timers.tick(1);
+        assert.equal(seen('a'), 'gauss dark');
+        // near the end a beep comes each 100 ms: half of it hot
+        for (const who of ['a', 'b', 'c']) sounds.all.get(who).far = 1;
+        sounds.frame(950);
+        mock.timers.tick(50);
+        assert.deepEqual([battle.beeps, seen('a'), seen('b')], [5, 'gauss dark', 'gauss dark']);
+        // locked: the game's own blink, whatever still beeps
+        signs.signs.get('a').blinks = true;
+        signs.blink();
+        assert.equal(seen('a'), 'gauss hot');
+        sounds.frame(1100);
+        mock.timers.tick(90);
+        assert.equal(seen('a'), 'gauss hot');
+        signs.blink();
+        assert.equal(seen('a'), 'gauss dark');
+        // one that is gone, and a battle whose signs were never made: nothing happens
+        signs.signs.m.clear();
+        sounds.frame(1300);
+        const other = new window.made.Sounds({ play: () => undefined });
+        other.all.put('x', { far: 0, last: 0, end: 1e9, pool: { one: () => 'x' } });
+        other.frame(900);
+        mock.timers.tick(1000);
+        assert.deepEqual(warned, []);
+        // one that throws is said once, and the game goes on without the beat
+        come('d', 'gauss');
+        signs.withFrame = null;
+        sounds.frame(3000);
+        sounds.frame(4000);
+        mock.timers.tick(1000);
+        assert.deepEqual([warned.length, /no longer beats/.test(warned[0])], [1, true]);
+    } finally {
+        mock.timers.reset();
+    }
+});
+
+test("a build with other code at the warning's beep, its blink or its signs gets no beat, said once", () => {
+    for (const [from, to] of [['e.last=t,', 'e.last=t+1,'], ['t.turn=!t.turn', 't.turn=0'], ['return u.put(s,o),t.row', 'return t.row']]) {
+        const warned = [];
+        assert.ok(BEEPS.includes(from), from);
+        assert.equal(hud.patchHudAlertBeat(BEEPS.replace(from, to), (line) => warned.push(line)), null);
+        assert.deepEqual([warned.length, /beep/.test(warned[0])], [1, true]);
+    }
+});
+
 // ---- the saved game files ----
 
 const folder = path.join(ROOT, 'scripts', 'game-update-check', 'bundles');
@@ -201,9 +285,9 @@ test('every number and all pictures of the two alarms are found in every saved g
         assert.deepEqual(warned, [], file);
         // (the game has the warning since December 2026)
         const has = code.includes('"AlertElement(type="');
-        const [row, signs] = [hud.patchHudAlert(code, alert, warn), hud.patchHudAlertPictures(code, choices, warn)];
-        assert.deepEqual([row !== null, signs !== null, warned.length], [has, has, has ? 0 : 2], file);
-        if (has) Object.assign(groups, { alert: row, signs }), warnings++;
+        const [row, signs, beat] = [hud.patchHudAlert(code, alert, warn), hud.patchHudAlertPictures(code, choices, warn), hud.patchHudAlertBeat(code, warn)];
+        assert.deepEqual([row !== null, signs !== null, beat !== null, warned.length], [has, has, has, has ? 0 : 3], file);
+        if (has) Object.assign(groups, { alert: row, signs, beat }), warnings++;
         warned.length = 0;
         // what stands before each edit, what it takes away and what it puts there
         const edits = (name) => groups[name].map(({ at, length, text }) => [code.slice(at - 60, at), code.slice(at, at + length), text]);
@@ -224,11 +308,16 @@ test('every number and all pictures of the two alarms are found in every saved g
             const ours = (picture) => new RegExp(`^(${picture}) window\\.__kaspHudPictures\\.alert\\(\\1,function\\(t\\)\\{return t\\.${N}\\(\\)\\},function\\(t\\)\\{return ${N}\\.${N}\\(t\\)\\}\\)$`);
             assert.match(framed.slice(1).join(' '), ours(`${N}\\.${N}\\(\\)\\.${N}\\(\\)`), file);
             assert.match(plain.slice(1).join(' '), ours(`${N}\\(${N}\\.${N}\\)\\.${N}\\(\\)`), file);
+            // the beat: when a sign is made, and at each beep, each time with the battle and the enemy
+            const [added, beeped, ...rest] = edits('beat').map(([, ...one]) => one);
+            assert.match(added.join(' '), new RegExp(`^(${N}\\.${N}\\((${N}),${N}\\),) \\1window\\.__kaspHudBeat\\.made\\(t\\.${N}\\(\\),\\2,function\\(n,i\\)\\{var r=t\\.${N}\\.(${N})\\(n\\);if\\(null!=r&&!r\\.${N}\\)\\{var e=\\(i\\?${N}\\(t\\):${N}\\(t\\)\\)\\.\\3\\(r\\.${N}\\);null!=e&&\\(r\\.${N}\\.${N}=e\\)\\}\\}\\),$`), file);
+            assert.match(beeped.join(' '), new RegExp(`^(${N}\\.${N}=t,) \\1window\\.__kaspHudBeat\\.beep\\(this\\.${N}\\(\\),${N}\\.${N}\\(\\),${N}\\),$`), file);
+            assert.deepEqual(rest, [], file);
             assert.deepEqual([others, [framed, plain].every(([before]) => new RegExp(`${N}\\(${N}\\.${N},this\\.${N}\\(\\)\\.${N}\\(\\)\\.${N}\\.${N}\\($`).test(before))], [[], true], file);
         }
         const joined = hud.joinEdits(code, Object.entries(groups).map(([label, one]) => ({ label, edits: one })), warn);
         const grown = Object.values(groups).flat().reduce((sum, { length, text }) => sum + text.length - length, 0);
-        assert.deepEqual([joined.went.length, joined.code.length - code.length, warned], [has ? 4 : 2, grown, []], file);
+        assert.deepEqual([joined.went.length, joined.code.length - code.length, warned], [has ? 5 : 2, grown, []], file);
         // (reading all of the file again is slow: the newest and one more are enough)
         if (nth < 2) assert.doesNotThrow(() => new vm.Script(joined.code), file);
     });

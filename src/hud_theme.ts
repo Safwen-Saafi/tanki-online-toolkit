@@ -342,6 +342,23 @@ export function patchThemeScore(code: string, warn: Warn): readonly KaspEdit[] |
     });
 }
 
+// The signs of the points nobody holds stand in a row 6 under the time: with a theme on, this much more, clear of the plate behind the clock
+// (the lowest one ends 67 from the window's top, a sign's ring starts 69 from it then; styles/hud_editor_themes.css has it too). The clock is
+// two texts, or one number in a battle with no time limit, and each has its own sum for the row.
+//     …,uZ(this.g1hr_1,this,n),bP(this.i1hr_1,t),this.i1hr_1.x4r_1=this.f1hr_1.q4e()+this.f1hr_1.g29()+6,this}
+//     …,fJ(this.i1hs_1,this),bP(this.j1hs_1,t),this.j1hs_1.x4r_1=this.i1hs_1.q4e()+this.i1hs_1.g29()+6,this}
+const UNDER_PLATE = 18;
+export function patchThemePoints(code: string, warn: Warn): readonly KaspEdit[] | null {
+    const under = (first: string, one: string): ReturnType<typeof findShape> =>
+        findShape(code, `«beside»(this.«${first}»,this${first === one ? '' : ',n'}),«by»(this.«row»,t),this.«row».«down»=this.«${one}».«top»()+this.«${one}».«tall»()+6,this}`);
+    const [time, count] = [under('seconds', 'minutes'), under('number', 'number')];
+    if (time === null || count === null) {
+        warn("could not find the row of the free points in this bundle, hud-theme-points hook skipped");
+        return null;
+    }
+    return [time, count].map((made) => instead(made, '+6,this}', `+${6 + UNDER_PLATE},this}`));
+}
+
 // The signs over the map: the bases, the flags, the balls, the juggernauts. One function makes them all, each with the size it is drawn at:
 // both go through our calls (src/hud_pictures.ts), since ours needs room round the sign. The game hangs them by their middle, so the sign
 // itself stays where it was and as big as it was.
