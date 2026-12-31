@@ -93,3 +93,12 @@ export const MAGNUM_DESIGNS = {
 export const THEME_GAUGES = {
     facets: mirrored({ x: -150, y: 0, inner: 47.75, outer: 56.25, from: TURN / 4, to: TURN / 2, steps: 3 }, { x: -176, y: -13, side: 0.5 }, { w: 414, h: 57, top: -57 }),
 } as const satisfies Readonly<Record<string, HudGauges>>;
+
+// ---- the active effects, under a theme ----
+
+// How much of an effect is left (the owner's pick, 2026-12-31): a thick ring on black, bright for what is left. The game's own is 3 thick with
+// 1 of it solid, and what is used of it is see-through, so a theme's metal behind it looked like a ring that is still full. In the game's
+// interface pixels: the icon's side and what is between two (32 and 5 in the game), the black round and the ring on it, and the sign, as big
+// as before. The ring fades over a `soft`th of its thickness on each side. `up`: how much higher the row stands than the game's, clear of what a
+// theme draws round the two bars, its heads and wheels too with seven effects at once (test/hud-theme.test.mjs measures it in every theme).
+export const THEME_EFFECT = { side: 40, gap: 5, round: 16.6, ground: '#08090b', inner: 11.4, outer: 16.2, steps: 48, soft: 8, sign: 27.6, up: 12 } as const;

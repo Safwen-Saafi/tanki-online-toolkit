@@ -102,10 +102,10 @@ PARTS['score-box'] = () => { const b = new Ice(62, 24); steel(b, 'M4 1.500H57L60
 PARTS['score-bar'] = () => { const b = new Ice(99, 24); steel(b, 'M2 1.500H97L98.200 3V21L96 22.800H3L.8 21V3Z', { r: 1.5, seed: 8, far: 2 }); b.pit(at('M4.500 4.500H94.500V19.500H4.500Z'), { deep: 1.4, colour: '#0c0f13', solid: 0.88 }); return b.outline(0.7, 0.5); };
 // what lies over the filling: icicles, and the rim they hang from
 PARTS['score-teeth'] = () => { const b = new Ice(99, 24); icicles(b, 5, 94, 3.800, 6.6, 5.4, { seed: 2, gap: 0.3, cold: 0, tone: 1.2 }); steel(b, 'M3 1.600H96V4.500H3Z', { r: 1, seed: 4, far: 2, much: 1 }); steel(b, 'M3 19.700H96V22.600H3Z', { r: 1, seed: 6, far: 2, much: 1 }); return b; };
-// (the four figures are 71 wide and 18 high, their middle at 118, 28.700; the score bars begin 49 from the middle)
+// (the four figures are 71 wide and 18 high, their middle at 118, 28.700; the score bars begin 49 from the middle, 16 to 40 down: no shard stands there)
 PARTS.clock = () => {
     const b = new Ice(236, 64), m = (l, s) => (s === 1 ? l : flip(l, 236));
-    for (const s of [1, -1]) { const mid = s === 1 ? 0.42 : 0.58; b.shard(...m([[78, 12], [78, 26], [27, 4]], s), { seed: 3 + s, at: mid, high: 0.4, lift: 0 }); b.shard(...m([[78, 25], [78, 37], [46, 22.500]], s), { seed: 6 + s, at: mid, cold: 0.5, high: 0.4 }); b.shard(...m([[78, 35], [81, 46], [57, 43.500]], s), { seed: 9 + s, at: mid, high: 0.4 }); }
+    for (const s of [1, -1]) { const mid = s === 1 ? 0.42 : 0.58; b.shard(...m([[79, 8.500], [79, 17.600], [27, 1.500]], s), { seed: 3 + s, at: mid, high: 0.4, lift: 0 }); b.shard(...m([[78, 37], [81, 47], [57, 45.500]], s), { seed: 9 + s, at: mid, high: 0.4 }); }
     icicles(b, 86, 150, 47, 7, 16.500, { seed: 4, gap: 0 });
     b.rocks([[98, 6.300, 12, 5, 6], [138, 6.300, 12, 5, 6], [118, 5.600, 12, 4.600, 7], [82, 10.500, 9.500, 7.500, 6], [154, 10.500, 9.500, 7.500, 6], [75.500, 27, 5, 11, 6], [160.500, 27, 5, 11, 6], [97, 50.300, 12, 5, 6], [139, 50.300, 12, 5, 6], [81.500, 45.500, 9, 7, 6], [154.500, 45.500, 9, 7, 6], [118, 51.200, 12, 5, 7]], { seed: 21 });
     steel(b, 'M82.500 10H153.500L160.500 16.500V41.500L154.500 47H81.500L75.500 41.500V16.500Z', { r: 1.8, seed: 17, lift: 1.2, far: 1.8 });

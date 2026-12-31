@@ -388,6 +388,11 @@
         mask: none;
     }
 
+    /* (clear of the frame: SECONDS in hud_theme.ts) */
+    :is(.kasp-hud-supply, .kasp-hud-nuclear) .kasp-hud-wait {
+        font-size: calc(18 * var(--kasp-hud-px));
+    }
+
     .kasp-hud-nuclear .kasp-hud-icon {
         background: var(--kasp-ht-buttons) 100% 0 / 1000% 400% no-repeat;
         mask: none;
@@ -403,6 +408,15 @@
     .kasp-hud-score {
         border-radius: 0;
         background: var(--kasp-ht-score-box) center / 100% 100% no-repeat;
+    }
+
+    /* (a little further from the sign: FROM_SIGN in hud_theme.ts) */
+    .kasp-hud-score span {
+        inset: 0 0 0 calc(18 * var(--kasp-hud-px));
+    }
+
+    .kasp-hud-score.kasp-hud-red span {
+        inset: 0 calc(18 * var(--kasp-hud-px)) 0 0;
     }
 
     .kasp-hud-bar {
@@ -453,12 +467,23 @@
         pointer-events: none;
     }
 
-    /* (one picture: what is behind the sign, then what is over it) */
+    /* (bigger, with a thick ring on black: THEME_EFFECT in src/hud_designs.ts. From the top: the sign, the black round, what is over the
+       theme's metal and the metal itself, the two in one picture) */
     .kasp-hud-effect {
+        box-sizing: border-box;
+        width: calc(40 * var(--kasp-hud-px));
+        height: calc(40 * var(--kasp-hud-px));
+        padding: calc(6.2 * var(--kasp-hud-px));
         background:
+            url("chrome-extension://__MSG_@@extension_id__/hud_editor/effects.svg") calc(var(--kasp-hud-cell) * -27.6 * var(--kasp-hud-px)) 0 / 300% 100% no-repeat content-box,
+            radial-gradient(circle, #08090b calc(16.6 * var(--kasp-hud-px)), transparent calc(16.6 * var(--kasp-hud-px) + 0.5px)),
             var(--kasp-ht-effect) 100% 0 / 200% 100% no-repeat,
-            url("chrome-extension://__MSG_@@extension_id__/hud_editor/effects.svg") calc(var(--kasp-hud-cell) * -32 * var(--kasp-hud-px)) 0 / 300% 100% no-repeat,
             var(--kasp-ht-effect) 0 0 / 200% 100% no-repeat;
+    }
+
+    .kasp-hud-effect .kasp-hud-ring {
+        --kasp-hud-thick: 4.2;
+        inset: calc(4.1 * var(--kasp-hud-px));
     }
 
     /* ---------- now and then ---------- */
@@ -538,7 +563,7 @@
     }
 
     .kasp-hud-screen {
-        border-image: var(--kasp-ht-top-button) 0 50 0 34 fill / 0 calc(25 * var(--kasp-hud-px)) 0 calc(17 * var(--kasp-hud-px)) / 0;
+        border-image: var(--kasp-ht-top-button) 0 50 0 34 fill / 0 calc(25 * var(--kasp-hud-px)) 0 calc(17 * var(--kasp-hud-px)) / 0 calc(7 * var(--kasp-hud-px));
     }
 
     /* all that is in the box stands in the frame's hole, and the game's own box is gone */

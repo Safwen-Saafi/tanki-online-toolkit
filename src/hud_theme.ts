@@ -359,6 +359,22 @@ export function patchThemePoints(code: string, warn: Warn): readonly KaspEdit[] 
     return [time, count].map((made) => instead(made, '+6,this}', `+${6 + UNDER_PLATE},this}`));
 }
 
+// Two figures that would touch a theme's frames, which are thicker than the game's plain boxes: the number of a score stands this much further from the
+// sign beside it (three figures reached it), and the seconds on a button that is not ready are smaller (two figures reached both sides of the hole).
+//     …;var n=this.k1hq_1.h29()/2-2;switch(this.v1hp_1.k3_1){case 0:…
+//     …,i.f12g(t,Qot()),16,22,LC(-4205057),r,e)}
+const FROM_SIGN = 3;
+const SECONDS = 18;
+export function patchThemeNumbers(code: string, warn: Warn): readonly KaspEdit[] | null {
+    const beside = findShape(code, 'var n=this.«sign».«wide»()/2-2;switch(this.«side».«which»){case 0:');
+    const params = findShape(code, 'i.«of»(t,«pressed»()),16,22,«colour»(-4205057),r,e)}');
+    if (beside === null || params === null) {
+        warn("could not find the score's numbers or the buttons' seconds in this bundle, hud-theme-numbers hook skipped");
+        return null;
+    }
+    return [instead(beside, '/2-2;', `/2-2+${FROM_SIGN};`), instead(params, ',22,', `,${SECONDS},`)];
+}
+
 // The signs over the map: the bases, the flags, the balls, the juggernauts. One function makes them all, each with the size it is drawn at:
 // both go through our calls (src/hud_pictures.ts), since ours needs room round the sign. The game hangs them by their middle, so the sign
 // itself stays where it was and as big as it was.

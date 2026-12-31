@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { build } from 'esbuild';
+import { GAME } from './hud-game.mjs';
 import { ROOT, openPage } from './page.mjs';
 
 // where the extension's files are, as its other world writes it on the page, and the theme the player picked
@@ -20,7 +21,7 @@ const warn = (line) => said.push(line);
 // every file the theme asked for, by its address; each is loaded, 30 by 40, until a test says otherwise
 const asked = new Map();
 before(async () => {
-    const contents = "export * from './src/hud_theme'; export * from './src/hud_theme_choices'; export * from './src/hud_theme_paint'; export * from './src/hud_runes'; export { hudPictures } from './src/hud_pictures'; export { HUD_PAGE_FILES } from './src/hud_page'; export { gaugesOf, HUD_THEME_NAMES, readHudChoices } from './src/hud_choices'; export { hudParts, findHudNames } from './src/hud_parts';";
+    const contents = "export * from './src/hud_theme'; export * from './src/hud_theme_choices'; export * from './src/hud_theme_paint'; export * from './src/hud_runes'; export { hudPictures } from './src/hud_pictures'; export { HUD_PAGE_FILES } from './src/hud_page'; export { gaugesOf, HUD_THEME_NAMES, readHudChoices } from './src/hud_choices'; export { hudParts, findHudNames } from './src/hud_parts'; export { patchHudEffectRings } from './src/hud_tank'; export { joinEdits } from './src/patch_edits';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
     globalThis.Image = class {
@@ -64,7 +65,7 @@ test("under a theme the player's places stay and his colours are set aside, but 
         const saved = hud.readHudChoices(JSON.stringify({ v: 1, parts: { ...own, ...picked(name) } }));
         const themed = hud.themedChoices(saved, theme);
         assert.ok(!JSON.stringify([...themed]).includes('#ff4fd8'), name);
-        assert.deepEqual([themed.get('radar'), themed.get('mine').off, themed.get('teams'), themed.get('theme'), themed.has('effects')], [{ place }, true, own.teams, picked(name).theme, false]);
+        assert.deepEqual([themed.get('radar'), themed.get('mine').off, themed.get('teams'), themed.get('theme'), themed.get('effects')], [{ place }, true, own.teams, picked(name).theme, { colours: { ring: theme.looks.name.colours.text } }]);
         assert.equal(themed.get('overdrive').solid, 50);
         // his design of a lock mark and of Magnum's two goes with his colours: the theme has its own
         assert.equal(themed.get('lock').designs, undefined);
@@ -558,6 +559,12 @@ test('every place is found in every saved game file, and only a picture or a siz
         const rows = hud.patchThemePoints(code, warn);
         assert.deepEqual(rows.map(({ at, length, text }) => [code.slice(at, at + length), text]), [['+6,this}', '+24,this}'], ['+6,this}', '+24,this}']], file);
         assert.equal(new Set(rows.map(({ at }) => at)).size, 2, file);
+        // the score's number 3 further from its sign, and the seconds on a button 18 high: a number each
+        const numbers = hud.patchThemeNumbers(code, warn);
+        assert.deepEqual(numbers.map(({ at, length, text }) => [code.slice(at, at + length), text]), [['/2-2;', '/2-2+3;'], [',22,', ',18,']], file);
+        // the active effects: other numbers in the same words, and the ring of one with no time shown
+        const rings = hud.patchHudEffectRings(code, warn).map(({ at, length, text }) => [code.slice(at, at + length), text]);
+        assert.deepEqual(rings.map(([, text]) => text.replace(/,[\w$]+\(\),/, ',way(),')), ['40,40', '11.4', '16.2,', '48,way(),8,', 't+3.8,n+3.8', '(!0)', 'i=-15', 'i+=45', '(e<0?i<s?21:9:1)', rings.at(-1)[0].replace('37', '45')], file);
         // a sign over the map: its picture, and how big it is drawn, asked with the same picture
         const markers = hud.patchThemeMarkers(code, warn);
         const [picture, big] = markers.map(({ at, length }) => code.slice(at, at + length));
@@ -580,6 +587,60 @@ test('every place is found in every saved game file, and only a picture or a siz
         for (const field of [hooks.fund, hooks.drive.holder, hooks.drive.box]) assert.match(field, new RegExp(`^${N}$`), file);
         assert.deepEqual(said, [], file);
     }
+});
+
+test("a theme's active effects are bigger with a thick ring, higher over the bars but not round the tank, and one with no time has a full ring", () => {
+    const run = (edits) => {
+        const page = {};
+        page.window = page;
+        const { code } = hud.joinEdits(GAME, [{ label: 'effects', edits }], warn);
+        vm.runInNewContext(code, page);
+        return page.game;
+    };
+    const [theirs, ours] = [run([]), run(hud.patchHudEffectRings(GAME, warn))];
+    assert.deepEqual(said, []);
+    const box = ({ x, y, w, h }) => ({ left: x, top: y, right: x + w, low: y + h });
+    const numbers = (list) => list.map((n) => Math.round(n * 1000) / 1000);
+    for (const shown of [[['over', 0]], [['over', 0], ['over', 1], ['under', 0]]]) {
+        const [was, is] = [theirs, ours].map((game) => {
+            const made = game.effects(false, 1920, 1080);
+            const all = shown.map(([row, i]) => (made[row].l[i].begin(100), made[row].l[i]));
+            made.frame();
+            return all.sort((a, b) => a.icon.x - b.icon.x).map(({ icon, arc }) => ({ icon: box(icon), arc: box(arc), hole: arc.hole }));
+        });
+        assert.deepEqual([is[0].icon.left + is.at(-1).icon.right, is[0].icon.low], [1920, was[0].icon.low - 12]);
+        for (const [i, { icon, arc, hole }] of is.entries()) {
+            assert.deepEqual(numbers([icon.right - icon.left, icon.low - icon.top, icon.left - (is[i - 1]?.icon.right ?? icon.left - 5)]), [40, 40, 5]);
+            // the ring's middle is the icon's
+            assert.deepEqual(numbers([arc.left + arc.right, arc.top + arc.low, arc.right - arc.left, hole]), numbers([icon.left + icon.right, icon.top + icon.low, 32.4, 11.4]));
+        }
+    }
+    // round the tank, the row over it keeps its lower side and the one under it its upper side
+    const [was, is] = [theirs, ours].map((game) => {
+        const made = game.effects(true, 1920, 1080);
+        for (const row of ['over', 'under']) made[row].l[0].begin(100);
+        made.go(700, 400);
+        return [box(made.over.l[0].icon).low, box(made.under.l[0].icon).top];
+    });
+    assert.deepEqual(is, was);
+    // the three kinds: one with a time, one that fills up, and one that lasts, whose ring the game hides
+    const kinds = (game) => [0, 1, 2].map((kind) => {
+        const one = game.effects(false, 1920, 1080).over.l[0];
+        one.kind = kind;
+        one.begin(40);
+        return [one.arc.left, one.arc.seen()];
+    });
+    assert.deepEqual([kinds(theirs), kinds(ours)], [[[undefined, true], [0.4, true], [1, false]], [[undefined, true], [0.4, true], [1, true]]]);
+    // the one with a disc over its sign keeps the disc
+    assert.deepEqual([theirs, ours].map((game) => game.effects(false, 1920, 1080).under.l[2].arc).map(({ hole, pie }) => [hole, pie]), [[0, true], [0, true]]);
+});
+
+test("an effect's picture under a theme: the sign on the black round of its ring, over the theme's metal", () => {
+    const done = [];
+    const on = { canvas: { width: 64, height: 64 }, getImageData: (_x, _y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, beginPath() {}, arc: (...to) => done.push(['round', ...to.slice(0, 3)]), fill() {}, drawImage: (from, ...to) => done.push([from?.name ?? 'sign', ...to]) };
+    hud.hudThemePaints(() => ({ name: 'file', naturalHeight: 64 }), new Map(), themeOn('ice')).effect(on, 64, 64);
+    assert.deepEqual(done.map(([what, ...to]) => [what, ...to.map((n) => Math.round(n * 100) / 100)]), [['file', 0, 0, 64, 64, 0, 0, 80, 80], ['file', 64, 0, 64, 64, 0, 0, 80, 80], ['round', 40, 40, 33.2], ['sign', 12.4, 12.4, 55.2, 55.2]]);
+    assert.equal(on.fillStyle, '#08090b');
 });
 
 test('the font is made and asked for in the same places in every saved game file', { skip }, () => {
@@ -624,8 +685,13 @@ test("the theme he picked goes in beside everything he chose, and not at all wit
         return { hooks: hooked.filter((name) => name.startsWith('hud-')), warnings: page.lines.warn.filter((line) => /hud|picture/i.test(line)) };
     };
     const [on, off, none] = [await run(picked('ice')), await run(picked('ice'), { kasp_hudedit: '0' }), await run({})];
-    assert.deepEqual([...on.hooks].sort(), ['hud-alert-beat', 'hud-alert-pictures', 'hud-chat-colours', 'hud-destroy-pictures', 'hud-effects-ground', 'hud-emoji', 'hud-fund', 'hud-health-colour', 'hud-lock-marks', 'hud-lock-ring', 'hud-log-marks', 'hud-magnum', 'hud-magnum-colours', 'hud-magnum-design', 'hud-nuclear', 'hud-overdrive', 'hud-pictures', 'hud-radar', 'hud-reload', 'hud-reload-colour', 'hud-score', 'hud-supplies', 'hud-team-pictures', 'hud-theme-font', 'hud-theme-maker', 'hud-theme-markers', 'hud-theme-overdrive', 'hud-theme-points', 'hud-theme-radar', 'hud-theme-row', 'hud-theme-runes', 'hud-theme-score']);
+    assert.deepEqual([...on.hooks].sort(), ['hud-alert-beat', 'hud-alert-pictures', 'hud-chat-colours', 'hud-destroy-pictures', 'hud-effects', 'hud-effects-ground', 'hud-emoji', 'hud-fund', 'hud-health-colour', 'hud-lock-marks', 'hud-lock-ring', 'hud-log-marks', 'hud-magnum', 'hud-magnum-colours', 'hud-magnum-design', 'hud-nuclear', 'hud-overdrive', 'hud-pictures', 'hud-radar', 'hud-reload', 'hud-reload-colour', 'hud-score', 'hud-supplies', 'hud-team-pictures', 'hud-theme-effects', 'hud-theme-font', 'hud-theme-maker', 'hud-theme-markers', 'hud-theme-numbers', 'hud-theme-overdrive', 'hud-theme-points', 'hud-theme-radar', 'hud-theme-row', 'hud-theme-runes', 'hud-theme-score']);
     assert.deepEqual(off.hooks, []);
     assert.ok(!none.hooks.some((name) => name.startsWith('hud-theme')) && none.hooks.includes('hud-pictures'));
     assert.deepEqual([on.warnings, off.warnings, none.warnings], [[], [], []]);
+    // the radar he never moved is the game's, but with a small interface size it goes lower, under the rank's plate
+    delete parts.radar;
+    const [usual, small] = [await run(picked('ice')), await run(picked('ice'), { '17_settings.battle..battle_ui_scale': '0' })];
+    assert.deepEqual(small.hooks.filter((name) => !usual.hooks.includes(name)), ['hud-radar']);
+    assert.deepEqual([usual.warnings, small.warnings], [[], []]);
 });

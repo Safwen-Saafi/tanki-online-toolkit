@@ -1,8 +1,9 @@
 // The battle screen editor's page (build-plan 52b; the owner's pick, idea B "Real size", 2026-12-28). An icon of ours, last in the
 // lobby's bottom bar, opens a page over the whole window: a photo of a battle with the parts of the battle screen drawn on it exactly
-// where and as big as the battle draws them. A part is dragged, sized by the green corner or the mouse wheel, moved by the arrow keys;
-// a card beside the picked one (hud_editor_card.ts) has the rest. The bar, under the place of the battle messages: the photos, Looks, Undo,
-// Redo, Reset all, Save and Close, and under them the tabs. A whole drag, one pull of a slider and one run of the wheel are one Undo each.
+// where and as big as the battle draws them. A part is dragged, sized by the four corners and the four sides of its green frame or by the
+// mouse wheel, moved by the arrow keys; a card beside the picked one (hud_editor_card.ts) has the rest. The bar, under the place of the
+// battle messages: the photos, Looks, Undo, Redo, Reset all, Save and Close, and under them the tabs. A whole drag, one pull of a slider
+// and one run of the wheel are one Undo each.
 // - A tab for each area of the battle screen (the owner's wish, 2026-12-29: too much on one screen): its parts can be picked, the others are
 //   faint and let the mouse through. "Everything" has all of them, "Team colours" none: it opens the box of the two colours
 //   (hud_editor_teams.ts). The list of parts has those of the open tab, and is where a part that is off is found again. An Undo or a Redo
@@ -32,7 +33,7 @@ import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
 import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, HUD_SWITCH, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
-import { CHAT_BUTTONS_MARK, HUD_CHAT_LOWER, HUD_CHAT_WIDE } from '../../hud_page';
+import { CHAT_BUTTONS_MARK, HUD_ASIDE, HUD_CHAT_WIDE, HUD_LOWER, interfaceScale, interfaceSliders } from '../../hud_page';
 import { HUD_THEMES, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
@@ -42,8 +43,8 @@ import { dressPart, turretChanged } from './hud_editor_designs';
 import { GAME_SIDES, drawPart, drawScene, tint, wearTheme } from './hud_editor_drawings';
 import { hudLooks } from './hud_editor_looks';
 import type { HudLooks } from './hud_editor_looks';
-import { HUD_GROUPS, HUD_TABS, HUD_TAB_NAMES, boxOf, cardSpot, changedIn, hudSteps, interfaceScale, isRow, membersOf, movedPlaces, namesOf, nudgedPlaces, overlap, partsOf, placeOf, pulledPlaces, rowOf, sameDraft, seenBoxOf, seenOf, shapeOf, sizeOf, sizedPlaces, snapped, tabOf, withPart, withPlaces } from './hud_editor_sums';
-import type { HudBox, HudDraft, HudGroupName, HudPick, HudRowName, HudSnap, HudStage, HudTabName } from './hud_editor_sums';
+import { HUD_GROUPS, HUD_PULLS, HUD_TABS, HUD_TAB_NAMES, boxOf, cardSpot, changedIn, hudSteps, isRow, membersOf, movedPlaces, namesOf, nudgedPlaces, overlap, partsOf, placeOf, pulledPlaces, rowOf, sameDraft, seenBoxOf, seenOf, shapeOf, sizeOf, sizedPlaces, snapped, tabOf, withPart, withPlaces } from './hud_editor_sums';
+import type { HudBox, HudDraft, HudGroupName, HudPick, HudPull, HudRowName, HudSnap, HudStage, HudTabName } from './hud_editor_sums';
 import { hudTeams } from './hud_editor_teams';
 import type { HudTeams } from './hud_editor_teams';
 import { texts } from './hud_editor_texts';
@@ -73,6 +74,7 @@ startBox('hud-editor', (feature) => {
         readonly parts: ReadonlyMap<HudPartName, HTMLElement>;
         readonly frame: HTMLElement;
         readonly label: HTMLElement;
+        readonly grips: readonly (readonly [HudPull, HTMLElement])[];
         readonly lines: readonly [HTMLElement, HTMLElement];
         readonly card: HudCard;
         readonly tools: HTMLElement;
@@ -111,7 +113,8 @@ startBox('hud-editor', (feature) => {
         readonly x: number;
         readonly y: number;
         readonly from: HudDraft;
-        readonly corner: boolean;
+        // the handle of the frame it is on; null: on the part, which is dragged
+        readonly by: HudPull | null;
         moving: boolean;
     }
 
@@ -138,28 +141,24 @@ startBox('hud-editor', (feature) => {
     let pageStage: HudStage = stage;
     // ... and for the target warning, which the game draws in the window's own pixels
     let plainStage: HudStage = stage;
-    // ... and for the chat box, which with a theme on stands a little lower, and is longer by the translation buttons while they are switched on
-    const chatStage = (): HudStage => {
+    // the page's parts with a theme on: some stand a little aside or lower, and the chat box is longer by the translation buttons while they are switched on
+    const pageStageNow = (): HudStage => {
         if (draft === null || themeOf(draft.choices) === null) return pageStage;
-        const lower = { chatBox: HUD_CHAT_LOWER };
-        return root.hasAttribute(CHAT_BUTTONS_MARK) ? { ...pageStage, lower, wide: { ...pageStage.wide, chatBox: HUD_CHAT_WIDE } } : { ...pageStage, lower };
+        const themed = { ...pageStage, aside: HUD_ASIDE, lower: HUD_LOWER };
+        return root.hasAttribute(CHAT_BUTTONS_MARK) ? { ...themed, wide: { ...pageStage.wide, chatBox: HUD_CHAT_WIDE } } : themed;
     };
     const stageOf = (name: HudPartName | undefined): HudStage =>
-        name === undefined ? stage : name === 'chatBox' ? chatStage() : isOnPage(name) ? pageStage : name === 'alert' ? plainStage : stage;
+        name === undefined ? stage : isOnPage(name) ? pageStageNow() : name === 'alert' ? plainStage : stage;
 
     // The window as the battle would draw on it: one interface pixel is the game's own number (its text size over 16) times its
-    // interface size slider, which it saves with a number for the account in front of the key. Its page elements have no slider, and the
-    // player's name and numbers are as wide as they are: measured on their drawings.
+    // interface size slider. Its page elements have no slider, and the player's name and numbers are as wide as they are: measured on their
+    // drawings.
     function measure(): void {
-        const sliders: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-            const key = localStorage.key(i);
-            if (key?.endsWith('settings.battle..battle_ui_scale') === true) sliders.push(localStorage.getItem(key) ?? '');
-        }
+        const sliders = interfaceSliders(localStorage);
         const game = document.getElementById('root');
         const size = game === null ? 16 : Number.parseFloat(getComputedStyle(game).fontSize) || 16;
         const [w, h] = [window.innerWidth, window.innerHeight];
-        stage = { w, h, unit: (size / 16) * interfaceScale(sliders) };
+        stage = { w, h, unit: (size / 16) * interfaceScale(sliders), sliders };
         plainStage = { w, h, unit: 1 };
         const unit = (Number.parseFloat(getComputedStyle(root).fontSize) || size) / 16;
         const wide: { [P in HudPageName]?: number } = {};
@@ -230,7 +229,7 @@ startBox('hud-editor', (feature) => {
             put(page.frame, seen);
             page.label.textContent = `${pickedWords(picked)} ${sizeOf(parts)}%`;
             // the name goes under the part at the window's top, and grows to the left on its right half, so it is never cut
-            page.frame.classList.toggle('kasp-hud-low', seen.y < 40);
+            page.frame.classList.toggle('kasp-hud-low', seen.y < 46);
             page.frame.classList.toggle('kasp-hud-far', seen.x + seen.w / 2 > stage.w / 2);
             page.frame.classList.toggle('kasp-hud-wide', picked.name === 'destroy');
             page.card.show(picked, draft, on, turret);
@@ -391,10 +390,10 @@ startBox('hud-editor', (feature) => {
 
     // ---- moving and sizing the picked part ----
 
-    // the part an event is on; the green corner is the picked part's
+    // the part an event is on; the green handles are the picked part's
     function partAt(target: EventTarget | null): HudPartName | null {
         if (page === null || !(target instanceof Element)) return null;
-        if (target.closest('.kasp-hud-corner') !== null) return picked?.name ?? null;
+        if (target.closest('.kasp-hud-grip') !== null) return picked?.name ?? null;
         for (const [name, made] of page.parts) if (here.has(name) && made.contains(target)) return name;
         return null;
     }
@@ -409,8 +408,10 @@ startBox('hud-editor', (feature) => {
         // a button of the row that is picked as one takes all of it along
         pick(name === null ? null : { name, whole: picked?.whole === true && namesOf(picked).includes(name) });
         if (name !== null) {
-            const corner = event.target instanceof Element && event.target.closest('.kasp-hud-corner') !== null;
-            pull = { id: event.pointerId, x: event.clientX, y: event.clientY, from: draft, corner, moving: false };
+            const by = page.grips.find(([, made]) => made === event.target)?.[0] ?? null;
+            pull = { id: event.pointerId, x: event.clientX, y: event.clientY, from: draft, by, moving: false };
+            // (the field takes the mouse now, so it shows the handle's arrows)
+            if (by !== null) page.field.dataset['pull'] = by;
             // the moves come here also when the mouse leaves the window
             page.field.setPointerCapture(event.pointerId);
         }
@@ -420,11 +421,11 @@ startBox('hud-editor', (feature) => {
         if (page === null || draft === null || pull === null || event.pointerId !== pull.id) return;
         const names = namesOf(picked);
         const placed = names.some(isPlaced);
-        // (what only the game places is not dragged. It grows from its middle: twice as much, and its corner stays at the mouse)
-        if (!placed && !pull.corner) return;
-        const by = placed ? 1 : 2;
-        const dx = (event.clientX - pull.x) * by;
-        const dy = (event.clientY - pull.y) * by;
+        // (what only the game places is not dragged. It grows from its middle: twice as much, and its handle stays at the mouse)
+        if (!placed && pull.by === null) return;
+        const times = placed ? 1 : 2;
+        const dx = (event.clientX - pull.x) * times;
+        const dy = (event.clientY - pull.y) * times;
         if (!pull.moving) {
             if (Math.hypot(dx, dy) < STILL) return;
             pull.moving = true;
@@ -432,9 +433,9 @@ startBox('hud-editor', (feature) => {
         }
         const from = pickedNow(pull.from);
         const on = stageOf(picked?.name);
-        let next = withPlaces(draft, names, pull.corner ? pulledPlaces(from, dx, dy, on) : movedPlaces(from, dx, dy, on), on);
+        let next = withPlaces(draft, names, pull.by !== null ? pulledPlaces(from, pull.by, dx, dy, on) : movedPlaces(from, dx, dy, on), on);
         let snap = NO_LINES;
-        if (!pull.corner && !event.altKey) {
+        if (pull.by === null && !event.altKey) {
             const { choices } = next;
             // (what only the game places is not there to line up with)
             const others = HUD_PART_NAMES.filter((other) => isPlaced(other) && !names.includes(other) && choices.get(other)?.off !== true);
@@ -450,6 +451,7 @@ startBox('hud-editor', (feature) => {
         if (pull === null || event.pointerId !== pull.id) return;
         pull = null;
         page?.veil.classList.remove('kasp-hud-moving');
+        delete page?.field.dataset['pull'];
         draw();
         placeCard();
     }
@@ -607,7 +609,12 @@ startBox('hud-editor', (feature) => {
         const parts = new Map(HUD_PART_NAMES.map((name) => [name, drawPart(name)] as const));
         const frame = element('div', 'kasp-hud-frame');
         const label = element('b', '');
-        frame.append(label, element('i', 'kasp-hud-corner'));
+        const grips = (Object.keys(HUD_PULLS) as HudPull[]).map((by) => {
+            const made = element('i', `kasp-hud-grip kasp-hud-${by.length === 2 ? 'corner' : 'side'}`);
+            made.dataset['pull'] = by;
+            return [by, made] as const;
+        });
+        frame.append(label, ...grips.map(([, made]) => made));
         const lines = [element('i', 'kasp-hud-line kasp-hud-line-x'), element('i', 'kasp-hud-line kasp-hud-line-y')] as const;
         const scene = drawScene();
         field.append(scene, ...parts.values(), ...lines, frame);
@@ -680,7 +687,7 @@ startBox('hud-editor', (feature) => {
                 placeCard();
             })),
         ];
-        page = { veil, field, scene, parts, frame, label, lines, card, tools, list, listButton, looks, looksButton, teams, tabs, undo: undoButton, redo: redoButton, reset, save: saveButton, close, said, restart, words, stored, removers };
+        page = { veil, field, scene, parts, frame, label, grips, lines, card, tools, list, listButton, looks, looksButton, teams, tabs, undo: undoButton, redo: redoButton, reset, save: saveButton, close, said, restart, words, stored, removers };
         document.body.append(veil);
         root.setAttribute(OPEN, '');
         measure();

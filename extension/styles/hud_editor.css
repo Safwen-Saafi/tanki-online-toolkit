@@ -363,7 +363,7 @@ html[data-kasp-hud-editor] #modal-root {
     mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2'%3E%3Cpath d='M2 12c3-5 6.5-7 10-7s7 2 10 7c-3 5-6.5 7-10 7s-7-2-10-7zM4 20L20 4'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E");
 }
 
-/* ---------- the themes, the four ready-made looks, then the player's own three ---------- */
+/* ---------- the themes, the ready-made looks, then the player's own three ---------- */
 .kasp-hud-top > .kasp-hud-looks {
     flex-shrink: 1;
     box-sizing: border-box;
@@ -807,7 +807,7 @@ html[data-kasp-hud-editor] #modal-root {
     opacity: 0.35;
 }
 
-/* ---------- the picked part's green frame, its name and its corner; the gold lines it snaps to ---------- */
+/* ---------- the picked part's green frame, its name and its eight handles; the gold lines it snaps to ---------- */
 .kasp-hud-frame {
     position: absolute;
     z-index: 4;
@@ -821,7 +821,7 @@ html[data-kasp-hud-editor] #modal-root {
 .kasp-hud-frame b {
     position: absolute;
     left: -5px;
-    bottom: calc(100% + 11px);
+    bottom: calc(100% + 18px);
     padding: 3px 9px;
     border-radius: 6px;
     background: var(--kasp-hud-green);
@@ -832,7 +832,7 @@ html[data-kasp-hud-editor] #modal-root {
 
 .kasp-hud-low b {
     bottom: auto;
-    top: calc(100% + 11px);
+    top: calc(100% + 18px);
 }
 
 .kasp-hud-far b {
@@ -840,28 +840,116 @@ html[data-kasp-hud-editor] #modal-root {
     right: -5px;
 }
 
-.kasp-hud-corner {
+/* A square on each corner, a short bar in the middle of each side (all of the side can be pulled). The sides are thin: the next supply button
+   begins 6px from this one. */
+.kasp-hud-grip {
     position: absolute;
-    right: -13px;
-    bottom: -13px;
-    box-sizing: border-box;
-    width: 18px;
-    height: 18px;
-    border: 2px solid #0b1626;
-    border-radius: 5px;
-    background: var(--kasp-hud-green);
-    cursor: nwse-resize;
     pointer-events: auto;
 }
 
-/* the frame of what is as wide as the window lies in it, and has no corner to pull */
+.kasp-hud-corner,
+.kasp-hud-side::before {
+    box-sizing: border-box;
+    border: 2px solid #0b1626;
+    background: var(--kasp-hud-green);
+}
+
+.kasp-hud-corner {
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+}
+
+/* (on a thin part, such as the health bar, the two of a side stand further out, so neither lies on the other) */
+.kasp-hud-corner:is([data-pull='nw'], [data-pull='ne']) {
+    top: min(-13px, calc(50% - 18px));
+}
+
+.kasp-hud-corner:is([data-pull='sw'], [data-pull='se']) {
+    bottom: min(-13px, calc(50% - 18px));
+}
+
+.kasp-hud-corner:is([data-pull='nw'], [data-pull='sw']) {
+    left: min(-13px, calc(50% - 18px));
+}
+
+.kasp-hud-corner:is([data-pull='ne'], [data-pull='se']) {
+    right: min(-13px, calc(50% - 18px));
+}
+
+/* between the two corners: a side that is too short for it has none */
+.kasp-hud-side {
+    display: flex;
+    overflow: hidden;
+}
+
+.kasp-hud-side::before {
+    content: '';
+    margin: auto;
+    border-radius: 4px;
+}
+
+.kasp-hud-side:is([data-pull='n'], [data-pull='s']) {
+    inset: auto 6px;
+    height: 10px;
+}
+
+.kasp-hud-side:is([data-pull='e'], [data-pull='w']) {
+    inset: 6px auto;
+    width: 10px;
+}
+
+.kasp-hud-side:is([data-pull='n'], [data-pull='s'])::before {
+    width: 14px;
+    height: 10px;
+}
+
+.kasp-hud-side:is([data-pull='e'], [data-pull='w'])::before {
+    width: 10px;
+    height: 14px;
+}
+
+.kasp-hud-side[data-pull='n'] {
+    top: -9px;
+}
+
+.kasp-hud-side[data-pull='e'] {
+    right: -9px;
+}
+
+.kasp-hud-side[data-pull='s'] {
+    bottom: -9px;
+}
+
+.kasp-hud-side[data-pull='w'] {
+    left: -9px;
+}
+
+/* the mouse's arrows, on a handle and, while it is pulled, on the whole field */
+.kasp-hud-page :is([data-pull='n'], [data-pull='s']) {
+    cursor: ns-resize;
+}
+
+.kasp-hud-page :is([data-pull='e'], [data-pull='w']) {
+    cursor: ew-resize;
+}
+
+.kasp-hud-page :is([data-pull='nw'], [data-pull='se']) {
+    cursor: nwse-resize;
+}
+
+.kasp-hud-page :is([data-pull='ne'], [data-pull='sw']) {
+    cursor: nesw-resize;
+}
+
+/* the frame of what is as wide as the window lies in it, and has no handle to pull */
 .kasp-hud-wide {
     border-radius: 0;
     outline-offset: -2px;
     box-shadow: none;
 }
 
-.kasp-hud-wide .kasp-hud-corner {
+.kasp-hud-wide .kasp-hud-grip {
     display: none;
 }
 

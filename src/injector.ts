@@ -44,10 +44,11 @@ import { hudBeat, patchHudAlert, patchHudAlertBeat, patchHudAlertPictures, patch
 import { patchHudChat, patchHudChatColours, patchHudChatSolid, patchHudFund, patchHudFundGround } from './hud_moments';
 import { changesParts, findHudNames, findHudPoint, HUD_SUPPLIES, hudParts, patchHudEmoji, patchHudNuclear, patchHudOverdrive, patchHudRadar, patchHudSupplies } from './hud_parts';
 import { patchHudScore } from './hud_score';
-import { patchHudEffects, patchHudEffectsGround, patchHudHealth, patchHudHealthColours, patchHudReload, patchHudReloadColours } from './hud_tank';
+import { patchHudEffectRings, patchHudEffects, patchHudEffectsGround, patchHudHealth, patchHudHealthColours, patchHudReload, patchHudReloadColours } from './hud_tank';
 import { patchHudTeamPictures, patchHudTeams } from './hud_teams';
 import { findFontTexture, patchThemeFont, patchThemeRunes } from './hud_runes';
-import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeOverdrive, patchThemePoints, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
+import { interfaceSliders, radarUnderRank } from './hud_page';
+import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeNumbers, patchThemeOverdrive, patchThemePoints, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
 import { hudThemeOn, themedChoices } from './hud_theme_choices';
 import { patchClanReturn } from './clan_return';
 import { patchMissionsClick, patchMissionsSections } from './missions_screen';
@@ -85,6 +86,14 @@ import { patchShopPage } from './shop_screen';
             return localStorage.getItem(key);
         } catch {
             return null;
+        }
+    }
+
+    function savedSliders(): readonly string[] {
+        try {
+            return interfaceSliders(localStorage);
+        } catch {
+            return [];
         }
     }
 
@@ -4297,7 +4306,7 @@ import { patchShopPage } from './shop_screen';
         const hudSaved = readHudChoices(isOn(HUD_SWITCH) ? choice(HUD_KEY) : null);
         // the full theme he picked brings its own colours and pictures (hud_theme.ts)
         const hudThemed = hudThemeOn(document.documentElement, hudSaved);
-        const hudChoices = hudThemed === null ? hudSaved : themedChoices(hudSaved, hudThemed);
+        const hudChoices = hudThemed === null ? hudSaved : radarUnderRank(themedChoices(hudSaved, hudThemed), savedSliders());
         const hudWarn = (line: string): void => warn(`${LOG} ${line}`);
         const hudThemeParts = hudThemed === null ? [] : HUD_THEME_PARTS;
         const hudChanged = new Set(HUD_PART_NAMES.filter((name) => !isOnPage(name) && (hudThemeParts.includes(name) || changesParts(name, hudChoices.get(name) ?? {}))));
@@ -4363,7 +4372,9 @@ import { patchShopPage } from './shop_screen';
                 ['hud-theme-overdrive', patchThemeOverdrive(code, hudWarn)],
                 ['hud-theme-row', patchThemeRow(code, hudWarn)],
                 ['hud-theme-score', patchThemeScore(code, hudWarn)],
+                ['hud-theme-effects', patchHudEffectRings(code, hudWarn)],
                 ['hud-theme-points', patchThemePoints(code, hudWarn)],
+                ['hud-theme-numbers', patchThemeNumbers(code, hudWarn)],
                 ['hud-theme-markers', patchThemeMarkers(code, hudWarn)],
                 ['hud-theme-maker', patchThemeMaker(code, hudWarn)],
                 ['hud-theme-font', patchThemeFont(code, hudWarn)],

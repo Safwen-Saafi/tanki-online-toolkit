@@ -111,10 +111,12 @@ function storageOf(saved) {
         const blocked = () => {
             throw new Error('the storage cannot be read');
         };
-        return withStandIn({ getItem: blocked, setItem: blocked, removeItem: blocked });
+        return withStandIn({ getItem: blocked, key: blocked, setItem: blocked, removeItem: blocked, length: 1 });
     }
     return withStandIn({
         getItem: (key) => (Object.prototype.hasOwnProperty.call(saved, key) ? String(saved[key]) : null),
+        length: Object.keys(saved).length,
+        key: (index) => Object.keys(saved)[index] ?? null,
         setItem() {},
         removeItem() {},
     });

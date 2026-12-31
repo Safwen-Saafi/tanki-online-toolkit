@@ -7,6 +7,7 @@
 //   Reset all never touches it. Overwrite and Remove ask once, in the place itself, as the battle tab editor's own presets do.
 // - A theme is the drawings, a look the places, sizes and colours: any look goes with any theme, and no look changes the theme.
 import { element } from '../../dom';
+import { THEME_EFFECT } from '../../hud_designs';
 import { HUD_SIDES, HUD_THEME_NAMES, isOnPage, readHudChoices, sideColour, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudChoice, HudChoices, HudPartName, HudPoint, HudSavedName, HudSide, HudThemeName } from '../../hud_choices';
 import type { KaspBox } from '../core/box';
@@ -36,8 +37,12 @@ const FROM_RIGHT = ['grenade', 'turret', 'hull', 'nuclear', 'emoji'] as const sa
 
 // "Close to the tank": the buttons on both sides of the two bars, this much further out. (x is from the window's middle to the part's own: the
 // bars reach 151 from it, the frame a theme draws round them 198.)
-const beside = (out: number): HudChoices => look(...row(FROM_LEFT, 'bottom', -492 - out, 50), put('overdrive', 'bottom', -214 - out, -40), ...row(HUD_ROWS.supplies, 'bottom', 192 + out, 50));
-const BESIDE_FRAME = beside(38);
+const beside = (out: number): readonly Part[] => [...row(FROM_LEFT, 'bottom', -492 - out, 50), put('overdrive', 'bottom', -214 - out, -40), ...row(HUD_ROWS.supplies, 'bottom', 192 + out, 50)];
+// "Big": the effects over its bigger bars, this much higher.
+const overBars = (up: number): Part => put('effects', 'bottom', 0, -87 - up);
+// What of the looks stands beside or over the bars, and the same clear of the frame a theme draws round them.
+const AT_BARS = look(...beside(0), overBars(0));
+const AT_FRAME = look(...beside(38), overBars(THEME_EFFECT.up));
 
 const [PINK, VIOLET, PALE, SOFT, NIGHT] = ['#ff4fd8', '#8a5cff', '#ffb8f1', '#cbb8ff', '#2b1052'];
 // (dark enough for the light signs also over snow, and what is still empty of a ring for its pink)
@@ -47,13 +52,15 @@ const KEY = { key: PINK, letter: '#1a0b33' };
 const SCREEN_BUTTON = { text: PALE, icon: PALE, ground: GLASS };
 
 export const HUD_LOOKS = {
+    // every part back to the game's: a theme alone, as it was drawn (Reset all takes the theme and the team colours off too)
+    default: look(),
     clean: look(
         ...each([...HUD_ROWS.you, ...HUD_ROWS.screen], { off: true }),
         ...each(['radar', 'log', ...HUD_ROWS.rates], { solid: 75 }),
         ...each([...HUD_ROWS.supplies, 'grenade', 'emoji', 'overdrive'], { signs: { key: { off: true } } }),
         put('radar', 'top-left', 24, 24),
     ),
-    close: beside(0),
+    close: look(...beside(0)),
     big: look(
         put('overdrive', 'bottom-left', 26, -40, 140),
         ...row(FROM_RIGHT, 'bottom-left', 160, 70, 140),
@@ -63,7 +70,7 @@ export const HUD_LOOKS = {
         put('radar', 'top-left', 24, 100, 140),
         put('reload', 'bottom', 0, -59, 130),
         put('health', 'bottom', 0, -72, 130),
-        put('effects', 'bottom', 0, -87),
+        overBars(0),
     ),
     // The supplies' pictures keep their colours: they tell one from another in a fight. What warns the player does too: a harmful effect, the
     // target warning, the self-destruct.
@@ -93,16 +100,16 @@ export const HUD_LOOKS = {
 export type HudLookName = keyof typeof HUD_LOOKS;
 export const HUD_LOOK_NAMES = Object.keys(HUD_LOOKS) as readonly HudLookName[];
 
-// The parts that stand where "Close to the tank" has them, beside the bars or beside a theme's frame round them, as the draft has a theme or
+// The parts that stand where a look has them at the bars, beside or over them or clear of a theme's frame round them, as the draft has a theme or
 // not: any look goes with any theme, whichever was picked first.
 function besideBars(draft: HudDraft): HudDraft {
-    const [from, to] = themeOf(draft.choices) === null ? [BESIDE_FRAME, HUD_LOOKS.close] : [HUD_LOOKS.close, BESIDE_FRAME];
+    const [from, to] = themeOf(draft.choices) === null ? [AT_FRAME, AT_BARS] : [AT_BARS, AT_FRAME];
     const choices = new Map(draft.choices);
     for (const [name, { place: was }] of from) {
         const own = choices.get(name);
         const is = to.get(name)?.place;
         if (own?.place === undefined || is === undefined || own.place.at !== was?.at || own.place.x !== was.x || own.place.y !== was.y) continue;
-        choices.set(name, { ...own, place: { ...own.place, x: is.x } });
+        choices.set(name, { ...own, place: { ...own.place, x: is.x, y: is.y } });
     }
     return { ...draft, choices };
 }

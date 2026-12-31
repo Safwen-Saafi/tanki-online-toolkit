@@ -1,0 +1,7 @@
+// The room round the seconds on a resting button ("88", the widest) in each theme: from the outermost pixels of the figures to the frame, left and right, by how light the frame is against the dark hole.
+import { hud, THEMES, Z, picture, pic, runesMid, lay } from './parts.mjs';
+const size = Number(process.argv[2] ?? 22);
+for (const theme of THEMES) { const out = []; for (const c of [0, 1, 2, 3, 4, 5, 6]) { const sheet = picture(theme, 'buttons'), [cw, ch] = [sheet.w / 10, sheet.h / 4], plate = lay([pic(sheet, 0, 0, 44, 44, [c * cw, ch, cw, ch])]), ink = lay([runesMid(theme, '88', 22, 22 - size * 0.625, size, '#ffffff', 0.025)]);
+    const lum = (x, y) => { const o = (y * plate.w + x) * 4; return plate.px[o + 3] < 90 ? 0 : Math.max(plate.px[o], plate.px[o + 1], plate.px[o + 2]); }; let [l, r] = [99, 99];
+    for (let y = 0; y < ink.h; y++) { const row = [...Array(ink.w).keys()].filter((x) => ink.px[(y * ink.w + x) * 4 + 3] > 128); if (!row.length) continue; const Y = y + ink.y, a = row[0] + ink.x, b = row.at(-1) + ink.x; const edge = (from, step) => { let x = from; /* the wall: the first light column that stays light */ for (let n = 0; n < 40; n++, x += step) if ([0, 1, 2].every((k) => lum(x + step * k, Y) > 62)) return n / Z; return 40 / Z; }; l = Math.min(l, edge(a, -1)); r = Math.min(r, edge(b, 1)); }
+    out.push(`${l.toFixed(1)}/${r.toFixed(1)}`); } console.log(theme.padEnd(12), out.join('  ')); }

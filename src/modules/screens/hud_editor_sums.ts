@@ -5,9 +5,10 @@
 // What the player sees is bigger where something hangs out of it (the button's key sign and number): the frame, the edges and the
 // snapping go by that one.
 // What is picked on the page is one part or a whole row of buttons (52c): the sums that move and size take all of it and move it as one.
-import { HUD_PARTS, HUD_POINTS, acrossOf, gaugesOf, isOnPage, isPlaced, rgbaOf, sideOf, writeHudChoices } from '../../hud_choices';
+import { HUD_PARTS, HUD_POINTS, acrossOf, gaugesOf, isOnPage, isPlaced, rgbaOf, sideOf, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudChoice, HudChoices, HudPageName, HudPartName, HudPlace, HudPoint, HudSavedName, HudSign, HudSignName, HudThemeName } from '../../hud_choices';
-import { HUD_PAGE_HOMES } from '../../hud_page';
+import { THEME_EFFECT } from '../../hud_designs';
+import { HUD_PAGE_HOMES, HUD_RADAR_HOME, radarUnderRank } from '../../hud_page';
 
 export interface HudBox {
     readonly x: number;
@@ -18,27 +19,21 @@ export interface HudBox {
 
 // The window, in pixels, and how many of them one interface pixel of the game is. The parts that are elements of the game's page
 // (src/hud_page.ts) have one of their own: its unit is without the interface size slider, they always hang on the window's own edges
-// (`edge`), `wide` is how wide the player's own name and numbers are, in interface pixels, and `lower` how much lower than usual the game's own
-// place of a part is (the chat box with a theme on). What is picked is all of one kind.
+// (`edge`), `wide` is how wide the player's own name and numbers are, in interface pixels, and `lower` and `aside` how much lower and
+// further to the right than usual a part stands at the game's own place (with a theme on: the chat box, and what is beside the rank). What is picked is all of one kind.
 export interface HudStage {
     readonly w: number;
     readonly h: number;
     readonly unit: number;
+    // the game's interface size slider, as each account saved it
+    readonly sliders?: readonly string[];
     readonly edge?: true;
     readonly wide?: { readonly [P in HudPageName]?: number };
     readonly lower?: { readonly [P in HudPageName]?: number };
+    readonly aside?: { readonly [P in HudPageName]?: number };
 }
 // how far the sides that parts hang on are from the window's edges
 const sideIn = ({ w, h, edge }: HudStage): number => (edge === true ? 0 : sideOf(w, h));
-
-// How much bigger than usual the game's interface size slider draws the battle screen: 0 to 100 gives 0.75 to 1.5, its middle 1 (read in
-// its code). Given each account's saved slider: none, or two that differ, and it is not known which one plays, so the usual size.
-export function interfaceScale(sliders: readonly string[]): number {
-    const [only, ...more] = new Set(sliders);
-    const slider = only === undefined || more.length > 0 ? NaN : Number.parseFloat(only);
-    if (!(slider >= 0 && slider <= 100)) return 1;
-    return slider < 50 ? 0.75 + slider / 200 : 1 + (slider - 50) / 100;
-}
 
 interface Home {
     readonly place: HudPlace;
@@ -62,7 +57,7 @@ const left = (x: number): Home => ({ place: { at: 'bottom-left', x, y: -58, size
 // the score beside the clock's text, so a pixel or two aside as the text is longer or shorter. A new part of the editor starts with its
 // line here.
 const HOMES: Readonly<Record<Exclude<HudPartName, 'log' | 'chat' | 'destroy' | 'magnum' | HudPageName>, Home>> = {
-    radar: { place: { at: 'top-left', x: 24, y: 100, size: 100 }, w: 150, h: 150 },
+    radar: { place: HUD_RADAR_HOME, w: 150, h: 150 },
     health: { place: { at: 'bottom', x: 0, y: -68, size: 100 }, w: 302, h: 8 },
     repair: supply(-320),
     armour: supply(-270),
@@ -109,14 +104,20 @@ function magnumHome(choices: HudChoices): Home {
     const { w, h, top } = gaugesOf(choices).box;
     return { place: { at: 'middle', x: 0, y: top + h / 2, size: 100 }, w, h };
 }
-function pageHome(name: HudPageName, { h: high, unit, wide, lower }: HudStage): Home {
+function pageHome(name: HudPageName, { h: high, unit, wide, lower, aside }: HudStage): Home {
     const { at, down = 0, x, y, w, h, out } = HUD_PAGE_HOMES[name];
-    return { place: { at, x, y: y + (lower?.[name] ?? 0) + (down * high) / unit, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
+    return { place: { at, x: x + (aside?.[name] ?? 0), y: y + (lower?.[name] ?? 0) + (down * high) / unit, size: 100, edge: true }, w: wide?.[name] ?? w, h, ...(out === undefined ? {} : { out }) };
+}
+// Under a theme the effects are bigger and stand higher, clear of its drawing round the bars.
+function themedEffects({ place }: Home): Home {
+    const { side, gap, up } = THEME_EFFECT;
+    return { place: { ...place, y: place.y - up }, w: 3 * (side + gap) - gap, h: side };
 }
 // (`choices` is for a part whose place goes by its design)
 export function homeOf(name: HudPartName, stage: HudStage, choices: HudChoices = new Map()): Home {
     if (isOnPage(name)) return pageHome(name, stage);
     if (name === 'magnum') return magnumHome(choices);
+    if (name === 'effects' && themeOf(choices) !== null) return themedEffects(HOMES.effects);
     return name === 'log' ? logHome(stage) : name === 'chat' ? chatHome(stage) : name === 'destroy' ? destroyHome(stage) : HOMES[name];
 }
 
@@ -192,7 +193,7 @@ const wholeSize = (size: number): number => clamp(Math.round(size), LEAST_SIZE, 
 // (of the place of a part that the game alone places, only the size counts)
 const placed = (name: HudPartName, place: HudPlace, stage: HudStage): HudPlace => (isPlaced(name) ? place : { ...homeOf(name, stage).place, size: place.size });
 export function placeOf(choices: HudChoices, name: HudPartName, stage: HudStage): HudPlace {
-    const saved = choices.get(name)?.place;
+    const saved = (name === 'radar' ? radarUnderRank(choices, stage.sliders ?? []) : choices).get(name)?.place;
     return saved === undefined ? homeOf(name, stage, choices).place : placed(name, saved, stage);
 }
 
@@ -350,11 +351,22 @@ export function sizedPlaces(parts: readonly HudMember[], size: number, stage: Hu
     return grown(parts, size, own.x + own.w * across, own.y + own.h * down, stage);
 }
 
-// By the corner of the frame: its top left corner stays still.
-export function pulledPlaces(parts: readonly HudMember[], dx: number, dy: number, stage: HudStage): readonly HudPlace[] {
+// The frame's eight handles, by the side of the window each one looks to: which way it grows the part, to the right and down (-1: to the
+// left and up).
+export const HUD_PULLS = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0], nw: [-1, -1], ne: [1, -1], se: [1, 1], sw: [-1, 1] } as const;
+export type HudPull = keyof typeof HUD_PULLS;
+
+// a side is pulled as if the part were at least so long, in window pixels: one pixel on the edge of a thin bar would be a tenth of its size
+const SHORT = 40;
+
+// By a handle of the frame: it goes with the mouse, and the corner or the middle of the side across from it stays still.
+export function pulledPlaces(parts: readonly HudMember[], by: HudPull, dx: number, dy: number, stage: HudStage): readonly HudPlace[] {
     const seen = seenOf(parts, stage);
-    const share = 1 + (dx * seen.w + dy * seen.h) / (seen.w * seen.w + seen.h * seen.h);
-    return grown(parts, sizeOf(parts) * share, seen.x, seen.y, stage);
+    const [right, down] = HUD_PULLS[by];
+    const [w, h] = [right === 0 ? 0 : seen.w, down === 0 ? 0 : seen.h];
+    const long = Math.hypot(w, h);
+    const share = 1 + (dx * right * w + dy * down * h) / (long * (w === 0 || h === 0 ? Math.max(long, SHORT) : long));
+    return grown(parts, sizeOf(parts) * share, seen.x + (seen.w * (1 - right)) / 2, seen.y + (seen.h * (1 - down)) / 2, stage);
 }
 
 // The same places, or the nearest ones with all of it on the window.

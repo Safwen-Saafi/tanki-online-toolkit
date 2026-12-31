@@ -2,13 +2,16 @@
 // (src/hud_parts.ts): what the page shows must be what the battle draws. The page is tested in hud-editor-page.test.mjs.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { inflateSync } from 'node:zlib';
 import { build } from 'esbuild';
 import { ROOT } from './page.mjs';
 
 let hud;
 
 before(async () => {
-    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { HUD_LOOKS, HUD_LOOK_NAMES, wearingTheme, withLook } from './src/modules/screens/hud_editor_looks'; export { GAME_COLOURS } from './src/modules/screens/hud_editor_drawings'; export { readHudChoices, rgbaOf, writeHudChoices } from './src/hud_choices'; export { hudParts } from './src/hud_parts'; export { HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
+    const contents = "export * from './src/modules/screens/hud_editor_sums'; export { HUD_ASIDE, HUD_PAGE_HOMES, interfaceScale } from './src/hud_page'; export { HUD_LOOKS, HUD_LOOK_NAMES, wearingTheme, withLook } from './src/modules/screens/hud_editor_looks'; export { GAME_COLOURS } from './src/modules/screens/hud_editor_drawings'; export { readHudChoices, rgbaOf, writeHudChoices } from './src/hud_choices'; export { hudParts } from './src/hud_parts'; export { HUD_THEME_NAMES, HUD_PART_NAMES, HUD_PARTS, HUD_POINTS, isOnPage } from './src/hud_choices'; export { GAME_GAUGES, MAGNUM_DESIGNS } from './src/hud_designs';";
     const built = await build({ stdin: { contents, resolveDir: ROOT, loader: 'ts' }, bundle: true, format: 'esm', write: false });
     hud = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString('base64')}`);
 });
@@ -123,10 +126,14 @@ function magnumBox(place, stage, design) {
 }
 
 // three effects as the game lays them out from the middle of the screen, or from the row's start or end by our edit in its code
-function effectsBox(place, stage) {
+// (under a theme its icons are bigger, and their lower side is 12 higher: patchHudEffectRings)
+const THEMED = { designs: { screen: 'ice' } };
+function effectsBox(place, stage, isThemed = false) {
     const { unit } = stage;
     const [across] = hud.HUD_POINTS[place?.at ?? 'bottom'];
-    const start = { 0: 0, 0.5: -104 / 2, 1: -104 }[across];
+    const [side, step, hole] = isThemed ? [40, 45, 3.8] : [32, 37, 1];
+    const long = 30 + 2 * step;
+    const start = { 0: 0, 0.5: -long / 2, 1: -long }[across];
     class Picture {
         constructor(x, y, side) {
             Object.assign(this, { x, y, side });
@@ -147,10 +154,10 @@ function effectsBox(place, stage) {
         }
     }
     const warned = [];
-    const parts = hud.hudParts(NAMES, new Map(place === null ? [] : [['effects', { place }]]), (line) => warned.push(line));
+    const parts = hud.hudParts(NAMES, new Map([...(place === null ? [] : [['effects', { place }]]), ...(isThemed ? [['theme', THEMED]] : [])]), (line) => warned.push(line));
     const boxes = [0, 1, 2].map((i) => {
-        const [x, y] = [start + 37 * i - 1, -58 - 54 - 1];
-        const [icon, ring] = [new Picture(x, y, 32), new Picture(x + 1, y + 1, 30)];
+        const [x, y] = [start + step * i - (side - 30) / 2, -58 - 54 + 31 - side - (isThemed ? 12 : 0)];
+        const [icon, ring] = [new Picture(x, y, side), new Picture(x + hole, y + hole, side - 2 * hole)];
         parts.effect(icon, ring, false, false);
         const [out, inner] = [icon, ring].map((one) => {
             const box = { x: 5, y: 5, w: 5, h: 5 };
@@ -159,7 +166,7 @@ function effectsBox(place, stage) {
         });
         // the ring stays in the middle of its picture
         const grown = (unit * (place?.size ?? 100)) / 100;
-        assert.deepEqual(round(inner), round({ x: out.x + grown, y: out.y + grown, w: 30 * grown, h: 30 * grown }));
+        assert.deepEqual(round(inner), round({ x: out.x + hole * grown, y: out.y + hole * grown, w: (side - 2 * hole) * grown, h: (side - 2 * hole) * grown }));
         return out;
     });
     assert.deepEqual(warned, []);
@@ -180,6 +187,99 @@ test('the page shows each part where and as big as the engine draws it, in every
             }
         }
     }
+});
+
+test("under a theme the row of effects is as big on the page as in the battle, wherever it hangs", () => {
+    const choices = new Map([['theme', THEMED]]);
+    for (const stage of STAGES) {
+        assert.deepEqual(round(hud.boxOf(shape('effects', stage, choices), hud.placeOf(choices, 'effects', stage), stage)), effectsBox(null, stage, true));
+        for (const at of Object.keys(hud.HUD_POINTS)) {
+            const place = { at, x: 37, y: -21, size: 140 };
+            assert.deepEqual(round(hud.boxOf(shape('effects', stage, choices), place, stage)), effectsBox(place, stage, true), `${at}, ${JSON.stringify(stage)}`);
+        }
+    }
+});
+
+// How solid each pixel of a picture is (of 8 bits a colour with its own solidity, as all of ours are), row by row.
+function solids(file) {
+    const png = fs.readFileSync(file);
+    const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    assert.deepEqual([...png.subarray(24, 29)], [8, 6, 0, 0, 0], file);
+    const parts = [];
+    for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) if (png.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+    const raw = inflateSync(Buffer.concat(parts));
+    const px = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) {
+        const kind = raw[y * (w * 4 + 1)];
+        for (let x = 0; x < w * 4; x++) {
+            const [left, up, both] = [x < 4 ? 0 : px[y * w * 4 + x - 4], y === 0 ? 0 : px[(y - 1) * w * 4 + x], x < 4 || y === 0 ? 0 : px[(y - 1) * w * 4 + x - 4]];
+            const near = [left, up, both].map((one) => Math.abs(left + up - both - one));
+            const paeth = near[0] <= near[1] && near[0] <= near[2] ? left : near[1] <= near[2] ? up : both;
+            px[y * w * 4 + x] = raw[y * (w * 4 + 1) + 1 + x] + [0, left, up, (left + up) >> 1, paeth][kind];
+        }
+    }
+    return { w, h, at: (x, y) => px[(y * w + x) * 4 + 3], light: (x, y) => Math.max(...px.subarray((y * w + x) * 4, (y * w + x) * 4 + 3)) };
+}
+
+// The owner's screenshot of 2026-12-31: the effects on the edge of the kitten's body, round the two bars.
+test("under every theme the effects stand clear of what it draws round the two bars, seven at once too, and over Big's bigger bars", () => {
+    const close = [];
+    for (const theme of hud.HUD_THEME_NAMES) {
+        const jaw = solids(path.join(ROOT, 'extension', 'hud_editor', theme, 'jaw.png'));
+        const top = Array.from({ length: jaw.w }, (_, x) => Array.from({ length: jaw.h }, (_row, y) => y).find((y) => jaw.at(x, y) >= 100) ?? jaw.h);
+        for (const name of hud.HUD_LOOK_NAMES) {
+            const { choices } = hud.withLook(hud.wearingTheme(EMPTY, theme), name);
+            const [row, bar] = ['effects', 'reload'].map((part) => hud.boxOf(shape(part, FULL_HD, choices), hud.placeOf(choices, part, FULL_HD), FULL_HD));
+            // (the picture, 396 wide round a bar of 302 and 27 over it, in pixels of its own: jaw in src/hud_theme.ts)
+            const one = (bar.w / 302) * (396 / jaw.w);
+            const from = { x: bar.x - 47 * (bar.w / 302), y: bar.y - 27 * (bar.w / 302) };
+            for (let i = -3; i <= 3; i++) {
+                const middle = { x: row.x + row.w / 2 + 45 * i, y: row.y + 20 };
+                const room = top.map((y, x) => [from.x + (x + 0.5) * one - middle.x, from.y + y * one - middle.y]).filter(([dx]) => Math.abs(dx) < 20).map(([dx, dy]) => dy - Math.sqrt(400 - dx * dx));
+                if (Math.min(...room) < 1) close.push(`${theme}, ${name}, effect ${i}: ${Math.min(...room).toFixed(1)}`);
+            }
+        }
+    }
+    assert.deepEqual(close, []);
+});
+
+// The owner's wish of 2026-12-31: under every theme no part lies on another, and no text touches the frame that holds it. (Two pixels of a
+// picture for one of the game's; the places are the game's own, read in its code.)
+test("under every theme the rank's plate, the clock's and the score bars stand clear of one another", () => {
+    const close = [];
+    for (const theme of hud.HUD_THEME_NAMES) {
+        const [rank, xp, clock] = ['rank', 'xp', 'clock'].map((name) => solids(path.join(ROOT, 'extension', 'hud_editor', theme, `${name}.png`)));
+        const solidIn = (picture, x0, x1, y0, y1) => {
+            const found = [];
+            for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (picture.at(x, y) >= 90) found.push(x);
+            return found;
+        };
+        // the plate starts 12 left of the rank, the frame of the XP bar 5 left of the bar
+        const [plate, aside] = [hud.HUD_PAGE_HOMES.rank.x - 12, hud.HUD_ASIDE];
+        const right = plate + (Math.max(...solidIn(rank, 0, rank.w, 0, rank.h)) + 1) / 2;
+        const bar = hud.HUD_PAGE_HOMES.xpBar.x + aside.xpBar - 5 + Math.min(...solidIn(xp, 0, 60, 0, xp.h)) / 2;
+        for (const [what, left] of [['bar', bar], ['name', hud.HUD_PAGE_HOMES.name.x + aside.name], ['numbers', hud.HUD_PAGE_HOMES.xpText.x + aside.xpText]]) if (left - right < 2) close.push(`${theme}: rank and ${what} ${left - right}`);
+        // the bars begin 49 from the clock's middle, and what is drawn of them is 17 to 38 down the plate
+        const at = clock.w / 2 - 98;
+        const on = [...solidIn(clock, 0, at, 34, 76), ...solidIn(clock, clock.w - at, clock.w, 34, 76)].length;
+        if (on > 0) close.push(`${theme}: ${on} pixels of the clock on the bars`);
+    }
+    assert.deepEqual(close, []);
+});
+
+test("under every theme the score's sign and number have room in their box, a full bar stays in its frame, and a key's letter clear of the lines", () => {
+    const close = [];
+    for (const theme of hud.HUD_THEME_NAMES) {
+        const [box, over, key] = ['score-box', 'score-teeth', 'key'].map((name) => solids(path.join(ROOT, 'extension', 'hud_editor', theme, `${name}.png`)));
+        // (the sign is 16 high in the middle of 24)
+        for (let y = 6; y < 42; y++) for (let x = 14; x < 108; x++) if (box.light(x, y) > 90) close.push(`${theme}: score box ${x}, ${y}`);
+        // the filling is under this picture, from 2 to 98 across: both ends of it are under the frame
+        for (const x of [4, 6, over.w - 7, over.w - 5]) if (over.at(x, 24) < 200) close.push(`${theme}: side of the bar ${x}`);
+        // (the two whose hole has a line over or under it; a letter is 12 to 38 down)
+        const lines = { gt: (light) => light > 60, kitty: (light) => light < 200 }[theme];
+        for (let y = 10; y < 39 && lines !== undefined; y++) if (lines(key.light(24, y))) close.push(`${theme}: key ${y}`);
+    }
+    assert.deepEqual(close, []);
 });
 
 // The owner's screenshot of 2026-12-29: the repair kit made bigger on the page in full screen, then a battle in a window that is not.
@@ -461,7 +561,7 @@ test('an arrow key always moves a part by one, also where its point of the scree
     }
 });
 
-test('the slider keeps the point the part hangs on still, the corner keeps the opposite corner still', () => {
+test('the slider keeps the point the part hangs on still, a handle keeps what is across from it still', () => {
     const right = { at: 'right', x: -24, y: 0, size: 100 };
     const grown = sizedPlace(shape('radar', FULL_HD), right, 160, FULL_HD);
     assert.deepEqual(grown, { ...right, size: 160 });
@@ -471,10 +571,17 @@ test('the slider keeps the point the part hangs on still, the corner keeps the o
     const middle = { at: 'middle', x: 0, y: 0, size: 100 };
     for (const name of ['radar', 'repair', 'health']) {
         const was = hud.seenBoxOf(shape(name, FULL_HD), middle, FULL_HD);
-        const place = pulledPlace(shape(name, FULL_HD), middle, was.w / 2, was.h / 2, FULL_HD);
-        const is = hud.seenBoxOf(shape(name, FULL_HD), place, FULL_HD);
-        assert.equal(place.size, 150, name);
-        assert.ok(Math.abs(is.x - was.x) <= 0.5 && Math.abs(is.y - was.y) <= 0.5, name);
+        for (const [by, [right, down]] of Object.entries(hud.HUD_PULLS)) {
+            const place = pulledPlace(shape(name, FULL_HD), middle, by, (right * was.w) / 2, (down * was.h) / 2, FULL_HD);
+            const is = hud.seenBoxOf(shape(name, FULL_HD), place, FULL_HD);
+            // (the bar is thin: over or under it the mouse goes further for as much)
+            const isThin = name === 'health' && right === 0;
+            assert.equal(place.size, isThin ? 110 : 150, `${name} ${by}`);
+            const still = ({ x, y, w, h }) => [x + (w * (1 - right)) / 2, y + (h * (1 - down)) / 2];
+            still(is).forEach((n, i) => assert.ok(Math.abs(n - still(was)[i]) <= 0.5 + 1e-6, `${name} ${by}`));
+            // along a side the mouse changes nothing
+            if (right === 0 || down === 0) assert.equal(pulledPlace(shape(name, FULL_HD), middle, by, right === 0 ? 90 : 0, down === 0 ? 90 : 0, FULL_HD).size, 100, `${name} ${by}`);
+        }
     }
 });
 
@@ -703,7 +810,7 @@ test("a row grows with its gaps from the point it hangs on, or from its corner, 
         }
         const free = puts(EMPTY, names, 'movedPlaces', names === LEFT ? 400 : -400, -400, FULL_HD);
         const [was, half] = [seenIn(free, names, FULL_HD), 0.5];
-        const pulled = puts(free, names, 'pulledPlaces', was.w * half, was.h * half, FULL_HD);
+        const pulled = puts(free, names, 'pulledPlaces', 'se', was.w * half, was.h * half, FULL_HD);
         const is = seenIn(pulled, names, FULL_HD);
         assert.ok(Math.abs(is.x - was.x) <= 1 && Math.abs(is.y - was.y) <= 1, names[0]);
         assert.deepEqual([hud.sizeOf(parts(pulled, names)), steps(pulled, names, FULL_HD)], [150, names.slice(1).map(() => 75)]);
@@ -787,7 +894,7 @@ const lookBoxes = (choices, stage) =>
     );
 
 test('each ready-made look comes back whole from the saved text, and the battle draws its parts where the page shows them', () => {
-    assert.deepEqual(hud.HUD_LOOK_NAMES, ['clean', 'close', 'big', 'neon']);
+    assert.deepEqual(hud.HUD_LOOK_NAMES, ['default', 'clean', 'close', 'big', 'neon']);
     for (const name of hud.HUD_LOOK_NAMES) {
         const look = hud.HUD_LOOKS[name];
         assert.deepEqual([...hud.readHudChoices(hud.writeHudChoices(null, look))].sort(), [...look].sort(), name);
@@ -849,6 +956,14 @@ test('Neon colours every part that has a colour but the warnings, and what is wr
         }
     }
     assert.deepEqual(bad, []);
+});
+
+test('Default puts every part back to the game and leaves the theme and the team colours', () => {
+    const teams = { colours: { allies: '#40e0d0' } };
+    const parts = { mine: { off: true }, radar: { solid: 20, place: { at: 'right', x: 0, y: 0, size: 60 } }, health: { colours: { fill: '#ff4fd8' } }, teams };
+    const before = hud.wearingTheme({ choices: hud.readHudChoices(JSON.stringify({ v: 1, parts })), others: true }, 'ice');
+    assert.deepEqual(Object.fromEntries(hud.withLook(before, 'default').choices), { teams, theme: { designs: { screen: 'ice' } } });
+    assert.ok(hud.sameDraft(hud.withLook(hud.withLook(EMPTY, 'big'), 'default'), EMPTY));
 });
 
 test('a ready-made look puts all else back to the game and leaves the team colours', () => {

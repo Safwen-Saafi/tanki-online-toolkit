@@ -9,7 +9,7 @@
 // - The rank block is the lobby's own component, so every rule starts with the battle's box. `!important`: some of the game's own rules
 //   are on the element itself.
 import { GAME_CLASS, dot, having } from './game_classes';
-import { HUD_PAGE_NAMES, HUD_POINTS, rgbaOf, type HudChoice, type HudChoices, type HudPageName, type HudPlace } from './hud_choices';
+import { HUD_PAGE_NAMES, HUD_POINTS, rgbaOf, themeOf, type HudChoice, type HudChoices, type HudPageName, type HudPlace } from './hud_choices';
 
 // Where the game has a part: the corner of the window it hangs on, how far its same corner is from there, and its size, in the game's
 // interface pixels (16 of them are one rem). Read in the game's code and measured on the owner's battle photos (2026-12-29).
@@ -98,7 +98,8 @@ interface PageFrame {
     readonly ends?: readonly [right: number, left: number];
     readonly on?: string;
 }
-const BUTTON_FRAME: PageFrame = { file: 'top-button', out: [0, 0, 0, 0], ends: [25, 17] };
+// (a button is as wide as the words in it: its ends stand beside them, not on them)
+const BUTTON_FRAME: PageFrame = { file: 'top-button', out: [0, 7, 0, 7], ends: [25, 17] };
 const FRAMES: Readonly<Partial<Record<HudPageName, PageFrame>>> = {
     rank: { file: 'rank', out: [5, 13, 9, 12] },
     xpBar: { file: 'xp', out: [6, 20, 6, 5], ends: [26, 10] },
@@ -111,6 +112,40 @@ const FRAMES: Readonly<Partial<Record<HudPageName, PageFrame>>> = {
 };
 export const HUD_PAGE_FILES: readonly string[] = [...new Set(Object.values(FRAMES).flatMap(({ file, wide }) => (wide === undefined ? [file] : [file, wide])))];
 
+// ---- the game's interface size slider ----
+
+// It sizes what is in the game's canvas and none of the parts here. The game saves it with a number for the account in front of the key.
+export function interfaceSliders(storage: Pick<Storage, 'length' | 'key' | 'getItem'>): readonly string[] {
+    const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
+    return keys.flatMap((key) => (key?.endsWith('settings.battle..battle_ui_scale') === true ? [storage.getItem(key) ?? ''] : []));
+}
+// How much bigger than usual the slider draws the battle screen: 0 to 100 gives 0.75 to 1.5, its middle 1 (read in the game's code).
+function scaleOf(saved: string): number | null {
+    const slider = Number.parseFloat(saved);
+    if (!(slider >= 0 && slider <= 100)) return null;
+    return slider < 50 ? 0.75 + slider / 200 : 1 + (slider - 50) / 100;
+}
+// Given each account's: none, or two that differ, and it is not known which one plays, so the usual size.
+export function interfaceScale(sliders: readonly string[]): number {
+    const [only, ...more] = new Set(sliders);
+    return (only === undefined || more.length > 0 ? null : scaleOf(only)) ?? 1;
+}
+
+// The radar is in the canvas, right under the rank, which is not: a small interface brings the radar up, onto the plate that a theme has round
+// the rank. There it stands so much lower that the two are clear, by the smallest of the accounts' sizes: only a radar at the game's own point
+// (the "Big" look has it there too), and only under a rank that is there and at its own place.
+export const HUD_RADAR_HOME: HudPlace = { at: 'top-left', x: 24, y: 100, size: 100 };
+// (the plate ends 91 from the window's top: the rank's 82 and 9 of the frame)
+const UNDER_RANK = 94;
+export function radarUnderRank(choices: HudChoices, sliders: readonly string[]): HudChoices {
+    const [rank, radar] = [choices.get('rank'), choices.get('radar')];
+    const place = radar?.place ?? HUD_RADAR_HOME;
+    const isUnder = place.at === HUD_RADAR_HOME.at && place.x === HUD_RADAR_HOME.x && place.y === HUD_RADAR_HOME.y;
+    if (themeOf(choices) === null || !isUnder || rank?.off === true || rank?.place !== undefined) return choices;
+    const y = Math.ceil(UNDER_RANK / Math.min(...sliders.map((slider) => scaleOf(slider) ?? 1), 1));
+    return y <= place.y ? choices : new Map(choices).set('radar', { ...radar, place: { ...place, y } });
+}
+
 // On the page's root element. The first: which theme is on (hud_page_sheet.ts writes it). The second, while the translation buttons are switched
 // on: their languages, as "ru en pt" (chat_translation.ts writes it, in the extension's own world; styles/chat_translation.css goes by the first).
 export const HUD_THEME_MARK = 'data-kasp-hud-theme';
@@ -122,8 +157,12 @@ export const CHAT_BUTTONS_MARK = 'data-kasp-chat-buttons';
 // The frame goes 11 over the box, and the chat's newest line ends right over it: so a box the player has not moved stands so much lower.
 const CHAT_HOLE = [11, 18, 20, 14] as const;
 const CHAT_BUTTONS_ROOM = 148;
-export const HUD_CHAT_LOWER = 12;
+export const HUD_LOWER: { readonly [P in HudPageName]?: number } = { chatBox: 12 };
 export const HUD_CHAT_WIDE = HUD_PAGE_HOMES.chatBox.w + CHAT_BUTTONS_ROOM;
+// The rank's plate is wider than the game's rank, up to where the name, the bar and the numbers beside it begin, and the bar's frame begins before the
+// bar: so the three stand so much further to the right, those the player has not moved.
+const BESIDE_RANK = 7;
+export const HUD_ASIDE: { readonly [P in HudPageName]?: number } = { name: BESIDE_RANK, xpBar: BESIDE_RANK, xpText: BESIDE_RANK };
 const WITH_BUTTONS = `:root[${CHAT_BUTTONS_MARK}]`;
 
 // A picture of the game painted in one colour: the shape stays the game's own, whatever file it is.
@@ -208,7 +247,9 @@ function rulesOf(name: HudPageName, { place, solid, off, colours }: HudChoice, p
     if (off === true) return [rule(part, ['visibility: hidden'])];
     const own = [...(place === undefined ? [] : name === 'news' ? placedNews(place) : placed(name, place)), ...(solid === undefined ? [] : [`opacity: ${short(solid / 100)}`])];
     const more: string[] = [];
-    if (name === 'chatBox' && folder !== null && place === undefined) own.push(`margin-top: ${rems([HUD_CHAT_LOWER])}`);
+    const [aside, lower] = folder === null || place !== undefined ? [] : [HUD_ASIDE[name], HUD_LOWER[name]];
+    if (aside !== undefined) own.push(`translate: ${rems([aside])}`);
+    if (lower !== undefined) own.push(`margin-top: ${rems([lower])}`);
     if (name === 'name' && colours?.['text'] !== undefined) {
         // (under the mouse it keeps the game's own colour: a click there opens the player's menu)
         more.push(rule(`${part}:not(:hover), ${part}:not(:hover) *`, letters(colours['text'])));

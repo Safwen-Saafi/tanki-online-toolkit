@@ -4,8 +4,9 @@
 // game's code, once, while the game loads. The effects' rings get their colours in src/hud_buttons.ts, and their pictures in
 // src/hud_pictures.ts.
 import type { KaspEdit } from './patch_edits';
-import { findShape } from './patch_search';
+import { findShape, instead } from './patch_search';
 import { HUD_POINTS, rgbaOf, type HudChoice, type HudChoices } from './hud_choices';
+import { THEME_EFFECT } from './hud_designs';
 import { colourOf, findHudSteps, handOver } from './hud_pictures';
 
 // ---- the health bar ----
@@ -191,6 +192,57 @@ export function patchHudEffects(code: string, choice: HudChoice | undefined, war
     edits.push({ at: laid.at + laid.text.indexOf(call0) + call0.length - '0,'.length, length: 1, text: '1' });
     edits.push({ at: row.at + row.text.indexOf(start), length: start.length, text: `return t?${across === 0 ? '0' : '-i'}:-i/2}(t,r)` });
     return edits;
+}
+
+// A theme's bigger icons with their thick ring (THEME_EFFECT): only other numbers where the game makes an effect and where it lays the row out,
+// so a battle has nothing more to do. The row keeps its middle, and each icon the side of it that is towards the bars; over the bars at the
+// bottom of the screen it stands `up` higher, but not round the tank, where a theme draws nothing round them. An effect with no time
+// (the game hides its ring) shows a full one: an empty black round would say it is used up. The edits, or null (with a warning) when this
+// build has other code there.
+//     function Mct(t,n,i,r,e,u){…oR(this.d134_1,Pct().w134_1.i4t_1,Pct().w134_1.j4t_1),this.u29(this.d134_1.h29()),this.v29(this.d134_1.g29());
+//     var s=this.y133_1?0:this.d134_1.g29()/2-3-1;this.c134_1=new jP(s,this.d134_1.g29()/2-1,-3.1415927,3.1415927,i,A$,20,YP(),3,this.y133_1),…
+//     case 2:this.c134_1.s60_1=1,this.c134_1.e3l(!1);break;case 1:this.c134_1.s60_1=i/100}
+//     for(…){var a=_.v();a.b3l()&&(a.i4o_1=u,a.j4o_1=s,a.e135(n+o-(a.h29()-30)/2,i+e-(a.g29()-30)/2),o+=37)}}
+export function patchHudEffectRings(code: string, warn: (line: string) => void): readonly KaspEdit[] | null {
+    const made = findShape(
+        code,
+        '«sized»(this.«icon»,«numbers»().«side».«w»,«numbers»().«side».«h»),this.«setW»(this.«icon».«wide»()),this.«setH»(this.«icon».«tall»());' +
+            'var s=this.«disc»?0:this.«icon».«tall»()/2-3-1;this.«arc»=new «ring»(s,this.«icon».«tall»()/2-1,-3.1415927,3.1415927,i,«none»,20,«turned»(),3,this.«disc»)'
+    );
+    const { icon = '', arc = '', wide = '', tall = '' } = made?.names ?? {};
+    const put = made === null ? null : findShape(code, '.«put»=function(t,n){this.«icon».«at»(t,n,.5),this.«arc».«at»(t+1,n+1,.5),', { icon, arc });
+    const lasting = made === null ? null : findShape(code, 'case 2:this.«arc».«left»=1,this.«arc».«show»(!1);break;case 1:this.«arc».«left»=i/100}', { arc });
+    const row =
+        put === null
+            ? null
+            : findShape(
+                  code,
+                  'for(var i=-7,r=n.«all»();r.«more»();)r.«next»().«seen»()&&(i+=37);return-i/2}(0,r),«each»=r.«all»();«each».«more»();){var «one»=«each».«next»();' +
+                      '«one».«seen»()&&(«one».«x»=u,«one».«y»=s,«one».«put»(n+«from»-(«one».«wide»()-30)/2,i+e-(«one».«tall»()-30)/2),«from»+=37)}}',
+                  { put: put.names['put'] ?? '', wide, tall }
+              );
+    if (made === null || put === null || lasting === null || row === null) {
+        warn('could not find how the active effects are drawn in this bundle, hud-theme-effects hook skipped');
+        return null;
+    }
+    const { side, gap, inner, outer, steps, soft, up } = THEME_EFFECT;
+    const { numbers, side: sizes, w, h, none, turned } = made.names;
+    const { one, from } = row.names;
+    const [step, middle] = [side + gap, side / 2 - outer];
+    return [
+        instead(made, `${numbers}().${sizes}.${w},${numbers}().${sizes}.${h}`, `${side},${side}`),
+        instead(made, `this.${icon}.${tall}()/2-3-1`, String(inner)),
+        instead(made, `this.${icon}.${tall}()/2-1,`, `${outer},`, `(s,`),
+        instead(made, `20,${turned}(),3,`, `${steps},${turned}(),${soft},`, `i,${none},`),
+        instead(put, 't+1,n+1', `t+${Number(middle.toFixed(3))},n+${Number(middle.toFixed(3))}`),
+        instead(lasting, '(!1)', '(!0)'),
+        // (the game's row is 30 wide with one effect in it: its icons stand out of it on both sides)
+        instead(row, 'i=-7', `i=${30 - step}`),
+        instead(row, 'i+=37', `i+=${step}`),
+        // (the line it is laid out from, i, is over the window's lower side, s, at the bottom of the screen, and both are the tank's point round it)
+        instead(row, `(${one}.${tall}()-30)/2`, `(e<0?i<s?${side - 31 + up}:${side - 31}:1)`, 'i+e-'),
+        instead(row, `${from}+=37`, `${from}+=${step}`),
+    ];
 }
 
 // What is behind their signs: the edit, or null: with no colour for it, or (with a warning) when this build has other code there. The

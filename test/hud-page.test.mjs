@@ -258,8 +258,8 @@ test('with a theme each framed part has one picture round it, that is as big as 
     for (const { file, cut, ends, out: [top, right, bottom, left] } of rules.map(({ says }) => frameOf(says))) {
         const png = fs.readFileSync(path.join(ROOT, 'extension', 'hud_editor', 'demonic', `${file}.png`));
         const [wide, high] = [png.readUInt32BE(16), png.readUInt32BE(20)];
-        // (a battle message is 35 high and as wide as its words)
-        const { w: usual, h } = boxes[file] === null ? { w: wide / 2 - left - right, h: 35 } : hud.HUD_PAGE_HOMES[boxes[file]];
+        // (a battle message is 35 high and as wide as its words; a button of the corner is as wide as its words too, 33 high)
+        const { w: usual, h } = boxes[file] === null ? { w: wide / 2 - left - right, h: 35 } : { ...hud.HUD_PAGE_HOMES[boxes[file]], ...(file === 'top-button' ? { w: wide / 2 - left - right } : {}) };
         const w = file === 'chat-box-wide' ? hud.HUD_CHAT_WIDE : usual;
         assert.deepEqual([(w + left + right) * 2, (h + top + bottom) * 2], [wide, high], file);
         // the ends are as big on the screen as in the file, two of its pixels for one
@@ -267,6 +267,18 @@ test('with a theme each framed part has one picture round it, that is as big as 
         assert.ok(cut[0] + cut[1] < wide);
     }
     assert.deepEqual([...new Set(rules.map(({ says }) => frameOf(says).file))].sort(), [...hud.HUD_PAGE_FILES].sort());
+});
+
+test("with a theme the name, the bar and the numbers stand clear of the rank's plate, and the ends of a corner button beside its words", () => {
+    const moved = (choices, folder) => rulesOf(choices, folder).filter(({ says }) => says.translate !== undefined).map(({ on, says }) => [on.replace(`${BATTLE} .UserInfoContainerStyle-containerProgressMainScreen > `, ''), says.translate]);
+    assert.deepEqual(moved({}, FOLDER), [[':first-child', '0.4375rem'], [':nth-last-child(2)', '0.4375rem'], ['.UserInfoContainerStyle-containerParameterProgress', '0.4375rem']]);
+    // not without a theme, and one he has moved stands where he put it
+    assert.deepEqual(moved({ name: { solid: 50 }, xpBar: { solid: 50 }, xpText: { solid: 50 } }), []);
+    const place = { at: 'top-left', x: 95, y: 17, size: 100 };
+    assert.deepEqual(moved({ name: { place } }, FOLDER)[0], moved({ name: { place } })[0]);
+    // (the words start 13 from the button's side)
+    const { ends, out } = frameOf(rulesOf({}, FOLDER).find(({ on, says }) => on.endsWith('-pauseButton') && says['border-image'] !== undefined).says);
+    assert.deepEqual([ends[1] - out[3], ends[0] - out[1]], [10, 18]);
 });
 
 test("with a theme the game's own chat box is gone, and what is in it stands in the frame's hole, with the translation buttons too", () => {
@@ -348,6 +360,25 @@ test("the theme's sheet waits until the page is read, for where its files are is
         }
         assert.deepEqual(await started('{"v":1,"parts":{"theme":{"designs":{"screen":"ice"}}}}', (key) => key !== 'kasp_hudedit', { state }), [], state);
     }
+});
+
+test("with a theme on and a small interface size, the radar stands lower: the rank's plate keeps its size", () => {
+    const theme = { theme: { designs: { screen: 'ice' } } };
+    const radarOf = (parts, ...sliders) => hud.radarUnderRank(new Map(Object.entries(parts)), sliders).get('radar');
+    const lower = (y, size = 100) => ({ place: { at: 'top-left', x: 24, y, size } });
+    // its top in the window's own pixels is never less than the plate's end
+    assert.deepEqual(radarOf(theme, '0'), lower(126));
+    for (const slider of ['0', '10', '20', '30', '37']) assert.ok(radarOf(theme, slider).place.y * hud.interfaceScale([slider]) >= 94, slider);
+    // two accounts, and it is not known which one plays: low enough for both
+    assert.deepEqual(radarOf(theme, '100', '0'), lower(126));
+    // a look that has it there, bigger: only lower; what else he changed stays
+    assert.deepEqual(radarOf({ ...theme, radar: { ...lower(100, 140), solid: 75 } }, '0'), { ...lower(126, 140), solid: 75 });
+    // not one of these moves it: the usual size or a bigger one, no size saved, no theme, no rank over it, a place of his own
+    for (const sliders of [[], ['50'], ['100'], ['big'], ['45']]) assert.equal(radarOf(theme, ...sliders), undefined, JSON.stringify(sliders));
+    assert.equal(radarOf({}, '0'), undefined);
+    assert.equal(radarOf({ ...theme, rank: { off: true } }, '0'), undefined);
+    assert.equal(radarOf({ ...theme, rank: { place: { at: 'top', x: 0, y: 0, size: 100 } } }, '0'), undefined);
+    for (const place of [{ at: 'top-left', x: 24, y: 24, size: 100 }, { at: 'right', x: -24, y: 0, size: 70 }]) assert.deepEqual(radarOf({ ...theme, radar: { place } }, '0'), { place });
 });
 
 test('the sheet is put on the page once, with its filters, and not at all with nothing to change', async () => {

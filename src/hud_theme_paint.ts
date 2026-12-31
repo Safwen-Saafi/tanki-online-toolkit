@@ -2,6 +2,7 @@
 // stripes, the target warning, the signs beside the score and those over the map. Each is painted once, on a copy of the game's picture, when
 // the game loads that one (src/hud_pictures.ts calls these). What says something in the game's sign stays: an effect's and a turret's sign,
 // the colour of a side, the sign over the map itself.
+import { THEME_EFFECT } from './hud_designs';
 import { drawnOn, HUD_SIDES, rgbaOf, sideColour, type HudChoices } from './hud_choices';
 import { repaintBehind } from './hud_pictures';
 import type { HudThemeStyle } from './hud_theme_choices';
@@ -196,17 +197,25 @@ export function hudThemePaints(file: (name: HudPaintFile) => HTMLImageElement, c
     };
 
     return {
-        // the file: what is behind the sign, then the teeth over it, each a square
+        // the file: what is behind the sign, then the teeth over it, each a square; the ring's black round covers all but their outer ends
         effect: (on, w, h) => {
             const from = file('effect');
             const side = from.naturalHeight;
             const pixels = on.getImageData(0, 0, w, h);
             repaintBehind(pixels.data, w, [0, 0, 0, 0]);
             on.putImageData(pixels, 0, 0);
-            const sign = lift(on, w, h);
-            on.drawImage(from, 0, 0, side, side, 0, 0, w, h);
-            on.drawImage(sign, w * 0.07, h * 0.07, w * 0.86, h * 0.86);
-            on.drawImage(from, side, 0, side, side, 0, 0, w, h);
+            const { side: whole, round, ground, sign: signs } = THEME_EFFECT;
+            // (as many pixels more as the game draws it bigger than its own 32: the sign stays as sharp)
+            const [wide, high] = [w, h].map((n) => Math.round((n * whole) / 32)) as [number, number];
+            const sign = lift(on, wide, high);
+            on.drawImage(from, 0, 0, side, side, 0, 0, wide, high);
+            on.drawImage(from, side, 0, side, side, 0, 0, wide, high);
+            on.fillStyle = ground;
+            on.beginPath();
+            on.arc(wide / 2, high / 2, (wide * round) / whole, 0, 2 * Math.PI);
+            on.fill();
+            const share = signs / whole;
+            on.drawImage(sign, (wide * (1 - share)) / 2, (high * (1 - share)) / 2, wide * share, high * share);
         },
         lock: (turret) => (on) => {
             const mark = file(`lock-${turret}` as HudPaintFile);

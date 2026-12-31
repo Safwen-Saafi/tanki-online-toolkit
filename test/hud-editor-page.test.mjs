@@ -207,6 +207,8 @@ const set = (place, value, ...kinds) => {
 const backButton = () => all(card(), '.kasp-hud-small').find((one) => one.textContent === "Back to the game's");
 const row = (name) => all(veil().querySelector('.kasp-hud-list'), '.kasp-hud-row').find((one) => one.children[0].textContent === name);
 const icon = () => list.children.at(-1);
+// a handle of the green frame, by the side of the window it looks to
+const grip = (by) => all(veil(), '.kasp-hud-grip').find((one) => one.dataset.pull === by);
 const drag = (target, dx, dy, more = {}) => {
     send(target, 'pointerdown', { clientX: 500, clientY: 500 });
     send(veil().querySelector('.kasp-hud-field'), 'pointermove', { clientX: 500 + dx, clientY: 500 + dy, ...more });
@@ -270,7 +272,7 @@ test('a part is moved by the mouse and the arrows, sized by its corner and the w
     key('ArrowLeft');
     key('ArrowDown', { shiftKey: true });
     assert.deepEqual(spot('radar'), [323, 310, 150, 150]);
-    drag(body.querySelector('.kasp-hud-corner'), 75, 75);
+    drag(grip('se'), 75, 75);
     // (hung on the middle of the left edge now, so its whole numbers are half pixels at its top)
     assert.deepEqual(spot('radar'), [323, 310.5, 225, 225]);
     send(part('radar'), 'wheel', { deltaY: 100 });
@@ -279,6 +281,39 @@ test('a part is moved by the mouse and the arrows, sized by its corner and the w
     send(part('health'), 'wheel', { deltaY: 100 });
     assert.equal(spot('radar')[2], 217.5);
     assert.deepEqual(spot('health'), [809, 1004, 302, 8]);
+    assert.deepEqual(failures, []);
+});
+
+test('the frame of a part has a handle on every corner and every side: what is across from it stays, and one pull is one Undo', () => {
+    press(icon());
+    drag(part('radar'), 600, 300, { altKey: true });
+    assert.deepEqual(spot('radar'), [624, 400, 150, 150]);
+    assert.deepEqual(all(veil(), '.kasp-hud-grip').map((one) => one.dataset.pull), ['n', 'e', 's', 'w', 'nw', 'ne', 'se', 'sw']);
+    const field = veil().querySelector('.kasp-hud-field');
+    // pulled 30 out: [the way out, where it is then]
+    const pulls = {
+        n: [[0, -30], [609, 370]], e: [[30, 0], [624, 385]], s: [[0, 30], [609, 400]], w: [[-30, 0], [594, 385]],
+        nw: [[-30, -30], [594, 370]], ne: [[30, -30], [624, 370]], se: [[30, 30], [624, 400]], sw: [[-30, 30], [594, 400]],
+    };
+    for (const [by, [[dx, dy], at]] of Object.entries(pulls)) {
+        send(grip(by), 'pointerdown', { clientX: 500, clientY: 500 });
+        assert.equal(field.dataset.pull, by);
+        send(field, 'pointermove', { clientX: 500 + dx, clientY: 500 + dy });
+        send(field, 'pointerup');
+        const [x, y, w, h] = spot('radar');
+        assert.deepEqual([w, h, field.dataset.pull], [180, 180, undefined], by);
+        assert.ok(Math.abs(x - at[0]) <= 0.5 && Math.abs(y - at[1]) <= 0.5, `${by} ${x} ${y}`);
+        press(bar('Undo'));
+        assert.deepEqual(spot('radar'), [624, 400, 150, 150], by);
+        // pushed in, it gets smaller
+        drag(grip(by), -dx, -dy);
+        assert.equal(spot('radar')[2], 120, by);
+        press(bar('Undo'));
+    }
+    // on a drag of the part itself the field has no arrows of a handle
+    send(part('radar'), 'pointerdown', { clientX: 500, clientY: 500 });
+    assert.equal(field.dataset.pull, undefined);
+    send(field, 'pointerup');
     assert.deepEqual(failures, []);
 });
 
@@ -983,7 +1018,7 @@ test('a dragged row snaps as one, never to its own buttons, and its corner sizes
     send(veil().querySelector('.kasp-hud-field'), 'pointermove', { clientX: 67, clientY: 0 });
     assert.deepEqual([lefts()[0], line.hidden], [880, true]);
     send(veil().querySelector('.kasp-hud-field'), 'pointerup');
-    drag(body.querySelector('.kasp-hud-corner'), 294, 98);
+    drag(grip('se'), 294, 98);
     assert.deepEqual([label(), lefts()], ['Supplies 200%', [880, 980, 1080, 1180, 1280, 1380]]);
     assert.deepEqual(failures, []);
 });
@@ -1429,10 +1464,17 @@ test("the lock mark and Magnum's angle and power: drawn in the middle, sized, fa
     assert.deepEqual([all(veil(), '.kasp-hud-line').map((one) => one.hidden), veil().names.has('kasp-hud-moving')], [[true, true], false]);
     send(veil().querySelector('.kasp-hud-field'), 'pointerup');
     // it grows from its middle, by its corner (which stays at the mouse), the wheel and the slider
-    drag(body.querySelector('.kasp-hud-corner'), 25, 25);
+    drag(grip('se'), 25, 25);
     assert.deepEqual(spot('lock'), [885, 465, 150, 150]);
     send(part('lock'), 'wheel', { deltaY: -100 });
     assert.deepEqual(spot('lock').slice(2), [155, 155]);
+    press(bar('Undo'));
+    press(bar('Undo'));
+    for (const [by, dx, dy] of [['w', -25, 0], ['n', 0, -25], ['ne', 25, -25]]) {
+        drag(grip(by), dx, dy);
+        assert.deepEqual(spot('lock'), [885, 465, 150, 150], by);
+        press(bar('Undo'));
+    }
     set(0, 200, 'input', 'change');
     assert.deepEqual(spot('lock'), [860, 440, 200, 200]);
     press(bar('Save'));
@@ -1696,6 +1738,8 @@ test('with a theme on, the chat box stands lower, is longer by the translation b
         else root.setAttribute('data-kasp-chat-buttons', codes);
         press(icon());
         assert.deepEqual([spot('chatBox'), flags()], [[16, top, width, 80], codes?.split(' ') ?? []], String(theme));
+        // (what is beside the rank, clear of a theme's plate)
+        assert.deepEqual(['rank', 'name', 'xpBar', 'xpText'].map((name) => spot(name)[0]), theme === null ? [12, 95, 95, 95] : [12, 102, 102, 102], String(theme));
         // a click on it changes nothing: it is still where the game has it
         drag(part('chatBox'), 0, 0);
         assert.equal(bar('Save').disabled, true, String(theme));
@@ -1927,7 +1971,7 @@ test('Looks opens on the tab with everything, one click puts a look on the photo
     const before = spot('mine');
     press(bar('Themes and looks'));
     assert.deepEqual([openTabs(), looksBox().hidden, card().hidden, bar('Themes and looks').attributes.get('aria-expanded')], [['Everything'], false, true, 'true']);
-    assert.deepEqual(all(looksBox(), '.kasp-hud-look').map((one) => one.children[1].textContent), ['Clean', 'Close to the tank', 'Big', 'Neon', 'My look 1 · empty', 'My look 2 · empty', 'My look 3 · empty']);
+    assert.deepEqual(all(looksBox(), '.kasp-hud-look').map((one) => one.children[1].textContent), ['Default', 'Clean', 'Close to the tank', 'Big', 'Neon', 'My look 1 · empty', 'My look 2 · empty', 'My look 3 · empty']);
     assert.deepEqual(wornNow(), []);
     press(lookOf('Clean'));
     assert.deepEqual([part('rank').hidden, spot('radar').slice(0, 2), spot('mine'), wornNow(), looksBox().hidden], [true, [24, 24], [1756, 978, 44, 44], ['Clean'], false]);
@@ -1980,8 +2024,10 @@ test("a ready-made look keeps the team colours, one of the player's own brings i
     ownPress(1, 'Save here');
     assert.deepEqual(wornNow(), ['Neon', 'My look 2']);
     assert.ok(all(lookOf('My look 2'), 'i').some((one) => one.style.background === '#40e0d0'));
+    press(lookOf('Default'));
+    assert.deepEqual([allies(), part('health').style['--kasp-hud-fill'], wornNow()], ['#40e0d0', '#33bbff', ['Default']]);
     press(bar('Reset all'));
-    assert.deepEqual([allies(), wornNow()], ['#33bbff', []]);
+    assert.deepEqual([allies(), wornNow()], ['#33bbff', ['Default']]);
     press(lookOf('My look 2'));
     assert.deepEqual([allies(), part('health').style['--kasp-hud-fill'], wornNow()], ['#40e0d0', '#ff4fd8', ['Neon', 'My look 2']]);
     press(bar('Undo'));
@@ -2084,6 +2130,19 @@ test('a theme is put on the photo with one click and saved with the rest; a look
     press(bar('Redo'));
     press(bar('Reset all'));
     assert.deepEqual(seen(), [undefined, '#33bbff']);
+    assert.deepEqual(failures, []);
+});
+
+test('with a theme on and a small interface size, the radar stands under the rank on the photo too', () => {
+    store.set('17_settings.battle..battle_ui_scale', '0');
+    press(icon());
+    assert.deepEqual(spot('radar'), [18, 75, 112.5, 112.5]);
+    press(bar('Themes and looks'));
+    press(themeTile('Ice'));
+    assert.deepEqual(spot('radar'), [18, 94.5, 112.5, 112.5]);
+    // nothing of it is saved: a bigger interface has the game's own place again
+    press(bar('Save'));
+    assert.deepEqual(JSON.parse(store.get('kasp_hud')).parts, { theme: { designs: { screen: 'ice' } } });
     assert.deepEqual(failures, []);
 });
 

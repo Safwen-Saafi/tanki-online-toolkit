@@ -47,14 +47,15 @@ const EN = {
         // on the card of a part
         card: "The theme has its own colours and designs. Yours are kept: they come back when you pick the game's own theme.",
     },
-    // the box of the looks: the four ready-made ones, and three places for his own
+    // the box of the looks: the ready-made ones, and three places for his own
     looks: {
         open: 'Themes and looks',
         ready: 'Ready-made looks',
         own: 'My looks',
         note: 'A click shows it on the photo, and Undo takes it back. In battle you see it after Save. Any look goes with any theme: a theme has its own colours, so from a look you see the places and the sizes. A ready-made look keeps your team colours, one of yours brings its own.',
-        names: { clean: 'Clean', close: 'Close to the tank', big: 'Big', neon: 'Neon' } satisfies Readonly<Record<HudLookName, string>>,
+        names: { default: 'Default', clean: 'Clean', close: 'Close to the tank', big: 'Big', neon: 'Neon' } satisfies Readonly<Record<HudLookName, string>>,
         lines: {
+            default: "Every part at the game's own place, size and colours. Your theme and your team colours stay.",
             clean: 'No rank, name, XP, top right buttons or key signs: their keys go on working. The radar stands in the corner. Radar, kill log, FPS and ping are a little see-through.',
             close: 'The buttons and the overdrive stand on both sides of your two bars. A button you do not have leaves an empty place.',
             big: 'Buttons, overdrive and radar 140%, your two bars 130%. A button you do not have leaves an empty place. With the game’s own interface size near its biggest, some parts touch.',
@@ -291,8 +292,9 @@ const RU: typeof EN = {
         ready: 'Готовые наборы',
         own: 'Мои наборы',
         note: 'Нажмите на тему или набор, и всё появится на фото; «Отменить» вернёт всё как было. В бою вы увидите это после сохранения. Любой набор подходит к любой теме: цвета у темы свои, поэтому от набора видны места и размеры. Готовый набор оставляет ваши цвета команд, а в вашем наборе они свои.',
-        names: { clean: 'Чистый экран', close: 'Ближе к танку', big: 'Крупный', neon: 'Неон' },
+        names: { default: 'По умолчанию', clean: 'Чистый экран', close: 'Ближе к танку', big: 'Крупный', neon: 'Неон' },
         lines: {
+            default: 'Место, размер и цвета у всех элементов как в игре. Тема и цвета команд остаются вашими.',
             clean: 'Без звания, никнейма, опыта, кнопок справа вверху и значков клавиш: сами клавиши продолжают работать. Радар стоит в углу. Радар, лог битвы, FPS и пинг немного прозрачные.',
             close: 'Кнопки и овердрайв стоят по обе стороны от двух ваших полос. На месте кнопки, которой у вас нет, будет пусто.',
             big: 'Кнопки, овердрайв и радар — 140%, две ваши полосы — 130%. На месте кнопки, которой у вас нет, будет пусто. Если «Размер боевого интерфейса» в настройках игры почти на максимуме, некоторые элементы соприкасаются.',

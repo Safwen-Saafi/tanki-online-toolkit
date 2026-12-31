@@ -11,7 +11,8 @@
 import type { KaspEdit } from './patch_edits';
 import { findShape } from './patch_search';
 import { NO_LOOKS, dressButton, dressEffect, dressTexts, hangsChanged, type HudGrown, type HudKind, type HudLooks } from './hud_buttons';
-import { HUD_POINTS, acrossOf, gaugesOf, isPlaced, type HudChoice, type HudChoices, type HudPartName, type HudPlace } from './hud_choices';
+import { HUD_POINTS, acrossOf, gaugesOf, isPlaced, themeOf, type HudChoice, type HudChoices, type HudPartName, type HudPlace } from './hud_choices';
+import { THEME_EFFECT } from './hud_designs';
 
 // The names this build of the game gives to what we read and write (they change with the game's updates).
 export interface HudNames {
@@ -173,11 +174,12 @@ export function hudParts(names: HudNames, choices: HudChoices, warn: (line: stri
     };
 
     // The effects' row is as long as the effects that run, so the whole part is only the line it is laid out from: the screen's middle, or
-    // its first or last picture's outer edge when it hangs on a side (the pictures stand out of the row by one pixel; patchHudEffects
-    // makes the row start or end there).
+    // its first or last picture's outer edge when it hangs on a side (the pictures stand out of the row, by one pixel or by more under a
+    // theme, whose are bigger; patchHudEffects makes the row start or end there).
+    const standsOut = themeOf(choices) === null ? 1 : (THEME_EFFECT.side - 30) / 2;
     const asEffects: Fit = (whole, scale, screen) => {
         const [across] = HUD_POINTS[choices.get('effects')?.place?.at ?? 'bottom'];
-        whole[x] = screen[width] / 2 + (2 * across - 1) * scale;
+        whole[x] = screen[width] / 2 + (2 * across - 1) * standsOut * scale;
         whole[width] = 0;
     };
 

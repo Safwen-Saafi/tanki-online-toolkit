@@ -50,6 +50,8 @@ function looksOf(of: Palette): Looks {
         overdrive: { colours: { ring: of.ring, rest: of.rest, percent: of.percent, key: of.key, letter: of.letter } },
         health: { colours: { fill: of.health, rest: of.empty } },
         reload: { colours: { fill: of.reload, rest: of.empty } },
+        // (one that harms keeps the game's red)
+        effects: { colours: { ring: of.text } },
         clock: { colours: { text: of.clock } },
         repair: figures,
         armour: figures,
