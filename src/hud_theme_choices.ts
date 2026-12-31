@@ -136,6 +136,18 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         neutral: '#ece6cc',
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
     },
+    // black steel, silver and red lamps, in the shapes of the one before. (Its keys are black, so the letter on them is white. The two bars keep
+    // the game's own meaning, blue and yellow.)
+    dark: {
+        looks: looksOf({
+            text: '#eef1f3', accent: '#c3cf86', letter: '#f1f4f6', key: '#26282c', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#ff3b26', rest: '#3a0d0ae6', health: '#22b8ff', reload: '#ffb82e', empty: '#0b0c0d', gauge: '#07080a99', lock: '#ff5a3c', angle: '#ffb82e',
+            device: '#eef1f3', mark: '#dee3eb', xp: '#9fb14a', xpEmpty: '#0b0c0d', next: '#9a9f93', fund: '#eef1f3',
+        }),
+        rims: [[2.6, '#07080a'], [2, '#b3b9c0'], [1.1, '#17190f']],
+        neutral: '#dfe4e8',
+        next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
+    },
 };
 
 export interface HudThemeOn extends HudThemeStyle {

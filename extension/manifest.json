@@ -110,7 +110,8 @@
         "hud_editor/demonic/*",
         "hud_editor/ice/*",
         "hud_editor/retrofuture/*",
-        "hud_editor/xt/*"
+        "hud_editor/xt/*",
+        "hud_editor/dark/*"
       ],
       "matches": [
         "*://*.tankionline.com/*"
