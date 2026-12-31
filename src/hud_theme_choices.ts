@@ -148,6 +148,18 @@ export const HUD_THEMES: Readonly<Record<HudThemeName, HudThemeStyle>> = {
         neutral: '#dfe4e8',
         next: { all: 39, but: { 1: 26, ':': 17, '.': 17, ',': 17, '-': 33, I: 17, M: 40, W: 40 } },
     },
+    // brass, copper, olive leather and a furnace's fire: cog wheels, pipes and gauges. (Its keys are those of a typewriter, black with a cream
+    // letter. The two bars keep the game's own meaning, blue and yellow.)
+    steampunk: {
+        looks: looksOf({
+            text: '#f3ead2', accent: '#d9b463', letter: '#f6ecd2', key: '#1a120c', wait: '#ffffff', clock: '#ffffff', percent: '#ffffff',
+            ring: '#ff8a1c', rest: '#3a1c08e6', health: '#22b8ff', reload: '#ffb82e', empty: '#100c08', gauge: '#0d090699', lock: '#ffa52e', angle: '#ffb82e',
+            device: '#f0e6cf', mark: '#ece2ca', xp: '#c98434', xpEmpty: '#100c08', next: '#a3957a', fund: '#f3ead2',
+        }),
+        rims: [[2.6, '#0d0906'], [2, '#cfae55'], [1.1, '#24160d']],
+        neutral: '#ece2ca',
+        next: { all: 39, but: { 1: 33, ':': 17, '.': 17, ',': 17, '-': 33, I: 24, M: 40, W: 40 } },
+    },
 };
 
 export interface HudThemeOn extends HudThemeStyle {
