@@ -6,7 +6,7 @@
 // runs while the game draws.
 // The player's own health bar is the same blue, but it is a part with a colour of its own (src/hud_tank.ts).
 import type { KaspEdit } from './patch_edits';
-import { allOf, findShape } from './patch_search';
+import { allOf, findShape, instead } from './patch_search';
 import { HUD_SIDES, HUD_SIDE_NAMES, sideColour, type HudChoices } from './hud_choices';
 import { findHudSteps, handOver } from './hud_pictures';
 import { healthLooks } from './hud_tank';
@@ -48,8 +48,7 @@ export function patchHudTeams(code: string, choices: HudChoices, warn: Warn): re
     if (chat === null) warn("could not find the chat's team colours in this bundle, they stay the game's");
     else {
         for (const { side, colour } of sides) {
-            const game = parts(HUD_SIDES[side]);
-            edits.push({ at: chat.at + chat.text.indexOf(game), length: game.length, text: parts(colour) });
+            edits.push(instead(chat, parts(HUD_SIDES[side]), parts(colour)));
         }
     }
     // Two more pairs of blue and red. The words of the battle messages and of the box one types in, made in one place; and that box's frame
@@ -64,7 +63,7 @@ export function patchHudTeams(code: string, choices: HudChoices, warn: Warn): re
     const rings = findShape(code, 'this.«allies»=«colour»(0,215,255),this.«enemies»=«colour»(255,124,124),this.«side»=24}');
     if (rings === null) warn("could not find the colours of the points' rings in this bundle, they stay the game's");
     const swap = (found: { readonly at: number; readonly text: string } | null, game: string, ours: string): void => {
-        if (found !== null) edits.push({ at: found.at + found.text.indexOf(game), length: game.length, text: ours });
+        if (found !== null) edits.push(instead(found, game, ours));
     };
     for (const { side, colour } of sides) {
         swap(words, { allies: '(80,182,255)', enemies: '(255,124,124)' }[side], parts(colour));

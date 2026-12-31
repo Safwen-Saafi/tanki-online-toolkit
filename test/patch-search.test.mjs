@@ -93,3 +93,23 @@ test('findShape: two matches give none, and an anchor found too often falls back
     assert.deepEqual(found, whole(crowded));
     assert.equal(shaped('nothing like it here'), null);
 });
+
+test('findShape searches a file once for each shape, until it is told to let go or gets another file', () => {
+    const first = search.findShape(CODE, SHAPE);
+    assert.ok(first !== null && search.findShape(CODE, SHAPE) === first);
+    // the names it was given count too, and nothing found is an answer as well
+    assert.equal(search.findShape(CODE, SHAPE, { cls: 'other' }), null);
+    assert.equal(search.findShape(CODE, SHAPE), first);
+    // another file has its own answers
+    const moved = search.findShape(`;;${CODE}`, SHAPE);
+    assert.deepEqual([moved.at, moved.text], [first.at + 2, first.text]);
+    const again = search.findShape(CODE, SHAPE);
+    search.forgetShapes();
+    assert.notEqual(search.findShape(CODE, SHAPE), again);
+    assert.deepEqual(search.findShape(CODE, SHAPE), again);
+});
+
+test('onlyPlace gives where a text stands only when it is there once', () => {
+    assert.deepEqual(['one two', 'two two', 'none'].map((code) => search.onlyPlace(code, 'two')), [4, null, null]);
+    assert.equal(search.onlyPlace('two', 'two'), 0);
+});

@@ -87,7 +87,8 @@ export function shapePattern(shape: string, known: Readonly<Record<string, strin
 // file takes 2 to 5 ms, a shape about 10 to 50: saved game file, 2026-12-08); any other is matched through the whole file.
 export const SHAPE_ANCHOR_MIN = 8;
 export const SHAPE_ANCHOR_HITS = 64;
-export function findShape(code: string, shape: string, known?: Readonly<Record<string, string>>): { readonly at: number; readonly text: string; readonly names: Readonly<Record<string, string>> } | null {
+type Found = { readonly at: number; readonly text: string; readonly names: Readonly<Record<string, string>> };
+function searchShape(code: string, shape: string, known?: Readonly<Record<string, string>>): Found | null {
     const { pattern, anchor } = shapePattern(shape, known);
     const hits: number[] = [];
     const anchored = anchor !== null && anchor.text.length >= SHAPE_ANCHOR_MIN;
@@ -112,6 +113,29 @@ export function findShape(code: string, shape: string, known?: Readonly<Record<s
         found = matches.size === 1 ? ([...matches.values()][0] ?? null) : null;
     }
     return found === null || found.groups === undefined ? null : { at: found.index, text: found[0], names: found.groups };
+}
+
+// Each shape is searched once in a file: with a theme on the battle screen, twelve edits ask for the same two places. The answers hold
+// the game's whole file, so the injector lets them go when all edits are made.
+let answered: { readonly code: string; readonly answers: Map<string, Found | null> } | null = null;
+export function forgetShapes(): void {
+    answered = null;
+}
+export function findShape(code: string, shape: string, known?: Readonly<Record<string, string>>): Found | null {
+    if (answered?.code !== code) answered = { code, answers: new Map() };
+    const { answers } = answered;
+    const asked = JSON.stringify([shape, known]);
+    const before = answers.get(asked);
+    if (before !== undefined) return before;
+    const found = searchShape(code, shape, known);
+    answers.set(asked, found);
+    return found;
+}
+
+// Where this text stands, when it is in the code exactly once.
+export function onlyPlace(code: string, text: string): number | null {
+    const at = code.indexOf(text);
+    return at < 0 || code.includes(text, at + 1) ? null : at;
 }
 
 // The edit that puts `text` in the place of `game`, which stands in what was found, the first one after `after`.

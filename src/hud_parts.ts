@@ -9,7 +9,7 @@
 // src/hud_alarms.ts.
 // Built into js/injector.js; the game's edited code reaches it as window.__kaspHud.
 import type { KaspEdit } from './patch_edits';
-import { findShape } from './patch_search';
+import { findShape, instead } from './patch_search';
 import { NO_LOOKS, dressButton, dressEffect, dressTexts, hangsChanged, type HudGrown, type HudKind, type HudLooks } from './hud_buttons';
 import { HUD_POINTS, acrossOf, gaugesOf, isPlaced, themeOf, type HudChoice, type HudChoices, type HudPartName, type HudPlace } from './hud_choices';
 import { THEME_EFFECT } from './hud_designs';
@@ -435,8 +435,7 @@ export function patchHudSupplies(code: string, warn: (line: string) => void): re
         return null;
     }
     const { made, button, type } = row.names;
-    const start = `var ${made}=`;
-    return [{ at: row.at + row.text.indexOf(`${start}${button};`) + start.length, length: button.length, text: `window.__kaspHud.supply(${type},${button})` }];
+    return [instead(row, button, `window.__kaspHud.supply(${type},${button})`, `var ${made}=`)];
 }
 
 // The ring round the nuclear charge, where the game adds it to the battle screen: the edit, or null (with a warning) when this build has
@@ -449,8 +448,7 @@ export function patchHudNuclear(code: string, warn: (line: string) => void): rea
         return null;
     }
     const { ring, add } = shown.names;
-    const start = `.${add}(`;
-    return [{ at: shown.at + shown.text.indexOf(`${start}${ring})`) + start.length, length: ring.length, text: `window.__kaspHud.ring(${ring})` }];
+    return [instead(shown, ring, `window.__kaspHud.ring(${ring})`, `.${add}(`)];
 }
 
 // The emoji button, which the game makes right after the row's others and puts last on the left: the edit, or null (with a warning) when
@@ -488,7 +486,7 @@ export function patchHudOverdrive(code: string, warn: (line: string) => void): r
         return null;
     }
     const drive = `${shown.names.get}(this)`;
-    return [{ at: shown.at + shown.text.indexOf(`(${drive})`) + 1, length: drive.length, text: `window.__kaspHud.part("overdrive",${drive})` }];
+    return [instead(shown, drive, `window.__kaspHud.part("overdrive",${drive})`, `.${shown.names.add}(`)];
 }
 
 // The row's parts, for the injector: with none of them changed the row gets no edit.

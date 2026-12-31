@@ -2,7 +2,7 @@
 // place and size go through the engine (src/hud_parts.ts) as any part's. Which side its lines stand on and how solid it is are numbers in
 // the game's own code, changed once while the game loads, so they cost nothing in battle.
 import type { KaspEdit } from './patch_edits';
-import { findShape } from './patch_search';
+import { findShape, instead, onlyPlace } from './patch_search';
 import { HUD_POINTS, HUD_SIDE_NAMES, sideColour, type HudChoice, type HudChoices } from './hud_choices';
 import { colourOf, findHudSteps, handOver } from './hud_pictures';
 
@@ -44,7 +44,7 @@ export function patchHudLogRows(code: string, choice: HudChoice | undefined, war
     }
     const { wide, lineWide, line } = row.names;
     const from = `t.${wide}()-${lineWide}(t,${line})`;
-    return [{ at: row.at + row.text.indexOf(from), length: from.length, text: `${across}*(${from})` }];
+    return [instead(row, from, `${across}*(${from})`)];
 }
 
 // How solid it is: it asks nobody, so the number goes into the last line of its two shaders, its pictures' and its texts'.
@@ -54,8 +54,8 @@ export function patchHudLogSolid(code: string, choice: HudChoice | undefined, wa
     const share = ` * ${(choice.solid / 100).toFixed(2)}`;
     const edits: KaspEdit[] = [];
     for (const line of SHADERS) {
-        const at = code.indexOf(line);
-        if (at < 0 || code.includes(line, at + 1)) {
+        const at = onlyPlace(code, line);
+        if (at === null) {
             warn("could not find how the kill log is painted in this bundle, hud-log-solid hook skipped");
             return null;
         }
@@ -84,5 +84,5 @@ export function patchHudLogMarks(code: string, choices: HudChoices, warn: Warn):
     }
     const { files, picture, sheet } = made.names;
     const game = `${files}().${picture}(${sheet}())`;
-    return [{ at: made.at + made.text.indexOf(game), length: game.length, text: handOver('marks', game, steps, `,t,${JSON.stringify([...names])}`) }];
+    return [instead(made, game, handOver('marks', game, steps, `,t,${JSON.stringify([...names])}`))];
 }

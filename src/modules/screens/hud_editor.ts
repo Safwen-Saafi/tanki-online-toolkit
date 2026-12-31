@@ -33,7 +33,7 @@ import { element } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
 import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, HUD_SWITCH, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
-import { CHAT_BUTTONS_MARK, HUD_ASIDE, HUD_CHAT_WIDE, HUD_LOWER, interfaceScale, interfaceSliders } from '../../hud_page';
+import { CHAT_BUTTONS_MARK, HUD_ASIDE, HUD_CHAT_WIDE, HUD_LOWER, interfaceScale, savedSliders } from '../../hud_page';
 import { HUD_THEMES, colouredChoices, themedChoices } from '../../hud_theme_choices';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
@@ -154,7 +154,7 @@ startBox('hud-editor', (feature) => {
     // interface size slider. Its page elements have no slider, and the player's name and numbers are as wide as they are: measured on their
     // drawings.
     function measure(): void {
-        const sliders = interfaceSliders(localStorage);
+        const sliders = savedSliders();
         const game = document.getElementById('root');
         const size = game === null ? 16 : Number.parseFloat(getComputedStyle(game).fontSize) || 16;
         const [w, h] = [window.innerWidth, window.innerHeight];

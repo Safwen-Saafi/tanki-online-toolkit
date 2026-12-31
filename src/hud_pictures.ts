@@ -4,7 +4,7 @@
 // picture, when a battle's buttons are first made; nothing of it runs while the game draws. A picture nobody recoloured gets no call.
 // Built into js/injector.js; the game's edited code reaches it as window.__kaspHudPictures.
 import type { KaspEdit } from './patch_edits';
-import { findShape } from './patch_search';
+import { findShape, instead } from './patch_search';
 import { LOCK_GLOW, LOCK_SIDE, type HudStrokes } from './hud_designs';
 import type { HudThemePaints } from './hud_theme_paint';
 import { HUD_DRAWN, HUD_SIDES, HUD_SIDE_NAMES, drawnOn, lockDesign, rgbaOf, sideColour, type HudChoices, type HudPartName, type HudSavedName, type HudSide, type Rgba } from './hud_choices';
@@ -51,7 +51,7 @@ const ON_WHITE = [0, 25, 38] as const;
 
 // One cell in the player's colours. `ready` is the button's first cell, null for that one itself: a cell with its ground is a ready or a
 // resting button, one with a solid ground is lit up in the icon's colour, any other (the red of a blocked supply) keeps the game's ground.
-export function repaintCell(data: Pixels, ready: Layers | null, icon: Rgba | null, ground: Rgba | null): Layers | null {
+function repaintCell(data: Pixels, ready: Layers | null, icon: Rgba | null, ground: Rgba | null): Layers | null {
     const cell = layersOf(data, ready);
     if (cell === null) return null;
     const first = ready ?? cell;
@@ -89,7 +89,7 @@ export function repaintCell(data: Pixels, ready: Layers | null, icon: Rgba | nul
 }
 
 // A picture of one flat colour. An icon keeps how solid it is where it is, a ground is made as solid as the colour says.
-export function repaintFlat(data: Pixels, colour: Rgba, isGround: boolean): void {
+function repaintFlat(data: Pixels, colour: Rgba, isGround: boolean): void {
     let most = 255;
     if (isGround) {
         most = 1;
@@ -163,7 +163,7 @@ export function repaintBehind(data: Pixels, width: number, colour: Rgba): void {
 }
 
 // A sign of the kill log's sheet: white with a soft dark edge, which stays dark. One with a colour of its own (yellow) is not changed.
-export function repaintMark(data: Pixels, colour: Rgba): void {
+function repaintMark(data: Pixels, colour: Rgba): void {
     for (let i = 0; i < data.length; i += 4) {
         const [red, green, blue] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
         if ((data[i + 3] ?? 0) >= 64 && Math.max(red, green, blue) - Math.min(red, green, blue) > 48) return;
@@ -177,7 +177,7 @@ export function repaintMark(data: Pixels, colour: Rgba): void {
 // A lock mark: lines in one red with a soft glow of it round them, on Gauss's a thin white line too. What it has of that red becomes the
 // player's, so the glow stays as soft as it is and white stays white; all of it is made as solid as the colour says.
 const LOCK_RED = [255, 49, 49] as const;
-export function repaintLock(data: Pixels, colour: Rgba): void {
+function repaintLock(data: Pixels, colour: Rgba): void {
     for (let i = 0; i < data.length; i += 4) {
         const [red, green, blue] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0];
         // (the faintest pixels of the glow are rounded to a redder red)
@@ -213,7 +213,7 @@ function drawLock(on: CanvasRenderingContext2D, design: HudStrokes, [red, green,
 // A sign of the target warning: a white turret sign on a flat red triangle, with or without a half solid frame of the same red round it. The
 // icon stands only where the triangle is whole; the frame stays half as solid as the triangle. Null keeps the game's colour.
 const ALERT = { icon: [255, 255, 255, 1], ground: [255, 50, 51, 1] } as const;
-export function repaintAlert(data: Pixels, icon: Rgba | null, ground: Rgba | null): void {
+function repaintAlert(data: Pixels, icon: Rgba | null, ground: Rgba | null): void {
     const above: Rgba = icon ?? ALERT.icon;
     const below: Rgba = ground ?? ALERT.ground;
     for (let i = 0; i < data.length; i += 4) {
@@ -243,7 +243,7 @@ function hueOf(red: number, green: number, blue: number): number {
     if (gap === 0) return Number.NaN;
     return 60 * (most === red ? (green - blue) / gap : most === green ? 2 + (blue - red) / gap : 4 + (red - green) / gap);
 }
-export function repaintSide(data: Pixels, width: number, colours: Readonly<Record<HudSide, Rgba | null>>): void {
+function repaintSide(data: Pixels, width: number, colours: Readonly<Record<HudSide, Rgba | null>>): void {
     const found = SIDES.map((one) => ({ ...one, places: [] as (readonly [at: number, share: number])[], all: 0 }));
     for (let i = 0; i < data.length; i += 4) {
         const [red, green, blue, solid] = [data[i] ?? 0, data[i + 1] ?? 0, data[i + 2] ?? 0, data[i + 3] ?? 0];
@@ -659,7 +659,7 @@ export function patchHudOverdriveGround(code: string, choices: HudChoices, warn:
         return null;
     }
     const own = `${made.names['ground']}().${made.names['held']}()`;
-    return [{ at: made.at + made.text.indexOf(own), length: own.length, text: `${HOOK}.picture("overdrive","ground",${own})` }];
+    return [instead(made, own, `${HOOK}.picture("overdrive","ground",${own})`)];
 }
 
 // Where the game puts the ground of a score bar and the one behind a score into its shared sheet, one of each, and hands both to the two sides.

@@ -126,6 +126,7 @@ const modalRoot = new Element('div');
 let list;
 let clock = 0;
 let full = false;
+let blocked = false;
 let reloads = 0;
 let language = 'EN';
 let off = '';
@@ -152,7 +153,7 @@ before(async () => {
         getElementById: (id) => (id === 'modal-root' ? modalRoot : null),
         querySelector: (selector) => body.querySelector(selector),
     };
-    page.localStorage = { get length() { return store.size; }, key: (i) => [...store.keys()][i] ?? null, getItem: (name) => store.get(name) ?? null, setItem: (name, value) => { if (full) throw Error('full'); store.set(name, value); }, removeItem: (name) => store.delete(name) };
+    page.localStorage = { get length() { if (blocked) throw Error('blocked'); return store.size; }, key: (i) => [...store.keys()][i] ?? null, getItem: (name) => store.get(name) ?? null, setItem: (name, value) => { if (full) throw Error('full'); store.set(name, value); }, removeItem: (name) => store.delete(name) };
     page.location = { reload: () => (reloads += 1) };
     page.getComputedStyle = () => ({ fontSize: '16px' });
     page.addEventListener = (type, action) => heard.set(type, new Set(heard.get(type)).add(action));
@@ -1859,6 +1860,18 @@ test('Save keeps what another version saved, Reset all and Save let it go', () =
     assert.deepEqual(failures, []);
 });
 
+test("in a browser that does not let the page read what is saved, every part still stands in its place", () => {
+    press(icon());
+    const stand = () => everyPart.map(spot);
+    const usual = stand();
+    press(closeButton());
+    blocked = true;
+    press(icon());
+    assert.deepEqual([stand(), failures], [usual, []]);
+    press(closeButton());
+    blocked = false;
+});
+
 test('a browser that refuses to save says so, and nothing is lost', () => {
     const before = JSON.stringify({ v: 1, parts: { mine: { off: true } } });
     store.set('kasp_hud', before);
@@ -2261,4 +2274,5 @@ test('its switch stands under Interface, is asked for a reload, needs no other o
     // (the name of the other switch is as the list has it)
     const lobby = SWITCHES.find((one) => one.key === 'kasp_lobbyui');
     for (const words of ['EN', 'RU']) assert.ok(entry.hint[words].includes(lobby.label[words]), words);
+    assert.ok(/colour theme/.test(entry.hint.EN) && /цветовая тема/.test(entry.hint.RU));
 });

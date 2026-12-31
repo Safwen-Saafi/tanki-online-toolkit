@@ -24,8 +24,8 @@ const WAIT_MS = 60000;
 const MARK_LINE = 'window.__kaspGameRan=1;';
 
 // The update check's storage. Every switch is on when its key is missing, so it has no keys, except where nothing chosen means no
-// edit: a game colour, and a layout of the battle screen (src/hud_choices.ts) that puts every HUD edit in. A new HUD edit needs a part
-// here that asks for it.
+// edit: a game colour, and a layout of the battle screen (src/hud_choices.ts) that puts every HUD edit in, but for those of a full theme.
+// A new HUD edit needs a part here that asks for it.
 const STORAGE = {
     kasp_theme: 'pink',
     kasp_hud: JSON.stringify({
@@ -56,6 +56,10 @@ const STORAGE = {
         },
     }),
 };
+// ... and for its second run, one of the full themes, which sets the player's own colours aside: one layout cannot ask for both. All of
+// them make the same edits. Its pictures' address is the one the extension's other world writes on the page (hangar_files_base.ts).
+const THEMED = { ...STORAGE, kasp_hud: JSON.stringify({ v: 1, parts: { theme: { designs: { screen: 'demonic' } } } }) };
+const HUD_BASE = `chrome-extension://${'a'.repeat(32)}/hud_editor/`;
 
 // A stand-in for anything the injector reaches that this file does not answer on purpose: every property is another stand-in,
 // a call or `new` gives one back, and it reads as an empty text. It is never a promise (no `then`) and never iterates anything,
@@ -340,11 +344,25 @@ export async function loadInjector(injectorPath, { storage = {}, scripts = 'comp
     return run;
 }
 
-// Runs the built injector on one bundle's text with the update check's storage. Resolves with the hooks that went in, the
-// injector's warnings and errors, and the patched code; `failed` is set when the run itself went wrong, which is a fault of this
-// check (a stand-in that is missing something), never of the game.
+// Runs the built injector on one bundle's text with the update check's storage, twice: with every edit but a full theme's, and with a
+// theme on. Resolves with the hooks that went in and the injector's warnings and errors, each once, and the patched code of both runs;
+// `failed` is set when a run itself went wrong, which is a fault of this check (a stand-in that is missing something), never of the game.
 export async function runInjector(injectorPath, bundleText, bundleName) {
-    return startInjector(injectorPath, STORAGE).giveBundle(bundleName, bundleText);
+    const run = async (storage) => {
+        const started = startInjector(injectorPath, storage);
+        started.page.document.documentElement.setAttribute('data-kasp-hud-base', HUD_BASE);
+        return started.giveBundle(bundleName, bundleText);
+    };
+    const [own, themed] = [await run(STORAGE), await run(THEMED)];
+    const names = new Set(own.hooked.map(hookName));
+    return {
+        ...own,
+        hooked: [...own.hooked, ...themed.hooked.filter((hook) => !names.has(hookName(hook)))],
+        warnings: [...new Set([...own.warnings, ...themed.warnings])],
+        errors: [...new Set([...own.errors, ...themed.errors])],
+        themedCode: themed.patchedCode,
+        failed: own.failed ?? themed.failed,
+    };
 }
 
 // ---- the game's current bundle ----
@@ -418,12 +436,13 @@ export function saveKnownGood(folder, bundleFile) {
 
 // ---- reading our own code ----
 
-// Every hook name the injector can add, read from its source so no list is kept by hand: the `label: '...'` of its class hooks
-// and the name in each `addGroup('...')` of patchBundle (build-plan 34g; for `game-colour (12 colours, ...)` only the name).
+// Every hook name the injector can add, read from its source so no list is kept by hand: the `label: '...'` of its class hooks, the
+// name in each `addGroup('...')` of patchBundle (build-plan 34g; for `game-colour (12 colours, ...)` only the name), and the name
+// beside each `patch...` in its lists of the battle screen's pictures and of a theme's edits.
 export function sourceHooks(injectorSourcePath) {
     const source = fs.readFileSync(injectorSourcePath, 'utf8');
     const names = new Set();
-    for (const m of source.matchAll(/label: '([\w-]+)'|(?<![\w$.])addGroup\([`'"]([\w-]+)/g)) names.add(m[1] ?? m[2]);
+    for (const m of source.matchAll(/label: '([\w-]+)'|(?<![\w$.])addGroup\([`'"]([\w-]+)|\['([\w-]+)', patch\w+\(/g)) names.add(m[1] ?? m[2] ?? m[3]);
     return [...names];
 }
 
@@ -522,7 +541,7 @@ export function compare({ root, now, good, nowText, goodText }) {
     const seen = new Set(good !== null ? [...good.warnings, ...good.errors] : []);
     const warnings = [...now.warnings, ...now.errors].filter((line) => !seen.has(line));
 
-    const code = syntaxProblem(now.patchedCode);
+    const code = syntaxProblem(now.patchedCode) ?? syntaxProblem(now.themedCode);
 
     const names = ourClassNames(root);
     const classNames = {

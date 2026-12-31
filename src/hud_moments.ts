@@ -3,7 +3,7 @@
 // once, while the game loads, so it costs nothing in battle: the emojis' place in their line, how solid the chat is, its two colours and
 // the fund's background.
 import type { KaspEdit } from './patch_edits';
-import { findShape } from './patch_search';
+import { findShape, instead, onlyPlace } from './patch_search';
 import { rgbaOf, type HudChoice } from './hud_choices';
 import type { HudNames } from './hud_parts';
 
@@ -44,18 +44,17 @@ export function patchHudChat(code: string, choice: HudChoice | undefined, names:
     if (emojis === null) return [part];
     const { chat: picture, own, rect, left, side, low, screen, tall } = emojis.names;
     const box = `${own}().${rect}`;
-    const instead = (game: string, text: string): KaspEdit => ({ at: emojis.at + emojis.text.indexOf(game), length: game.length, text });
-    return [part, instead(`t.${picture}.${left}()-${side}`, `${box}.${names.x}-${side}`), instead(`t.${picture}.${low}*i.${screen}.${tall}()`, `(${box}.${names.y}+${box}.${names.height})`)];
+    return [
+        part,
+        instead(emojis, `t.${picture}.${left}()-${side}`, `${box}.${names.x}-${side}`),
+        instead(emojis, `t.${picture}.${low}*i.${screen}.${tall}()`, `(${box}.${names.y}+${box}.${names.height})`),
+    ];
 }
 
 // How solid it is: it asks nobody, so the number goes into the last line of its two shaders, its words' and its rank signs', and in the
 // place of the 1 an emoji is drawn with.
 const WORDS = 'outColor0 = vec4(texel.rgb * v_textColor, texel.a);';
 const SIGNS = 'outColor0 = texture(u_texture, v_uv);';
-const onlyPlace = (code: string, text: string): number | null => {
-    const at = code.indexOf(text);
-    return at < 0 || code.includes(text, at + 1) ? null : at;
-};
 export function patchHudChatSolid(code: string, choice: HudChoice | undefined, warn: Warn): readonly KaspEdit[] | null {
     if (choice?.solid === undefined || choice.solid === 100 || choice.off === true) return null;
     const share = decimal(choice.solid / 100);
@@ -110,11 +109,7 @@ export function patchHudChatColours(code: string, choice: HudChoice | undefined,
     const found = { system, text };
     const edits: KaspEdit[] = picked.map(({ name, colour: [r, g, b, solid] }) => {
         const whole = `${made}(${r * 65536 + g * 256 + b})`;
-        return {
-            at: found[name].at + found[name].text.indexOf(game[name]),
-            length: game[name].length,
-            text: solid === 1 ? whole : `Object.assign(${whole},{${red}:${(MARKS[name] + r / 255).toFixed(4)}})`,
-        };
+        return instead(found[name], game[name], solid === 1 ? whole : `Object.assign(${whole},{${red}:${(MARKS[name] + r / 255).toFixed(4)}})`);
     });
     if (words === null) return edits;
     const taken = faint.map(({ name, colour }) => `if (own.r > ${decimal(MARKS[name] - 0.5)}) { own.r -= ${decimal(MARKS[name])}; seen = ${decimal(colour[3])}; }`);
@@ -151,7 +146,7 @@ export function patchHudFund(code: string, choice: HudChoice | undefined, warn: 
         if (number === null) warn("could not find the fund's number in this bundle, its colour stays the game's");
         else texts = `,!1,[${fund}.${number.names['number']}]`;
     }
-    return [{ at: shown.at + shown.text.indexOf(`(${fund})`) + 1, length: fund.length, text: `window.__kaspHud.part("fund",${fund}${texts})` }];
+    return [instead(shown, fund, `window.__kaspHud.part("fund",${fund}${texts})`, `.${shown.names['add']}(`)];
 }
 
 // Its background, a number in the game's code and how solid it is beside it.
@@ -166,5 +161,5 @@ export function patchHudFundGround(code: string, choice: HudChoice | undefined, 
     }
     const [r, g, b, solid] = rgbaOf(colour);
     const game = `${made.names['colour']}(1710618,255),.75`;
-    return [{ at: made.at + made.text.indexOf(game), length: game.length, text: `${made.names['colour']}(${r * 65536 + g * 256 + b},255),${decimal(solid)}` }];
+    return [instead(made, game, `${made.names['colour']}(${r * 65536 + g * 256 + b},255),${decimal(solid)}`)];
 }

@@ -28,7 +28,7 @@
 // Every patch finds its spots in the game's original code and reports them as edits; patchBundle joins them all at once
 // (src/patch_edits.ts, build-plan 34g), refusing both of two patches that want the same spot.
 import { joinEdits, type KaspEdit, type KaspEditGroup } from './patch_edits';
-import { allOf, asPattern, exactlyOne, findShape } from './patch_search';
+import { allOf, asPattern, exactlyOne, findShape, forgetShapes } from './patch_search';
 import { GAME_CLASS, dot } from './game_classes';
 import { colouredKeys } from './container_kinds';
 import { hidesAddress, inClan, keep as keepPrivate, sendTo, listFor, onChange as onPrivateChange, setListMaker, setView, talksByLast, viewOf, type ChatFields } from './private_chat';
@@ -47,7 +47,7 @@ import { patchHudScore } from './hud_score';
 import { patchHudEffectRings, patchHudEffects, patchHudEffectsGround, patchHudHealth, patchHudHealthColours, patchHudReload, patchHudReloadColours } from './hud_tank';
 import { patchHudTeamPictures, patchHudTeams } from './hud_teams';
 import { findFontTexture, patchThemeFont, patchThemeRunes } from './hud_runes';
-import { interfaceSliders, radarUnderRank } from './hud_page';
+import { radarUnderRank, savedSliders } from './hud_page';
 import { findHudHooks, HUD_THEME_PARTS, hudTheme, patchThemeMaker, patchThemeMarkers, patchThemeNumbers, patchThemeOverdrive, patchThemePoints, patchThemeRadar, patchThemeRow, patchThemeScore } from './hud_theme';
 import { colouredChoices, hudThemeOn, themedChoices } from './hud_theme_choices';
 import { patchClanReturn } from './clan_return';
@@ -86,14 +86,6 @@ import { patchShopPage } from './shop_screen';
             return localStorage.getItem(key);
         } catch {
             return null;
-        }
-    }
-
-    function savedSliders(): readonly string[] {
-        try {
-            return interfaceSliders(localStorage);
-        } catch {
-            return [];
         }
     }
 
@@ -4443,8 +4435,9 @@ import { patchShopPage } from './shop_screen';
             try {
                 patched = patchBundle(original);
             } finally {
-                // the border list holds the game's whole file: let it go, also when a patch threw
+                // the border list and what the searches found hold the game's whole file: let both go, also when a patch threw
                 borders = null;
+                forgetShapes();
             }
             const took = Math.round(performance.now() - started);
             injectorRecord.hooks = patched.hooked;

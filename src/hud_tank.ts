@@ -50,7 +50,7 @@ export function patchHudHealthColours(code: string, colours: Readonly<Record<str
     }
     const numbers = (['fill', 'rest'] as const).flatMap((name) => {
         const [colour, number] = [colours[name], HEALTH_NUMBERS[name]];
-        return colour === undefined ? [] : [{ at: looks.at + looks.text.indexOf(number), length: number.length, text: numberOf(colour) }];
+        return colour === undefined ? [] : [instead(looks, number, numberOf(colour))];
     });
     const solid = solidOf(colours);
     if (solid.fill === 1 && solid.rest === 1) return numbers;
@@ -120,9 +120,8 @@ export function patchHudReload(code: string, warn: (line: string) => void): read
         return null;
     }
     const { bar, add } = shown.names;
-    const before = `(t).${add}(`;
     const text = `window.__kaspHud.part("reload",${bar},${made.names['layout']}(t).${made.names['order']}===1)`;
-    return [{ at: shown.at + shown.text.indexOf(`${before}${bar})`) + before.length, length: String(bar).length, text }];
+    return [instead(shown, String(bar), text, `(t).${add}(`)];
 }
 
 // Its colours: the edit, or null (with a warning) when this build has other code there. The shared yellow is not changed: this bar gets a
@@ -188,9 +187,8 @@ export function patchHudEffects(code: string, choice: HudChoice | undefined, war
     const edits: KaspEdit[] = [{ at: made.at + made.text.length, length: 0, text: call }];
     const [across] = HUD_POINTS[choice?.place?.at ?? 'bottom'];
     if (across === 0.5 || choice?.off === true) return edits;
-    const [call0, start] = [`${laid.names['lay']}(0,`, 'return-i/2}(0,r)'];
-    edits.push({ at: laid.at + laid.text.indexOf(call0) + call0.length - '0,'.length, length: 1, text: '1' });
-    edits.push({ at: row.at + row.text.indexOf(start), length: start.length, text: `return t?${across === 0 ? '0' : '-i'}:-i/2}(t,r)` });
+    edits.push(instead(laid, '0', '1', `:${laid.names['lay']}(`));
+    edits.push(instead(row, 'return-i/2}(0,r)', `return t?${across === 0 ? '0' : '-i'}:-i/2}(t,r)`));
     return edits;
 }
 
@@ -260,5 +258,5 @@ export function patchHudEffectsGround(code: string, choices: HudChoices, warn: (
         return null;
     }
     const game = `${made.names['file']}.${made.names['value']}()`;
-    return [{ at: made.at + made.text.indexOf(game), length: game.length, text: handOver('effect', game, steps) }];
+    return [instead(made, game, handOver('effect', game, steps))];
 }

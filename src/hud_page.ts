@@ -119,6 +119,14 @@ export function interfaceSliders(storage: Pick<Storage, 'length' | 'key' | 'getI
     const keys = Array.from({ length: storage.length }, (_, i) => storage.key(i));
     return keys.flatMap((key) => (key?.endsWith('settings.battle..battle_ui_scale') === true ? [storage.getItem(key) ?? ''] : []));
 }
+// Those of this browser; none when it does not let the page read what is saved.
+export function savedSliders(): readonly string[] {
+    try {
+        return interfaceSliders(localStorage);
+    } catch {
+        return [];
+    }
+}
 // How much bigger than usual the slider draws the battle screen: 0 to 100 gives 0.75 to 1.5, its middle 1 (read in the game's code).
 function scaleOf(saved: string): number | null {
     const slider = Number.parseFloat(saved);
