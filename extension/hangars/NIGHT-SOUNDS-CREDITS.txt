@@ -2,7 +2,8 @@ Night sounds used by the lobby test (spike branch): the foggy night's background
 
 night-ambience.mp3 = "night ambience" (Pixabay file 17064, by freesound_community), Pixabay Content License
                      (https://pixabay.com/service/license-summary/), no credit required; kept here anyway.
-                     Changes: none to the file; the probe loops it with a 1.5 s crossfade.
+                     Changes: saved as Opus (night-ambience.ogg), and only one minute of it kept (from 0:40 of its 3:00), cut without
+                     re-encoding; played as a loop with a 1.5 s crossfade.
 
 night-dog-far.mp3 = "big dog bark distant" (Pixabay file 113701, by solarmusic), Pixabay Content License
                     (https://pixabay.com/service/license-summary/), no credit required; kept here anyway.

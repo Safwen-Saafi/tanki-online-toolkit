@@ -696,7 +696,7 @@ export interface KaspLobbyGpu {
 
 interface KaspLobbyPassApi {
     readonly make: (gl: WebGL2RenderingContext, programs: KaspLobbyProgramList) => KaspLobbyGpu;
-    readonly loadStandard: (folder: string) => Promise<KaspLobbyStandard>;
+    readonly loadStandard: (folder: string, mirror: boolean) => Promise<KaspLobbyStandard>;
     readonly nightPictures: (asset: KaspLobbyAsset) => Promise<ReadonlyMap<string, ImageBitmap>>;
     // The Halloween hangar's lamp heads round the ring lamps' spots and their light cones (26f4c), from the extension's hangars/ folder.
     readonly loadFixtures: (base: string, lamps: ReadonlyArray<readonly number[]>) => Promise<KaspLobbyAsset>;
@@ -751,8 +751,8 @@ uniform vec3 uIn,uHor,uZen;out vec4 o;
 void main(){Px x=look();vec3 out_=mix(uHor,uZen,smoothstep(-.02,.35,x.dir.z));o=vec4(mix(uIn,out_,x.k),1.);}`;
     const ATMOS_FS = `#version 300 es
 ${DEPTH_GLSL}
-uniform float uTime,uStars,uFog,uFogStart,uFogHeight,uFogMove,uCover,uGlow,uGroundZ,uSkyZ,uSkyNear,uSkyLow,uZones,uCloud,uCloudK,uCloudSpeed,uFlash,uBolt,uSpark;
-uniform vec3 uFogCol,uSunDir,uSunCol,uCoverCol,uCloudCol,uFlashCol;uniform float uCoverThick;uniform vec2 uLatD;uniform sampler2D uBoltTex;out vec4 o;
+uniform float uTime,uStars,uFog,uFogStart,uFogHeight,uFogMove,uCover,uGlow,uGroundZ,uSkyZ,uSkyNear,uSkyLow,uZones,uCloud,uCloudK,uCloudSpeed,uFlash,uSpark;
+uniform vec3 uFogCol,uSunDir,uSunCol,uCoverCol,uCloudCol,uFlashCol;uniform float uCoverThick;out vec4 o;
 vec3 posAt(ivec2 q){q=clamp(q,ivec2(0),ivec2(uViewport)-1);float d=texelFetch(uDepth,q,0).r;vec2 n=(vec2(q)+.5)/uViewport*2.-1.;vec4 w=uInv*vec4(n,d*2.-1.,1.);return w.xyz/w.w;}
 void main(){
  Px x=look();
@@ -2006,11 +2006,13 @@ void main(){
    g+=uIceCol*glint(q,uIceSize*1.6,pix,x.dir,uTime,uIceRate)*uIce*ice*fade;}}
  float a=0.;
  if(uLoose>0.&&abs(x.dir.z)>1e-4){
-  float t0=(uFloor-uCam.z)/x.dir.z,t1=(uFloor+uHeight-uCam.z)/x.dir.z;
+  // only the lowest .6 of its height is stepped through, in 6 steps (it was the whole height in 10): the snow thins out so fast that
+  // the part above holds next to nothing, and the steps are as far apart as before
+  float t0=(uFloor-uCam.z)/x.dir.z,t1=(uFloor+uHeight*.6-uCam.z)/x.dir.z;
   float ta=max(min(t0,t1),0.),tb=min(max(t0,t1),x.dist);
   if(tb>ta){
-   vec2 ac=vec2(-uLat.y,uLat.x);float dt=(tb-ta)/10.,dens=0.;
-   for(int i=0;i<10;i++){vec3 p=uCam+x.dir*(ta+(float(i)+.5)*dt);
+   vec2 ac=vec2(-uLat.y,uLat.x);float dt=(tb-ta)/6.,dens=0.;
+   for(int i=0;i<6;i++){vec3 p=uCam+x.dir*(ta+(float(i)+.5)*dt);
     float h=(p.z-uFloor)/max(uHeight,1.);
     vec3 q=vec3((dot(p.xy,uLat)-uDrift)/(90.*max(uStreak,.05)),dot(p.xy,ac)/max(uWisp,1.),h*1.5+uTime*uChurn);
     float w=noise3(q)*.65+noise3(q*vec3(2.3,2.1,1.7)+vec3(4.1,7.3,1.9))*.35;
@@ -2668,13 +2670,22 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         }
         return pr;
     }
+    // A picture read for its reader alone, who closes it; one longer than `most` on a side is made smaller.
+    async function readPic(url: string, most = Infinity): Promise<ImageBitmap> {
+        const r = await window.fetch(url);
+        if (!r.ok) throw new Error('picture ' + r.status);
+        const asIs = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' } as const;
+        const whole = await createImageBitmap(await r.blob(), asIs);
+        const k = most / Math.max(whole.width, whole.height);
+        if (k >= 1) return whole;
+        const small = await createImageBitmap(whole, { ...asIs, resizeWidth: Math.round(whole.width * k), resizeHeight: Math.round(whole.height * k), resizeQuality: 'high' });
+        whole.close();
+        return small;
+    }
     function sharedPic(url: string): Promise<ImageBitmap> {
         let pr = picCache.get(url);
         if (pr === undefined) {
-            pr = window.fetch(url).then(async (r) => {
-                if (!r.ok) throw new Error('picture ' + r.status);
-                return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-            });
+            pr = readPic(url);
             picCache.set(url, pr);
             pr.catch(() => picCache.delete(url));
         }
@@ -2766,7 +2777,12 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
 
     // The game's own hangar, read once from its folder: the room and the floor (the floor blend draws the floor again), and the
     // road's flat ground just outside (its upward faces under 160, as the probe's ensureRoad), seen from above for the blend.
-    async function loadStandard(folder: string): Promise<KaspLobbyStandard> {
+    // mirror = the look has puddles: only their mirror draws the room and the sky with the game's own pictures. Every other look draws
+    // the room with its night and lens pictures or as plain shapes, so these are not read for it: the wall alone (4096 x 4096) is 67 MB
+    // unpacked, and was kept for nothing until 2027-01-01. The mirror's wall is at most MIRROR_WALL on a side (17 MB): the mirror is
+    // drawn at half the screen's size, so from about 2000 units away it shows no more than this copy has; nearer it is a little softer.
+    const MIRROR_WALL = 2048;
+    async function loadStandard(folder: string, mirror: boolean): Promise<KaspLobbyStandard> {
         const modelUrl = folder + '/object.3ds';
         const fileOf = (pic: string): string => folder + '/' + pic;
         const model = await sharedModel(modelUrl);
@@ -2775,7 +2791,16 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const groundBatches = batchesOf(model, ['bg0'], fileOf, (_name, _c, n, zTop) => zTop < 160 && Math.abs(n[2]) > 0.6).filter((b) => b.mode !== 2);
         const townBatches = batchesOf(model, ['bg0'], fileOf).filter((b) => b.mode !== 2);
         const skyBatches = batchesOf(model, ['Sky0'], fileOf);
-        const [stdPics, groundPics, skyPics] = await Promise.all([pictures(stdBatches), pictures(batchesOf(model, ['bg0'], fileOf)), pictures(skyBatches)]);
+        const roomPictures = async (): Promise<Map<string, ImageBitmap>> => {
+            const wanted = [...new Map(stdBatches.map((b) => [b.pic, b.url])).entries()];
+            return new Map(await Promise.all(wanted.map(async ([pic, url]) => [pic, await readPic(url, MIRROR_WALL)] as const)));
+        };
+        const none = new Map<string, ImageBitmap>();
+        const [stdPics, groundPics, skyPics] = await Promise.all([
+            mirror ? roomPictures() : none,
+            pictures(batchesOf(model, ['bg0'], fileOf)),
+            mirror ? pictures(skyBatches) : none,
+        ]);
         // The real mirror: the street's height = the area-weighted middle height of the road's flat ground
         const zs: Array<[number, number]> = [];
         for (const b of groundBatches)
@@ -2803,7 +2828,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             std: { key: 'standard', batches: stdBatches, pics: stdPics },
             ground: { key: 'standard:ground', batches: groundBatches, pics: groundPics, back: 600, fwd: 6200 },
             town: { key: 'standard:town', batches: townBatches, pics: groundPics },
-            sky: skyBatches.length > 0 ? { key: 'standard:sky', batches: skyBatches, pics: skyPics } : null,
+            sky: mirror && skyBatches.length > 0 ? { key: 'standard:sky', batches: skyBatches, pics: skyPics } : null,
             streetZ,
         };
     }
@@ -2824,17 +2849,25 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
     // The factor pictures, one per picture with options.
     async function nightPictures(asset: KaspLobbyAsset): Promise<ReadonlyMap<string, ImageBitmap>> {
         const store = kaspHangarPictures;
-        const one = async (pic: string, bmp: ImageBitmap): Promise<readonly [string, ImageBitmap] | null> => {
+        const one = async (pic: string, url: string): Promise<readonly [string, ImageBitmap] | null> => {
             const o = NIGHT_OPTIONS[pic];
             if (o === undefined) return null;
-            const make = (): Promise<Blob | null> => makePicture('night', bmp, o);
+            // the game's picture is read only when nothing is saved yet, and let go at once (the wall is 67 MB unpacked)
+            const make = async (): Promise<Blob | null> => {
+                const own = await readPic(url);
+                try {
+                    return await makePicture('night', own, o);
+                } finally {
+                    own.close();
+                }
+            };
             // made once and saved (hangar_files.ts's store); the floor's input depends on whether the floor is the cleaned one, the
             // wall's on what was changed on it (the Christmas cleaning, the banners)
             const name = `night-${pic}-${store?.floorCleaned === true ? 'clean' : 'game'}${pic === 'gar1.webp' ? (store?.wallTag ?? '') : ''}.png`;
             const blob = store === undefined ? await make() : await store.saved(name, make);
             return blob === null ? null : [pic, await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })];
         };
-        const made = await Promise.all([...asset.pics].map(([pic, bmp]) => one(pic, bmp)));
+        const made = await Promise.all([...new Map(asset.batches.map((b) => [b.pic, b.url]))].map(([pic, url]) => one(pic, url)));
         return new Map(made.filter((entry) => entry !== null));
     }
 
@@ -3027,8 +3060,9 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
     interface Piece {
         readonly vao: WebGLVertexArrayObject;
         readonly count: number;
-        // its own picture, sent to the card the first time a drawing shows it (plainOf): the night and lens drawings never do
-        readonly bmp: ImageBitmap;
+        // its own picture, sent to the card the first time a drawing shows it (plainOf): the night and lens drawings never do; null =
+        // not read, as no drawing of this look shows it
+        readonly bmp: ImageBitmap | null;
         tex: WebGLTexture | null;
         readonly mode: number;
         readonly name: string;
@@ -3214,7 +3248,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const grade = named('grade', FULL_VS, GRADE_FS, [...DEPTH_U, 'uIn', 'uHor', 'uZen']);
         const atmos = named('atmos', FULL_VS, ATMOS_FS, [
             ...DEPTH_U, 'uTime', 'uStars', 'uFog', 'uFogStart', 'uFogHeight', 'uFogMove', 'uCover', 'uGlow', 'uGroundZ', 'uSkyZ', 'uSkyNear',
-            'uSkyLow', 'uZones', 'uCloud', 'uCloudK', 'uCloudSpeed', 'uCloudCol', 'uFlash', 'uBolt', 'uFlashCol', 'uLatD', 'uBoltTex', 'uFogCol',
+            'uSkyLow', 'uZones', 'uCloud', 'uCloudK', 'uCloudSpeed', 'uCloudCol', 'uFlash', 'uFlashCol', 'uFogCol',
             'uSunDir', 'uSunCol', 'uCoverCol', 'uCoverThick', 'uSpark',
         ]);
         const lampProg = named('lamp', FULL_VS, LAMP_FS, [...DEPTH_U, 'uLamp', 'uN', 'uMode', 'uPower', 'uReach', 'uGlow', 'uCol', 'uVP']);
@@ -3536,15 +3570,14 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
 
         // A piece's own picture on the card. Until 2026-12-24 every piece's was sent as the piece was made: the game's wall and floor
         // too, about 107 MB in the lobby's first picture, which most looks only draw with their night or lens pictures.
-        const plainOf = (p: Piece): WebGLTexture => (p.tex ??= uploadPicture(p.bmp));
+        const plainOf = (p: Piece): WebGLTexture | null => (p.tex ??= p.bmp === null ? null : uploadPicture(p.bmp));
 
         function piecesOf(asset: KaspLobbyAsset): Piece[] {
             const cached = pieceCache.get(asset.key);
             if (cached !== undefined) return cached;
             const list: Piece[] = [];
             for (const b of asset.batches) {
-                const bmp = asset.pics.get(b.pic);
-                if (bmp === undefined) continue;
+                const bmp = asset.pics.get(b.pic) ?? null;
                 const v = makeVao();
                 gl.bindVertexArray(v);
                 const pb = makeBuffer();
@@ -3610,8 +3643,10 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                         p.ltex = uploadPicture(n);
                     }
                 }
+                const tex = only === 'sun' ? p.ntex : only === 'lens' ? p.ltex : plainOf(p);
+                if (tex === null) continue;
                 gl.uniform1i(uni(meshProg, 'uMode'), only === 'sun' || only === 'lens' ? 3 : only === 'glow' ? 4 : p.mode);
-                gl.bindTexture(gl.TEXTURE_2D, only === 'sun' && p.ntex !== null ? p.ntex : only === 'lens' && p.ltex !== null ? p.ltex : plainOf(p));
+                gl.bindTexture(gl.TEXTURE_2D, tex);
                 gl.bindVertexArray(p.vao);
                 gl.drawArrays(gl.TRIANGLES, 0, p.count);
             }
@@ -3953,9 +3988,10 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             gl.bindSampler(PANO, null);
             const pieces = (a: KaspLobbyAsset): void => {
                 for (const p of piecesOf(a)) {
-                    if (p.mode === 2) continue;
+                    const tex = p.mode === 2 ? null : plainOf(p);
+                    if (tex === null) continue;
                     gl.uniform1i(uni(mirrorProg, 'uMode'), p.mode);
-                    gl.bindTexture(gl.TEXTURE_2D, plainOf(p));
+                    gl.bindTexture(gl.TEXTURE_2D, tex);
                     gl.bindVertexArray(p.vao);
                     gl.drawArrays(gl.TRIANGLES, 0, p.count);
                 }
@@ -4577,10 +4613,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.uniform1f(uni(atmos, 'uSkyLow'), f.box.skyLow);
                     gl.uniform1f(uni(atmos, 'uZones'), 0);
                     gl.uniform1f(uni(atmos, 'uFlash'), A.flash);
-                    gl.uniform1f(uni(atmos, 'uBolt'), A.bolt);
                     gl.uniform3fv(uni(atmos, 'uFlashCol'), A.flashCol);
-                    gl.uniform2f(uni(atmos, 'uLatD'), f.box.l[0], f.box.l[1]);
-                    gl.uniform1i(uni(atmos, 'uBoltTex'), PANO);
                     gl.uniform1f(uni(atmos, 'uCloud'), A.cloud);
                     gl.uniform1f(uni(atmos, 'uCloudK'), A.cloudK);
                     gl.uniform1f(uni(atmos, 'uCloudSpeed'), A.cloudSpeed);

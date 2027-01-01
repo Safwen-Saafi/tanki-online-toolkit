@@ -2,249 +2,10 @@
 // black until it is. Whatever the look: nothing of ours is drawn over the game's picture before the hangar is in the scene (a dark blue
 // background on the 2027 looks until 2026-12-18, on all the others until 2026-12-23), our look is there in the very picture the hangar
 // first shows in, and with a seasonal outside the game's own town stands outside the door until the season's can be drawn.
-// lobby.ts is bundled here with esbuild (nothing written) and run in Node with a made-up scene whose names are the names' own keys, a
-// graphics card that only counts, and the season's real files.
+// The lobby runs in Node on the page of lobby-page.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HANGARS = path.join(ROOT, 'extension', 'hangars');
-const BASE = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/hangars/';
-const FOLDER = 'https://s.eu.tankionline.com/0/1';
-const bundle = async (file) =>
-    (await build({ entryPoints: [path.join(ROOT, 'src/modules/lobby', file)], bundle: true, format: 'esm', write: false })).outputFiles[0].text;
-const code = bundle('lobby.ts');
-const load = (text) => import(`data:text/javascript;base64,${Buffer.from(text).toString('base64')}`);
-// (the looks' file also writes its list on <html>, for the settings)
-globalThis.document = { documentElement: { setAttribute() {} } };
-const { kaspLobbyLooks } = await load(await bundle('lobby_looks.ts'));
-const { kaspLobbyPrograms } = await load(await bundle('lobby_presets.ts'));
-const LOOKS = kaspLobbyLooks.map((look) => look.value);
-const SEASONAL = ['halloween', 'christmas'];
-const isSquare = (look) => look.startsWith('new-year-2027');
-
-class Card {}
-// a canvas of the game's, on the screen whose box has this class name
-class Canvas {
-    constructor(screen) {
-        this.closest = (selector) => (selector.includes(screen) ? {} : null);
-    }
-}
-// a graphics context that takes every call: `drawn` counts the draws, `linked` the programs built, `used` holds the ones drawn with;
-// done = whether the card has finished them; screen = the game's screen its canvas is on
-function card(screen) {
-    const seen = { drawn: 0, waits: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0, told: new Map() };
-    const answers = {
-        canvas: screen === undefined ? undefined : new Canvas(screen),
-        drawingBufferWidth: 100,
-        drawingBufferHeight: 100,
-        isContextLost: () => false,
-        getExtension: () => ({ loseContext: () => void seen.lost++ }),
-        getProgramParameter: (_program, name) => (name === 0x91b1 ? seen.done : true),
-        // a blend setting is one the browser asks the card for, and waits
-        getParameter: (name) => ((seen.waits += name === 'BLEND_SRC_RGB' ? 1 : 0), /BINDING|PROGRAM/.test(name) ? null : name === 'VIEWPORT' ? new Int32Array([0, 0, 100, 100]) : name === 'COLOR_WRITEMASK' ? [true, true, true, true] : 16),
-        checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
-        getError: () => 0,
-        linkProgram: () => void seen.linked++,
-        useProgram: (program) => void (program !== null && seen.used.add(program)),
-        // told = the last four numbers sent under each name
-        getUniformLocation: (_program, name) => ({ name }),
-        uniform4f: (place, ...numbers) => void (place !== null && seen.told.set(place.name, numbers)),
-        uniform4fv: (place, numbers) => void (place !== null && seen.told.set(place.name, [...numbers])),
-        texImage2D: (...given) => void seen.sent.push(given.at(-1)?.name),
-        drawArrays: () => {
-            if (seen.fail) throw new Error('the card gave up');
-            seen.drawn++;
-        },
-        drawArraysInstanced: () => void seen.drawn++,
-        drawElements: () => void seen.drawn++,
-    };
-    const gl = new Proxy(new Card(), {
-        get: (own, key) => (typeof key !== 'string' ? own[key] : key in answers ? answers[key] : /^TEXTURE\d$/.test(key) ? 0 : /^[A-Z0-9_]+$/.test(key) ? key : () => ({})),
-    });
-    return { gl, seen };
-}
-
-// the lobby's own timers must not keep Node running after the tests
-const { setTimeout: later, setInterval: every } = globalThis;
-// a clock that can be put forward: a slow PC without the wait
-let ahead = 0;
-const clock = performance.now.bind(performance);
-// held = only `ahead` moves it, for the tests that measure how far things go in a picture: a pause of a busy computer counted as a long
-// picture. The next lobby opened lets it go again.
-let held = null;
-performance.now = () => (held ?? clock()) + ahead;
-const holdClock = () => void (held = clock());
-const point = (x, y, z) => ({ x, y, z });
-const colour = () => ({ red: 1, green: 1, blue: 1, alpha: 1, colourSet() {} });
-const kids = (list) => ({ size: () => list.length, at: (i) => list[i] });
-function piece(name, lo, hi) {
-    const node = { nodeName: name, shown: true, setShown: (on) => (node.shown = on), children: kids([]), position: point(0, 0, 0) };
-    node.bounds = () => ({ x0: lo[0], y0: lo[1], z0: lo[2], x1: hi[0], y1: hi[1], z1: hi[2] });
-    return node;
-}
-const hangar = () => [
-    piece('room0', [-1430, -1902, -23], [1220, 1163, 1478]),
-    piece('floor0', [-1370, -1827, 0], [974, 1163, 0]),
-    piece('bg0', [-4773, -11618, -1517], [2086, -1874, 2406]),
-    piece('Sky0', [-7045, -15416, -1414], [2890, -9680, 6662]),
-];
-const square = () => [
-    piece('wall', [-4000, -4000, 0], [4000, 4000, 2000]),
-    piece('gsky', [-9000, -9000, 0], [9000, 9000, 6000]),
-    piece('floor', [-4000, -4000, 0], [4000, 4000, 10]),
-    piece('tnk_base', [-372, -370, 0], [372, 374, 25]),
-];
-// every name the lobby asks for is its own key, so the scene below reads like the code
-const NAMES = Object.fromEntries(
-    ['cam', 'target', 'base', 'platform', 'cameraComponent', 'wobble', 'breathTime', 'lightDir', 'lampSpeed', 'x', 'y', 'z', 'rotation', 'fov', 'world', 'renderer', 'lighting', 'ambient', 'key', 'keyColour', 'keyStrength', 'colourSet', 'red', 'green', 'blue', 'alpha', 'state', 'shadowsOn', 'sharpness', 'setSharpness', 'shadow', 'shadowCopy'].map((k) => [k, k]),
-);
-const PASS = {
-    ...Object.fromEntries(['frame', 'glHolder', 'glContext', 'viewProjection', 'root', 'worldCamera', 'nodeName', 'setShown', 'children', 'size', 'at', 'bounds', 'position'].map((k) => [k, k])),
-    boxMin: ['x0', 'y0', 'z0'],
-    boxMax: ['x1', 'y1', 'z1'],
-};
-
-let opened = 0;
-// The page with this look picked, and the lobby just opened, its hangar still loading. picture() is one lobby picture: the lobby's
-// tick, the game adding what it has loaded (`between`), then the game's draw; it gives what the game drew with. adding, drawing = how
-// many ms the game takes for each; tick = false: a picture of the same 3D with the lobby gone.
-// own = the card of our own small context (its programs' `done` as given), null = the browser gives none; hangar = the normal hangar's
-// files come too (the bundled Halloween hangar's stand in for them); quick = the lobby's own waits are cut to a few ms; drone = the
-// drone flies; search = the battle search's camera is on; forgot = a program taken off the look's own list.
-async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false, drone = false, search = false, forgot = null } = {}) {
-    held = null;
-    const { gl, seen } = card();
-    seen.done = done;
-    const attributes = new Map([['data-kasp-hangar-base', BASE], ['data-kasp-hangar-folder', FOLDER]]);
-    const asked = { season };
-    const heard = new Map();
-    let inBattle = true;
-    const stand = {
-        window: globalThis,
-        WebGL2RenderingContext: Card,
-        Element: Canvas,
-        innerWidth: 1600,
-        innerHeight: 900,
-        addEventListener: (kind, listener) => void heard.set(kind, listener),
-        removeEventListener() {},
-        MutationObserver: class {
-            observe() {}
-            disconnect() {}
-        },
-        document: {
-            documentElement: {
-                getAttribute: (name) => attributes.get(name) ?? null,
-                setAttribute: (name, value) => attributes.set(name, String(value)),
-                hasAttribute: (name) => attributes.has(name),
-                removeAttribute: (name) => attributes.delete(name),
-            },
-            hasFocus: () => true,
-            hidden: false,
-            getElementsByClassName: (name) => ({ length: name === 'BattleComponentStyle-canvasContainer' && !inBattle ? 0 : 1 }),
-            addEventListener: (kind, listener) => void heard.set(kind, listener),
-            removeEventListener() {},
-        },
-        createImageBitmap: async (from) => ({ width: 1, height: 1, close() {}, name: from.name }),
-        OffscreenCanvas: own === null ? undefined : class { getContext = () => own.gl; },
-        // the season's own files when they may come; everything else (the normal hangar's) stays on its way
-        fetch: (address) => {
-            if (normal && String(address).startsWith(FOLDER)) {
-                const name = String(address).slice(FOLDER.length + 1);
-                const data = fs.readFileSync(path.join(HANGARS, `halloween2024-${name}`));
-                return Promise.resolve({ ok: true, arrayBuffer: async () => new Uint8Array(data).buffer, blob: async () => ({ name }) });
-            }
-            const file = String(address).startsWith(BASE) ? path.join(HANGARS, decodeURIComponent(String(address).slice(BASE.length))) : null;
-            return file !== null && asked.season && fs.existsSync(file) ? Promise.resolve(new Response(fs.readFileSync(file))) : new Promise(() => {});
-        },
-        setTimeout: (action, ms, ...given) => later(action, quick ? Math.min(ms, 4) : ms, ...given).unref(),
-        setInterval: (...given) => every(...given).unref(),
-        __kaspPage: { isOn: (key) => key === 'kasp_lobby' || (search && key === 'kasp_searchcamera'), choice: (key) => (key === 'kasp_lobby_look' ? look : null), volume: () => 0, language: () => 'EN' },
-        __kaspRequests: { fetch: () => new Promise(() => {}), hangar: null },
-        __kaspGraphics: { gl, made: null },
-    };
-    for (const [name, value] of Object.entries(stand)) Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-    let script = await code;
-    if (forgot !== null) {
-        const [list] = new RegExp(`"${look}": \\w+\\(.*\\),?`).exec(script);
-        assert.ok(list.includes(`"${forgot}"`), `${forgot} is not on the list of ${look}`);
-        script = script.replace(list, list.replace(`, "${forgot}"`, ''));
-    }
-    await load(`${script}\n// lobby ${++opened}`);
-    const lobby = globalThis.__kaspLobby;
-    const scene = [];
-    const camera = { viewProjection: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), position: point(0, 500, 200) };
-    const drawnWith = [];
-    const litWith = [];
-    let system = null;
-    let slow = 0;
-    // the game's own shadow: nine numbers, in the order its copy takes them
-    const shadow = { s0: 2048, s1: 1000, s2: 3000, s3: 0.9, s4: 0.001, s5: 2, s6: 12, s7: 7, s8: 8, shadowCopy: (...numbers) => ({ numbers }) };
-    const renderer = {
-        lighting: { ambient: colour(), key: { keyColour: colour(), keyStrength: 1 } },
-        state: { shadowsOn: true, sharpness: 1 },
-        setSharpness() {},
-        shadow,
-        glHolder: { glContext: gl },
-        frame: () => {
-            ahead += slow;
-            drawnWith.push(scene.filter((node) => node.shown).map((node) => node.nodeName));
-            litWith.push({ from: [system.lightDir.x, system.lightDir.y, system.lightDir.z], strength: renderer.lighting.key.keyStrength, shadow: renderer.shadow === shadow ? "the game's" : renderer.shadow.numbers });
-        },
-    };
-    const world = { renderer: () => renderer, root: { children: kids(scene) }, worldCamera: camera };
-    system = {
-        cam: point(0, 600, 200), target: point(0, 0, 100), base: point(0, 0, 0), wobble: point(0, 0, 0), breathTime: 0, lightDir: point(0, 0, -1), lampSpeed: 1, dronePlace: point(300, 0, 200),
-        platform: { rotation: point(0, 0, 0) }, cameraComponent: { fov: 1 }, world: () => world,
-    };
-    lobby.start({ ...NAMES, shadowFields: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `s${i}`), pass: PASS, ...(drone ? { drone: { home: 'dronePlace', place: 'place', pressed: 'pressed', grabbed: 'grabbed', mesh: 'mesh' } } : {}) });
-    return {
-        lobby,
-        gl,
-        system,
-        mouse: (clientX, clientY) => heard.get('mousemove')({ clientX, clientY }),
-        // to another tab, and back
-        tab(hidden) {
-            stand.document.hidden = hidden;
-            heard.get('visibilitychange')?.();
-        },
-        // the battle's screen off the page, and on it
-        battleGone: () => void (inBattle = false),
-        battleComes: () => void (inBattle = true),
-        searching: (on) => heard.get('animationstart')({ animationName: on ? 'kasp-search-on' : 'kasp-search-off' }),
-        // the game's own tick, `step` seconds after its last one: our part, then its breathing as its own code works it out, from the clock
-        // it adds the whole step to. Gives where the camera and the drone are then.
-        gameTick(step) {
-            ahead += step * 1000;
-            lobby.frame(system, step);
-            const time = (system.breathTime += step);
-            Object.assign(system.wobble, point(30 * Math.sin(0.3 * time), 30 * Math.sin(0.1 * time + 0.3), 30 * Math.sin(0.2 * time + 0.6)));
-            const { cam, wobble, dronePlace } = system;
-            return { camera: [cam.x + wobble.x, cam.y + wobble.y, cam.z + wobble.z], drone: [dronePlace.x, dronePlace.y, dronePlace.z] };
-        },
-        seen,
-        picture(between = () => {}, { adding = 0, drawing = 0, tick = true } = {}) {
-            const before = seen.drawn;
-            if (tick) lobby.frame(system);
-            between();
-            ahead += adding;
-            slow = drawing;
-            renderer.frame({}, camera);
-            return { game: drawnWith.at(-1), light: litWith.at(-1), ours: seen.drawn - before };
-        },
-        loadRoom: () => scene.push(...hangar()),
-        load: () => scene.push(...(isSquare(look) ? square() : hangar())),
-    };
-}
-const settle = () => new Promise((resolve) => later(resolve, 60));
-// waits until it is so, a few seconds at most (a busy computer's timers come late); the check after it says what was wrong
-async function until(so) {
-    for (const end = clock() + 5000; !so() && clock() < end; ) await new Promise((resolve) => later(resolve, 5));
-}
+import { LOOKS, SEASONAL, card, forward, holdClock, isSquare, kaspLobbyPrograms, openLobby, point, settle, until } from './lobby-page.mjs';
 
 test('every look of the list is tried here', () => assert.equal(LOOKS.length, 13));
 
@@ -350,7 +111,7 @@ test('nothing of ours is drawn once the lobby is gone', async () => {
     page.picture();
     await settle();
     assert.ok(page.picture(page.load, { drawing: 2000 }).ours > 0);
-    ahead += 300;
+    forward(300);
     assert.equal(page.picture(undefined, { tick: false }).ours, 0);
 });
 
@@ -395,7 +156,7 @@ test('a battle lets the lobby go, and the next lobby has the look in its first p
     assert.ok(page.picture(page.load).ours > 0);
     globalThis.__kaspGraphics.made(card('BattleComponentStyle-canvasContainer').gl);
     assert.equal(page.lobby.state.bound, true, 'the lobby is still ticking');
-    ahead += 2000;
+    forward(2000);
     await settle();
     assert.deepEqual([page.lobby.state.bound, page.lobby.state.passParts, page.lobby.state.sirenPass], [false, 0, 'no pass']);
     assert.equal(globalThis.__kaspGraphics.gl, null);
@@ -418,14 +179,14 @@ test('a battle that does not start leaves the lobby as it is, also after a pause
     globalThis.__kaspGraphics.made(card('BattleComponentStyle-canvasContainer').gl);
     page.battleGone();
     await settle();
-    ahead += 2000;
+    forward(2000);
     await settle();
     assert.deepEqual([page.lobby.state.bound, page.lobby.state.passParts], [true, before]);
     assert.ok(page.picture().ours > 0);
     // the next battle that does start lets it go
     page.battleComes();
     globalThis.__kaspGraphics.made(card('BattleComponentStyle-canvasContainer').gl);
-    ahead += 2000;
+    forward(2000);
     await settle();
     assert.equal(page.lobby.state.bound, false);
 });
@@ -446,7 +207,7 @@ test('a build that never ends is given up after 30 seconds, and the game gets th
     page.picture();
     await settle();
     assert.equal(page.seen.linked, 0);
-    ahead += 31_000;
+    forward(31_000);
     await settle();
     await settle();
     assert.equal(page.seen.linked, 12);
@@ -485,7 +246,7 @@ for (const look of LOOKS) {
         assert.equal(page.seen.linked, first.length, 'built with the pass');
         page.picture(page.load);
         for (let i = 0; i < 600; i++) {
-            ahead += 200;
+            forward(200);
             page.picture();
         }
         assert.equal(page.lobby.state.passBroken, false);
@@ -541,7 +302,7 @@ test('the camera stands at its place from the first picture on, wherever the mou
         const pictures = (count) =>
             Array.from({ length: count }, (_, i) => {
                 const dt = i === 0 ? 0.02 : 0.005;
-                ahead += dt * 1000;
+                forward(dt * 1000);
                 time += dt;
                 page.picture(() => Object.assign(wobble, point(30 * Math.sin(0.3 * time), 30 * Math.sin(0.1 * time + 0.3), 30 * Math.sin(0.2 * time + 0.6))));
                 return [cam.x + wobble.x, cam.y + wobble.y, cam.z + wobble.z];
@@ -551,7 +312,7 @@ test('the camera stands at its place from the first picture on, wherever the mou
         assert.ok(Math.max(...steps(pictures(60))) < 0.3, `the mouse at ${at}`);
         // back from the garage or the shop (the same 3D), the mouse somewhere else meanwhile
         page.mouse(200, 700);
-        ahead += 60_000;
+        forward(60_000);
         assert.ok(Math.max(...steps(pictures(60))) < 0.3, `back from the garage, the mouse at ${at} before`);
         // moved while the lobby stands, the camera still follows it softly
         const before = pictures(1)[0];
@@ -677,7 +438,7 @@ test('the equip of a show goes out once although the lobby is no longer drawn', 
     assert.equal((await equipped).ok, true);
     assert.equal(sent, 1);
     // back in the lobby long after: the rest of the show is not played, and nothing is sent again
-    ahead += 10_000;
+    forward(10_000);
     page.picture();
     page.picture();
     assert.equal(sent, 1);

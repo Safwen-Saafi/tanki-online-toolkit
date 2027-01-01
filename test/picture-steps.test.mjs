@@ -109,6 +109,16 @@ for (const [W, H] of [[512, 512], [389, 301]]) {
     });
 }
 
+// The rain's hiss was made on the page, in the first click's way, until 2027-01-01; the worker makes the same sound (its fingerprints
+// were taken from the code of a79b070).
+for (const [rate, ears] of Object.entries({ 48000: ['cf13d631df5af79f', 'ec39816f0ecaa9d6'], 44100: ['63dc4bc9794bf6f1', '81294158cfbce9b1'] }))
+    test(`the rain's hiss is the approved one (${rate} samples a second)`, async () => {
+        const run = await startWorker();
+        const { made } = await run('hiss', Number(rate));
+        assert.deepEqual(made.map((samples) => samples.length), [rate * 15, rate * 15]);
+        assert.deepEqual(made.map((samples) => fingerprint(new Uint8Array(samples.buffer))), ears);
+    });
+
 test('a step that fails in the worker answers with the error', async () => {
     const run = await startWorker();
     assert.match((await run('no such step')).error, /./);
