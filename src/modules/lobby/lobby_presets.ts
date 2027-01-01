@@ -1,4 +1,4 @@
-// The eleven lobby looks' presets (build-plan 26f on), moved out of lobby.ts (audit 2026-11-26, F-85): their types and each look's
+// Every lobby look's preset (build-plan 26f on), moved out of lobby.ts (audit 2026-11-26, F-85): their types and each look's
 // numbers, the owner's final probe presets (blueprint/context/lobby-look-procedure.md says how a look is ported). MAIN world, runs
 // before lobby.js, which imports the table (kaspLobbyPresets). The types are exported, so lobby.ts uses them too; the numbers stay
 // inside this file's own scope.

@@ -94,6 +94,19 @@ for (const look of RAINY)
         }
     });
 
+// A picture goes on at its other side unless it is told to stop: until 2027-01-01 the half-size fog was not, and the outermost 2 or 3
+// pixels of the screen had fog of the opposite edge.
+for (const look of LOOKS)
+    test(`${look}: every picture it draws into stops at its edges, with the switch off and on`, async () => {
+        for (const light of [false, true]) {
+            const { page } = await drawn(look, { light, pictures: 5 });
+            assert.ok(page.seen.sizes.length > 0);
+            if (light && FOGGY.includes(look)) assert.ok(page.seen.sizes.includes('50x50'), 'the half-size fog among them');
+            const open = page.seen.empty.filter((one) => one.TEXTURE_WRAP_S !== 'CLAMP_TO_EDGE' || one.TEXTURE_WRAP_T !== 'CLAMP_TO_EDGE');
+            assert.deepEqual(open.map((one) => one.size), [], `light ${light}`);
+        }
+    });
+
 test('a card that cannot draw into the half-size picture gets the full-size fog', async () => {
     const { page } = await drawn('day-foggy', { light: true, halves: false, pictures: 5 });
     assert.ok(fogs(page).some(fullFog));

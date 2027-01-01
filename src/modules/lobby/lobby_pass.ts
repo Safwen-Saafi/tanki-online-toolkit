@@ -4000,6 +4000,8 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 gl.bindTexture(gl.TEXTURE_2D, halfTex);
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
                 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
                 gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, halfSize.w, halfSize.h);
                 gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, halfFbo);
                 gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, halfTex, 0);

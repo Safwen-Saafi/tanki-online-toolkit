@@ -33,7 +33,8 @@ class Canvas {
 // a graphics context that takes every call: `drawn` counts the draws, `linked` the programs built, `used` holds the ones drawn with;
 // (each with its shaders' `text`); done = whether the card has finished them; screen = the game's screen its canvas is on
 export function card(screen) {
-    const seen = { drawn: 0, waits: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0, told: new Map(), fail: false, halves: true, sizes: [] };
+    const seen = { drawn: 0, waits: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0, told: new Map(), fail: false, halves: true, sizes: [], empty: [] };
+    let bound = {};
     const answers = {
         canvas: screen === undefined ? undefined : new Canvas(screen),
         drawingBufferWidth: 100,
@@ -43,8 +44,14 @@ export function card(screen) {
         getProgramParameter: (_program, name) => (name === 0x91b1 ? seen.done : true),
         // a blend setting is one the browser asks the card for, and waits
         getParameter: (name) => ((seen.waits += name === 'BLEND_SRC_RGB' ? 1 : 0), /BINDING|PROGRAM/.test(name) ? null : name === 'VIEWPORT' ? new Int32Array([0, 0, 100, 100]) : name === 'COLOR_WRITEMASK' ? [true, true, true, true] : 16),
-        // sizes = the empty pictures it was asked for
-        texStorage2D: (_kind, _levels, _format, width, height) => void seen.sizes.push(`${width}x${height}`),
+        // sizes = the empty pictures it was asked for, empty = the same ones with what each was told (its `size`, TEXTURE_WRAP_S and so on)
+        bindTexture: (_kind, texture) => void (bound = texture ?? {}),
+        texParameteri: (_kind, name, how) => void (bound[name] = how),
+        texStorage2D: (_kind, _levels, _format, width, height) => {
+            bound.size = `${width}x${height}`;
+            seen.sizes.push(bound.size);
+            seen.empty.push(bound);
+        },
         checkFramebufferStatus: () => (seen.halves || seen.sizes.at(-1) !== '50x50' ? 'FRAMEBUFFER_COMPLETE' : 'FRAMEBUFFER_UNSUPPORTED'),
         getError: () => 0,
         createShader: () => ({}),
