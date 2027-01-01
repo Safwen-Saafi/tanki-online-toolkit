@@ -1,13 +1,13 @@
 // MAIN-world content script (build-plan 46a step 2e, see blueprint/context/lobby-restyle-research.md): the New Year 2027 square's
 // four street lamps taken out of its model (object.a3d) into parts of their own as the game downloads it (hangar_files.ts answers
-// the request with the made copy), so lobby.ts can shorten each one and take it away live (owner, 2026-12-18: the lamps too tall,
+// the request with the made copy), so each one can be shortened, and taken away by lobby.ts (owner, 2026-12-18: the lamps too tall,
 // their heads above the picture; "i just need to shorten them"). The lamps are welded into one model piece with the houses (its
 // object "wall"), so each lamp is found by its shape: its post (a thin piece standing on the ground near the lamp's glow card), its
 // lantern (a small piece high up near the card) and every other piece of the wall that stands above 180 along the line from the
 // post to the lantern (the collar, the pole, the arm scrolls, the lantern, its snow and icicles). Each lamp becomes two parts:
 // kasp_lampN_base (the post and the collar on it, 44 units across) and kasp_lampN_top (everything above: the pole, 20 across, and
-// the head), at the same place, so nothing changes until lobby.ts moves them: the top slid down into the post shortens the lamp
-// like a telescope. The wall's own copy of those points is folded into the post's foot (nothing left to draw). The small white bulbs
+// the head), each at the wall's place, down by what lower() was told (the look's numbers, lobby.ts): the top slid down into the post
+// shortens the lamp like a telescope, its glow card (light1 to light4) down with it. The wall's own copy of those points is folded into the post's foot (nothing left to draw). The small white bulbs
 // hung over the square (99 round pieces of the wall, no wire) are folded away the same way (owner, 2026-12-18: not wanted at all).
 // Read on the way (nothing changed for them): the festive lights and the lit windows (SquareFestive), for lobby.ts's pass. Anything
 // unexpected in the file: no edit (the game gets its own model). Nothing printed.
@@ -62,7 +62,8 @@ const MOON = { u: 492.1 / 1024, v: 619.3 / 1024, r: 15 / 1024 };
 
 export interface SquareModelSplit {
     // each lamp taken out (0 to 3 = light1 to light4) and how many pieces went into its base and its top
-    // and its white glass globe (the round piece of its top, about 40 across: its middle x, y, z and radius; null if not found)
+    // and its white glass globe (the round piece of its top, about 40 across: its middle x, y, z and radius, lowered with its top;
+    // null if not found)
     readonly lamps: ReadonlyArray<{ readonly lamp: number; readonly base: number; readonly top: number; readonly globe: readonly number[] | null }>;
     // how many of the small white bulbs hung over the square were taken out
     readonly bulbs: number;
@@ -444,6 +445,9 @@ function festiveOf(model: Model, view: DataView): SquareFestive {
     return { garland: list(garland), baubles: list(baubles), star: Float32Array.from(star), windows: list(windows), moons: list(moons), sky: list(skyTris) };
 }
 
+// how far each lamp's top (with its glow card) and base go down in the model, lamp 1 to 4
+let down: ReadonlyArray<{ readonly top: number; readonly base: number }> = [];
+
 function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
     const buffer = source.slice(0);
     const model = read(buffer);
@@ -489,7 +493,8 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
     };
 
     // each lamp's base and top, and its post's foot (where the wall's own copy is folded)
-    const made: Array<{ name: string; points: number[] }> = [];
+    const made: Array<{ name: string; points: number[]; down: number }> = [];
+    const cards: Array<{ node: Node; down: number }> = [];
     const folds: Array<{ points: number[]; foot: readonly number[] }> = [];
     const lamps: Array<SquareModelSplit['lamps'][number]> = [];
     const taken = new Set<Piece>();
@@ -519,8 +524,10 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
         const top = own.filter((q) => !base.includes(q));
         if (!top.includes(lantern)) continue;
         for (const q of own) taken.add(q);
-        made.push({ name: `kasp_lamp${k + 1}_base`, points: base.flatMap((q) => q.points) });
-        made.push({ name: `kasp_lamp${k + 1}_top`, points: top.flatMap((q) => q.points) });
+        const by = down[k] ?? { top: 0, base: 0 };
+        made.push({ name: `kasp_lamp${k + 1}_base`, points: base.flatMap((q) => q.points), down: by.base });
+        made.push({ name: `kasp_lamp${k + 1}_top`, points: top.flatMap((q) => q.points), down: by.top });
+        cards.push({ node: card.node, down: by.top });
         folds.push({ points: own.flatMap((q) => q.points), foot: [P[0], P[1], post.min[2]] });
         // the globe: the top's round piece (every side 25 to 60 units, none more than 1.4 times another; its cap cuts its top, so
         // its middle is one radius over its bottom)
@@ -533,7 +540,7 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
             lamp: k,
             base: base.length,
             top: top.length,
-            globe: globe !== undefined ? [(globe.min[0] + globe.max[0]) / 2, (globe.min[1] + globe.max[1]) / 2, globe.min[2] + gr, gr] : null,
+            globe: globe !== undefined ? [(globe.min[0] + globe.max[0]) / 2, (globe.min[1] + globe.max[1]) / 2, globe.min[2] + gr - by.top, gr] : null,
         });
     }
     for (const q of bulbs) folds.push({ points: q.points, foot: middleOf(q) });
@@ -542,7 +549,7 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
     // the new meshes: each part's points with all their attributes (read before the fold), and the wall's triangles among them,
     // list by list (a list with none left out, with its material)
     const meshes = new Bytes();
-    const parts: Array<{ name: string; materials: number[] }> = [];
+    const parts: Array<{ name: string; materials: number[]; down: number }> = [];
     for (const part of made) {
         const index = new Map<number, number>();
         part.points.forEach((i, j) => index.set(i, j));
@@ -591,7 +598,7 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
             list.forEach((x, j) => v.setUint16(j * 2, x, true));
             meshes.add(b);
         }
-        parts.push({ name: part.name, materials });
+        parts.push({ name: part.name, materials, down: part.down });
     }
     const madeMeshes = meshes.join();
 
@@ -600,11 +607,18 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
         for (const i of points) for (let a = 0; a < 3; a++) view.setFloat32(W.points + (i * 3 + a) * 4, (foot[a] ?? 0) - wall.node.at[a], true);
     }
 
+    // a part's place is the wall's, down by its own (the height is its place's third number); each glow card down with its lamp's top
+    const placed = (by: number): Uint8Array => {
+        const body = bytes.slice(wall.node.body, wall.node.body + 40);
+        new DataView(body.buffer).setFloat32(8, wall.node.at[2] - by, true);
+        return body;
+    };
+    for (const card of cards) view.setFloat32(card.node.body + 8, card.node.at[2] - card.down, true);
+
     // the file again: the header with its new size, each block copied, the three with new entries at their ends
     const nMeshes = model.meshes.length;
     const nNodes = model.nodes.length;
     const nObjects = model.objects.length;
-    const wallBody = bytes.slice(wall.node.body, wall.node.body + 40);
     const wallParent = view.getInt32(model.parents + wallNode * 4, true);
     const out = new Bytes();
     out.add(bytes.subarray(0, 16));
@@ -623,7 +637,7 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
             body.add(bytes.subarray(block.body + 4, model.parents));
             for (const part of parts) {
                 body.text(part.name);
-                body.add(wallBody);
+                body.add(placed(part.down));
             }
             body.add(bytes.subarray(model.parents, model.parents + nNodes * 4));
             for (let k = 0; k < parts.length; k++) body.i32(wallParent);
@@ -651,6 +665,10 @@ function splitOrThrow(source: ArrayBuffer): ArrayBuffer | null {
 
 export const kaspSquareModel = {
     split,
+    // before the first split: how far each lamp goes down (lobby.ts, the picked look's numbers)
+    lower(by: ReadonlyArray<{ readonly top: number; readonly base: number }>): void {
+        down = by;
+    },
     // the festive lights of the last model read in this page (null = none yet)
     festive: (): SquareFestive | null => festive,
     // the last split made in this page (null = none yet)

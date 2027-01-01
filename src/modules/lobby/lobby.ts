@@ -301,7 +301,8 @@ startBox('lobby', (feature) => {
     // them off where the graphics card cannot. Without the switch's name the game's own setting is kept.
     function firstWrites(s: Scene, n: KaspLobbyNames): void {
         bag(bag(s.system, n.platform), n.rotation)[n.z] = Math.atan2(-s.want.faceX, s.want.faceY) + POSE.turn * DEG;
-        writeShadows(s, n);
+        // a 2027 look keeps the game's own shadows (ownLight in writeLook); startPass writes ours if the normal hangar comes instead
+        if (look.square == null) writeShadows(s, n);
     }
 
     // The shadows and the sharpness at the look's numbers (once per scene).
@@ -369,8 +370,10 @@ startBox('lobby', (feature) => {
         bag(s.system, n.cameraComponent)[n.fov] = s.record.fov * (lerp(POSE.lens, SEARCH_POSE.lens, searchFx.cam) / 100);
         // With the picture pass's look the key and fill come from the hour table (26f1). Without it: the key light comes from keySide
         // degrees round from the camera's side and keyHeight degrees up, swinging slowly; the game copies the system's light direction
-        // into its key light every frame. On the New Year 2027 square the light is the game's own too (46a step 2b).
-        const ownLight = passScene !== null && passScene.square !== null;
+        // into its key light every frame. On the New Year 2027 square the light is the game's own too (46a step 2b), and while a 2027 look
+        // still waits for its square: the game puts it in after this, so the picture it first shows in is lit by what is written here (a
+        // blue light from the side until 2027-01-01, gone in the next picture).
+        const ownLight = passScene?.square != null || (look.square != null && passScene?.found !== true);
         if (ownLight) {
             const g = s.record;
             writeVector(bag(s.system, n.lightDir), n, g.lightDir);
@@ -1000,14 +1003,13 @@ startBox('lobby', (feature) => {
 
     // The New Year 2027 hangar (46a step 2b) is an open town square, not a room: its houses and lamps (`wall`) and its sky (`gsky`),
     // no `room0`. ground = its floor's lowest height (where the snow ends), top = the highest a flake starts (the houses' top + 2500,
-    // as the snowy looks' box reaches 2500 over the room), lamps = the middles of the game's glow cards light1 to light4 as drawn now
-    // (2e: each stands by a street lamp's head, about 30 units from it; the model of 2026-12-18 has the heads at 656 high) with split
-    // = the lamp is in parts of its own (square_model.ts made kasp_lampN_top), so it can be shortened; one slot a lamp, null where
-    // the card is missing; tank = the tank's plate (tnk_base: its middle and its top), null without one.
+    // as the snowy looks' box reaches 2500 over the room), lamps = the middles of the game's glow cards light1 to light4 as drawn
+    // (2e: each stands by a street lamp's head, about 30 units from it, and comes lowered with its lamp, square_model.ts); one slot a
+    // lamp, null where the card is missing; tank = the tank's plate (tnk_base: its middle and its top), null without one.
     interface Square {
         readonly ground: number;
         readonly top: number;
-        readonly lamps: ReadonlyArray<{ readonly at: readonly [number, number, number]; readonly split: boolean } | null>;
+        readonly lamps: ReadonlyArray<readonly [number, number, number] | null>;
         readonly tank: readonly [number, number, number] | null;
     }
     function squareOf(parts: readonly Part[], n: KaspLobbyNames, p: KaspLobbyPassNames): Square | null {
@@ -1017,7 +1019,7 @@ startBox('lobby', (feature) => {
         const wall = boundsOf(parts, 'wall', n, p);
         const lamps = [1, 2, 3, 4].map((k): Square['lamps'][number] => {
             const b = boundsOf(parts, `light${k}`, n, p);
-            return b !== null ? { at: [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2], split: has(`kasp_lamp${k}_top`) } : null;
+            return b !== null ? [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2] : null;
         });
         const plate = boundsOf(parts, 'tnk_base', n, p);
         const tank: readonly [number, number, number] | null = plate !== null ? [(plate.minX + plate.maxX) / 2, (plate.minY + plate.maxY) / 2, plate.maxZ] : null;
@@ -1102,12 +1104,12 @@ startBox('lobby', (feature) => {
             // sliders (squareCards).
             const square = squareOf(parts, n, p);
             if (square !== null) gameShadows(s, n);
+            else if (room !== undefined && look.square != null) writeShadows(s, n);
             const beams: ReturnType<typeof sunbeams> = square !== null ? squareCards(parts, p) : sunbeams(parts, p);
             const hidden = square !== null ? [...beams.hide, ...lampsOff(parts)] : [...parts.filter((q) => hiddenNames().includes(q.name)), ...beams.hide];
             passScene = { parts, found: room !== undefined || square !== null, outsideOff: false, square, box: streetBox(parts, n, p), offset, hidden, faded: beams.faded };
             if (passScene.found) mark('hangar in the scene');
             for (const part of hidden) invoke(part.node, p.setShown, [false]);
-            if (square !== null) moveLamps(parts, n, p);
             for (const { part, want } of beams.faded) invoke(part.node, p.alpha?.set ?? '', [want ?? beams.want]);
             wrapFrame(s.renderer, p);
         } catch {
@@ -1116,10 +1118,17 @@ startBox('lobby', (feature) => {
     }
 
     // The 2027 square's street lamps (46a step 2e) in their parts (square_model.ts): a lamp switched off hidden (its base and top; its
-    // glow card by squareCards), a shown one shortened (its top and its glow card slid down by shorten into its post, like a
-    // telescope) and sunk (all of it down by sink), by their places' heights; the places before, kept in lampMoved, are put back by
-    // showHidden (before every start of the pass, and when it stops).
-    const lampMoved = new Map<Bag, KaspLobbyVector>();
+    // glow card by squareCards). A shown one is shortened (its top and its glow card down by shorten into its post, like a telescope)
+    // and sunk (all of it down by sink) in the model itself, before the game gets it. Until 2027-01-01 the parts were moved here, in
+    // the game's scene: too late for the picture the square first shows in, so the lamps stood at their full height in it and dropped.
+    const M0 = look.square?.lamps;
+    if (M0 != null)
+        kaspSquareModel.lower(
+            [0, 1, 2, 3].map((k) => {
+                const m = lampOf(M0, k);
+                return m.on ? { top: m.shorten + m.sink, base: m.sink } : { top: 0, base: 0 };
+            }),
+        );
     function lampsOff(parts: readonly Part[]): Part[] {
         const M = look.square?.lamps;
         if (M == null) return [];
@@ -1128,38 +1137,6 @@ startBox('lobby', (feature) => {
             return k !== null && !lampOf(M, Number(k[1]) - 1).on;
         });
     }
-    function moveLamps(parts: readonly Part[], n: KaspLobbyNames, p: KaspLobbyPassNames): void {
-        const M = look.square?.lamps;
-        if (M == null) return;
-        const down = (name: string, by: number): void => {
-            const part = parts.find((q) => q.name === name);
-            if (part === undefined || by === 0) return;
-            const at = bag(part.node, p.position);
-            const was = lampMoved.get(at) ?? readVector(at, n);
-            lampMoved.set(at, was);
-            writeVector(at, n, { x: was.x, y: was.y, z: was.z - by });
-        };
-        for (let k = 1; k <= 4; k++) {
-            const m = lampOf(M, k - 1);
-            if (!m.on || !parts.some((q) => q.name === `kasp_lamp${k}_top`)) continue;
-            down(`kasp_lamp${k}_top`, m.shorten + m.sink);
-            down(`light${k}`, m.shorten + m.sink);
-            down(`kasp_lamp${k}_base`, m.sink);
-        }
-    }
-    function putLampsBack(): void {
-        const n = names;
-        if (n !== null)
-            for (const [at, was] of lampMoved) {
-                try {
-                    writeVector(at, n, was);
-                } catch {
-                    // that part is gone
-                }
-            }
-        lampMoved.clear();
-    }
-
     // The parts the look hides.
     const hiddenNames = (): readonly string[] => look.hidden;
     // With a seasonal outside (Halloween, Christmas) the game's sky, town and transp2 go too, as the season's own sky and ground replace
@@ -1300,7 +1277,6 @@ startBox('lobby', (feature) => {
 
     function showHidden(): void {
         liftParts(false);
-        putLampsBack();
         const p = names?.pass;
         const ps = passScene;
         if (p === undefined || ps === null) return;
@@ -1645,7 +1621,6 @@ startBox('lobby', (feature) => {
         scene = null;
         passScene = null;
         liftOff = [];
-        lampMoved.clear();
         sizeParts.clear();
         if (show !== null) dropShow(show);
         droneApi?.reset();
@@ -2894,28 +2869,25 @@ startBox('lobby', (feature) => {
         const key = (['lamp1', 'lamp2', 'lamp3', 'lamp4'] as const)[k] ?? 'lamp1';
         return { ...SQUARE_LAMPS[key], ...M[key] };
     }
-    // The street lamps' light points (2e) for the pass: each shown lamp's glow card middle (read with the lamp in its own place), down
-    // by its shorten and sink when its iron moves with it (split), then the look's light height on top.
+    // The street lamps' light points (2e) for the pass: each shown lamp's glow card middle, then the look's light height on top.
     function lampLights(sq: Square, M: SquareLamps): number[] {
         const out: number[] = [];
         sq.lamps.forEach((lamp, k) => {
-            const m = lampOf(M, k);
-            if (lamp === null || !m.on) return;
-            out.push(lamp.at[0], lamp.at[1], lamp.at[2] - (lamp.split ? m.shorten + m.sink : 0) + M.up);
+            if (lamp === null || !lampOf(M, k).on) return;
+            out.push(lamp[0], lamp[1], lamp[2] + M.up);
         });
         return out;
     }
 
-    // The lamps' glass globes (x, y, z, radius each) for the pass: each shown lamp's, moved down with its top by its shorten and sink;
+    // The lamps' glass globes (x, y, z, radius each) for the pass: each shown lamp's, where its top is drawn;
     // none while the look leaves the globes as the game draws them (globe 0) or before the model has come through hangar_files.ts.
     function lampGlobes(M: SquareLamps): number[] {
         const out: number[] = [];
         if (M.globe <= 0) return out;
         for (const l of kaspSquareModel.last()?.lamps ?? []) {
-            const m = lampOf(M, l.lamp);
             const g = l.globe;
-            if (!m.on || g === null) continue;
-            out.push(g[0] ?? 0, g[1] ?? 0, (g[2] ?? 0) - m.shorten - m.sink, g[3] ?? 0);
+            if (!lampOf(M, l.lamp).on || g === null) continue;
+            out.push(g[0] ?? 0, g[1] ?? 0, g[2] ?? 0, g[3] ?? 0);
         }
         return out;
     }

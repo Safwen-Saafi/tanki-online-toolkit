@@ -3053,6 +3053,11 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         po: [number, number];
     }
 
+    // The pictures in which a pass checks its copy of the game's settings against the card (make, kept), and what came of it: right in
+    // all of them (never asked again, the game's code is the same for every lobby of the page) or wrong once.
+    const VERIFY_AT: readonly number[] = [20, 60, 120];
+    let copyProven = false;
+    let copyWrong = false;
     function make(gl: WebGL2RenderingContext, list: KaspLobbyProgramList): KaspLobbyGpu {
         const UNIT = Math.max(0, Math.min(15, (gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) as number) - 1));
         const PANO = Math.max(0, UNIT - 1);
@@ -3613,9 +3618,10 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         // waiting on a card busy with the game's first-time pictures). They are kept here instead, written each time anyone sets them
         // on this context (the game's renderer and the pass both call these on the same object), read once from the card at the start.
         // The bindings, the active unit and the switched-on capabilities stay read from the browser, which answers them from its own
-        // copy at once. For the first VERIFY_FRAMES frames the copy is checked against the card; one difference and the pass goes back
-        // to asking the card, as before, for the rest of the page's life (a game build that sets one of these some other way).
-        const VERIFY_FRAMES = 120;
+        // copy at once. In the pictures of VERIFY_AT of the page's first lobby the copy is checked against the card; one difference and the
+        // pass goes back to asking the card, as before, for the rest of the page's life (a game build that sets one of these some other
+        // way). Until 2027-01-01 it was checked in each of the first 120 pictures of every new lobby: 2 ms each instead of 0.2, 0.3 s in
+        // all on a fast card, and the wait grows with the card's work. None of the very first, when the card is busiest.
         const kept = {
             bs: gl.getParameter(gl.BLEND_SRC_RGB) as number,
             bd: gl.getParameter(gl.BLEND_DST_RGB) as number,
@@ -3630,7 +3636,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             po: [gl.getParameter(gl.POLYGON_OFFSET_FACTOR) as number, gl.getParameter(gl.POLYGON_OFFSET_UNITS) as number] as [number, number],
         };
         let keptFrames = 0;
-        let keptOff = false;
+        let keptOff = copyWrong;
         const ctx = gl as unknown as Record<string, unknown>;
         // what each wrapper replaced, so dispose() puts the context back as it was (independent review 2026-11-26)
         const wrapped: Array<{ readonly name: string; readonly own: unknown; readonly hadOwn: boolean; readonly wrapper: unknown }> = [];
@@ -3693,7 +3699,8 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         });
         // the kept settings, or the card's own while checking (and for good after a difference)
         const settings = (): Pick<Saved, 'bs' | 'bd' | 'bsa' | 'bda' | 'be' | 'bea' | 'dmask' | 'dfunc' | 'cmask' | 'viewport' | 'po'> => {
-            if (!keptOff && keptFrames >= VERIFY_FRAMES) return { ...kept, cmask: [...kept.cmask], viewport: Int32Array.from(kept.viewport), po: [kept.po[0], kept.po[1]] };
+            keptFrames++;
+            if (!keptOff && (copyProven || !VERIFY_AT.includes(keptFrames))) return { ...kept, cmask: [...kept.cmask], viewport: Int32Array.from(kept.viewport), po: [kept.po[0], kept.po[1]] };
             const real = {
                 bs: gl.getParameter(gl.BLEND_SRC_RGB) as number,
                 bd: gl.getParameter(gl.BLEND_DST_RGB) as number,
@@ -3708,13 +3715,13 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 po: [gl.getParameter(gl.POLYGON_OFFSET_FACTOR) as number, gl.getParameter(gl.POLYGON_OFFSET_UNITS) as number] as [number, number],
             };
             if (!keptOff) {
-                keptFrames++;
                 const same =
                     real.bs === kept.bs && real.bd === kept.bd && real.bsa === kept.bsa && real.bda === kept.bda && real.be === kept.be &&
                     real.bea === kept.bea && real.dmask === kept.dmask && real.dfunc === kept.dfunc &&
                     real.cmask.every((v, i) => v === kept.cmask[i]) && real.viewport.every((v, i) => v === kept.viewport[i]) &&
                     real.po[0] === kept.po[0] && real.po[1] === kept.po[1];
-                if (!same) keptOff = true;
+                if (!same) keptOff = copyWrong = true;
+                else if (keptFrames === VERIFY_AT[VERIFY_AT.length - 1]) copyProven = true;
             }
             return real;
         };
@@ -5286,9 +5293,11 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 // the lamps' stage: 0 = their light on what is round them (the picture times it, added), 1 = their halos (added)
                 const lamps = (mode: number): void => {
                     if (M === null || !depth) return;
+                    const K = M.look;
+                    // each is a full picture times this number: nothing to add at 0 (both by day, the halos by night)
+                    if ((mode === 0 ? K.pool : K.halo) <= 0) return;
                     const pr = sqLampProg;
                     overPicture(pr);
-                    const K = M.look;
                     const n = Math.min(4, Math.floor(M.at.length / 3));
                     const at = new Float32Array(12);
                     at.set(M.at.slice(0, n * 3));

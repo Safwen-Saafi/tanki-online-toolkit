@@ -37,7 +37,7 @@ class Canvas {
 // a graphics context that takes every call: `drawn` counts the draws, `linked` the programs built, `used` holds the ones drawn with;
 // done = whether the card has finished them; screen = the game's screen its canvas is on
 function card(screen) {
-    const seen = { drawn: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0 };
+    const seen = { drawn: 0, waits: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0 };
     const answers = {
         canvas: screen === undefined ? undefined : new Canvas(screen),
         drawingBufferWidth: 100,
@@ -45,7 +45,8 @@ function card(screen) {
         isContextLost: () => false,
         getExtension: () => ({ loseContext: () => void seen.lost++ }),
         getProgramParameter: (_program, name) => (name === 0x91b1 ? seen.done : true),
-        getParameter: (name) => (/BINDING|PROGRAM/.test(name) ? null : name === 'VIEWPORT' ? new Int32Array([0, 0, 100, 100]) : name === 'COLOR_WRITEMASK' ? [true, true, true, true] : 16),
+        // a blend setting is one the browser asks the card for, and waits
+        getParameter: (name) => ((seen.waits += name === 'BLEND_SRC_RGB' ? 1 : 0), /BINDING|PROGRAM/.test(name) ? null : name === 'VIEWPORT' ? new Int32Array([0, 0, 100, 100]) : name === 'COLOR_WRITEMASK' ? [true, true, true, true] : 16),
         checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
         getError: () => 0,
         linkProgram: () => void seen.linked++,
@@ -173,20 +174,24 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
     const scene = [];
     const camera = { viewProjection: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), position: point(0, 500, 200) };
     const drawnWith = [];
+    const litWith = [];
+    let system = null;
     let slow = 0;
+    const shadow = { shadowCopy: () => ({}) };
     const renderer = {
         lighting: { ambient: colour(), key: { keyColour: colour(), keyStrength: 1 } },
         state: { shadowsOn: false, sharpness: 1 },
         setSharpness() {},
-        shadow: { shadowCopy: () => ({}) },
+        shadow,
         glHolder: { glContext: gl },
         frame: () => {
             ahead += slow;
             drawnWith.push(scene.filter((node) => node.shown).map((node) => node.nodeName));
+            litWith.push({ from: [system.lightDir.x, system.lightDir.y, system.lightDir.z], strength: renderer.lighting.key.keyStrength, shadow: renderer.shadow === shadow ? "the game's" : 'ours' });
         },
     };
     const world = { renderer: () => renderer, root: { children: kids(scene) }, worldCamera: camera };
-    const system = {
+    system = {
         cam: point(0, 600, 200), target: point(0, 0, 100), base: point(0, 0, 0), wobble: point(0, 0, 0), breathTime: 0, lightDir: point(0, 0, -1), lampSpeed: 1, dronePlace: point(300, 0, 200),
         platform: { rotation: point(0, 0, 0) }, cameraComponent: { fov: 1 }, world: () => world,
     };
@@ -223,8 +228,9 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
             ahead += adding;
             slow = drawing;
             renderer.frame({}, camera);
-            return { game: drawnWith.at(-1), ours: seen.drawn - before };
+            return { game: drawnWith.at(-1), light: litWith.at(-1), ours: seen.drawn - before };
         },
+        loadRoom: () => scene.push(...hangar()),
         load: () => scene.push(...(isSquare(look) ? square() : hangar())),
     };
 }
@@ -248,6 +254,37 @@ for (const look of LOOKS) {
         assert.equal(page.lobby.state.passBroken, false);
     });
 }
+
+// The 2027 square is lit by the game's own light. The game puts it in after the lobby's tick, so until 2027-01-01 the picture it first
+// showed in still had the light of a room at 23:00 (blue, low from the side), in the day look too, and the next one jumped to the right
+// light (seen on every new lobby in the owner's recording).
+for (const look of LOOKS.filter(isSquare)) {
+    test(`${look}: the first picture with the square has the same light as the next ones, the game's own`, async () => {
+        const page = await openLobby(look);
+        const own = { from: [0, 0, -1], strength: 1, shadow: "the game's" };
+        assert.deepEqual(page.picture().light, own, 'the square still loading');
+        assert.deepEqual(page.picture(page.load).light, own, 'the picture it first shows in');
+        assert.deepEqual(page.picture().light, own, 'and the next');
+    });
+    test(`${look}: shown on the normal hangar (no square came), the look lights it itself`, async () => {
+        const page = await openLobby(look);
+        page.picture(page.loadRoom);
+        assert.notDeepEqual(page.picture().light.from, [0, 0, -1]);
+    });
+}
+
+// The pass keeps its own copy of the game's settings, so it never has to ask the card, which waits for all the card's work. The copy
+// is checked against the card now and then; until 2027-01-01 that was in every one of a new lobby's first 120 pictures (on the owner's
+// PC: 2 ms each instead of 0.2, 0.3 s in all, one of 46 ms).
+test('the card is asked for the settings in three pictures of the first lobby only, never in the first ones', async () => {
+    const page = await openLobby('new-year-2027');
+    page.picture(page.load);
+    const first = page.seen.waits;
+    for (let i = 0; i < 15; i++) page.picture();
+    assert.equal(page.seen.waits, first, 'the first pictures wait for nothing');
+    for (let i = 0; i < 300; i++) page.picture();
+    assert.equal(page.seen.waits - first, 3);
+});
 
 for (const look of SEASONAL) {
     test(`${look}: the game's own town stands outside the door until the season's outside can be drawn`, async () => {
