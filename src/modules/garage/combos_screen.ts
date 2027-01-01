@@ -45,7 +45,6 @@ startBox('combos-screen', (feature) => {
         save: 'Save',
         saveWhat: 'what you wear',
         known: 'Already saved',
-        saved: 'Saved',
         nothing: 'Nothing worn to save',
         notLoaded: 'Open the garage first',
         storage: 'The browser refused to save',
@@ -99,7 +98,6 @@ startBox('combos-screen', (feature) => {
         save: 'Сохранить',
         saveWhat: 'то, что на тебе',
         known: 'Уже сохранено',
-        saved: 'Сохранено',
         nothing: 'На танке нечего сохранять',
         notLoaded: 'Сначала открой гараж',
         storage: 'Браузер не дал сохранить',
@@ -485,7 +483,7 @@ startBox('combos-screen', (feature) => {
             top.append(el('div', 'kasp-cb-cap', say('combo')));
             if (codeNote !== null) top.append(codeLine(codeNote));
             else if (fileReport !== null) top.append(fileSummary(fileReport));
-            col.append(top, note !== null ? el('div', 'kasp-cb-note', note) : emptyCard());
+            col.append(top, note !== null ? el('div', 'kasp-cb-note', note) : emptyCard(service?.accountKnown() ?? true));
             return;
         }
         // after an equip of this combo: what it did to each part (a dot on the part, its word when the mouse is on it), and the summary
@@ -720,7 +718,7 @@ startBox('combos-screen', (feature) => {
         const out: KaspComboView[] = [];
         for (const slot of SHOWN) {
             const part = combo[slot as KaspComboSlot];
-            if (part !== null) out.push({ slot, name: part.name, picture: part.picture, owned: true, worn: false });
+            if (part !== null) out.push({ slot, name: part.name, picture: part.picture, owned: true });
         }
         return out;
     }
@@ -902,7 +900,7 @@ startBox('combos-screen', (feature) => {
             picked = result.combo.id;
             note = null;
         } else {
-            note = say({ 'not-loaded': 'notLoaded', empty: 'nothing', storage: 'storage' }[result.reason]);
+            note = say({ 'not-loaded': 'notLoaded', empty: 'nothing', storage: 'storage', account: 'file-account' }[result.reason]);
         }
         render();
     }

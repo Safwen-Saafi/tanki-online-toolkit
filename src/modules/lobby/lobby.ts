@@ -4174,7 +4174,7 @@ startBox('lobby', (feature) => {
                             resolve(report);
                         },
                         (error: unknown) => {
-                            S.report = { ok: false, garage: 'not-loaded', cooldownMs: 0, parts: [] };
+                            S.report = { ok: false, garage: 'not-loaded', parts: [] };
                             S.reportAt = performance.now();
                             reject(error instanceof Error ? error : new Error(String(error)));
                         },

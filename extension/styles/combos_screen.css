@@ -536,7 +536,7 @@ html[data-kasp-showroom-floor] #kasp-combos {
     & .kasp-cb-st-failed { color: var(--kasp-cb-red); }
 
     /* the delete button: the Equip button's look (2px edge, tinted fill, same height) in red, an icon, as wide as it is tall; its
-       first click fills it (the message line says to click again) */
+       click opens the delete dialog below */
     & .kasp-cb-delete {
         flex: none;
         width: 3.6em;

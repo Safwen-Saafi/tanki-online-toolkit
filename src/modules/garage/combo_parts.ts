@@ -11,6 +11,8 @@ const EN: Words = {
     equipping: 'Equipping...',
     wait: 'Wait',
     empty: 'No combos yet',
+    noAccount: "Your combos can't be shown now",
+    noAccountHint: "Your account can't be read. Your combos are safe, they are still saved in this browser.",
     sumApplied: 'changed',
     sumUnchanged: 'already on',
     sumSkipped: 'skipped',
@@ -32,6 +34,7 @@ const EN: Words = {
     'file-newer': 'This file is from a newer version of the extension',
     'file-too-big': 'This file is too big',
     'file-storage': 'The browser refused to save',
+    'file-account': "Your account can't be read, so nothing was saved",
     copied: 'Code copied',
     copyFailed: 'The browser refused to copy',
     pasteHint: 'Paste a combo code here (Ctrl+V)',
@@ -44,12 +47,15 @@ const EN: Words = {
     'code-known': 'Already saved',
     'code-nothing': 'Nothing in this code is in your game',
     'code-storage': 'The browser refused to save',
+    'code-account': "Your account can't be read, so nothing was saved",
 };
 const RU: Words = {
     equip: 'Установить',
     equipping: 'Устанавливаю...',
     wait: 'Жди',
     empty: 'Комбо пока нет',
+    noAccount: 'Комбо сейчас не видно',
+    noAccountHint: 'Не получилось узнать твой аккаунт. Комбо целы, они сохранены в браузере.',
     sumApplied: 'заменено',
     sumUnchanged: 'уже стоит',
     sumSkipped: 'пропущено',
@@ -71,6 +77,7 @@ const RU: Words = {
     'file-newer': 'Файл из более новой версии расширения',
     'file-too-big': 'Файл слишком большой',
     'file-storage': 'Браузер не дал сохранить',
+    'file-account': 'Не получилось узнать твой аккаунт, комбо не сохранено',
     copied: 'Код скопирован',
     copyFailed: 'Браузер не дал скопировать',
     pasteHint: 'Вставь сюда код комбо (Ctrl+V)',
@@ -83,6 +90,7 @@ const RU: Words = {
     'code-known': 'Уже сохранено',
     'code-nothing': 'Ничего из этого кода нет в твоей игре',
     'code-storage': 'Браузер не дал сохранить',
+    'code-account': 'Не получилось узнать твой аккаунт, комбо не сохранено',
 };
 
 // the last Copy's or Add's words, shown in the equip summary's place
@@ -100,10 +108,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, 
     return e;
 }
 
-export interface ComboParts {
+interface ComboParts {
     readonly say: (key: string) => string;
     readonly picture: (address: string | null, cls?: string) => HTMLImageElement;
-    readonly emptyCard: () => HTMLDivElement;
+    readonly emptyCard: (accountKnown: boolean) => HTMLDivElement;
     readonly summary: (done: readonly KaspComboReportPart[], names: boolean) => HTMLDivElement | null;
     readonly fileSummary: (r: KaspComboImport) => HTMLDivElement;
     readonly codeWords: (r: KaspComboCodeAdd) => CodeNote;
@@ -126,10 +134,11 @@ export function comboParts(feature: KaspBox, prefix: 'kasp-cb' | 'kasp-lc', own:
         return img;
     }
 
-    // no combos yet (owner 2026-12-03, the plain line was ugly): a card with the Combos icon in a round badge, a title and the hint
-    function emptyCard(): HTMLDivElement {
+    // no combos yet (owner 2026-12-03, the plain line was ugly): a card with the Combos icon in a round badge, a title and the hint;
+    // with the account not known, that they are only out of sight (audit F-141)
+    function emptyCard(accountKnown: boolean): HTMLDivElement {
         const card = el('div', `${prefix}-empty`);
-        card.append(el('i'), el('b', undefined, say('empty')), el('span', undefined, say('emptyHint')));
+        card.append(el('i'), el('b', undefined, say(accountKnown ? 'empty' : 'noAccount')), el('span', undefined, say(accountKnown ? 'emptyHint' : 'noAccountHint')));
         return card;
     }
 

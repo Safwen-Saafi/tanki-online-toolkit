@@ -19,7 +19,11 @@
 import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
-import type { SkinsDatabase } from '../garage/garage_skins';
+
+// extension/data/skins.json: each turret's and hull's name, lower case, in Russian and in English, and its plain English one
+interface SkinsDatabase {
+    readonly names: Readonly<Record<string, string>>;
+}
 
 // Posted once by src/modules/sounds/weapon_sounds.ts: the owner's files for sounds that depend on the mounted turret (the lock sounds).
 // src/injector.ts writes each into the game's own decoded sound while the turret is the one named.

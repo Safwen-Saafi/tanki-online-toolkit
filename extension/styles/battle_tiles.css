@@ -1,7 +1,7 @@
 /* In a battle, the number on the garage's own Turrets and Protection tiles (build-plan 49d, the owner's approved pictures of
    blueprint/reference/combo-ideas/recommended-prots.html), put there by src/modules/garage/battle_tiles.ts: a shield with the enemies
    protected against the turret, or a person with the enemies who use the turret and their kills. At the tile's bottom left: the
-   upgrade arrow and the price are at its bottom right. The tile is already position: relative (measured, garage_skins.css), so the
+   upgrade arrow and the price are at its bottom right. The tile is already position: relative (measured), so the
    number takes no room and moves nothing of the game's. Over the tile's pictures (z-index 1 and 2), under the list's own arrows (4).
    Clicks go through it. In the game's own garage look and in the showroom's. No script runs for it while playing. */
 .garage-item > .kasp-tile-number {

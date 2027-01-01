@@ -211,7 +211,7 @@ startBox('augments', (feature) => {
     let currentItem: string | null = null;
     let lastItemTitle: string | null = null;
 
-    // skins.json maps the lowercase RU and EN item names to one slug; read here for that table alone (garage_skins.ts reads the file for the skins).
+    // skins.json maps the lowercase RU and EN item names to one slug.
     async function loadItemNames(): Promise<void> {
         try {
             const res = await fetch(chrome.runtime.getURL('data/skins.json'));

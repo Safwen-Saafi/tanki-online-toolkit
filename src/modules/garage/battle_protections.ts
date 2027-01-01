@@ -1,5 +1,5 @@
 // The battle's enemies and the counting behind the protections by battle (build-plan 49b). Read from the game's own state when a
-// screen asks (combos.ts, battle()), never by itself: no timer, no watcher. A protection is named here by the game's word for what
+// screen asks (combos.ts, snapshot() and tileNumbers()), never by itself: no timer, no watcher. A protection is named here by the game's word for what
 // it stops ("RAILGUN_RESISTANCE"), the same word on a turret's protection in the garage and on an enemy's in the battle.
 import { ask, collect, isObject, text } from './game_objects';
 
@@ -16,7 +16,7 @@ export interface BattleEnemy {
 }
 
 // Of one protection: the enemies whose turret it stops and their kills, and the enemies who wear it themselves
-export interface ProtectionCount {
+interface ProtectionCount {
     readonly users: number;
     readonly kills: number;
     readonly shield: number;
@@ -82,7 +82,7 @@ export function readEnemies(state: unknown, n: KaspBattleNames, familyOf: (id: s
 // ---- the Choose prots page (build-plan 49c) ----
 
 // Armadillo, mine and Spectrum: about no turret, so they come first among the others and have no numbers
-export const ARMADILLO = 'CRITICAL_RESISTANCE';
+const ARMADILLO = 'CRITICAL_RESISTANCE';
 export const NO_TURRET: readonly string[] = [ARMADILLO, 'MINE_RESISTANCE', EVERY_TURRET];
 
 // What the page's ticks need to know of a protection of the player's

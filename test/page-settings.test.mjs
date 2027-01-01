@@ -33,6 +33,17 @@ test('a choice is the saved text, or null with no key', async () => {
     assert.equal((await settingsWith({})).choice('kasp_theme'), null);
 });
 
+test('the account is the number the game sent last, and none before the login and after a logout', async () => {
+    const { page } = await openPage();
+    assert.equal(page.__kaspPage.account(), '');
+    page.__kaspSendUserId({ u: '100200300' }, 'u');
+    assert.equal(page.__kaspPage.account(), '100200300');
+    page.__kaspSendUserId({ u: '7' }, 'u');
+    assert.equal(page.__kaspPage.account(), '7');
+    page.__kaspSendUserId({ u: null }, 'u');
+    assert.equal(page.__kaspPage.account(), '');
+});
+
 test('a volume is the square of its share, kept between 0 and 1', async () => {
     const volumeAt = async (saved) => (await settingsWith(saved === undefined ? {} : { kasp_lobby_volume: saved })).volume('kasp_lobby_volume');
     assert.equal(await volumeAt(undefined), 1);

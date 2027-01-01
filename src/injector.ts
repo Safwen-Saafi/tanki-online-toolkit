@@ -6,7 +6,7 @@
 // (window.__kaspSendBattleTime) posts the battle's time, which is how battle_music.ts knows the end is near. The
 // handler's call (window.__kaspSendGrenadeThrow) posts each throw of the player's own grenade, for grenade_sounds.ts.
 // Three more say which turret the player has, for weapon_sounds.ts, which answers with the turret:
-// GarageItem's (window.__kaspSendGarageItem, from the garage), SetUserId's (window.__kaspSendUserId, the player's own id)
+// GarageItem's (window.__kaspSendGarageItem, from the garage; worn_skins.ts reads the worn skins again after it too), SetUserId's (window.__kaspSendUserId, the player's own id)
 // and SetTankInfo's (window.__kaspSendTankInfo, the battle's list of tanks, of which the player's own is used).
 // A last, separate part follows the page's own XMLHttpRequest (through the one request wrapper, wrapRequests), Response and
 // decodeAudioData so that the game decodes the owner's file instead of some of its weapon sound files (kasp:sound-swap from
@@ -79,6 +79,8 @@ import { patchShopPage } from './shop_screen';
     // - choice(key): the text under a key (a dropdown's pick), null with no key or no storage: the reader's own default.
     // - volume(key): a volume slider, 0 to 100 (no key: 100), heard as the square of its share, so 50% sounds about half as loud.
     // - language(): the game's language as language.ts settled it and wrote it on <html> (data-kasp-language); English until then.
+    // - account(): the number of the account that plays (the game's SetUserId, below), '' before the login and after a logout. It stays in
+    //   this browser: it goes in no file, no chat code, no console line and no request (build-plan 54).
     const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact', 'kasp_containerslight', 'kasp_lobbylight']);
 
     function choice(key: string): string | null {
@@ -109,7 +111,7 @@ import { patchShopPage } from './shop_screen';
 
     const language = (): KaspLanguageCode => (document.documentElement.getAttribute('data-kasp-language') === 'RU' ? 'RU' : 'EN');
 
-    window.__kaspPage = { isOn, choice, volume, language };
+    window.__kaspPage = { isOn, choice, volume, language, account: () => ownUserId };
 
     // What this script did to the game's code (build-plan 34e), for the owner's __kaspStatus() (core/status.ts); loadBundle fills it.
     const injectorRecord: KaspInjectorRecord = { hooks: [], patchMs: null, original: false, caughtBy: null, gameFile: null, keyPictures: [] };
@@ -319,10 +321,13 @@ import { patchShopPage } from './shop_screen';
     window.__kaspSendGarageItem = function (obj: unknown, idProp: string, nameProp: string, categoryProp: string, mountedProp: string): void {
         try {
             const item = obj as Record<string, unknown>;
-            if (item[mountedProp] !== true || String(item[categoryProp]) !== 'WEAPON') return;
+            const category = String(item[categoryProp]);
+            // the skins on the garage's tiles (worn_skins.ts) are read again after a turret or hull was made anew
+            if (category === 'WEAPON' || category === 'ARMOR') window.__kaspGarageChanged?.();
+            if (item[mountedProp] !== true || category !== 'WEAPON') return;
             announceMounted(String(item[nameProp]), String(item[idProp]));
         } catch {
-            // a missed announcement only means the lock sounds stay as they were
+            // a missed announcement only means the lock sounds, or the skins on the garage's tiles, stay as they were
         }
     };
 
@@ -906,7 +911,7 @@ import { patchShopPage } from './shop_screen';
     function patchGarageItem(code: string): readonly Edit[] | null {
         const text = GARAGE_ITEM_TEXT.exec(code);
         if (text === null) {
-            warn(`${LOG} could not find the garage item's fields in this bundle, mounted-turret hook skipped`);
+            warn(`${LOG} could not find the garage item's fields in this bundle, mounted-turret hook skipped (the garage's worn skins are read when it opens only)`);
             return null;
         }
         const [, id, name, category, mounted] = text;
@@ -914,7 +919,7 @@ import { patchShopPage } from './shop_screen';
         const found = [...code.matchAll(assignments)];
         const only = found[0];
         if (only === undefined || found.length !== 1) {
-            warn(`${LOG} could not find the garage item constructor in this bundle, mounted-turret hook skipped`);
+            warn(`${LOG} could not find the garage item constructor in this bundle, mounted-turret hook skipped (the garage's worn skins are read when it opens only)`);
             return null;
         }
         const call = `window.__kaspSendGarageItem(this,"${id}","${name}","${category}","${mounted}")`;
@@ -926,7 +931,7 @@ import { patchShopPage } from './shop_screen';
     function patchUserId(code: string): readonly Edit[] | null {
         const text = /return"SetUserId\(userId="\+[\w$]*\(?this\.([\w$]+)/.exec(code);
         if (text === null) {
-            warn(`${LOG} could not find the user id class in this bundle, the battle's turret hook and the chat translation are skipped`);
+            warn(`${LOG} could not find the user id class in this bundle, the battle's turret hook, the chat translation and the saved combos are skipped`);
             return null;
         }
         const property = text[1];
@@ -934,7 +939,7 @@ import { patchShopPage } from './shop_screen';
         const found = [...code.matchAll(tail)];
         const only = found[0];
         if (only === undefined || found.length !== 1) {
-            warn(`${LOG} could not find the user id constructor in this bundle, the battle's turret hook and the chat translation are skipped`);
+            warn(`${LOG} could not find the user id constructor in this bundle, the battle's turret hook, the chat translation and the saved combos are skipped`);
             return null;
         }
         // right before the constructor's closing brace
@@ -3235,7 +3240,7 @@ import { patchShopPage } from './shop_screen';
     // GarageBuyAndInsertDevice, never used), and two actions with no readable name put a skin or a shot colour on an item (found by
     // the reducer branch that writes the item's mountedSkin or mountedShotSkin). The hook goes right before GarageItemMounted's
     // constructor, at that module's top level, where every one of them is in reach. Every name is found by its shape; one piece
-    // missing skips the whole combo manager with one warning.
+    // missing skips the whole hook with one warning: no combo manager, and no worn skins on the garage's tiles (worn_skins.ts).
     const fieldsOf = (text: string): Record<string, string> =>
         Object.fromEntries([...text.matchAll(/([A-Za-z0-9]+)="\+(?:[\w$]+\()*this\.([\w$]+)/g)].map((m) => [m[1], m[2]]));
 
@@ -3317,7 +3322,7 @@ import { patchShopPage } from './shop_screen';
 
     function patchCombos(code: string): readonly Edit[] | null {
         const skip = (what: string): null => {
-            warn(`${LOG} could not find the garage's ${what} in this bundle, the combo manager is off`);
+            warn(`${LOG} could not find the garage's ${what} in this bundle, the combo manager and the worn skins in the garage are off`);
             return null;
         };
         const R = String.raw;
@@ -4314,7 +4319,8 @@ import { patchShopPage } from './shop_screen';
             addGroup('friends-invite', patchFriendsInvite(code));
             addGroup('answer-box-key', patchAnswerBoxKey(code));
         }
-        if (isOn('kasp_combomanager') && addGroup('combos', patchCombos(code))) {
+        // always in: the worn skins on the garage's tiles are read through it too (build-plan 54), and it changes nothing by itself
+        if (addGroup('combos', patchCombos(code)) && isOn('kasp_combomanager')) {
             // the garage's Combos tab, in the showroom's tab column only
             if (isOn('kasp_showroom')) addGroup('combo-tab', patchComboTab(code), ['combos']);
             addGroup('garage-tiles', patchGarageTiles(code), ['combos']);

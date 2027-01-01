@@ -224,7 +224,7 @@ startBox('lobby-combos', (feature) => {
         const had = new Map<string, HTMLButtonElement>();
         for (const card of list.children) if (card instanceof HTMLButtonElement && card.dataset['id'] !== undefined) had.set(card.dataset['id'], card);
         const cards: HTMLElement[] = [];
-        if (combos.length === 0) cards.push(emptyCard());
+        if (combos.length === 0) cards.push(emptyCard(service?.accountKnown() ?? true));
         for (const combo of combos) {
             const views = snap?.views.get(combo.id) ?? null;
             // the combo's own part first: with no augment the view still has a picture, the game's "no augment" one
