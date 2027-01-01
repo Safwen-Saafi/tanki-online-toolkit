@@ -15,6 +15,8 @@ export interface NightOptions {
     readonly radius: number;
     readonly sun?: true;
     readonly flatten?: true;
+    // the finished factor picture this many times less wide and high (the light version, 53 point 7)
+    readonly smaller?: number;
 }
 // The overcast's numbers for the grey sky.
 export interface SkyGrey {
@@ -763,7 +765,13 @@ export function pictureSteps(): PictureSteps {
             }
             // saved without loss (PNG), so a saved factor is the made one, byte for byte
             at.g.putImageData(at.image, 0, 0);
-            return at.canvas.convertToBlob({ type: 'image/png' });
+            if (o.smaller === undefined) return at.canvas.convertToBlob({ type: 'image/png' });
+            const small = new OffscreenCanvas(Math.max(1, Math.round(picture.width / o.smaller)), Math.max(1, Math.round(picture.height / o.smaller)));
+            const g = small.getContext('2d');
+            if (g === null) return null;
+            g.imageSmoothingQuality = 'high';
+            g.drawImage(at.canvas, 0, 0, small.width, small.height);
+            return small.convertToBlob({ type: 'image/png' });
         },
         async sky(picture, o) {
             const at = pixelsOf(picture);

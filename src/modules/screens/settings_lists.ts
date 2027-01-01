@@ -307,7 +307,19 @@ export const SWITCHES: readonly SwitchEntry[] = [
         },
         clip: { EN: 'The lobby in a few looks one after another (day, night, rain)', RU: 'Лобби в нескольких видах подряд (день, ночь, дождь)' },
     },
-    // Read by the injector when the game starts: the drone's flight round the tank (26c); works only with the switch above.
+    // Read by lobby.ts when the game starts: the picked look's light version (53, point 7), off by default.
+    {
+        key: 'kasp_lobbylight',
+        group: 'lobby',
+        live: false,
+        label: { EN: 'Light lobby (for slow PCs)', RU: 'Лёгкое лобби (для слабых ПК)' },
+        hint: {
+            EN: "For slow PCs: the look you picked stays, with less work for the graphics card. Fog, light beams, puddle reflections and the tank's shadow are a little softer, the wall pictures are smaller, and shadows and sharpness follow your own game settings. The rain, the snow and the sounds stay the same. Off unless you turn it on.",
+            RU: 'Для слабых ПК: выбранный вид остаётся, но видеокарте с ним легче. Туман, лучи света, отражения в лужах и тень танка чуть мягче, текстуры стен меньше, а тени и чёткость берутся из твоих настроек игры. Дождь, снег и звуки остаются как были. Выключено, пока ты не включишь.',
+        },
+        needs: 'kasp_lobby',
+    },
+    // Read by the injector when the game starts: the drone's flight round the tank (26c); works only with "Lobby camera and look".
     {
         key: 'kasp_lobbydrone',
         media: 'lobby_drone_flight.webm',

@@ -909,8 +909,8 @@ export const kaspLobbyPrograms: Readonly<Record<KaspLobbyLookName, KaspLobbyProg
         'day-rainy': rain('grade', 'mesh', 'mix', 'mirror', 'wet', 'atmos', 'splash', 'streak', 'drip'),
         'night-rainy': rain('grade', 'mesh', 'mix', 'lamp', 'mirror', 'wet', 'atmos', 'splash', 'streak', 'drip'),
         'day-snowy': hangar('grade', 'mesh', 'mix', 'drift', 'atmos', 'fogx', 'ice', 'flake'),
-        'night-snowy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'fogx', 'nightx', 'ncx', 'ice', 'flake'),
-        halloween: hangar('clear', 'mesh', 'grade', 'mix', 'hwx', 'glow', 'web', 'lamp', 'atmos', 'fogx', 'ncb', 'bird'),
+        'night-snowy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'nightx', 'ncx', 'ice', 'flake'),
+        halloween: hangar('clear', 'mesh', 'grade', 'mix', 'hwx', 'glow', 'web', 'lamp', 'atmos', 'ncb', 'bird'),
         christmas: hangar('clear', 'mesh', 'gift', 'grade', 'mix', 'hwx', 'glow', 'fire', 'lamp', 'atmos', 'ice', 'flake'),
         'day-foggy': hangar('mesh', 'mix', 'atmos', 'fogx'),
         'night-foggy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'fogx', 'nightx', 'flake'),
@@ -918,6 +918,15 @@ export const kaspLobbyPrograms: Readonly<Record<KaspLobbyLookName, KaspLobbyProg
         'new-year-2027-day': square('sqDay', 'sqGlobe'),
     };
 })();
+
+// The light version of the looks (53, point 7), for slow PCs: the player's switch, off by default (kasp_lobbylight). The same look, with
+// what costs the graphics card the most made smaller. Its programs: the fog at half the size and the one that lays it over the picture,
+// and the 2027 ground's snow in fewer steps.
+const LIGHT_PROGRAMS: Partial<Record<KaspLobbyProgram, readonly KaspLobbyProgram[]>> = { fogx: ['fogxHalf', 'halfOver'], sqGround: ['sqGroundLight'] };
+export const kaspLightPrograms = (list: KaspLobbyProgramList): KaspLobbyProgramList => ({ ...list, first: list.first.flatMap((name) => LIGHT_PROGRAMS[name] ?? [name]) });
+// Its tank shadow: a smaller map (4 or 16 MB instead of 64), no coarser on the ground than the game's own (2048 over its whole reach),
+// so a look whose shadow reaches far gets the bigger one; its edge at least a texel and a half wide, as a sharper one would show steps.
+export const kaspLightShadow = <S extends { readonly reach: number; readonly blur: number }>(L: S): S => ({ ...L, size: L.reach <= 0.5 ? 1024 : 2048, blur: Math.max(L.blur, 0.5) });
 
 export const kaspLobbyPresets: Readonly<Record<KaspLobbyLookName, LobbyLook>> = (function () {
     'use strict';

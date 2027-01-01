@@ -443,6 +443,8 @@ export interface KaspLobbyWet {
         readonly room: KaspLobbyAsset;
         readonly sky: KaspLobbyAsset | null;
         readonly streetZ: number;
+        // drawn at a quarter of the screen's size instead of half (the light version, 53 point 7)
+        readonly small: boolean;
     } | null;
 }
 
@@ -493,6 +495,8 @@ export interface KaspLobbyStreetLights {
 
 // Stage 2a (26h): the foggy day's floor fog, the fog banks and the door's light beam (with its lit patch on the floor); 0 = that part off.
 export interface KaspLobbyFogExtras {
+    // drawn at half the size and laid over (the light version, 53 point 7)
+    readonly half: boolean;
     readonly floor: number;
     readonly floorH: number;
     readonly floorDepth: number;
@@ -599,6 +603,8 @@ export interface KaspLobbySquareFrame {
     // floor = the ground's height, tanV = the view's half height per unit out (a pixel's size far away).
     readonly ground: {
         readonly look: SquareGround;
+        // in fewer steps (the light version, 53 point 7)
+        readonly light: boolean;
         readonly loose: number;
         readonly drift: number;
         readonly l: readonly number[];
@@ -668,9 +674,9 @@ export interface KaspLobbySquareFrame {
 
 // The pass's graphics programs by name (the 2027 square's start with sq; room is both kinds').
 export type KaspLobbyProgram =
-    | 'grade' | 'atmos' | 'lamp' | 'siren' | 'equip' | 'room' | 'nightx' | 'ncb' | 'ncx' | 'cloudx' | 'leaf' | 'streak' | 'wet' | 'drip' | 'fogx' | 'sunx' | 'bird'
+    | 'grade' | 'atmos' | 'lamp' | 'siren' | 'equip' | 'room' | 'nightx' | 'ncb' | 'ncx' | 'cloudx' | 'leaf' | 'streak' | 'wet' | 'drip' | 'fogx' | 'fogxHalf' | 'halfOver' | 'sunx' | 'bird'
     | 'clear' | 'hwx' | 'glow' | 'web' | 'gift' | 'fire' | 'ice' | 'drift' | 'flake' | 'splash' | 'mesh' | 'mirror' | 'bolt' | 'mix'
-    | 'sqFlake' | 'sqGround' | 'sqLamp' | 'sqTwinkle' | 'sqDay' | 'sqSky' | 'sqWindow' | 'sqGlobe' | 'sqSpill' | 'sqFog';
+    | 'sqFlake' | 'sqGround' | 'sqGroundLight' | 'sqLamp' | 'sqTwinkle' | 'sqDay' | 'sqSky' | 'sqWindow' | 'sqGlobe' | 'sqSpill' | 'sqFog';
 // When a look's programs are built (lobby_presets.ts, kaspLobbyPrograms): first = with the pass, what every picture of the look draws;
 // soon = one at a time once the lobby is calm (next), what comes later. Any other is built when it is first drawn.
 export interface KaspLobbyProgramList {
@@ -696,8 +702,8 @@ export interface KaspLobbyGpu {
 
 interface KaspLobbyPassApi {
     readonly make: (gl: WebGL2RenderingContext, programs: KaspLobbyProgramList) => KaspLobbyGpu;
-    readonly loadStandard: (folder: string, mirror: boolean) => Promise<KaspLobbyStandard>;
-    readonly nightPictures: (asset: KaspLobbyAsset) => Promise<ReadonlyMap<string, ImageBitmap>>;
+    readonly loadStandard: (folder: string, mirror: boolean, light: boolean) => Promise<KaspLobbyStandard>;
+    readonly nightPictures: (asset: KaspLobbyAsset, light: boolean) => Promise<ReadonlyMap<string, ImageBitmap>>;
     // The Halloween hangar's lamp heads round the ring lamps' spots and their light cones (26f4c), from the extension's hangars/ folder.
     readonly loadFixtures: (base: string, lamps: ReadonlyArray<readonly number[]>) => Promise<KaspLobbyAsset>;
     // The overcast (26g1): the ring lamp lenses' factor picture, and the game's sky mesh with its picture greyed (saved once made).
@@ -718,6 +724,9 @@ export const kaspLobbyPass: KaspLobbyPassApi = (function () {
     // ---- the shaders, the probe's own text ----
     const HASH_GLSL = "uint pcg(uint v){uint s=v*747796405u+2891336453u;uint w=((s>>((s>>28u)+4u))^s)*277803737u;return (w>>22u)^w;}\nfloat rnd(uint k){return float(pcg(k))*(1.0/4294967296.0);}\n";
     const FULL_VS = "#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}";
+    // a shader's text with every one of these places changed (the light version's, 53 point 7)
+    type Changes = ReadonlyArray<readonly [string, string]>;
+    const changed = (text: string, places: Changes): string => places.reduce((now, [from, to]) => now.split(from).join(to), text);
     const DEPTH_GLSL = `precision highp float;precision highp int;
 uniform highp sampler2D uDepth;uniform mat4 uInv;uniform vec3 uCam;uniform vec2 uViewport;uniform float uWall,uDoorIn,uDoorOut;uniform vec2 uOut;
 ${HASH_GLSL}
@@ -1828,6 +1837,43 @@ void main(){
  float f=1.-exp(-tau);vec3 fc=tau>0.?col/tau:vec3(0.);
  if(f<.002&&dot(add,vec3(1.))<.002)discard;
  o=vec4(fc*f+add*(1.-f),f);}`;
+    // The light version's fog (53, point 7): the same text drawn into a picture half as wide and high, each of its pixels standing for a
+    // square of 2 x 2 (the lower left one's place and depth is read), nothing left out of it but written as nothing. Its grain repeats
+    // every 3 x 3 pixels, so the lay-over's 3 x 3 mean takes it out whole, and the fog needs fewer steps (8 and 11 instead of 10 and 14):
+    // the lamps' cones 12 instead of 16: closer to a fog of 300 steps than the full-size one is (checked outside the browser, 2027-01-01).
+    const HALF_TEXT: Changes = [
+        ['fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))', '(float((int(gl_FragCoord.x)%3*5+int(gl_FragCoord.y)%3*3)%9)+.5)/9.'],
+        ['discard;', '{o=vec4(0.);return;}'],
+        ['(t1-t0)/10.;', '(t1-t0)/8.;'],
+        ['i<10;', 'i<8;'],
+        ['(tB-tA)/14.;', '(tB-tA)/11.;'],
+        ['tE/14.,', 'tE/11.,'],
+        ['i<14;', 'i<11;'],
+        ['tE/16.,', 'tE/12.,'],
+        ['i<16;', 'i<12;'],
+    ];
+    const FOGX_HALF_FS = changed(FOGX_FS.replace(DEPTH_GLSL, () => changed(DEPTH_GLSL, [['gl_FragCoord.xy', '(floor(gl_FragCoord.xy)*2.+.5)']])), HALF_TEXT);
+    // The half-size picture laid over the full one: the mean of the 3 x 3 half pixels round each pixel. Where something stands in front
+    // (the distances at the corners differ), each of them counts by how close its distance from the camera is to this pixel's, so the
+    // fog behind the tank does not run over its edges; elsewhere four soft reads give the same mean.
+    const HALF_OVER_FS = `#version 300 es
+precision highp float;precision highp int;
+uniform highp sampler2D uDepth;uniform sampler2D uHalf;uniform mat4 uInv;out vec4 o;
+float away(ivec2 q){return 1./(uInv[2][3]*(texelFetch(uDepth,q,0).r*2.-1.)+uInv[3][3]);}
+void main(){
+ ivec2 p=ivec2(gl_FragCoord.xy),top=textureSize(uHalf,0)-1,near=p/2,a=max(near-1,ivec2(0)),b=min(near+2,top);float here=away(p);
+ vec4 round=vec4(away(a*2),away(b*2),away(ivec2(a.x,b.y)*2),away(ivec2(b.x,a.y)*2));
+ if(all(lessThan(abs(round-here),vec4(here*.03)))){
+  vec2 e=vec2(p&1),size=vec2(top+1),lo=(vec2(near)+e/6.)/size,hi=(vec2(near)+1.5+e/3.)/size,w=(2.-.5*e)/3.,v=1.-w;
+  o=(texture(uHalf,lo)*w.x+texture(uHalf,vec2(hi.x,lo.y))*v.x)*w.y+(texture(uHalf,vec2(lo.x,hi.y))*w.x+texture(uHalf,hi)*v.x)*v.y;
+ }else{
+  float sum=0.;o=vec4(0.);
+  for(int j=-1;j<=2;j++)for(int i=-1;i<=2;i++){ivec2 q=near+ivec2(i,j);
+   vec2 f=clamp(2.-abs(vec2(q)-vec2(p)*.5),0.,1.);if(f.x*f.y==0.)continue;q=clamp(q,ivec2(0),top);
+   float w=f.x*f.y*(exp2(-40.*abs(away(q*2)-here)/here)+1e-4);
+   o+=texelFetch(uHalf,q,0)*w;sum+=w;}
+  o/=sum;}
+ if(dot(o,vec4(1.))<.002)discard;}`;
     // falling and floating specks: mode 0 = snow outside, mode 1 = the dust floating in the hangar's light (26h), mode 2 = snow blown
     // inside; the probe's own text
     const FLAKE_VS = `#version 300 es
@@ -2020,6 +2066,15 @@ void main(){
    a=(1.-exp(-dens*.012*uLoose))*(1.-smoothstep(uFade.x,max(uFade.y,uFade.x+1.),ta));}}
  if(a<.002&&dot(g,vec3(1.))<.002)discard;
  o=vec4(g*(1.-a)+uSnowCol*a,a);}`;
+    // The light version's ground snow (53, point 7): the loose snow in 3 steps and not 6 (2.5 of 255 off at most in 99 of 100 pixels, over
+    // a dark ground), and a glint looked for in the 4 cells nearest to the pixel and not in 9 (a glint is far smaller than half a cell, so
+    // nothing is lost): about half the cost (checked outside the browser, 2027-01-01).
+    const SQ_GROUND_LIGHT_FS = changed(SQ_GROUND_FS, [
+        ['vec2 c0=floor(q/cs);', 'vec2 c0=floor(q/cs-.5);'],
+        ['for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 c=c0', 'for(int j=0;j<=1;j++)for(int i=0;i<=1;i++){vec2 c=c0'],
+        ['(tb-ta)/6.', '(tb-ta)/3.'],
+        ['i<6;', 'i<3;'],
+    ]);
     // The New Year 2027 square's fog (46a step 2d; ours): two layers along the view's ray, each thickest on the ground and thinning
     // upward (an exponential height fog, worked out exactly along the ray, not stepped). The low fog (uLow = amount, from, height) lies
     // on the field from its distance on, patchy by a moving noise read at three places along the ray (uLumps, uLumpSize, uDrift along
@@ -2781,8 +2836,9 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
     // the room with its night and lens pictures or as plain shapes, so these are not read for it: the wall alone (4096 x 4096) is 67 MB
     // unpacked, and was kept for nothing until 2027-01-01. The mirror's wall is at most MIRROR_WALL on a side (17 MB): the mirror is
     // drawn at half the screen's size, so from about 2000 units away it shows no more than this copy has; nearer it is a little softer.
+    // light = the light version's mirror is half as wide and high again, and so are its room's pictures (53, point 7).
     const MIRROR_WALL = 2048;
-    async function loadStandard(folder: string, mirror: boolean): Promise<KaspLobbyStandard> {
+    async function loadStandard(folder: string, mirror: boolean, light: boolean): Promise<KaspLobbyStandard> {
         const modelUrl = folder + '/object.3ds';
         const fileOf = (pic: string): string => folder + '/' + pic;
         const model = await sharedModel(modelUrl);
@@ -2793,7 +2849,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const skyBatches = batchesOf(model, ['Sky0'], fileOf);
         const roomPictures = async (): Promise<Map<string, ImageBitmap>> => {
             const wanted = [...new Map(stdBatches.map((b) => [b.pic, b.url])).entries()];
-            return new Map(await Promise.all(wanted.map(async ([pic, url]) => [pic, await readPic(url, MIRROR_WALL)] as const)));
+            return new Map(await Promise.all(wanted.map(async ([pic, url]) => [pic, await readPic(url, light ? MIRROR_WALL / 2 : MIRROR_WALL)] as const)));
         };
         const none = new Map<string, ImageBitmap>();
         const [stdPics, groundPics, skyPics] = await Promise.all([
@@ -2846,8 +2902,10 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         'flr1.webp': { lum: [0.26, 0.48], warm: [-0.04, 0.07], radius: 14, sun: true, flatten: true },
     };
 
-    // The factor pictures, one per picture with options.
-    async function nightPictures(asset: KaspLobbyAsset): Promise<ReadonlyMap<string, ImageBitmap>> {
+    // The factor pictures, one per picture with options. light = a quarter as wide and high (53, point 7): made from the same sums at the
+    // full size and only then made smaller, so the same places are dimmed, with softer edges; 7 MB on the card instead of 107.
+    const LIGHT_SMALLER = 4;
+    async function nightPictures(asset: KaspLobbyAsset, light: boolean): Promise<ReadonlyMap<string, ImageBitmap>> {
         const store = kaspHangarPictures;
         const one = async (pic: string, url: string): Promise<readonly [string, ImageBitmap] | null> => {
             const o = NIGHT_OPTIONS[pic];
@@ -2856,14 +2914,14 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             const make = async (): Promise<Blob | null> => {
                 const own = await readPic(url);
                 try {
-                    return await makePicture('night', own, o);
+                    return await makePicture('night', own, light ? { ...o, smaller: LIGHT_SMALLER } : o);
                 } finally {
                     own.close();
                 }
             };
             // made once and saved (hangar_files.ts's store); the floor's input depends on whether the floor is the cleaned one, the
             // wall's on what was changed on it (the Christmas cleaning, the banners)
-            const name = `night-${pic}-${store?.floorCleaned === true ? 'clean' : 'game'}${pic === 'gar1.webp' ? (store?.wallTag ?? '') : ''}.png`;
+            const name = `night-${pic}-${store?.floorCleaned === true ? 'clean' : 'game'}${pic === 'gar1.webp' ? (store?.wallTag ?? '') : ''}${light ? '-quarter' : ''}.png`;
             const blob = store === undefined ? await make() : await store.saved(name, make);
             return blob === null ? null : [pic, await createImageBitmap(blob, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })];
         };
@@ -3310,12 +3368,15 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         const dripProg = named('drip', DRIP_VS, DRIP_FS, [
             'uVP', 'uCam', 'uViewport', 'uTime', 'uG', 'uTop', 'uGround', 'uAt', 'uWidth', 'uBright', 'uWind', 'uSplash', 'uOut', 'uLat', 'uSpan', 'uColor',
         ]);
-        const fogxProg = named('fogx', FULL_VS, FOGX_FS, [
+        const FOGX_U = [
             ...DEPTH_U, 'uVP', 'uLat', 'uRoomMax', 'uTime', 'uFloorZ', 'uGroundZ', 'uFar', 'uMode', 'uFlAmt', 'uFlH', 'uFlDepth', 'uFlSpeed', 'uFlLump',
             'uFlOutR', 'uFlIn', 'uFlOutC', 'uBkAmt', 'uBkSize', 'uBkSpeed', 'uBkGap', 'uBkHigh', 'uBkStart', 'uBkCol', 'uBmAmt', 'uBmPool', 'uBmDust',
             'uBmSoft', 'uBmCol', 'uBmDir', 'uDoor', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uSlAmt', 'uSlW', 'uSlO', 'uSlD', 'uSlCol', 'uCnAmt', 'uCnTan',
             'uCnReach', 'uCnDust', 'uCnCol', 'uCnLamp', 'uCnN',
-        ]);
+        ];
+        const fogxProg = named('fogx', FULL_VS, FOGX_FS, FOGX_U);
+        const fogxHalfProg = named('fogxHalf', FULL_VS, FOGX_HALF_FS, FOGX_U);
+        const halfOverProg = named('halfOver', FULL_VS, HALF_OVER_FS, ['uDepth', 'uHalf', 'uInv']);
         const sunxProg = named('sunx', FULL_VS, SUNX_FS, [...DEPTH_U, 'uCol', 'uTime', 'uGroundZ', 'uSkyZ', 'uSkyNear', 'uSkyLow', 'uShAmt', 'uShH', 'uShSpeed']);
         const birdProg = named('bird', BIRD_VS, BIRD_FS, ['uBat', 'uOne', 'uVP', 'uCam', 'uOut', 'uLat', 'uDist', 'uZ', 'uSpan', 'uTime', 'uSize', 'uSpeed', 'uHaze']);
         const clearProg = named('clear', FULL_VS, CLEAR_FS, DEPTH_U);
@@ -3335,11 +3396,13 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             'uStart', 'uSpread', 'uSpill', 'uNear', 'uClose', 'uFar', 'uSizes', 'uSwirl', 'uFlicker', 'uColor', 'uLampCol', 'uAlphaMul', 'uLamp', 'uLampN',
             'uLampR', 'uLampGlow',
         ]);
-        const sqGroundProg = named('sqGround', FULL_VS, SQ_GROUND_FS, [
+        const SQ_GROUND_U = [
             ...DEPTH_U, 'uCol', 'uHasCol', 'uTime', 'uSpark', 'uSize', 'uLevel', 'uUp', 'uSnowSat', 'uWarm', 'uCell', 'uChance', 'uSharp', 'uHalo', 'uRate',
             'uTurn', 'uSparkCol', 'uIce', 'uIceSize', 'uIceRate', 'uIceSat', 'uBlue', 'uIceCol', 'uFade', 'uLoose', 'uHeight', 'uFall', 'uStreak', 'uWisp',
             'uGap', 'uChurn', 'uSnowCol', 'uDrift', 'uFloor', 'uPix', 'uLat',
-        ]);
+        ];
+        const sqGroundProg = named('sqGround', FULL_VS, SQ_GROUND_FS, SQ_GROUND_U);
+        const sqGroundLightProg = named('sqGroundLight', FULL_VS, SQ_GROUND_LIGHT_FS, SQ_GROUND_U);
         const sqLampProg = named('sqLamp', FULL_VS, SQ_LAMP_FS, [
             ...DEPTH_U, 'uLamp', 'uLampN', 'uMode', 'uCol', 'uPool', 'uPoolR', 'uFace', 'uHalo', 'uHaloR', 'uTail', 'uTailR', 'uFogGlow', 'uMargin',
             'uTank', 'uTankK', 'uTankRise',
@@ -3920,7 +3983,34 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             return !colBroken;
         }
 
-        // The real mirror: the hidden picture (half size; the street's flipped copy in its bottom half, the floor's in its top half)
+        // The light version's half-size picture (53, point 7), made once for a screen size: its size, or null when the card cannot draw
+        // into it (the fog is then drawn at the full size).
+        let halfTex: WebGLTexture | null = null;
+        let halfFbo: WebGLFramebuffer | null = null;
+        let halfReady = false;
+        const halfSize = { W: 0, H: 0, w: 0, h: 0 };
+        function halfPicture(W: number, H: number): typeof halfSize | null {
+            if (halfTex === null || halfSize.W !== W || halfSize.H !== H) {
+                if (halfTex !== null) gl.deleteTexture(halfTex);
+                if (halfFbo !== null) gl.deleteFramebuffer(halfFbo);
+                halfTex = makeTexture();
+                halfFbo = gl.createFramebuffer();
+                Object.assign(halfSize, { W, H, w: Math.ceil(W / 2), h: Math.ceil(H / 2) });
+                gl.activeTexture(gl.TEXTURE0 + PANO);
+                gl.bindTexture(gl.TEXTURE_2D, halfTex);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, halfSize.w, halfSize.h);
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, halfFbo);
+                gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, halfTex, 0);
+                halfReady = gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+                gl.activeTexture(gl.TEXTURE0 + UNIT);
+            }
+            return halfReady ? halfSize : null;
+        }
+
+        // The real mirror: the hidden picture (half size, a quarter in the light version; the street's flipped copy in its bottom half, the floor's in its top half)
         // and its depth; the unit it is read from in the wet floor step, whose own binding is put back after.
         const MIR = Math.max(0, UNIT - 2);
         let mirTex: WebGLTexture | null = null;
@@ -3931,8 +4021,8 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         let mirBroken = false;
         function drawMirror(f: KaspLobbyPassFrame, M: NonNullable<KaspLobbyWet['mirror']>, W: number, H: number): boolean {
             if (mirBroken) return false;
-            const w = Math.max(1, W >> 1);
-            const h = Math.max(1, H >> 1);
+            const w = Math.max(1, W >> (M.small ? 2 : 1));
+            const h = Math.max(1, H >> (M.small ? 2 : 1));
             if (mirTex === null || mW !== w || mH !== h) {
                 if (mirTex !== null) gl.deleteTexture(mirTex);
                 if (mirFbo !== null) gl.deleteFramebuffer(mirFbo);
@@ -4629,72 +4719,92 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 // light shaft, the searchlight and the lamps' cones (laid over)
                 if (depthOk && f.fogx) {
                     const X = f.fogx;
-                    gl.useProgram(fogxProg.p);
-                    depthUniforms(fogxProg, f, W, H);
-                    gl.uniformMatrix4fv(uni(fogxProg, 'uVP'), false, f.vp);
-                    gl.uniform2f(uni(fogxProg, 'uLat'), f.box.l[0], f.box.l[1]);
-                    gl.uniform3fv(uni(fogxProg, 'uRoomMax'), f.box.roomMax);
-                    gl.uniform1f(uni(fogxProg, 'uTime'), f.time);
-                    gl.uniform1f(uni(fogxProg, 'uFloorZ'), f.box.floorZ);
-                    gl.uniform1f(uni(fogxProg, 'uGroundZ'), f.box.groundZ);
-                    gl.uniform1f(uni(fogxProg, 'uFar'), X.far);
-                    gl.uniform1f(uni(fogxProg, 'uFlAmt'), X.floor);
-                    gl.uniform1f(uni(fogxProg, 'uFlH'), X.floorH);
-                    gl.uniform1f(uni(fogxProg, 'uFlDepth'), X.floorDepth);
-                    gl.uniform1f(uni(fogxProg, 'uFlSpeed'), X.floorSpeed);
-                    gl.uniform1f(uni(fogxProg, 'uFlLump'), X.floorLumps);
-                    gl.uniform1f(uni(fogxProg, 'uFlOutR'), X.floorOut);
-                    gl.uniform3fv(uni(fogxProg, 'uFlIn'), X.floorIn);
-                    gl.uniform3fv(uni(fogxProg, 'uFlOutC'), X.floorOutCol);
-                    gl.uniform1f(uni(fogxProg, 'uBkAmt'), X.banks);
-                    gl.uniform1f(uni(fogxProg, 'uBkSize'), X.bankSize);
-                    gl.uniform1f(uni(fogxProg, 'uBkSpeed'), X.bankSpeed);
-                    gl.uniform1f(uni(fogxProg, 'uBkGap'), X.bankGaps);
-                    gl.uniform1f(uni(fogxProg, 'uBkHigh'), X.bankHigh);
-                    gl.uniform1f(uni(fogxProg, 'uBkStart'), X.bankStart);
-                    gl.uniform3fv(uni(fogxProg, 'uBkCol'), X.bankCol);
-                    gl.uniform1f(uni(fogxProg, 'uBmAmt'), X.beam);
-                    gl.uniform1f(uni(fogxProg, 'uBmPool'), X.pool);
-                    gl.uniform1f(uni(fogxProg, 'uBmDust'), X.dust);
-                    gl.uniform1f(uni(fogxProg, 'uBmSoft'), X.soft);
-                    gl.uniform3fv(uni(fogxProg, 'uBmCol'), X.beamCol);
-                    gl.uniform3fv(uni(fogxProg, 'uBmDir'), X.beamDir);
-                    gl.uniform3fv(uni(fogxProg, 'uDoor'), X.door);
-                    gl.uniform1f(uni(fogxProg, 'uSkyZ'), f.box.skyZ);
-                    gl.uniform1f(uni(fogxProg, 'uSkyNear'), f.box.skyNear);
-                    gl.uniform1f(uni(fogxProg, 'uSkyLow'), f.box.skyLow);
+                    const half = X.half && st.draw === null ? halfPicture(W, H) : null;
+                    const pr = half !== null ? fogxHalfProg : fogxProg;
+                    gl.useProgram(pr.p);
+                    depthUniforms(pr, f, W, H);
+                    gl.uniformMatrix4fv(uni(pr, 'uVP'), false, f.vp);
+                    gl.uniform2f(uni(pr, 'uLat'), f.box.l[0], f.box.l[1]);
+                    gl.uniform3fv(uni(pr, 'uRoomMax'), f.box.roomMax);
+                    gl.uniform1f(uni(pr, 'uTime'), f.time);
+                    gl.uniform1f(uni(pr, 'uFloorZ'), f.box.floorZ);
+                    gl.uniform1f(uni(pr, 'uGroundZ'), f.box.groundZ);
+                    gl.uniform1f(uni(pr, 'uFar'), X.far);
+                    gl.uniform1f(uni(pr, 'uFlAmt'), X.floor);
+                    gl.uniform1f(uni(pr, 'uFlH'), X.floorH);
+                    gl.uniform1f(uni(pr, 'uFlDepth'), X.floorDepth);
+                    gl.uniform1f(uni(pr, 'uFlSpeed'), X.floorSpeed);
+                    gl.uniform1f(uni(pr, 'uFlLump'), X.floorLumps);
+                    gl.uniform1f(uni(pr, 'uFlOutR'), X.floorOut);
+                    gl.uniform3fv(uni(pr, 'uFlIn'), X.floorIn);
+                    gl.uniform3fv(uni(pr, 'uFlOutC'), X.floorOutCol);
+                    gl.uniform1f(uni(pr, 'uBkAmt'), X.banks);
+                    gl.uniform1f(uni(pr, 'uBkSize'), X.bankSize);
+                    gl.uniform1f(uni(pr, 'uBkSpeed'), X.bankSpeed);
+                    gl.uniform1f(uni(pr, 'uBkGap'), X.bankGaps);
+                    gl.uniform1f(uni(pr, 'uBkHigh'), X.bankHigh);
+                    gl.uniform1f(uni(pr, 'uBkStart'), X.bankStart);
+                    gl.uniform3fv(uni(pr, 'uBkCol'), X.bankCol);
+                    gl.uniform1f(uni(pr, 'uBmAmt'), X.beam);
+                    gl.uniform1f(uni(pr, 'uBmPool'), X.pool);
+                    gl.uniform1f(uni(pr, 'uBmDust'), X.dust);
+                    gl.uniform1f(uni(pr, 'uBmSoft'), X.soft);
+                    gl.uniform3fv(uni(pr, 'uBmCol'), X.beamCol);
+                    gl.uniform3fv(uni(pr, 'uBmDir'), X.beamDir);
+                    gl.uniform3fv(uni(pr, 'uDoor'), X.door);
+                    gl.uniform1f(uni(pr, 'uSkyZ'), f.box.skyZ);
+                    gl.uniform1f(uni(pr, 'uSkyNear'), f.box.skyNear);
+                    gl.uniform1f(uni(pr, 'uSkyLow'), f.box.skyLow);
                     const NX = f.nightx;
                     const Sl = NX !== null ? NX.search : null;
                     const Cn = NX !== null ? NX.cones : null;
-                    gl.uniform1f(uni(fogxProg, 'uSlAmt'), Sl !== null ? Sl.amount : 0);
+                    gl.uniform1f(uni(pr, 'uSlAmt'), Sl !== null ? Sl.amount : 0);
                     if (Sl !== null) {
-                        gl.uniform1f(uni(fogxProg, 'uSlW'), Sl.width);
-                        gl.uniform3fv(uni(fogxProg, 'uSlO'), Sl.origin);
-                        gl.uniform3fv(uni(fogxProg, 'uSlD'), Sl.dir);
-                        gl.uniform3fv(uni(fogxProg, 'uSlCol'), Sl.color);
+                        gl.uniform1f(uni(pr, 'uSlW'), Sl.width);
+                        gl.uniform3fv(uni(pr, 'uSlO'), Sl.origin);
+                        gl.uniform3fv(uni(pr, 'uSlD'), Sl.dir);
+                        gl.uniform3fv(uni(pr, 'uSlCol'), Sl.color);
                     }
-                    gl.uniform1f(uni(fogxProg, 'uCnAmt'), Cn !== null ? Cn.amount : 0);
+                    gl.uniform1f(uni(pr, 'uCnAmt'), Cn !== null ? Cn.amount : 0);
                     if (Cn !== null) {
                         const n = Math.min(8, Cn.lamps.length);
                         lampArray.fill(0);
                         for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) lampArray[i * 3 + a] = Cn.lamps[i][a] + f.offset[a];
-                        gl.uniform3fv(uni(fogxProg, 'uCnLamp'), lampArray);
-                        gl.uniform1i(uni(fogxProg, 'uCnN'), n);
-                        gl.uniform1f(uni(fogxProg, 'uCnTan'), Math.tan((Cn.angle * Math.PI) / 180));
-                        gl.uniform1f(uni(fogxProg, 'uCnReach'), Cn.reach);
-                        gl.uniform1f(uni(fogxProg, 'uCnDust'), Cn.dust);
-                        gl.uniform3fv(uni(fogxProg, 'uCnCol'), Cn.color);
-                    } else gl.uniform1i(uni(fogxProg, 'uCnN'), 0);
-                    if (X.pool > 0.001) {
-                        gl.uniform1i(uni(fogxProg, 'uMode'), 0);
-                        gl.blendFuncSeparate(gl.DST_COLOR, gl.ONE, gl.ZERO, gl.ONE);
+                        gl.uniform3fv(uni(pr, 'uCnLamp'), lampArray);
+                        gl.uniform1i(uni(pr, 'uCnN'), n);
+                        gl.uniform1f(uni(pr, 'uCnTan'), Math.tan((Cn.angle * Math.PI) / 180));
+                        gl.uniform1f(uni(pr, 'uCnReach'), Cn.reach);
+                        gl.uniform1f(uni(pr, 'uCnDust'), Cn.dust);
+                        gl.uniform3fv(uni(pr, 'uCnCol'), Cn.color);
+                    } else gl.uniform1i(uni(pr, 'uCnN'), 0);
+                    // at half the size: into the half-size picture as it is, then that one laid over the game's with the same blend
+                    const fog = (mode: number): void => {
+                        gl.uniform1i(uni(pr, 'uMode'), mode);
+                        if (half !== null) {
+                            gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, halfFbo);
+                            gl.viewport(0, 0, half.w, half.h);
+                            gl.colorMask(true, true, true, true);
+                            gl.disable(gl.BLEND);
+                            gl.drawArrays(gl.TRIANGLES, 0, 3);
+                            gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+                            gl.viewport(0, 0, W, H);
+                            gl.colorMask(true, true, true, false);
+                            gl.enable(gl.BLEND);
+                            gl.useProgram(halfOverProg.p);
+                            gl.activeTexture(gl.TEXTURE0 + PANO);
+                            gl.bindTexture(gl.TEXTURE_2D, halfTex);
+                            gl.bindSampler(PANO, null);
+                            gl.activeTexture(gl.TEXTURE0 + UNIT);
+                            gl.uniform1i(uni(halfOverProg, 'uHalf'), PANO);
+                            gl.uniform1i(uni(halfOverProg, 'uDepth'), UNIT);
+                            gl.uniformMatrix4fv(uni(halfOverProg, 'uInv'), false, inv);
+                        }
+                        gl.blendFuncSeparate(mode === 0 ? gl.DST_COLOR : gl.ONE, mode === 0 ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
                         gl.drawArrays(gl.TRIANGLES, 0, 3);
-                    }
-                    if (X.floor > 0 || X.banks > 0 || X.beam > 0 || Sl !== null || Cn !== null) {
-                        gl.uniform1i(uni(fogxProg, 'uMode'), 1);
-                        gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
-                        gl.drawArrays(gl.TRIANGLES, 0, 3);
-                    }
+                        if (half !== null) gl.useProgram(pr.p);
+                    };
+                    if (X.pool > 0.001) fog(0);
+                    if (X.floor > 0 || X.banks > 0 || X.beam > 0 || Sl !== null || Cn !== null) fog(1);
                     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
                 }
                 // 2a2. the night's street lamps and red warning light: posts, then the glows (added), hidden behind buildings
@@ -5573,7 +5683,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                 }
                 if (G !== null && depth) {
                     const hasCol = colour();
-                    const pr = sqGroundProg;
+                    const pr = G.light ? sqGroundLightProg : sqGroundProg;
                     overPicture(pr);
                     gl.activeTexture(gl.TEXTURE0 + PANO);
                     gl.bindTexture(gl.TEXTURE_2D, hasCol ? colTex : null);
@@ -5759,6 +5869,8 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
             if (colFbo !== null) gl.deleteFramebuffer(colFbo);
             if (mirTex !== null) gl.deleteTexture(mirTex);
             if (mirFbo !== null) gl.deleteFramebuffer(mirFbo);
+            if (halfTex !== null) gl.deleteTexture(halfTex);
+            if (halfFbo !== null) gl.deleteFramebuffer(halfFbo);
             if (mirRb !== null) gl.deleteRenderbuffer(mirRb);
             for (const list of pieceCache.values()) for (const p of list) gl.deleteVertexArray(p.vao);
             if (sheet !== null) gl.deleteVertexArray(sheet);

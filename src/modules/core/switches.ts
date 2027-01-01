@@ -37,7 +37,7 @@ export const kaspSwitches: KaspSwitches = (function () {
     // compact modules (owner 2026-12-15: off by default, every row shows all its protections as before) and the light containers for
     // slow PCs (owner 2026-12-24: only a player who wants them gets softer containers). The page's world
     // reads switches with the same rule and its own copy of this list (window.__kaspPage in injector.ts): change both together.
-    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact', 'kasp_containerslight']);
+    const OFF_BY_DEFAULT: ReadonlySet<string> = new Set(['kasp_lobbybanners', 'kasp_lobbymuteaway', 'kasp_protectioncompact', 'kasp_containerslight', 'kasp_lobbylight']);
     const actions = new Map<string, Array<(on: boolean) => void>>();
     const choiceActions = new Map<string, Array<(value: string | null) => void>>();
 

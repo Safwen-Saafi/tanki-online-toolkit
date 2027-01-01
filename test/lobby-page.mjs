@@ -18,7 +18,7 @@ export const load = (text) => import(`data:text/javascript;base64,${Buffer.from(
 // (the looks' file also writes its list on <html>, for the settings)
 globalThis.document = { documentElement: { setAttribute() {} } };
 const { kaspLobbyLooks } = await load(await bundle('lobby_looks.ts'));
-export const { kaspLobbyPrograms } = await load(await bundle('lobby_presets.ts'));
+export const { kaspLobbyPrograms, kaspLightPrograms, kaspLightShadow } = await load(await bundle('lobby_presets.ts'));
 export const LOOKS = kaspLobbyLooks.map((look) => look.value);
 export const SEASONAL = ['halloween', 'christmas'];
 export const isSquare = (look) => look.startsWith('new-year-2027');
@@ -31,9 +31,9 @@ class Canvas {
     }
 }
 // a graphics context that takes every call: `drawn` counts the draws, `linked` the programs built, `used` holds the ones drawn with;
-// done = whether the card has finished them; screen = the game's screen its canvas is on
+// (each with its shaders' `text`); done = whether the card has finished them; screen = the game's screen its canvas is on
 export function card(screen) {
-    const seen = { drawn: 0, waits: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0, told: new Map(), fail: false };
+    const seen = { drawn: 0, waits: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0, told: new Map(), fail: false, halves: true, sizes: [] };
     const answers = {
         canvas: screen === undefined ? undefined : new Canvas(screen),
         drawingBufferWidth: 100,
@@ -43,8 +43,13 @@ export function card(screen) {
         getProgramParameter: (_program, name) => (name === 0x91b1 ? seen.done : true),
         // a blend setting is one the browser asks the card for, and waits
         getParameter: (name) => ((seen.waits += name === 'BLEND_SRC_RGB' ? 1 : 0), /BINDING|PROGRAM/.test(name) ? null : name === 'VIEWPORT' ? new Int32Array([0, 0, 100, 100]) : name === 'COLOR_WRITEMASK' ? [true, true, true, true] : 16),
-        checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
+        // sizes = the empty pictures it was asked for
+        texStorage2D: (_kind, _levels, _format, width, height) => void seen.sizes.push(`${width}x${height}`),
+        checkFramebufferStatus: () => (seen.halves || seen.sizes.at(-1) !== '50x50' ? 'FRAMEBUFFER_COMPLETE' : 'FRAMEBUFFER_UNSUPPORTED'),
         getError: () => 0,
+        createShader: () => ({}),
+        shaderSource: (shader, text) => void (shader.text = text),
+        attachShader: (program, shader) => void (program.text = (program.text ?? '') + shader.text),
         linkProgram: () => void seen.linked++,
         useProgram: (program) => void (program !== null && seen.used.add(program)),
         // told = the last four numbers sent under each name
@@ -99,7 +104,7 @@ const square = () => [
 ];
 // every name the lobby asks for is its own key, so the scene below reads like the code
 const NAMES = Object.fromEntries(
-    ['cam', 'target', 'base', 'platform', 'cameraComponent', 'wobble', 'breathTime', 'lightDir', 'lampSpeed', 'x', 'y', 'z', 'rotation', 'fov', 'world', 'renderer', 'lighting', 'ambient', 'key', 'keyColour', 'keyStrength', 'colourSet', 'red', 'green', 'blue', 'alpha', 'state', 'shadowsOn', 'sharpness', 'setSharpness', 'shadow', 'shadowCopy'].map((k) => [k, k]),
+    ['cam', 'target', 'base', 'platform', 'cameraComponent', 'wobble', 'breathTime', 'lightDir', 'lampSpeed', 'x', 'y', 'z', 'rotation', 'fov', 'world', 'renderer', 'lighting', 'ambient', 'key', 'keyColour', 'keyStrength', 'colourSet', 'red', 'green', 'blue', 'alpha', 'state', 'shadowsOn', 'sharpness', 'setSharpness', 'setShadows', 'shadow', 'shadowCopy'].map((k) => [k, k]),
 );
 const PASS = {
     ...Object.fromEntries(['frame', 'glHolder', 'glContext', 'viewProjection', 'root', 'worldCamera', 'nodeName', 'setShown', 'children', 'size', 'at', 'bounds', 'position'].map((k) => [k, k])),
@@ -164,11 +169,12 @@ let opened = 0;
 // files come too (the bundled Halloween hangar's stand in for them); quick = the lobby's own waits are cut to a few ms; drone = the
 // drone flies; search = the battle search's camera is on; forgot = a program taken off the look's own list; sounds = the lobby's volume is
 // up (click() is the first click they wait for), what they did is in `audio`; timed = the page's timers go by the made-up clock only,
-// which run() moves; fails = how many times a file (by its name) cannot be downloaded before it can.
-export async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false, drone = false, search = false, forgot = null, sounds = false, timed = false, fails = {} } = {}) {
+// which run() moves; fails = how many times a file (by its name) cannot be downloaded before it can; light = the light version is on;
+// shadows = the player's own shadows setting in the game; halves = the card can draw into a picture of ours half the screen's size.
+export async function openLobby(look, { done = true, season = true, own = null, hangar: normal = false, quick = false, drone = false, search = false, forgot = null, sounds = false, timed = false, fails = {}, light = false, shadows = true, halves = true } = {}) {
     held = null;
     const { gl, seen } = card();
-    seen.done = done;
+    Object.assign(seen, { done, halves });
     const attributes = new Map([['data-kasp-hangar-base', BASE], ['data-kasp-hangar-folder', FOLDER]]);
     const asked = { season };
     const downloads = [];
@@ -235,7 +241,7 @@ export async function openLobby(look, { done = true, season = true, own = null, 
         setTimeout: (action, ms, ...given) => (timed ? book(action, ms, false, given) : later(action, quick ? Math.min(ms, 4) : ms, ...given).unref()),
         setInterval: (action, ms, ...given) => (timed ? book(action, ms, true, given) : every(action, ms, ...given).unref()),
         ...(timed ? { clearTimeout: (timer) => timers.delete(timer), clearInterval: (timer) => timers.delete(timer) } : { clearTimeout: stop, clearInterval: stop }),
-        __kaspPage: { isOn: (key) => key === 'kasp_lobby' || (search && key === 'kasp_searchcamera'), choice: (key) => (key === 'kasp_lobby_look' ? look : null), volume: () => (sounds ? 1 : 0), language: () => 'EN' },
+        __kaspPage: { isOn: (key) => key === 'kasp_lobby' || (search && key === 'kasp_searchcamera') || (light && key === 'kasp_lobbylight'), choice: (key) => (key === 'kasp_lobby_look' ? look : null), volume: () => (sounds ? 1 : 0), language: () => 'EN' },
         __kaspRequests: { fetch: () => new Promise(() => {}), hangar: null },
         __kaspGraphics: { gl, made: null },
     };
@@ -258,8 +264,9 @@ export async function openLobby(look, { done = true, season = true, own = null, 
     const shadow = { s0: 2048, s1: 1000, s2: 3000, s3: 0.9, s4: 0.001, s5: 2, s6: 12, s7: 7, s8: 8, shadowCopy: (...numbers) => ({ numbers }) };
     const renderer = {
         lighting: { ambient: colour(), key: { keyColour: colour(), keyStrength: 1 } },
-        state: { shadowsOn: true, sharpness: 1 },
-        setSharpness() {},
+        state: { shadowsOn: shadows, sharpness: 1 },
+        setSharpness: (sharpness) => void (renderer.state.sharpness = sharpness),
+        setShadows: (on) => void (renderer.state.shadowsOn = on),
         shadow,
         glHolder: { glContext: gl },
         frame: () => {
@@ -278,6 +285,8 @@ export async function openLobby(look, { done = true, season = true, own = null, 
         lobby,
         gl,
         system,
+        // what the game's drawing is set to: its shadows and its sharpness
+        game: renderer.state,
         mouse: (clientX, clientY) => heard.get('mousemove')({ clientX, clientY }),
         // to another tab, and back
         tab(hidden) {

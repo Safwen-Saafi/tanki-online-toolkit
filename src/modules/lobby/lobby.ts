@@ -7,7 +7,7 @@
 // On the first frame of each lobby scene the game's own values are recorded before anything is written, and every restore uses
 // that record. The look always runs at its full settings, whatever the PC (owner, 2026-11-21: a player with a low frame rate changes
 // it himself): the light always applies, the floor sharpness raised to 16, and the tank's shadow is the look's own, also for a player
-// with shadows off in the game; there is no frame-rate guard. Nothing watches the page: the work happens only inside the game's own lobby frames, plus
+// with shadows off in the game; there is no frame-rate guard. The light version (53, point 7) is the player's own switch. Nothing watches the page: the work happens only inside the game's own lobby frames, plus
 // one passive mouse listener for the gentle mouse follow. With the drone flight's edit too (26c, kasp_lobbydrone), the drone flies
 // round the tank like an FPV drone and comes to say hello (see the flight section below), at two of its three hello spots with a
 // roast line in a comic bubble (26d step 11, kasp_droneroast). Nothing is printed: a game build that breaks a step just stops the look.
@@ -25,7 +25,7 @@ import { kaspLobbyDroneMaker } from './lobby_drone';
 import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
 import { kaspLobbyPass } from './lobby_pass';
 import { makePicture, picturesMade } from './picture_steps';
-import { SQUARE_SKY, SQUARE_SNOW, kaspLobbyPresets, kaspLobbyPrograms, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShadow, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
+import { SQUARE_SKY, SQUARE_SNOW, kaspLightPrograms, kaspLightShadow, kaspLobbyPresets, kaspLobbyPrograms, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShadow, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
 import { kaspSearch } from './lobby_search';
 import { kaspSquareModel } from './square_model';
 import type { KaspLobbyDroneApi } from './lobby_drone';
@@ -319,20 +319,28 @@ startBox('lobby', (feature) => {
     function writeShadows(s: Scene, n: KaspLobbyNames): void {
         const L = look.light;
         const [, , , , bias, , gap] = s.rendererRecord.shadow;
-        // Raised to the owner's 16 whatever the game's own (his call, 2026-11-21).
-        shadowsAt(s, n, { size: L.shadowSize, reach: L.shadowReach, strength: L.shadowStrength, blur: L.shadowBlur, gap, bias }, L.sharpness);
+        // Raised to the owner's 16 whatever the game's own (his call, 2026-11-21); the light version keeps the player's own.
+        shadowsAt(s, n, { size: L.shadowSize, reach: L.shadowReach, strength: L.shadowStrength, blur: L.shadowBlur, gap, bias }, light ? s.rendererRecord.sharpness : L.sharpness);
     }
 
-    function shadowsAt(s: Scene, n: KaspLobbyNames, L: SquareShadow, sharpness: number): void {
+    // The full look always has the tank's shadow. The light one (53, point 7) keeps the player's own setting, and has none where the look
+    // shows none (the foggy day's strength is 0: the game would draw the tank a second time for a shadow nobody sees).
+    const shadowsWanted = (r: RendererRecord): boolean =>
+        !light || (r.shadowsOn && (look.square == null ? look.light.shadowStrength : look.square.shadow.strength) > 0);
+
+    function shadowsAt(s: Scene, n: KaspLobbyNames, full: SquareShadow, sharpness: number): void {
+        const L = light ? kaspLightShadow(full) : full;
         const r = s.rendererRecord;
-        if (n.setShadows !== undefined && !r.shadowsOn) invoke(s.renderer, n.setShadows, [true]);
+        const want = shadowsWanted(r);
+        if (n.setShadows !== undefined && want !== r.shadowsOn) invoke(s.renderer, n.setShadows, [want]);
         const shadowsNow = bag(s.renderer, n.state)[n.shadowsOn] === true;
         if (shadowsNow) {
             const o = r.shadow;
             s.renderer[n.shadow] = invoke(r.shadowObject, n.shadowCopy, [L.size, o[1] * L.reach, o[2] * L.reach, L.strength, L.bias, o[5] * L.blur, L.gap, o[7], o[8]]);
         }
         setSharpness(s, n, sharpness);
-        state.shadows = shadowsNow ? L.strength : 'off (the graphics card cannot)';
+        state.shadows = shadowsNow ? L.strength : light ? 'off (the light version)' : 'off (the graphics card cannot)';
+        state.light = light;
         state.sharpness = num(bag(s.renderer, n.state), n.sharpness);
     }
 
@@ -340,7 +348,7 @@ startBox('lobby', (feature) => {
     function gameShadows(s: Scene, n: KaspLobbyNames): void {
         const r = s.rendererRecord;
         s.renderer[n.shadow] = r.shadowObject;
-        if (n.setShadows !== undefined && !r.shadowsOn) invoke(s.renderer, n.setShadows, [false]);
+        if (n.setShadows !== undefined && shadowsWanted(r) !== r.shadowsOn) invoke(s.renderer, n.setShadows, [r.shadowsOn]);
         setSharpness(s, n, r.sharpness);
     }
 
@@ -738,7 +746,8 @@ startBox('lobby', (feature) => {
                 s.renderer[n.shadow] = s.rendererRecord.shadowObject;
             },
             () => {
-                if (n.setShadows !== undefined && !s.rendererRecord.shadowsOn) invoke(s.renderer, n.setShadows, [false]);
+                const own = s.rendererRecord.shadowsOn;
+                if (n.setShadows !== undefined && shadowsWanted(s.rendererRecord) !== own) invoke(s.renderer, n.setShadows, [own]);
             },
             () => setSharpness(s, n, s.rendererRecord.sharpness),
             () => droneApi?.restore(s, n),
@@ -833,8 +842,11 @@ startBox('lobby', (feature) => {
         return (kaspLobbyLooks.find((l) => l.value === saved) ?? kaspLobbyLooks[0]).value;
     })();
     const look: LobbyLook = presets[lookName];
+    // The light version (53, point 7): the player's switch, off by default (read at start). The same look with its dearest parts made
+    // smaller; nothing turns it on by itself.
+    const light = window.__kaspPage?.isOn('kasp_lobbylight') ?? false;
     // The graphics programs the picked look draws, and when they are built.
-    const lookPrograms = kaspLobbyPrograms[lookName];
+    const lookPrograms = light ? kaspLightPrograms(kaspLobbyPrograms[lookName]) : kaspLobbyPrograms[lookName];
     // How dark it is at the look's hour (0 by day, 1 at night): the hangar's painted sunbeams left, turned round.
     const nightAmount = (): number => (look.night === null ? 0 : Math.max(0, Math.min(1, 1 - timeState(look.time.hour).beams)));
 
@@ -1349,7 +1361,7 @@ startBox('lobby', (feature) => {
         const started = performance.now();
         ask(
             'night pictures',
-            () => kaspLobbyPass.nightPictures(std.std),
+            () => kaspLobbyPass.nightPictures(std.std, light),
             (made) => {
                 mark('night pictures');
                 nightMs = Math.round(performance.now() - started);
@@ -1417,7 +1429,7 @@ startBox('lobby', (feature) => {
         if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder)) return;
         ask(
             'hangar',
-            () => kaspLobbyPass.loadStandard(folder, look.wet !== null),
+            () => kaspLobbyPass.loadStandard(folder, look.wet !== null, light),
             (got) => {
                 standard = got;
                 mark('hangar read');
@@ -3057,6 +3069,7 @@ startBox('lobby', (feature) => {
                 G !== null
                     ? {
                           look: G,
+                          light,
                           loose: G.loose * Math.max(G.calm, gustNow),
                           drift: SNOWG.drift,
                           l: [w.rightX, w.rightY],
@@ -3534,7 +3547,7 @@ startBox('lobby', (feature) => {
                           sky: (O !== null ? fromHex(O.tint) : [0.72, 0.8, 0.9]).map((x, i) => x * Math.max(0.15, outLight[i]) * 1.15),
                           flash,
                           // The real mirror: the game's town, room and sky (the grey one when the look has it), drawn flipped
-                          mirror: std !== null ? { town: std.town, room: std.std, sky: skyAsset ?? std.sky, streetZ: std.streetZ } : null,
+                          mirror: std !== null ? { town: std.town, room: std.std, sky: skyAsset ?? std.sky, streetZ: std.streetZ, small: light } : null,
                       }
                     : null,
             // the door drips (26g5): from the door's top edge, falling faster and faster, a ring where each lands; in the rain's colour
@@ -3575,7 +3588,8 @@ startBox('lobby', (feature) => {
             // the foggy day's extras (26h): floor fog, fog banks, the door's light beam (one pass after the fog); also on at night for
             // the searchlight and the lamps' cones, which it draws
             fogx:
-                L.floorFog !== null || L.banks !== null || L.beam !== null || (night > 0.01 && (L.search !== null || L.cones !== null))
+                // (an amount of 0 draws nothing, so nothing is built for it)
+                [L.floorFog, L.banks, L.beam].some((one) => one !== null && one.amount > 0) || (night > 0.01 && (L.search !== null || L.cones !== null))
                     ? (() => {
                           const Fl = L.floorFog;
                           const Bk = L.banks;
@@ -3592,6 +3606,7 @@ startBox('lobby', (feature) => {
                           ];
                           const day = 1 - night;
                           return {
+                              half: light,
                               floor: Fl !== null ? Fl.amount : 0,
                               floorH: Fl !== null ? Fl.height : 0,
                               floorDepth: Fl !== null ? Fl.depth : 0,
