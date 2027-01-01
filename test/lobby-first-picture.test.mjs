@@ -37,7 +37,7 @@ class Canvas {
 // a graphics context that takes every call: `drawn` counts the draws, `linked` the programs built, `used` holds the ones drawn with;
 // done = whether the card has finished them; screen = the game's screen its canvas is on
 function card(screen) {
-    const seen = { drawn: 0, waits: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0 };
+    const seen = { drawn: 0, waits: 0, linked: 0, used: new Set(), done: true, sent: [], lost: 0, told: new Map() };
     const answers = {
         canvas: screen === undefined ? undefined : new Canvas(screen),
         drawingBufferWidth: 100,
@@ -51,6 +51,10 @@ function card(screen) {
         getError: () => 0,
         linkProgram: () => void seen.linked++,
         useProgram: (program) => void (program !== null && seen.used.add(program)),
+        // told = the last four numbers sent under each name
+        getUniformLocation: (_program, name) => ({ name }),
+        uniform4f: (place, ...numbers) => void (place !== null && seen.told.set(place.name, numbers)),
+        uniform4fv: (place, numbers) => void (place !== null && seen.told.set(place.name, [...numbers])),
         texImage2D: (...given) => void seen.sent.push(given.at(-1)?.name),
         drawArrays: () => {
             if (seen.fail) throw new Error('the card gave up');
@@ -93,6 +97,7 @@ const square = () => [
     piece('wall', [-4000, -4000, 0], [4000, 4000, 2000]),
     piece('gsky', [-9000, -9000, 0], [9000, 9000, 6000]),
     piece('floor', [-4000, -4000, 0], [4000, 4000, 10]),
+    piece('tnk_base', [-372, -370, 0], [372, 374, 25]),
 ];
 // every name the lobby asks for is its own key, so the scene below reads like the code
 const NAMES = Object.fromEntries(
@@ -177,17 +182,18 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
     const litWith = [];
     let system = null;
     let slow = 0;
-    const shadow = { shadowCopy: () => ({}) };
+    // the game's own shadow: nine numbers, in the order its copy takes them
+    const shadow = { s0: 2048, s1: 1000, s2: 3000, s3: 0.9, s4: 0.001, s5: 2, s6: 12, s7: 7, s8: 8, shadowCopy: (...numbers) => ({ numbers }) };
     const renderer = {
         lighting: { ambient: colour(), key: { keyColour: colour(), keyStrength: 1 } },
-        state: { shadowsOn: false, sharpness: 1 },
+        state: { shadowsOn: true, sharpness: 1 },
         setSharpness() {},
         shadow,
         glHolder: { glContext: gl },
         frame: () => {
             ahead += slow;
             drawnWith.push(scene.filter((node) => node.shown).map((node) => node.nodeName));
-            litWith.push({ from: [system.lightDir.x, system.lightDir.y, system.lightDir.z], strength: renderer.lighting.key.keyStrength, shadow: renderer.shadow === shadow ? "the game's" : 'ours' });
+            litWith.push({ from: [system.lightDir.x, system.lightDir.y, system.lightDir.z], strength: renderer.lighting.key.keyStrength, shadow: renderer.shadow === shadow ? "the game's" : renderer.shadow.numbers });
         },
     };
     const world = { renderer: () => renderer, root: { children: kids(scene) }, worldCamera: camera };
@@ -195,7 +201,7 @@ async function openLobby(look, { done = true, season = true, own = null, hangar:
         cam: point(0, 600, 200), target: point(0, 0, 100), base: point(0, 0, 0), wobble: point(0, 0, 0), breathTime: 0, lightDir: point(0, 0, -1), lampSpeed: 1, dronePlace: point(300, 0, 200),
         platform: { rotation: point(0, 0, 0) }, cameraComponent: { fov: 1 }, world: () => world,
     };
-    lobby.start({ ...NAMES, shadowFields: [], pass: PASS, ...(drone ? { drone: { home: 'dronePlace', place: 'place', pressed: 'pressed', grabbed: 'grabbed', mesh: 'mesh' } } : {}) });
+    lobby.start({ ...NAMES, shadowFields: [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => `s${i}`), pass: PASS, ...(drone ? { drone: { home: 'dronePlace', place: 'place', pressed: 'pressed', grabbed: 'grabbed', mesh: 'mesh' } } : {}) });
     return {
         lobby,
         gl,
@@ -257,11 +263,13 @@ for (const look of LOOKS) {
 
 // The 2027 square is lit by the game's own light. The game puts it in after the lobby's tick, so until 2027-01-01 the picture it first
 // showed in still had the light of a room at 23:00 (blue, low from the side), in the day look too, and the next one jumped to the right
-// light (seen on every new lobby in the owner's recording).
+// light (seen on every new lobby in the owner's recording). The tank's shadow is the look's: the numbers of the owner's two reports of
+// 2027-01-01, its reach and softness times the game's own.
+const SHADOWS = { 'new-year-2027': [4096, 1000, 3000, 1, 0.0066, 0.6, 21, 7, 8], 'new-year-2027-day': [4096, 1000, 3000, 0.9, 0.001, 0.2, 12, 7, 8] };
 for (const look of LOOKS.filter(isSquare)) {
-    test(`${look}: the first picture with the square has the same light as the next ones, the game's own`, async () => {
+    test(`${look}: the first picture with the square has the same light as the next ones, the game's own, and the look's shadow`, async () => {
         const page = await openLobby(look);
-        const own = { from: [0, 0, -1], strength: 1, shadow: "the game's" };
+        const own = { from: [0, 0, -1], strength: 1, shadow: SHADOWS[look] };
         assert.deepEqual(page.picture().light, own, 'the square still loading');
         assert.deepEqual(page.picture(page.load).light, own, 'the picture it first shows in');
         assert.deepEqual(page.picture().light, own, 'and the next');
@@ -272,6 +280,20 @@ for (const look of LOOKS.filter(isSquare)) {
         assert.notDeepEqual(page.picture().light.from, [0, 0, -1]);
     });
 }
+
+// The day look's light is a step over the game's picture that leaves the tank and the drone out: until 2027-01-01 it greyed them too,
+// and their real colours came back all at once when the battle search's lift was in. It finds them by the tank's plate and the drone's
+// place, so both must reach it in the very first picture.
+test('new-year-2027-day: the day light is told where the tank and the drone are, so it leaves them out', async () => {
+    const page = await openLobby('new-year-2027-day', { drone: true });
+    page.picture(page.load);
+    assert.deepEqual(page.seen.told.get('uTank'), [0, 2, 25, 1], "the middle of the tank's plate and its top");
+    const { x, y, z } = page.system.dronePlace;
+    const [dx, dy, dz, wide] = page.seen.told.get('uDrone');
+    assert.ok(Math.hypot(dx - x, dy - y, dz - z) < 1, "the drone's place");
+    assert.equal(wide, 120);
+    assert.equal(page.lobby.state.passBroken, false);
+});
 
 // The pass keeps its own copy of the game's settings, so it never has to ask the card, which waits for all the card's work. The copy
 // is checked against the card now and then; until 2027-01-01 that was in every one of a new lobby's first 120 pictures (on the owner's

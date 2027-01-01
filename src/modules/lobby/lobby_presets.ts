@@ -377,7 +377,19 @@ export interface LobbyLook {
     readonly square?: SquareLook | null;
 }
 // The New Year 2027 square's groups (46a step 2); null = that group off.
+// The tank's shadow on the square, the one thing of its light that is ours (the light itself is the game's own, straight from above): size =
+// its map (finer edges), strength, reach = how far it is drawn and blur = its softness (both times the game's own), gap = at the tank,
+// bias = against stripes.
+export interface SquareShadow {
+    readonly size: number;
+    readonly reach: number;
+    readonly strength: number;
+    readonly blur: number;
+    readonly gap: number;
+    readonly bias: number;
+}
 export interface SquareLook {
+    readonly shadow: SquareShadow;
     // The falling snow's place and shape on the square (2b); how many flakes, their speed, size, sway, brightness, wind and reach
     // are the look's snow group.
     readonly snow: SquareSnow;
@@ -407,7 +419,7 @@ export interface SquareLook {
 // much of it covers the night sky (1 = all), skyBright = its brightness. Drifting clouds over it, above the city: clouds = how much,
 // cover = how much of the sky they fill, cloudSize, cloudSpeed (units of the pattern a second, - to the left), cloudColor and
 // cloudShade (their lit and shaded sides), cloudLow and cloudHigh = between which heights over the horizon (degrees) they show. The day
-// light on everything that is not the sky: bright = brightness, contrast, sat = colour fullness, tint = a colour it is multiplied by,
+// light on everything but the sky, the tank and the drone: bright = brightness, contrast, sat = colour fullness, tint = a colour it is multiplied by,
 // lift = the darkest parts raised.
 export interface SquareDay {
     readonly sky: number;
@@ -836,6 +848,8 @@ export const SQUARE_FOG: SquareFog = {
 // gusts, the wind and snowfall sounds lower. square = the square's groups, the rest the look's own.
 export const SQUARE_DAYTIME = {
     square: {
+        // the owner's report of 2027-01-01
+        shadow: { size: 4096, reach: 1, strength: 0.9, blur: 0.1, gap: 12, bias: 0.001 },
         day: SQUARE_DAY,
         lamps: { ...SQUARE_LAMPS, cards: 0, halo: 0, tail: 0, fogGlow: 0, pool: 0, tank: 0, flakes: 0, globe: 1 },
         windows: { ...SQUARE_WINDOWS, dark: 15, every: 0, spill: 0, glow: 0, dim: 0.4, offColor: [0.5, 0.54, 0.6], glass: 1 },
@@ -1352,6 +1366,8 @@ export const kaspLobbyPresets: Readonly<Record<KaspLobbyLookName, LobbyLook>> = 
     // every group a look can switch off switched off (the normal hangar's stages never run on the square), then the square's own
     // groups. Written out whole, so a later change to the snowy night never reaches it.
     const SQUARE_2027: SquareLook = {
+        // the owner's report of 2027-01-01 (the day's own in SQUARE_DAYTIME)
+        shadow: { size: 4096, reach: 1, strength: 1, blur: 0.3, gap: 21, bias: 0.0066 },
         snow: SQUARE_SNOW,
         ground: SQUARE_GROUND,
         fog: SQUARE_FOG,

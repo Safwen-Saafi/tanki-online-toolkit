@@ -25,7 +25,7 @@ import { kaspLobbyDroneMaker } from './lobby_drone';
 import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
 import { kaspLobbyPass } from './lobby_pass';
 import { picturesMade } from './picture_steps';
-import { SQUARE_BAUBLES, SQUARE_DAY, SQUARE_FOG, SQUARE_GARLAND, SQUARE_GROUND, SQUARE_LAMPS, SQUARE_SNOW, SQUARE_MOON, SQUARE_SHOOT, SQUARE_SKY, SQUARE_STAR, SQUARE_STARS, SQUARE_WINDOWS, kaspLobbyPresets, kaspLobbyPrograms, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
+import { SQUARE_BAUBLES, SQUARE_DAY, SQUARE_FOG, SQUARE_GARLAND, SQUARE_GROUND, SQUARE_LAMPS, SQUARE_SNOW, SQUARE_MOON, SQUARE_SHOOT, SQUARE_SKY, SQUARE_STAR, SQUARE_STARS, SQUARE_WINDOWS, kaspLobbyPresets, kaspLobbyPrograms, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShadow, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
 import { kaspSearch } from './lobby_search';
 import { kaspSquareModel } from './square_model';
 import type { KaspLobbyDroneApi } from './lobby_drone';
@@ -301,36 +301,34 @@ startBox('lobby', (feature) => {
     // them off where the graphics card cannot. Without the switch's name the game's own setting is kept.
     function firstWrites(s: Scene, n: KaspLobbyNames): void {
         bag(bag(s.system, n.platform), n.rotation)[n.z] = Math.atan2(-s.want.faceX, s.want.faceY) + POSE.turn * DEG;
-        // a 2027 look keeps the game's own shadows (ownLight in writeLook); startPass writes ours if the normal hangar comes instead
+        // a 2027 look has its square's shadow (53), with the game's own sharpness; startPass writes the hangar's if the normal hangar
+        // comes instead
         if (look.square == null) writeShadows(s, n);
+        else shadowsAt(s, n, look.square.shadow, s.rendererRecord.sharpness);
     }
 
     // The shadows and the sharpness at the look's numbers (once per scene).
     function writeShadows(s: Scene, n: KaspLobbyNames): void {
+        const L = look.light;
+        const [, , , , bias, , gap] = s.rendererRecord.shadow;
+        // Raised to the owner's 16 whatever the game's own (his call, 2026-11-21).
+        shadowsAt(s, n, { size: L.shadowSize, reach: L.shadowReach, strength: L.shadowStrength, blur: L.shadowBlur, gap, bias }, L.sharpness);
+    }
+
+    function shadowsAt(s: Scene, n: KaspLobbyNames, L: SquareShadow, sharpness: number): void {
         const r = s.rendererRecord;
         if (n.setShadows !== undefined && !r.shadowsOn) invoke(s.renderer, n.setShadows, [true]);
         const shadowsNow = bag(s.renderer, n.state)[n.shadowsOn] === true;
         if (shadowsNow) {
             const o = r.shadow;
-            s.renderer[n.shadow] = invoke(r.shadowObject, n.shadowCopy, [
-                look.light.shadowSize,
-                o[1] * look.light.shadowReach,
-                o[2] * look.light.shadowReach,
-                look.light.shadowStrength,
-                o[4],
-                o[5] * look.light.shadowBlur,
-                o[6],
-                o[7],
-                o[8],
-            ]);
+            s.renderer[n.shadow] = invoke(r.shadowObject, n.shadowCopy, [L.size, o[1] * L.reach, o[2] * L.reach, L.strength, L.bias, o[5] * L.blur, L.gap, o[7], o[8]]);
         }
-        // Raised to the owner's 16 whatever the game's own (his call, 2026-11-21).
-        setSharpness(s, n, look.light.sharpness);
-        state.shadows = shadowsNow ? look.light.shadowStrength : 'off (the graphics card cannot)';
+        setSharpness(s, n, sharpness);
+        state.shadows = shadowsNow ? L.strength : 'off (the graphics card cannot)';
         state.sharpness = num(bag(s.renderer, n.state), n.sharpness);
     }
 
-    // The game's own shadows and sharpness back (the New Year 2027 square, 46a step 2b), as restore puts them.
+    // The game's own shadows and sharpness back (a look of the normal hangar shown on the New Year 2027 square), as restore puts them.
     function gameShadows(s: Scene, n: KaspLobbyNames): void {
         const r = s.rendererRecord;
         s.renderer[n.shadow] = r.shadowObject;
@@ -1099,11 +1097,11 @@ startBox('lobby', (feature) => {
                 const at = readVector(bag(room.node, p.position), n);
                 offset = [at.x, at.y, at.z];
             }
-            // On the New Year 2027 square the light and shadows are the game's own (its night light is painted into its pictures) and
-            // no sunbeam rule runs: its light1 to light4 are the street lamps' halos and light5 a blue haze; they follow the look's own
+            // On the New Year 2027 square the light is the game's own (its night light is painted into its pictures), only its shadow is the
+            // look's (firstWrites), and no sunbeam rule runs: its light1 to light4 are the street lamps' halos and light5 a blue haze; they follow the look's own
             // sliders (squareCards).
             const square = squareOf(parts, n, p);
-            if (square !== null) gameShadows(s, n);
+            if (square !== null && look.square == null) gameShadows(s, n);
             else if (room !== undefined && look.square != null) writeShadows(s, n);
             const beams: ReturnType<typeof sunbeams> = square !== null ? squareCards(parts, p) : sunbeams(parts, p);
             const hidden = square !== null ? [...beams.hide, ...lampsOff(parts)] : [...parts.filter((q) => hiddenNames().includes(q.name)), ...beams.hide];
@@ -3040,11 +3038,12 @@ startBox('lobby', (feature) => {
                 },
             );
     }
-    function squareDay(L: LobbyLook, skyAt: number): KaspLobbySquareFrame['day'] {
+    function squareDay(L: LobbyLook, skyAt: number, sq: Square, s: Scene): KaspLobbySquareFrame['day'] {
         const v = L.square?.day;
         if (v == null) return null;
         loadDayPic();
-        return { look: { ...SQUARE_DAY, ...v }, pic: dayPic, tris: kaspSquareModel.festive()?.sky ?? new Float32Array(0), skyAt };
+        const tris = kaspSquareModel.festive()?.sky ?? new Float32Array(0);
+        return { look: { ...SQUARE_DAY, ...v }, pic: dayPic, tris, skyAt, tank: sq.tank, drone: droneKeep(s) };
     }
 
     // The New Year 2027 square's frame (46a step 2b): only what its own stages draw. The snow fills the view of the camera's resting
@@ -3096,7 +3095,7 @@ startBox('lobby', (feature) => {
             festive: festiveLights(L),
             windows: windowLights(L, nowMs),
             sky: squareSky(L, nowMs, Math.atan2(dy, dx), Math.atan(tanH)),
-            day: squareDay(L, { ...SQUARE_SKY, ...L.square?.sky }.skyAt),
+            day: squareDay(L, { ...SQUARE_SKY, ...L.square?.sky }.skyAt, sq, s),
             ground:
                 G !== null
                     ? {

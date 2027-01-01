@@ -650,8 +650,17 @@ export interface KaspLobbySquareFrame {
         } | null;
     } | null;
     // The day (2i): look = its numbers (SquareDay in lobby_presets.ts), pic = the day sky picture (null while it loads: the day light
-    // still drawn), tris = the sky panels' triangles (square_model.ts, 20 numbers each), skyAt = where the sky starts; null = the night.
-    readonly day: { readonly look: SquareDay; readonly pic: ImageBitmap | null; readonly tris: Float32Array; readonly skyAt: number } | null;
+    // still drawn), tris = the sky panels' triangles (square_model.ts, 20 numbers each), skyAt = where the sky starts, tank = the tank's
+    // plate (its middle and its top, null without one) and drone = the drone's place and a ball's radius round it (the day light leaves
+    // both out); null = the night.
+    readonly day: {
+        readonly look: SquareDay;
+        readonly pic: ImageBitmap | null;
+        readonly tris: Float32Array;
+        readonly skyAt: number;
+        readonly tank: readonly number[] | null;
+        readonly drone: readonly number[];
+    } | null;
     // The battle search's waiting room, the launch lift, as on the normal hangar (the same frame and stage), or null (not searching).
     // Once it is all in, lobby.ts sends none of the square's own stages, only the lift.
     readonly room: KaspLobbyRoom | null;
@@ -2263,7 +2272,7 @@ void main(){
 ${DEPTH_GLSL}
 uniform sampler2D uTex;uniform int uMode,uTriN;uniform vec4 uTri[30];uniform float uSkyAt,uSky,uSkyBright,uTime;
 uniform float uClouds,uCover,uCloudSize,uCloudSpeed,uCloudLow,uCloudHigh,uHasTex;uniform vec3 uCloudCol,uCloudShade;
-uniform float uBright,uContrast,uSat,uLift;uniform vec3 uTint;out vec4 o;
+uniform float uBright,uContrast,uSat,uLift;uniform vec3 uTint;uniform vec4 uTank,uDrone;out vec4 o;
 float fbm(vec2 p){return .5*noise3(vec3(p,1.3))+.25*noise3(vec3(p*2.1,3.7))+.15*noise3(vec3(p*4.3,7.9))+.1*noise3(vec3(p*8.7,11.2));}
 void main(){
  Px x=look();bool sky=x.dist>uSkyAt;
@@ -2290,6 +2299,14 @@ void main(){
   if(a<.002)discard;
   o=vec4(col,a);return;}
  if(sky)discard;
+ // the tank and the drone are left out: they keep the game's own colours, as in the night look and in the search's lift (owner
+ // 2027-01-01: the day light greyed the tank, and its real colours came back all at once when the lift was in). The tank's zone is
+ // round its plate's middle (uTank, w = 1 when there is one): 490 wide from just over the plate's top, 590 wide (a long gun) from 100
+ // over it, 375 high; nothing else of the square stands in it (measured in its model: the nearest gifts at 496, 95 over the plate at
+ // most, the first lamp post at 593, the lamps' cards 380 up). The drone: a ball (uDrone), over the snow's highest places.
+ if(uTank.w>0.){float r=length(x.p.xy-uTank.xy),up=x.p.z-uTank.z;
+  if(up<375.&&((r<490.&&up>1.5)||(r<590.&&up>100.)))discard;
+  if(up>40.&&distance(x.p,uDrone.xyz)<uDrone.w)discard;}
  vec3 c=texelFetch(uTex,ivec2(gl_FragCoord.xy),0).rgb*uBright;
  c=(c-.5)*uContrast+.5;float l=dot(c,vec3(.299,.587,.114));c=mix(vec3(l),c,uSat)*uTint;
  c=c+uLift*(1.-c);
@@ -3308,7 +3325,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
         try {
             sqDayProg = named('sqDay', FULL_VS, SQ_DAY_FS, [
                 ...DEPTH_U, 'uTex', 'uMode', 'uTriN', 'uTri', 'uSkyAt', 'uSky', 'uSkyBright', 'uTime', 'uClouds', 'uCover', 'uCloudSize', 'uCloudSpeed',
-                'uCloudLow', 'uCloudHigh', 'uHasTex', 'uCloudCol', 'uCloudShade', 'uBright', 'uContrast', 'uSat', 'uLift', 'uTint',
+                'uCloudLow', 'uCloudHigh', 'uHasTex', 'uCloudCol', 'uCloudShade', 'uBright', 'uContrast', 'uSat', 'uLift', 'uTint', 'uTank', 'uDrone',
             ], undefined, () => (sqDayProg = null));
         } catch {
             sqDayProg = null;
@@ -5443,7 +5460,7 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                     gl.drawArrays(gl.TRIANGLES, 0, 3);
                 };
                 // the day (2i): first of all, from the colour copy of the game's own picture: 1 = the day light on everything but the
-                // sky, 0 = the day sky (its picture made a texture once) and its clouds
+                // sky, the tank and the drone, 0 = the day sky (its picture made a texture once) and its clouds
                 const DP = sqDayProg;
                 if (Dy !== null && DP !== null && depth) {
                     const K = Dy.look;
@@ -5462,6 +5479,8 @@ void main(){int mode=int(vD.z+.5);float s=vD.x,t=uTime;vec3 col;
                         one('uSat', K.sat);
                         one('uLift', K.lift);
                         gl.uniform3fv(uni(DP, 'uTint'), K.tint);
+                        gl.uniform4f(uni(DP, 'uTank'), Dy.tank?.[0] ?? 0, Dy.tank?.[1] ?? 0, Dy.tank?.[2] ?? 0, Dy.tank !== null ? 1 : 0);
+                        gl.uniform4fv(uni(DP, 'uDrone'), Dy.drone);
                         gl.blendFuncSeparate(gl.ONE, gl.ZERO, gl.ZERO, gl.ONE);
                         gl.drawArrays(gl.TRIANGLES, 0, 3);
                     }
