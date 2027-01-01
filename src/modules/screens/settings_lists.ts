@@ -289,8 +289,8 @@ export const SWITCHES: readonly SwitchEntry[] = [
         live: true,
         label: { EN: 'Combos: equip show', RU: 'Комбо: анимация установки' },
         hint: {
-            EN: 'When you equip a combo in the garage, a UFO beam takes your tank away and brings the new one down (about 6 seconds, with sound). In the lobby, a beam of light covers your tank while the new parts go on (about 3 seconds, with sound). Off, the combo goes on at once.',
-            RU: 'Когда ставишь комбо в гараже, луч НЛО забирает твой танк и опускает новый (около 6 секунд, со звуком). В лобби луч света накрывает танк, пока ставятся новые части (около 3 секунд, со звуком). Если выключить, комбо ставится сразу.',
+            EN: 'When you equip a combo in the garage, a UFO beam takes your tank away and brings the new one down (about 5 seconds, with sound). In the lobby, a beam of light covers your tank while the new parts go on (about 3 seconds, with sound). Off, the combo goes on at once.',
+            RU: 'Когда ставишь комбо в гараже, луч НЛО забирает твой танк и опускает новый (около 5 секунд, со звуком). В лобби луч света накрывает танк, пока ставятся новые части (около 3 секунд, со звуком). Если выключить, комбо ставится сразу.',
         },
         needs: 'kasp_combomanager',
     },

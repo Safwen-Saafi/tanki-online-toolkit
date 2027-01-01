@@ -148,7 +148,7 @@ beforeEach(() => {
         codeStates: () => new Map(),
         equip: async (id) => {
             sent.push(id);
-            return { ok: true, garage: 'loaded', cooldownMs: 0, parts: [] };
+            return { ok: true, garage: 'loaded', parts: [] };
         },
     });
     // the lobby's show: the equip goes out when the test says so

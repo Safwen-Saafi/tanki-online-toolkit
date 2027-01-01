@@ -64,6 +64,22 @@ test('an equip is counted by what it did to each part, with the names under the 
     assert.deepEqual([other.className, other.children[0].words, other.children[0].title], ['kasp-lc-sum', '2 changed', '']);
 });
 
+test('with no combos the card says so; with the account not known it says they are safe, and nothing is called lost', () => {
+    assert.match(lobby.emptyCard(true).words, /^No combos yet/);
+    const unknown = lobby.emptyCard(false).words;
+    assert.match(unknown, /still saved in this browser/);
+    assert.doesNotMatch(unknown, /No combos/);
+});
+
+test('a refused save, file or code has its own words in both languages, whatever the reason', () => {
+    for (language of ['EN', 'RU']) {
+        for (const reason of ['storage', 'account']) {
+            assert.notEqual(lobby.fileSummary({ ok: false, reason }).words, `file-${reason}`);
+            assert.notEqual(lobby.codeWords({ ok: false, reason }).text, `code-${reason}`);
+        }
+    }
+});
+
 test('a file says what came of it: added and known combos, nothing in it, or why it was refused', () => {
     assert.equal(lobby.fileSummary({ ok: true, added: 2, known: 1, broken: 0 }).words, '2 added1 already saved');
     assert.equal(lobby.fileSummary({ ok: true, added: 0, known: 0, broken: 0 }).words, 'No combos in this file');

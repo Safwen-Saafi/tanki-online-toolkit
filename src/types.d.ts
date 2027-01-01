@@ -333,12 +333,14 @@ interface KaspInjectorRecord {
 // Published by src/injector.ts, the page's world's first script (audit 2026-11-30, F-77): the extension's saved settings for the
 // page's world, which cannot import kaspSwitches. isOn(key): a switch by the rule of switches.ts; choice(key): the text under
 // a key, null with none; volume(key): a 0 to 100 slider (no key: 100) as a loudness, the square of its share; language(): the
-// game's language from language.ts's mark on <html>, English until it is there.
+// game's language from language.ts's mark on <html>, English until it is there; account(): the number of the account that plays, ''
+// while none is known.
 interface KaspPageSettings {
     readonly isOn: (key: string) => boolean;
     readonly choice: (key: string) => string | null;
     readonly volume: (key: string) => number;
     readonly language: () => KaspLanguageCode;
+    readonly account: () => string;
 }
 
 // The game's own WebGL2 context, noted by the injector when the game makes it (46, loading), and the lobby's call for it (null until
@@ -353,6 +355,13 @@ interface KaspGraphics {
 interface KaspRequests {
     readonly fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
     hangar: ((input: RequestInfo | URL, init?: RequestInit) => Promise<Response> | null) | null;
+}
+
+// A turret or hull the account owns and wears in a skin (build-plan 54): its plain picture and the skin's, both the game's addresses.
+// Posted by worn_skins.ts (the page's world) each time the list changes, painted by garage_skins.ts.
+interface KaspWornSkin {
+    readonly plain: string;
+    readonly skin: string;
 }
 
 // The combo manager (build-plan 31). The game's names for its garage, read by the injector from the game's toString texts: the
@@ -453,14 +462,11 @@ interface KaspComboReportPart {
     readonly slot: string;
     readonly name: string;
     readonly status: 'applied' | 'unchanged' | 'not-owned' | 'failed';
-    readonly reason?: string;
 }
 
 interface KaspComboReport {
     readonly ok: boolean;
     readonly garage: 'loaded' | 'not-loaded';
-    // time left of the equip cooldown when the equip was refused for it, else 0
-    readonly cooldownMs: number;
     // why nothing was sent: the combo is not in the list, an equip is still running, the cooldown runs, or a battle search runs
     readonly reason?: 'missing' | 'busy' | 'cooldown' | 'searching';
     readonly parts: readonly KaspComboReportPart[];
@@ -551,6 +557,8 @@ interface Window {
         readonly title: (category: unknown) => string;
         readonly shows: (category: unknown) => boolean;
     };
+    // MAIN world only (build-plan 54, worn_skins.ts): the game made a turret or hull of the garage anew (src/injector.ts).
+    __kaspGarageChanged?: () => void;
     // Called by the game each time it draws a garage tile, with the tile and its item's id (49d, patchGarageTiles, battle_tiles.ts).
     __kaspGarageTile?: (tile: Element, id: string) => void;
     // The garage main screen's Paints and Combos buttons (38, garage_buttons.ts): opens 'PAINT' or 'INVISIBLE' (our Combos tab) the

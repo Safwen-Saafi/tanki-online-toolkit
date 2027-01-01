@@ -1,22 +1,25 @@
 // MAIN-world content script: the combo manager's service (build-plan 31a), kaspComboService. It reads what the player wears,
-// saves it as a combo in localStorage["kasp_combos"], and puts a whole saved combo back on with the game's own actions, through the
-// injector's hook in the game's garage module (window.__kaspCombos, patchCombos). The garage panel (31b) and the lobby's dock tab
-// (31c) only call it.
+// saves it as a combo in localStorage, one list per account (listKey below), and puts a whole saved combo back on with the game's
+// own actions, through the injector's hook in the game's garage module (window.__kaspCombos, patchCombos; read by game_garage.ts).
+// The garage panel (31b) and the lobby's dock tab (31c) only call it.
 // How it reads: only the garage state's own lists, `items` (every item, skin and shot colour, grouped by family) and `devices` (the
 // augments, grouped by turret or hull), each walked once per save or equip; never the whole game memory. The game loads these lists
 // when the garage first opens in a session (proven live, 2026-11-30): before that ready() is false and nothing is read or saved.
 // How it equips (the other extension's proven order and rules, written our way): the cooldown first (while it runs nothing is sent);
 // turret, hull, grenade, drone and paint with the game's Equip action, the highest Mk owned of each saved family, nothing for a part
 // already on, a part not owned skipped; the skins and the shot colour; the protections its caller gives, compared as a set (a combo has
-// none of its own, build-plan 49b: with none given the worn ones stay; unwanted off first, then the missing ones); the augments, each fully checked before anything is sent (the game is asked for
-// the turret's or hull's augment list and waited for at most 2 s, right after the click); the worn paint selected again at the end,
-// so the 3D tank shows it. About 100 ms between two orders, like quick clicks. Nothing runs between equips: no clock, no watcher.
+// none of its own, build-plan 49b: with none given the worn ones stay; unwanted off first, then the missing ones); the augments, each
+// fully checked before anything is sent (the game is asked for the turret's or hull's augment list and waited for at most 2 s, right
+// after the click); the worn paint selected again at the end, so the 3D tank shows it. About 100 ms between two orders, like quick
+// clicks. Nothing runs between equips: no clock, no watcher.
 // It runs in a feature box (core/box.ts, build-plan 34f4), made at load and kept: its pauses and timers go through the box.
 // Switched off, the server messages in slices end, and an equip already running sends nothing more and reports back.
 import { startBox } from '../core/box';
 import { NO_TURRET, bestOwned, countProtections, percentAt, rankProtections, readEnemies } from './battle_protections';
-import type { BattleEnemy, TickProtection } from './battle_protections';
+import type { TickProtection } from './battle_protections';
 import { CODE_SLOTS, CODE_VERSION, GAME_ID, LINE, decode, encode } from './combo_code';
+import { PICTURE, garageHook as hook, garageState, idOf, pictureOf, readGarage, skinLook } from './game_garage';
+import type { Garage } from './game_garage';
 import { ask, collect, isObject, text } from './game_objects';
 import type { Raw } from './game_objects';
 
@@ -38,16 +41,19 @@ export type KaspCombo = { readonly id: string; readonly name: string; readonly o
     readonly [slot in KaspComboSlot]: KaspComboPart | null;
 };
 
+// why nothing could be written: the browser refused it, or the account that plays is not known (build-plan 54)
+type StoreRefusal = 'storage' | 'account';
+
 // Published by src/modules/garage/combos.ts (MAIN world): the combo manager's service, which 31b and 31c use. ready(): the garage's
-// items are in the game's memory (the garage was opened this session). read(): what is worn now, as a combo not saved yet (null
-// before the garage was opened). save() stores what is worn ('not-loaded' before that, 'empty' with nothing worn, 'storage' when the
-// browser refused the write). equip() resolves with the report; with `protections` it also puts those on, 4 at most, and takes the
-// other worn ones off.
+// items are in the game's memory (the garage was opened this session). save() stores what is worn ('not-loaded' before that,
+// 'empty' with nothing worn, 'storage' when the browser refused the write, 'account' while the account that plays is not known).
+// equip() resolves with the report; with `protections` it also puts those on, 4 at most, and takes the other worn ones off.
 export interface KaspComboService {
     readonly ready: () => boolean;
-    readonly read: () => KaspCombo | null;
-    readonly save: () => Promise<{ readonly ok: true; readonly combo: KaspCombo } | { readonly ok: false; readonly reason: 'not-loaded' | 'empty' | 'storage' }>;
+    readonly save: () => Promise<{ readonly ok: true; readonly combo: KaspCombo } | { readonly ok: false; readonly reason: 'not-loaded' | 'empty' | StoreRefusal }>;
+    // the saved combos of the account that plays; none while it is not known (accountKnown), and they are still saved then
     readonly list: () => readonly KaspCombo[];
+    readonly accountKnown: () => boolean;
     readonly equip: (id: string, protections?: readonly KaspComboPart[]) => Promise<KaspComboReport>;
     readonly rename: (id: string, name: string) => boolean;
     readonly remove: (id: string) => boolean;
@@ -80,16 +86,14 @@ export interface KaspComboService {
     readonly tileNumbers: () => ReadonlyMap<string, KaspTileNumber> | null;
 }
 
-// The battle that is loaded (build-plan 49b): its enemies, and for each turret family of the game the protection the game's own list
-// gives against it with its counts. protections (49c): the ones the enemies' turrets ask for, best first, owned or not, then the
-// player's others (Armadillo, mine and Spectrum first). slots: how many he may wear.
-export interface KaspBattleTurret {
+// The battle that is loaded (build-plan 49b): for each turret family of the game the protection the game's own list gives against it,
+// with its counts. protections (49c): the ones the enemies' turrets ask for, best first, owned or not, then the player's others
+// (Armadillo, mine and Spectrum first). slots: how many he may wear.
+interface KaspBattleTurret {
     readonly base: string;
     readonly name: string;
-    // the game's word for the protection against it ("RAILGUN_RESISTANCE") and that protection's name; null when the game's list
-    // has none for this turret
+    // the game's word for the protection against it ("RAILGUN_RESISTANCE"); null when the game's list has none for this turret
     readonly property: string | null;
-    readonly protection: string | null;
     readonly users: number;
     readonly kills: number;
     readonly shield: number;
@@ -106,8 +110,6 @@ export interface KaspBattleProtection extends TickProtection {
 }
 
 export interface KaspBattle {
-    readonly mode: string;
-    readonly enemies: readonly BattleEnemy[];
     readonly turrets: readonly KaspBattleTurret[];
     readonly protections: readonly KaspBattleProtection[];
     readonly slots: number;
@@ -125,12 +127,12 @@ export type KaspComboCodeState = 'broken' | 'newer' | 'saved' | 'new';
 // or why nothing was added
 export type KaspComboCodeAdd =
     | { readonly ok: true; readonly name: string; readonly left: number }
-    | { readonly ok: false; readonly reason: 'not-code' | 'broken' | 'newer' | 'known' | 'nothing' | 'not-loaded' | 'storage' };
+    | { readonly ok: false; readonly reason: 'not-code' | 'broken' | 'newer' | 'known' | 'nothing' | 'not-loaded' | StoreRefusal };
 
 // What an import did (load-bearing for 31d2): the counts, or why the whole file was refused (nothing added then)
 export type KaspComboImport =
     | { readonly ok: true; readonly added: number; readonly known: number; readonly broken: number }
-    | { readonly ok: false; readonly reason: 'not-ours' | 'damaged' | 'newer' | 'too-big' | 'not-loaded' | 'storage' };
+    | { readonly ok: false; readonly reason: 'not-ours' | 'damaged' | 'newer' | 'too-big' | 'not-loaded' | StoreRefusal };
 
 export interface KaspComboSnapshot {
     readonly worn: string | null;
@@ -140,14 +142,13 @@ export interface KaspComboSnapshot {
     readonly battle: KaspBattle | null;
 }
 
-// One part of a saved combo as it is now (31b): its name and picture read live from the game, whether the player still owns it
-// (an augment whose list the game has not sent yet counts as owned) and whether it is worn now. slot: a KaspComboSlot.
+// One part of a saved combo as it is now (31b): its name and picture read live from the game, and whether the player still
+// owns it (an augment whose list the game has not sent yet counts as owned). slot: a KaspComboSlot.
 export interface KaspComboView {
     readonly slot: string;
     readonly name: string;
     readonly picture: string | null;
     readonly owned: boolean;
-    readonly worn: boolean;
     // a slot the combo left on standard (no augment, the standard skin or shot colour), or locked (the turret or hull has no skins
     // or shot colours at all): the line shows the game's own picture for it
     readonly state?: 'standard' | 'locked';
@@ -173,52 +174,19 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         ['paint', 'PAINT'],
     ] as const;
     const PROTECTION = 'RESISTANCE_MODULE';
-    const PICTURE = /^https:\/\/[a-z0-9.-]*tankionline\.com\/[^\s"'()<>\\]*$/i;
 
     // the box's pause: it ends at once when the box is off, so every loop waiting on it also asks whether the box is on
     const sleep = feature.sleep;
 
-    const hook = (): KaspCombosHook | null => window.__kaspCombos ?? null;
-
     // ---- reading the game ----
-
-    function garage(): Raw | null {
-        const h = hook();
-        const state = h?.garage();
-        return h !== null && isObject(state) && state[h.names.isLoaded] === true ? state : null;
-    }
-
-    interface Garage {
-        readonly state: Raw;
-        readonly names: KaspComboNames;
-        readonly items: readonly Raw[];
-        readonly byId: ReadonlyMap<string, Raw>;
-    }
-
-    // The garage's items once: each id once, the owned copy first.
-    function readGarage(): Garage | null {
-        const h = hook();
-        const state = garage();
-        if (h === null || state === null) return null;
-        const n = h.names;
-        const items = collect(state[n.items], [n.id, n.name, n.category, n.mounted, n.owned]);
-        const byId = new Map<string, Raw>();
-        for (const item of items) {
-            const id = text(item[n.id]);
-            const had = byId.get(id);
-            if (had === undefined || (item[n.owned] === true && had[n.owned] !== true)) byId.set(id, item);
-        }
-        return { state, names: n, items: [...byId.values()], byId };
-    }
 
     function devicesOf(g: Garage): Raw[] {
         const n = g.names;
-        const state = garage() ?? g.state;
+        const state = garageState() ?? g.state;
         return collect(state[n.devices], [n.deviceId, n.deviceBase, n.installed]);
     }
 
     const categoryOf = (g: Garage, item: Raw): string => text(item[g.names.category]);
-    const idOf = (g: Garage, item: Raw): string => text(item[g.names.id]);
     function baseOf(g: Garage, item: Raw): string {
         const mod = item[g.names.modification];
         return isObject(mod) && mod[g.names.base] !== undefined && mod[g.names.base] !== null ? text(mod[g.names.base]) : idOf(g, item);
@@ -227,15 +195,6 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         const mod = item[g.names.modification];
         const mk = isObject(mod) ? mod[g.names.mk] : null;
         return typeof mk === 'number' ? mk : 0;
-    }
-    function pictureOf(resource: unknown, urlName: string): string | null {
-        try {
-            const read = isObject(resource) ? resource[urlName] : null;
-            const address = typeof read === 'function' ? text(read.call(resource)) : '';
-            return PICTURE.test(address) ? address : null;
-        } catch {
-            return null;
-        }
     }
     function partOf(g: Garage, item: Raw): KaspComboPart {
         return { id: idOf(g, item), base: baseOf(g, item), name: text(item[g.names.name]), picture: pictureOf(item[g.names.preview], g.names.url) };
@@ -270,12 +229,6 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         if (id === null || id === undefined || text(id) === idOf(g, item)) return null;
         const worn = g.byId.get(text(id));
         return worn !== undefined && worn[g.names.owned] === true ? partOf(g, worn) : null;
-    }
-
-    // A skin's look: the turret or hull wearing it (the picture the game's Skins tab shows), or null
-    function skinLook(g: Garage, skinId: string | undefined): string | null {
-        const skin = skinId === undefined ? undefined : g.byId.get(skinId);
-        return skin === undefined ? null : pictureOf(skin[g.names.skinPreview], g.names.url);
     }
 
     // A game list of ids, from its own text ("[a, b]"; Kotlin's lists spell themselves out), or null when unreadable
@@ -364,20 +317,39 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             if (part === undefined) return null;
             parts[slot] = part;
         }
-        // saved before the standard fix (2026-12-01): a skin or shot colour that is the turret or hull itself was standard
-        const own = (slot: KaspComboSlot, owner: KaspComboSlot): void => {
-            if (parts[slot] !== null && parts[slot]?.id === parts[owner]?.id) parts[slot] = null;
-        };
-        own('turretShot', 'turret');
-        own('turretSkin', 'turret');
-        own('hullSkin', 'hull');
         return { ...(parts as Record<KaspComboSlot, KaspComboPart | null>), id: v['id'], name: v['name'], order: v['order'] };
+    }
+
+    // The number of the account that plays, null while the game has not said it (or a game update hid it)
+    function accountNumber(): string | null {
+        const account = window.__kaspPage?.account() ?? '';
+        return /^\d{1,20}$/.test(account) ? account : null;
+    }
+
+    // The name the list of the account that plays is saved under (build-plan 54), null while the account is not known. The one list all
+    // accounts shared before moves whole to the first account that comes by with no list of its own: written there first, taken away
+    // after. With no room in the storage for the copy it stays and is used where it is, and the next call tries again.
+    function listKey(): string | null {
+        const account = accountNumber();
+        if (account === null) return null;
+        const own = `${STORE_KEY}_${account}`;
+        if (localStorage.getItem(own) !== null) return own;
+        const shared = localStorage.getItem(STORE_KEY);
+        if (shared === null) return own;
+        try {
+            localStorage.setItem(own, shared);
+        } catch {
+            return STORE_KEY;
+        }
+        if (localStorage.getItem(own) === shared) localStorage.removeItem(STORE_KEY);
+        return own;
     }
 
     function load(): KaspCombo[] {
         let raw: unknown = null;
         try {
-            raw = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null');
+            const key = listKey();
+            raw = key === null ? null : JSON.parse(localStorage.getItem(key) ?? 'null');
         } catch {
             return [];
         }
@@ -390,15 +362,19 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         return combos.sort((a, b) => a.order - b.order);
     }
 
-    // Written in order, numbered again from 0; false when the browser refused it.
+    // Written in order, numbered again from 0; false when the browser refused it, or while the account is not known.
     function store(combos: readonly KaspCombo[]): boolean {
         try {
-            localStorage.setItem(STORE_KEY, JSON.stringify({ v: 1, combos: combos.map((c, order) => ({ ...c, order })) }));
+            const key = listKey();
+            if (key === null) return false;
+            localStorage.setItem(key, JSON.stringify({ v: 1, combos: combos.map((c, order) => ({ ...c, order })) }));
             return true;
         } catch {
             return false;
         }
     }
+
+    const refusal = (): StoreRefusal => (accountNumber() === null ? 'account' : 'storage');
 
     // ---- the same loadout ----
 
@@ -440,19 +416,18 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         return { g, devices, now: wornCombo(g, devices) };
     }
 
-    // A saved combo's parts as they are now: each one's name and picture read live from the game (in its language), whether it is
-    // owned and whether it is worn.
+    // A saved combo's parts as they are now: each one's name and picture read live from the game (in its language), and whether it
+    // is owned.
     function describeWith(r: Reading, combo: KaspCombo): KaspComboView[] {
-        const { g, now } = r;
+        const { g } = r;
         const n = g.names;
         const views: KaspComboView[] = [];
-        const view = (slot: string, part: KaspComboPart, item: Raw | null, owned: boolean, worn: boolean, picture?: string | null): void => {
+        const view = (slot: string, part: KaspComboPart, item: Raw | null, owned: boolean, picture?: string | null): void => {
             views.push({
                 slot,
                 name: (item === null ? '' : text(item[n.name])) || part.name,
                 picture: picture ?? (item === null ? null : pictureOf(item[n.preview], n.url)) ?? part.picture,
                 owned,
-                worn,
             });
         };
         const icons = hook()?.icons;
@@ -464,12 +439,12 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             if ((slot === 'turret' || slot === 'hull') && item !== null) owners[slot] = item;
             // the turret and hull in the combo's skin
             const skin = slot === 'turret' ? combo.turretSkin : slot === 'hull' ? combo.hullSkin : null;
-            view(slot, part, item, owned, sameFamily(part, now[slot]), skinLook(g, skin?.id) ?? undefined);
+            view(slot, part, item, owned, skinLook(g, skin?.id) ?? undefined);
         }
         // a slot the combo left empty on a turret or hull: standard, or locked when it has none at all (the game's own tests: more
         // than one skin, any shot colour; every turret and hull takes augments)
         const empty = (slot: string, state: 'standard' | 'locked', picture: string | null | undefined): void => {
-            views.push({ slot, name: '', picture: picture ?? null, owned: true, worn: false, state });
+            views.push({ slot, name: '', picture: picture ?? null, owned: true, state });
         };
         for (const owner of ['turret', 'hull'] as const) {
             const item = owners[owner];
@@ -490,14 +465,14 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             // the augment list of a turret or hull comes only when asked; until then its saved name, counted as owned
             const device = r.devices.find((d) => text(d[n.deviceId]) === part.id);
             const owned = device === undefined || device[n.deviceOwned] === true;
-            view(slot, part, null, owned, sameId(part, now[slot]), device === undefined ? part.picture : pictureOf(device[n.devicePicture], n.url));
+            view(slot, part, null, owned, device === undefined ? part.picture : pictureOf(device[n.devicePicture], n.url));
             if (device !== undefined) views[views.length - 1] = { ...views[views.length - 1], name: text(device[n.deviceName]) || part.name };
         }
         for (const slot of ['turretSkin', 'hullSkin', 'turretShot'] as const) {
             const part = combo[slot];
             if (part === null) continue;
             const item = g.byId.get(part.id) ?? null;
-            view(slot, part, item, item !== null && item[n.owned] === true, sameId(part, now[slot]));
+            view(slot, part, item, item !== null && item[n.owned] === true);
         }
         return views;
     }
@@ -539,7 +514,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
     // ---- the service ----
 
     function ready(): boolean {
-        return garage() !== null;
+        return garageState() !== null;
     }
 
     // ---- the garage's data from the lobby (spike, 2026-12-02) ----
@@ -593,9 +568,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
     function freeName(combos: readonly KaspCombo[], worn: KaspCombo): string {
         const standard = (window.__kaspPage?.language() ?? 'EN') === 'RU' ? 'Стандарт' : 'Standard';
         const base = (worn.turret === null ? 'Combo' : `${worn.turret.name} ${worn.turretAugment?.name ?? standard}`).trim().slice(0, MAX_NAME - 3);
-        const taken = new Set(combos.map((c) => c.name));
-        if (!taken.has(base)) return base;
-        for (let i = 2; ; i++) if (!taken.has(`${base} ${i}`)) return `${base} ${i}`;
+        return untaken(base, new Set(combos.map((c) => c.name)));
     }
 
     // Saves what is worn. The worn turret's and hull's augment lists are asked for first (the game sends them only when asked), so
@@ -614,7 +587,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         const same = combos.find((c) => sameLoadout(c, worn));
         const rest = combos.filter((c) => c !== same);
         const combo: KaspCombo = { ...worn, id: newId(), name: same?.name ?? freeName(combos, worn), order: 0 };
-        return store([combo, ...rest]) ? { ok: true, combo } : { ok: false, reason: 'storage' };
+        return store([combo, ...rest]) ? { ok: true, combo } : { ok: false, reason: refusal() };
     }
 
     function rename(id: string, name: string): boolean {
@@ -640,7 +613,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
 
     function cooldownMs(): number {
         const h = hook();
-        const state = garage();
+        const state = garageState();
         if (h === null || state === null) return 0;
         const end = Number(text(state[h.names.delay]));
         return Number.isFinite(end) ? Math.max(0, end - Date.now()) : 0;
@@ -654,16 +627,15 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         const combo = load().find((c) => c.id === id);
         const h = hook();
         const g = readGarage();
-        if (h === null || g === null) return { ok: false, garage: 'not-loaded', cooldownMs: 0, parts: [] };
-        if (combo === undefined) return { ok: false, garage: 'loaded', cooldownMs: 0, reason: 'missing', parts: [] };
-        if (busy) return { ok: false, garage: 'loaded', cooldownMs: 0, reason: 'busy', parts: [] };
+        if (h === null || g === null) return { ok: false, garage: 'not-loaded', parts: [] };
+        if (combo === undefined) return { ok: false, garage: 'loaded', reason: 'missing', parts: [] };
+        if (busy) return { ok: false, garage: 'loaded', reason: 'busy', parts: [] };
         // no equip while the game searches for a battle (owner 2026-12-03: too heavy on the game); both combo windows are locked then
         // (combos_screen.css, lobby_combos.css), this stops a key press too. The search mark is page_marks.ts's.
         if (document.documentElement.hasAttribute('data-kasp-at-search')) {
-            return { ok: false, garage: 'loaded', cooldownMs: 0, reason: 'searching', parts: [] };
+            return { ok: false, garage: 'loaded', reason: 'searching', parts: [] };
         }
-        const wait = cooldownMs();
-        if (wait > 0) return { ok: false, garage: 'loaded', cooldownMs: wait, reason: 'cooldown', parts: [] };
+        if (cooldownMs() > 0) return { ok: false, garage: 'loaded', reason: 'cooldown', parts: [] };
         busy = true;
         try {
             return await equipAll(h, g, combo, protections);
@@ -683,17 +655,13 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             sent = true;
             return send();
         };
-        const report = (slot: string, name: string, status: KaspComboReportPart['status'], reason?: string): void => {
-            parts.push(reason === undefined ? { slot, name, status } : { slot, name, status, reason });
+        const report = (slot: string, name: string, status: KaspComboReportPart['status']): void => {
+            parts.push({ slot, name, status });
         };
         // the highest Mk owned of a saved family, in its category
         const owned = (part: KaspComboPart, category: string): Raw | null => {
-            let best: Raw | null = null;
-            for (const item of g.items) {
-                if (item[n.owned] !== true || categoryOf(g, item) !== category || baseOf(g, item) !== part.base) continue;
-                if (best === null || mkOf(g, item) > mkOf(g, best)) best = item;
-            }
-            return best;
+            const family = familyItem(g, part, category);
+            return family.owned ? family.item : null;
         };
         const nameOf = (item: Raw | null, part: KaspComboPart): string => (item === null ? part.name : text(item[n.name]) || part.name);
 
@@ -714,7 +682,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             }
             const ok = await order(() => h.mount(item));
             if (ok) h.select(item[n.id]);
-            report(slot, nameOf(item, part), ok ? 'applied' : 'failed', ok ? undefined : 'the game refused it');
+            report(slot, nameOf(item, part), ok ? 'applied' : 'failed');
         }
 
         // A turret or hull keeps its own augment, skin and shot colour: when the equip put on another turret or hull, the ones it
@@ -722,32 +690,24 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         const newOwners = new Set(parts.filter((p) => (p.slot === 'turret' || p.slot === 'hull') && p.status === 'applied').map((p) => p.slot));
         const stayed = (slot: string, name: string): void => {
             const owner = slot.startsWith('turret') ? 'turret' : slot.startsWith('hull') ? 'hull' : null;
-            if (owner !== null && newOwners.has(owner)) report(slot, name, 'applied', `came with the new ${owner}`);
-            else report(slot, name, 'unchanged');
+            report(slot, name, owner !== null && newOwners.has(owner) ? 'applied' : 'unchanged');
         };
 
         // the skins and the shot colour, on the turret and hull now chosen
         // (an empty slot is standard: the game's own standard put back, unless the turret or hull has none, the lock)
-        // What each turret and hull wears after it (its skin's id, null for standard), for the garage skins module below.
-        const skinsWorn: Array<{ readonly owner: Raw; readonly skinId: string | null }> = [];
         const wear = async (slot: KaspComboSlot, owner: Raw | undefined, field: string, put: (s: Raw, i: Raw) => boolean, standard: (o: Raw) => Raw | null): Promise<void> => {
             const part = combo[slot];
             if (owner === undefined) return;
-            const worn = (skinId: string | null): void => {
-                if (slot === 'turretSkin' || slot === 'hullSkin') skinsWorn.push({ owner, skinId });
-            };
             if (part === null) {
                 const std = standard(owner);
                 if (std === null) return;
                 if (text(owner[field]) === idOf(g, std)) {
                     stayed(slot, '');
-                    worn(null);
                     return;
                 }
                 const ok = await order(() => put(std, owner));
                 if (ok) h.select(owner[n.id]);
-                if (ok) worn(null);
-                report(slot, '', ok ? 'applied' : 'failed', ok ? undefined : 'the game refused it');
+                report(slot, '', ok ? 'applied' : 'failed');
                 return;
             }
             const skin = g.byId.get(part.id);
@@ -757,26 +717,15 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             }
             if (text(owner[field]) === part.id) {
                 stayed(slot, nameOf(skin, part));
-                worn(part.id);
                 return;
             }
             const ok = await order(() => put(skin, owner));
             if (ok) h.select(owner[n.id]);
-            if (ok) worn(part.id);
-            report(slot, nameOf(skin, part), ok ? 'applied' : 'failed', ok ? undefined : 'the game refused it');
+            report(slot, nameOf(skin, part), ok ? 'applied' : 'failed');
         };
         await wear('turretSkin', chosen.turret, n.mountedSkin, h.skin, (o) => standardSkin(g, o));
         await wear('hullSkin', chosen.hull, n.mountedSkin, h.skin, (o) => standardSkin(g, o));
         await wear('turretShot', chosen.turret, n.mountedShotSkin, h.shot, (o) => standardShot(g, o));
-        // The garage skins module (garage_skins.ts, the other world) learns a skin only from the game's Skins tab, so a skin put on
-        // here would leave the garage's tiles showing the old one (owner 2026-12-03). It is told each turret's and hull's skin now:
-        // the picture the Skins tab shows for it (the one that module saves), or none for standard. A skin whose picture cannot be
-        // read is left as the module last saw it.
-        for (const { owner, skinId } of skinsWorn) {
-            const art = skinId === null ? null : skinLook(g, skinId);
-            if (skinId !== null && art === null) continue;
-            window.postMessage({ type: 'kasp:combo-skin', item: text(owner[n.name]), art }, window.location.origin);
-        }
 
         // Protections: unwanted ones off first, then each missing one in the first free slot.
         async function protections(chosen: readonly KaspComboPart[]): Promise<void> {
@@ -798,7 +747,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
                 if (item === null) free.add(slot);
                 else if (!wantBases.has(baseOf(g, item))) {
                     const ok = await order(() => h.unprotect(item));
-                    report('protection', text(item[n.name]), ok ? 'applied' : 'failed', ok ? 'taken off' : 'the game refused it');
+                    report('protection', text(item[n.name]), ok ? 'applied' : 'failed');
                     if (ok) free.add(slot);
                 }
             }
@@ -810,12 +759,12 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             for (const w of missing) {
                 const slot = [...free].sort()[0];
                 if (slot === undefined) {
-                    report('protection', nameOf(w.item, w.part), 'failed', 'no free slot');
+                    report('protection', nameOf(w.item, w.part), 'failed');
                     continue;
                 }
                 free.delete(slot);
                 const ok = await order(() => h.protect(w.item, slot));
-                report('protection', nameOf(w.item, w.part), ok ? 'applied' : 'failed', ok ? undefined : 'the game refused it');
+                report('protection', nameOf(w.item, w.part), ok ? 'applied' : 'failed');
             }
         }
 
@@ -837,18 +786,18 @@ export const kaspComboService: KaspComboService | undefined = (function () {
                 const list = devicesOf(g).filter((d) => text(d[n.deviceBase]) === base);
                 const now = list.find((d) => d[n.installed] === true);
                 if (part === null) {
-                    if (list.length === 0) report(slot, '', 'failed', 'the augment list did not come');
+                    if (list.length === 0) report(slot, '', 'failed');
                     else if (now === undefined) stayed(slot, '');
                     else {
                         const ok = await order(() => h.removeDevice(now, owner));
                         if (ok) h.select(owner[n.id]);
-                        report(slot, '', ok ? 'applied' : 'failed', ok ? undefined : 'the game refused it');
+                        report(slot, '', ok ? 'applied' : 'failed');
                     }
                     continue;
                 }
                 const want = list.find((d) => text(d[n.deviceId]) === part.id);
                 if (list.length === 0) {
-                    report(slot, part.name, 'failed', 'the augment list did not come');
+                    report(slot, part.name, 'failed');
                 } else if (want === undefined || want[n.deviceOwned] !== true) {
                     report(slot, part.name, 'not-owned');
                 } else if (now !== undefined && text(now[n.deviceId]) === part.id) {
@@ -857,7 +806,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
                     const off = now === undefined || (await order(() => h.removeDevice(now, owner)));
                     const ok = off && (await order(() => h.insertDevice(want, owner)));
                     if (ok) h.select(owner[n.id]);
-                    report(slot, text(want[n.deviceName]) || part.name, ok ? 'applied' : 'failed', ok ? undefined : 'the game refused it');
+                    report(slot, text(want[n.deviceName]) || part.name, ok ? 'applied' : 'failed');
                 }
             }
         }
@@ -865,7 +814,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         // the worn paint shown again on the 3D tank
         const paint = chosen.paint ?? g.items.find((item) => item[n.mounted] === true && categoryOf(g, item) === 'PAINT');
         if (paint !== undefined) h.select(paint[n.id]);
-        return { ok: parts.every((p) => p.status !== 'failed'), garage: 'loaded', cooldownMs: 0, parts };
+        return { ok: parts.every((p) => p.status !== 'failed'), garage: 'loaded', parts };
     }
 
     // ---- the file (31d1) ----
@@ -989,7 +938,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             taken.add(name);
             added.push({ ...combo, name });
         }
-        if (added.length > 0 && !store([...added, ...had])) return { ok: false, reason: 'storage' };
+        if (added.length > 0 && !store([...added, ...had])) return { ok: false, reason: refusal() };
         return { ok: true, added: added.length, known, broken };
     }
 
@@ -1122,7 +1071,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         // named after its turret and hull in this game's language ("Scorpion + Hopper")
         const named = [combo.turret?.name ?? '', combo.hull?.name ?? ''].map((s) => s.trim()).filter((s) => s !== '').join(' + ') || 'Combo';
         const name = untaken(named.slice(0, MAX_NAME - 3).trim(), new Set(had.map((c) => c.name)));
-        return store([{ ...combo, name }, ...had]) ? { ok: true, name, left } : { ok: false, reason: 'storage' };
+        return store([{ ...combo, name }, ...had]) ? { ok: true, name, left } : { ok: false, reason: refusal() };
     }
 
     // ---- the battle (49b) ----
@@ -1200,10 +1149,10 @@ export const kaspComboService: KaspComboService | undefined = (function () {
             if (property !== null) stops.set(base, property);
         }
         const counts = countProtections(read.enemies, stops);
-        const views = [...turrets].map(([base, { name, module }]) => {
+        const views = [...turrets].map(([base, { name }]): KaspBattleTurret => {
             const property = stops.get(base) ?? null;
             const count = property === null ? undefined : counts.get(property);
-            return { base, name, property, protection: module === null ? null : text(module[g.names.name]), users: count?.users ?? 0, kills: count?.kills ?? 0, shield: count?.shield ?? 0 };
+            return { base, name, property, users: count?.users ?? 0, kills: count?.kills ?? 0, shield: count?.shield ?? 0 };
         });
         // each protection once, by what it is about: the player's strongest, or one he does not own
         const mine = new Map<string, KaspBattleProtection>();
@@ -1231,7 +1180,7 @@ export const kaspComboService: KaspComboService | undefined = (function () {
         const others = [...mine.values()]
             .filter((p) => p.owned && p.users === 0)
             .sort((x, y) => place(x) - place(y) || (x.turret ?? x.part.name).localeCompare(y.turret ?? y.part.name));
-        return { mode: read.mode, enemies: read.enemies, turrets: views, protections: [...needed, ...others], slots: slotsOf(g) };
+        return { turrets: views, protections: [...needed, ...others], slots: slotsOf(g) };
     }
 
     // switched off: the game's server messages run whole again
@@ -1242,6 +1191,6 @@ export const kaspComboService: KaspComboService | undefined = (function () {
     // the hook comes with the game's code, later; the service is there from the start while the switch is on (applies at the next start)
     if (!(window.__kaspPage?.isOn('kasp_combomanager') ?? true)) return;
     return {
-        ready, read, save, list: load, equip, rename, remove, reorder, cooldownMs, worn, snapshot, loadGarage, exportFile, chooseFile, importFile, shareLine, findCode, addCode, codeStates, tileNumbers,
+        ready, save, list: load, accountKnown: () => accountNumber() !== null, equip, rename, remove, reorder, cooldownMs, worn, snapshot, loadGarage, exportFile, chooseFile, importFile, shareLine, findCode, addCode, codeStates, tileNumbers,
     };
 })();

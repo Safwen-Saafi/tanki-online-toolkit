@@ -429,7 +429,7 @@ test('the equip of a show goes out once although the lobby is no longer drawn', 
     let sent = 0;
     const equipped = page.lobby.equipShow(async () => {
         sent++;
-        return { ok: true, garage: 'loaded', cooldownMs: 0, parts: [] };
+        return { ok: true, garage: 'loaded', parts: [] };
     });
     page.picture();
     assert.equal(sent, 0, 'the show did not start: the equip went out at once');

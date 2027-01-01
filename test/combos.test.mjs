@@ -22,12 +22,16 @@ let state;
 let service;
 let codes;
 const failures = []; // what the feature box printed as errors
-const saved = () => JSON.parse(globalThis.localStorage.getItem('kasp_combos')).combos;
+const ACCOUNT = '100200300'; // a made-up account number
+let account;
+let full = false; // the browser's storage has no room left
+const store = new Map();
+const saved = (key = `kasp_combos_${ACCOUNT}`) => JSON.parse(store.get(key)).combos;
 const combo = (over = {}) => ({
     id: 'one', name: 'Old one', order: 0, turret: part('10', 'Railgun'), hull: part('20', 'Hornet'), grenade: null, drone: null, paint: null,
     turretAugment: null, hullAugment: null, turretSkin: null, hullSkin: null, turretShot: null, ...over,
 });
-const save = (...combos) => globalThis.localStorage.setItem('kasp_combos', JSON.stringify({ v: 1, combos }));
+const save = (...combos) => store.set(`kasp_combos_${ACCOUNT}`, JSON.stringify({ v: 1, combos }));
 const OLD_PROTECTIONS = [part('30', 'Falcon'), null, part('31', 'Dolphin'), null];
 
 const bundled = async (file) => {
@@ -36,8 +40,11 @@ const bundled = async (file) => {
 };
 
 before(async () => {
-    const store = new Map();
-    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+    const write = (k, v) => {
+        if (full) throw new Error('QuotaExceededError');
+        store.set(k, String(v));
+    };
+    globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: write, removeItem: (k) => store.delete(k) };
     globalThis.document = { documentElement: { hasAttribute: () => false } };
     const act = (what) => (it, at) => {
         sent.push(at === undefined ? `${what} ${it.id ?? it}` : `${what} ${it.id ?? it} in ${typeof at === 'number' ? at : 'item'}`);
@@ -47,7 +54,7 @@ before(async () => {
     globalThis.window = globalThis;
     globalThis.location = { origin: 'https://tankionline.com' };
     globalThis.postMessage = () => {};
-    globalThis.__kaspPage = { isOn: () => true, language: () => 'EN' };
+    globalThis.__kaspPage = { isOn: () => true, language: () => 'EN', account: () => account };
     globalThis.__kaspCombos = {
         names: NAMES, icons: {}, protectionIcons: { RAILGUN_RESISTANCE: 'https://s.eu.tankionline.com/static/images/railgun_resistance.1.svg' }, battle: null, state: () => state, garage: () => garage,
         mount: act('mount'), protect: act('protect'), unprotect: act('unprotect'), select: quiet, loadDevices: quiet,
@@ -62,6 +69,9 @@ before(async () => {
 });
 
 beforeEach(() => {
+    store.clear();
+    account = ACCOUNT;
+    full = false;
     sent = [];
     state = null;
     globalThis.__kaspCombos.battle = null;
@@ -141,12 +151,15 @@ test('an old chat code with protections adds its combo, and they do not count as
     assert.deepEqual(await service.addCode(line), { ok: false, reason: 'known' });
 });
 
+const fileOf = (...combos) => {
+    const check = crypto.createHash('sha256').update(JSON.stringify(combos)).digest('hex');
+    return new Blob([JSON.stringify({ app: 'tanki-online-toolkit-combos', v: 1, exported: '', combos, check })]);
+};
+
 test('an old file with protections adds its combo', async () => {
     const { id, order, ...inFile } = combo({ protections: OLD_PROTECTIONS });
     const combos = [inFile, { ...inFile, name: 'No prots', hull: null, protections: null }];
-    const check = crypto.createHash('sha256').update(JSON.stringify(combos)).digest('hex');
-    const file = new Blob([JSON.stringify({ app: 'tanki-online-toolkit-combos', v: 1, exported: '', combos, check })]);
-    assert.deepEqual(await service.importFile(file), { ok: true, added: 2, known: 0, broken: 0 });
+    assert.deepEqual(await service.importFile(fileOf(...combos)), { ok: true, added: 2, known: 0, broken: 0 });
     assert.deepEqual(saved().map((c) => [c.name, 'protections' in c]), [['Old one', false], ['No prots', false]]);
 });
 
@@ -246,4 +259,64 @@ test('an error in the game\'s own garage request counts as not loaded, and the n
     assert.equal(await service.loadGarage(), false);
     assert.equal(failures.length, 1);
     hook.load = load;
+});
+// ---- one list per account (build-plan 54) ----
+
+const names = () => service.list().map((c) => c.name);
+const shared = (...combos) => store.set('kasp_combos', JSON.stringify({ v: 1, combos }));
+
+test('each account has its own combos, and comes back to them', async () => {
+    save(combo({ name: 'First' }));
+    account = '7';
+    assert.deepEqual(names(), []);
+    assert.equal((await service.save()).ok, true);
+    assert.equal(names().length, 1);
+    assert.ok(!names().includes('First'));
+    account = ACCOUNT;
+    assert.deepEqual(names(), ['First']);
+});
+
+test('the list all accounts shared goes whole to the first account that comes, once', () => {
+    store.clear();
+    shared(combo({ name: 'Old one' }), { id: 'broken' });
+    const before = store.get('kasp_combos');
+    assert.deepEqual(names(), ['Old one']);
+    assert.equal(store.get(`kasp_combos_${ACCOUNT}`), before, 'moved as it was saved, with what our check would drop');
+    assert.equal(store.has('kasp_combos'), false);
+    account = '7';
+    assert.deepEqual(names(), []);
+});
+
+test('an account with a list of its own, even an empty one, never takes the shared one', () => {
+    save();
+    shared(combo({ name: 'Old one' }));
+    assert.deepEqual(names(), []);
+    assert.equal(saved('kasp_combos')[0].name, 'Old one');
+});
+
+test('with no room for the copy the shared list stays, is still shown, and moves later', () => {
+    store.clear();
+    shared(combo({ name: 'Old one' }));
+    full = true;
+    assert.deepEqual(names(), ['Old one']);
+    assert.equal(service.rename('one', 'New name'), false);
+    assert.deepEqual([...store.keys()], ['kasp_combos']);
+    full = false;
+    assert.deepEqual(names(), ['Old one']);
+    assert.deepEqual([...store.keys()], [`kasp_combos_${ACCOUNT}`]);
+});
+
+test('with no account known the list is empty, nothing is saved, the reason says so and the shared list waits', async () => {
+    store.clear();
+    shared(combo({ name: 'Old one' }));
+    const line = `TOTK1 Railgun + Hornet: ${await codes.encode(['10', '20', ...Array(12).fill('')])}`;
+    for (account of ['', 'null', '../x']) {
+        assert.deepEqual(names(), []);
+        assert.equal(service.accountKnown(), false);
+        assert.deepEqual(await service.save(), { ok: false, reason: 'account' });
+        assert.deepEqual(await service.addCode(line), { ok: false, reason: 'account' });
+        assert.deepEqual(await service.importFile(fileOf(combo())), { ok: false, reason: 'account' });
+    }
+    assert.deepEqual([...store.keys()], ['kasp_combos']);
+    assert.equal(saved('kasp_combos').length, 1);
 });

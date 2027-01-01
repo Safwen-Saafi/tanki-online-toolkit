@@ -479,6 +479,7 @@ export const kaspDock: KaspDock | undefined = (function () {
             nothing: 'Nothing of it is in your game',
             'not-loaded': 'Combos did not load, try again',
             storage: 'The browser refused to save',
+            account: "Your account can't be read",
         },
         RU: {
             add: 'Добавить комбо',
@@ -492,6 +493,7 @@ export const kaspDock: KaspDock | undefined = (function () {
             nothing: 'Ничего из этого нет в твоей игре',
             'not-loaded': 'Комбо не загрузились, попробуй ещё раз',
             storage: 'Браузер не дал сохранить',
+            account: 'Не получилось узнать твой аккаунт',
         },
     };
     const comboSay = (key: string): string => COMBO_WORDS[(window.__kaspPage?.language() ?? 'EN') === 'RU' ? 'RU' : 'EN'][key] ?? key;
@@ -555,8 +557,8 @@ export const kaspDock: KaspDock | undefined = (function () {
         b.classList.toggle('kasp-chat-bad', !r.ok && r.reason !== 'known');
         b.classList.toggle('kasp-chat-known', !r.ok && r.reason === 'known');
         b.textContent = r.ok ? (r.left > 0 ? comboSay('addedLeft').replace('{n}', String(r.left)) : comboSay('added')) : comboSay(r.reason);
-        // a garage that did not load, or a refused write, can be tried again; every other answer stays
-        b.disabled = r.ok || (r.reason !== 'not-loaded' && r.reason !== 'storage');
+        // a garage that did not load, or a list that could not be written, can be tried again; every other answer stays
+        b.disabled = r.ok || !['not-loaded', 'storage', 'account'].includes(r.reason);
     }
 
     function watchChat(list: HTMLElement): void {
