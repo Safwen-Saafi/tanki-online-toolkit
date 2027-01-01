@@ -1,4 +1,4 @@
-// The eleven lobby looks' presets (build-plan 26f on), moved out of lobby.ts (audit 2026-11-26, F-85): their types and each look's
+// Every lobby look's preset (build-plan 26f on), moved out of lobby.ts (audit 2026-11-26, F-85): their types and each look's
 // numbers, the owner's final probe presets (blueprint/context/lobby-look-procedure.md says how a look is ported). MAIN world, runs
 // before lobby.js, which imports the table (kaspLobbyPresets). The types are exported, so lobby.ts uses them too; the numbers stay
 // inside this file's own scope.
@@ -377,7 +377,19 @@ export interface LobbyLook {
     readonly square?: SquareLook | null;
 }
 // The New Year 2027 square's groups (46a step 2); null = that group off.
+// The tank's shadow on the square, the one thing of its light that is ours (the light itself is the game's own, straight from above): size =
+// its map (finer edges), strength, reach = how far it is drawn and blur = its softness (both times the game's own), gap = at the tank,
+// bias = against stripes.
+export interface SquareShadow {
+    readonly size: number;
+    readonly reach: number;
+    readonly strength: number;
+    readonly blur: number;
+    readonly gap: number;
+    readonly bias: number;
+}
 export interface SquareLook {
+    readonly shadow: SquareShadow;
     // The falling snow's place and shape on the square (2b); how many flakes, their speed, size, sway, brightness, wind and reach
     // are the look's snow group.
     readonly snow: SquareSnow;
@@ -407,7 +419,7 @@ export interface SquareLook {
 // much of it covers the night sky (1 = all), skyBright = its brightness. Drifting clouds over it, above the city: clouds = how much,
 // cover = how much of the sky they fill, cloudSize, cloudSpeed (units of the pattern a second, - to the left), cloudColor and
 // cloudShade (their lit and shaded sides), cloudLow and cloudHigh = between which heights over the horizon (degrees) they show. The day
-// light on everything that is not the sky: bright = brightness, contrast, sat = colour fullness, tint = a colour it is multiplied by,
+// light on everything but the sky, the tank and the drone: bright = brightness, contrast, sat = colour fullness, tint = a colour it is multiplied by,
 // lift = the darkest parts raised.
 export interface SquareDay {
     readonly sky: number;
@@ -704,7 +716,7 @@ export const SQUARE_SNOW: SquareSnow = {
     flicker: 0.6,
     color: [0.53, 0.55, 0.6],
 };
-export const SQUARE_GROUND: SquareGround = {
+const SQUARE_GROUND: SquareGround = {
     sparkle: 5,
     size: 0.65,
     level: 0.31,
@@ -738,43 +750,43 @@ export const SQUARE_GROUND: SquareGround = {
 };
 export const SQUARE_BLUE: { readonly glow: number } = { glow: 1.53 };
 // The festive lights' starting numbers (2f): the owner's report of 2026-12-18 16:06.
-export const SQUARE_GARLAND: SquareTwinkle = {
+const SQUARE_GARLAND: SquareTwinkle = {
     glow: 1.25, size: 1.9, minPx: 9, core: 0.25, halo: 0.45, haloSoft: 1.5, speed: 6.2, spread: 2, sharp: 40, steady: 0.65, own: 1, sat: 0.5,
     color: [1, 0.85, 0.6], margin: 290,
 };
-export const SQUARE_BAUBLES: SquareTwinkle = {
+const SQUARE_BAUBLES: SquareTwinkle = {
     glow: 2.2, size: 4.1, minPx: 2.5, core: 0.15, halo: 0.45, haloSoft: 3, speed: 0.8, spread: 2, sharp: 8, steady: 0, own: 1, sat: 0.6,
     color: [1, 1, 1], margin: 200,
 };
-export const SQUARE_STAR: SquareTwinkle = {
+const SQUARE_STAR: SquareTwinkle = {
     glow: 1.25, size: 2.5, minPx: 4, core: 0.2, halo: 0.5, haloSoft: 1.5, speed: 0.6, spread: 0, sharp: 1, steady: 0.6, own: 0.6, sat: 0.3,
     color: [1, 0.85, 0.5], margin: 300,
 };
 // The lit windows' starting numbers (2g): the owner's report of 2026-12-18 16:42 (the light out of the windows at 0).
-export const SQUARE_WINDOWS: SquareWindows = {
+const SQUARE_WINDOWS: SquareWindows = {
     dark: 3, every: 6, fade: 0.6, dim: 0.7, offColor: [0.48, 0.48, 0.48], maskFrom: 0.44, maskSoft: 0.26, warmth: 0.5, edge: 25,
     spill: 0, color: [1, 0.72, 0.42], ahead: 120, down: 200, reach: 330, spread: 0.8, soft: 60, face: 0.57, glow: 0.2, glowSize: 40,
     glass: 0, glassTop: [0.62, 0.69, 0.77], glassLow: [0.34, 0.39, 0.46], sheen: 0.15, sheenWidth: 0.2, sheenAt: 0.3, inside: 0.2,
 };
 // The night sky's starting numbers (2h): the owner's report of 2026-12-18 16:54 (its camera left out: he moved it only to look).
 export const SQUARE_SKY: { readonly skyAt: number } = { skyAt: 20000 };
-export const SQUARE_STARS: SquareStars = {
+const SQUARE_STARS: SquareStars = {
     stars: 1.65, cells: 690, share: 0.015, sharp: 79, halo: 0.31, twinkle: 0.5, speed: 2, darkBelow: 1, darkSoft: 0.1, low: 4,
     color: [0.9, 0.95, 1], painted: 5, paintedFrom: 0.6, paintedRing: 3.5, paintedSpeed: 2.35,
 };
-export const SQUARE_MOON: SquareMoon = { glow: 0.8, size: 1.65, halo: 0.25, haloSize: 6, over: 0, color: [0.75, 0.85, 1] };
-export const SQUARE_SHOOT: SquareShoot = {
+const SQUARE_MOON: SquareMoon = { glow: 0.8, size: 1.65, halo: 0.25, haloSize: 6, over: 0, color: [0.75, 0.85, 1] };
+const SQUARE_SHOOT: SquareShoot = {
     every: 3, bright: 1.5, length: 0.35, speed: 1, width: 1, low: 8, high: 25, span: 25, drop: 6, color: [0.85, 0.92, 1],
 };
 // The day's starting numbers (2i): a soft, calm winter day with as little light as a day can have (owner, 2026-12-18: "the most
 // important thing the least amount of light possible"): the picture only a little brighter than the night's, softer, a little paler
 // and a touch cool, the day sky a little dimmed and half covered by slow grey-white clouds. Checked offline on the model's own
 // pictures from the lobby camera; the live picture may differ (the owner saw it live and kept it: "ok i like it").
-export const SQUARE_DAY: SquareDay = {
+const SQUARE_DAY: SquareDay = {
     sky: 1, skyBright: 0.9, clouds: 0.6, cover: 0.5, cloudSize: 1.2, cloudSpeed: 0.015, cloudColor: [0.92, 0.94, 0.97],
     cloudShade: [0.66, 0.7, 0.78], cloudLow: 6, cloudHigh: 60, bright: 1.15, contrast: 0.9, sat: 0.8, tint: [0.97, 0.99, 1.02], lift: 0.03,
 };
-export const SQUARE_LAMPS: SquareLamps = {
+const SQUARE_LAMPS: SquareLamps = {
     lamp1: { on: false, shorten: 250, sink: 0 },
     lamp2: { on: false, shorten: 250, sink: 0 },
     lamp3: { on: true, shorten: 134, sink: 0 },
@@ -809,7 +821,7 @@ export const SQUARE_LAMPS: SquareLamps = {
     globeSoft: 0.1,
     globeEdge: 25,
 };
-export const SQUARE_FOG: SquareFog = {
+const SQUARE_FOG: SquareFog = {
     amount: 4.6,
     from: 1900,
     height: 90,
@@ -836,6 +848,8 @@ export const SQUARE_FOG: SquareFog = {
 // gusts, the wind and snowfall sounds lower. square = the square's groups, the rest the look's own.
 export const SQUARE_DAYTIME = {
     square: {
+        // the owner's report of 2027-01-01
+        shadow: { size: 4096, reach: 1, strength: 0.9, blur: 0.1, gap: 12, bias: 0.001 },
         day: SQUARE_DAY,
         lamps: { ...SQUARE_LAMPS, cards: 0, halo: 0, tail: 0, fogGlow: 0, pool: 0, tank: 0, flakes: 0, globe: 1 },
         windows: { ...SQUARE_WINDOWS, dark: 15, every: 0, spill: 0, glow: 0, dim: 0.4, offColor: [0.5, 0.54, 0.6], glass: 1 },
@@ -895,8 +909,8 @@ export const kaspLobbyPrograms: Readonly<Record<KaspLobbyLookName, KaspLobbyProg
         'day-rainy': rain('grade', 'mesh', 'mix', 'mirror', 'wet', 'atmos', 'splash', 'streak', 'drip'),
         'night-rainy': rain('grade', 'mesh', 'mix', 'lamp', 'mirror', 'wet', 'atmos', 'splash', 'streak', 'drip'),
         'day-snowy': hangar('grade', 'mesh', 'mix', 'drift', 'atmos', 'fogx', 'ice', 'flake'),
-        'night-snowy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'fogx', 'nightx', 'ncx', 'ice', 'flake'),
-        halloween: hangar('clear', 'mesh', 'grade', 'mix', 'hwx', 'glow', 'web', 'lamp', 'atmos', 'fogx', 'ncb', 'bird'),
+        'night-snowy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'nightx', 'ncx', 'ice', 'flake'),
+        halloween: hangar('clear', 'mesh', 'grade', 'mix', 'hwx', 'glow', 'web', 'lamp', 'atmos', 'ncb', 'bird'),
         christmas: hangar('clear', 'mesh', 'gift', 'grade', 'mix', 'hwx', 'glow', 'fire', 'lamp', 'atmos', 'ice', 'flake'),
         'day-foggy': hangar('mesh', 'mix', 'atmos', 'fogx'),
         'night-foggy': hangar('grade', 'mesh', 'mix', 'lamp', 'atmos', 'fogx', 'nightx', 'flake'),
@@ -904,6 +918,15 @@ export const kaspLobbyPrograms: Readonly<Record<KaspLobbyLookName, KaspLobbyProg
         'new-year-2027-day': square('sqDay', 'sqGlobe'),
     };
 })();
+
+// The light version of the looks (53, point 7), for slow PCs: the player's switch, off by default (kasp_lobbylight). The same look, with
+// what costs the graphics card the most made smaller. Its programs: the fog at half the size and the one that lays it over the picture,
+// and the 2027 ground's snow in fewer steps.
+const LIGHT_PROGRAMS: Partial<Record<KaspLobbyProgram, readonly KaspLobbyProgram[]>> = { fogx: ['fogxHalf', 'halfOver'], sqGround: ['sqGroundLight'] };
+export const kaspLightPrograms = (list: KaspLobbyProgramList): KaspLobbyProgramList => ({ ...list, first: list.first.flatMap((name) => LIGHT_PROGRAMS[name] ?? [name]) });
+// Its tank shadow: a smaller map (4 or 16 MB instead of 64), no coarser on the ground than the game's own (2048 over its whole reach),
+// so a look whose shadow reaches far gets the bigger one; its edge at least a texel and a half wide, as a sharper one would show steps.
+export const kaspLightShadow = <S extends { readonly reach: number; readonly blur: number }>(L: S): S => ({ ...L, size: L.reach <= 0.5 ? 1024 : 2048, blur: Math.max(L.blur, 0.5) });
 
 export const kaspLobbyPresets: Readonly<Record<KaspLobbyLookName, LobbyLook>> = (function () {
     'use strict';
@@ -1352,6 +1375,8 @@ export const kaspLobbyPresets: Readonly<Record<KaspLobbyLookName, LobbyLook>> = 
     // every group a look can switch off switched off (the normal hangar's stages never run on the square), then the square's own
     // groups. Written out whole, so a later change to the snowy night never reaches it.
     const SQUARE_2027: SquareLook = {
+        // the owner's report of 2027-01-01 (the day's own in SQUARE_DAYTIME)
+        shadow: { size: 4096, reach: 1, strength: 1, blur: 0.3, gap: 21, bias: 0.0066 },
         snow: SQUARE_SNOW,
         ground: SQUARE_GROUND,
         fog: SQUARE_FOG,

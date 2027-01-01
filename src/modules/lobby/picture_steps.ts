@@ -1,5 +1,6 @@
 // The lobby's made pictures: the sums that turn the game's own hangar pictures into ours (the cleaned floor, the night pictures, the
-// grey sky, the Christmas wall's cleaned shadows), and makePicture, which runs them in a worker, off the page's own thread.
+// grey sky, the Christmas wall's cleaned shadows), the rain's hiss, which is made the same way, and makePicture, which runs them in a
+// worker, off the page's own thread.
 // They ran on the page until 2026-12-23: the first start with a new look (nothing saved yet, hangar_files.ts's store) held the whole
 // page for seconds while the lobby was loading, and the game could draw nothing in that time. Only the first start makes them; the
 // next ones read the saved files.
@@ -14,6 +15,8 @@ export interface NightOptions {
     readonly radius: number;
     readonly sun?: true;
     readonly flatten?: true;
+    // the finished factor picture this many times less wide and high (the light version, 53 point 7)
+    readonly smaller?: number;
 }
 // The overcast's numbers for the grey sky.
 export interface SkyGrey {
@@ -30,6 +33,8 @@ interface PictureSteps {
     readonly sky: (picture: ImageBitmap, o: SkyGrey) => Promise<Blob | null>;
     // a cut of the wall with its painted shadows cleaned off
     readonly shadows: (px: Uint8ClampedArray, W: number, H: number, mask: Float32Array) => Uint8ClampedArray;
+    // the rain's hiss at this many samples a second, one list per ear
+    readonly hiss: (rate: number) => Float32Array<ArrayBuffer>[];
 }
 
 export function pictureSteps(): PictureSteps {
@@ -760,7 +765,13 @@ export function pictureSteps(): PictureSteps {
             }
             // saved without loss (PNG), so a saved factor is the made one, byte for byte
             at.g.putImageData(at.image, 0, 0);
-            return at.canvas.convertToBlob({ type: 'image/png' });
+            if (o.smaller === undefined) return at.canvas.convertToBlob({ type: 'image/png' });
+            const small = new OffscreenCanvas(Math.max(1, Math.round(picture.width / o.smaller)), Math.max(1, Math.round(picture.height / o.smaller)));
+            const g = small.getContext('2d');
+            if (g === null) return null;
+            g.imageSmoothingQuality = 'high';
+            g.drawImage(at.canvas, 0, 0, small.width, small.height);
+            return small.convertToBlob({ type: 'image/png' });
         },
         async sky(picture, o) {
             const at = pixelsOf(picture);
@@ -772,6 +783,51 @@ export function pictureSteps(): PictureSteps {
         shadows(px, W, H, mask) {
             cleanShadows(px, W, H, mask);
             return px;
+        },
+        // (the probe's rainSound, its numbers): 15 seconds of pink-ish noise per ear (its own seed, so the same every time) with about
+        // 180 short ticks a second like drops, its last 0.1 s faded into its start (a seamless loop), brought to one loudness. The
+        // probe's 4 s loop came round so often that, heard without the gusts and the thunder over it, the same drops were heard again
+        // and again (owner 2026-12-14); 15 s is about 5.8 MB of samples.
+        hiss(rate) {
+            const secs = 15;
+            const n = Math.round(rate * secs);
+            const lap = Math.round(rate * 0.1);
+            return [0, 1].map((ear) => {
+                let seed = 0x2545f491 + ear * 7919;
+                const rnd = (): number => {
+                    seed ^= seed << 13;
+                    seed ^= seed >>> 17;
+                    seed ^= seed << 5;
+                    return (seed >>> 0) / 4294967296;
+                };
+                const raw = new Float32Array(n + lap);
+                let b0 = 0;
+                let b1 = 0;
+                let b2 = 0;
+                for (let i = 0; i < raw.length; i++) {
+                    const w = rnd() * 2 - 1;
+                    b0 = 0.99765 * b0 + w * 0.099046;
+                    b1 = 0.963 * b1 + w * 0.2965164;
+                    b2 = 0.57 * b2 + w * 1.0526913;
+                    raw[i] = b0 + b1 + b2 + w * 0.1848;
+                }
+                for (let k = 0; k < secs * 180; k++) {
+                    const at = Math.floor(rnd() * raw.length);
+                    const amp = 0.6 + 3 * rnd() ** 3;
+                    const len = Math.round(rate * (0.002 + 0.005 * rnd()));
+                    for (let j = 0; j < len && at + j < raw.length; j++) raw[at + j] += (rnd() * 2 - 1) * amp * Math.exp(-j / (len / 4));
+                }
+                const out = raw.slice(0, n);
+                for (let i = 0; i < lap; i++) {
+                    const t = i / lap;
+                    out[i] = raw[n + i] * Math.cos((t * Math.PI) / 2) + raw[i] * Math.sin((t * Math.PI) / 2);
+                }
+                let sum = 0;
+                for (let i = 0; i < n; i++) sum += out[i] * out[i];
+                const scale = 0.12 / Math.sqrt(sum / n || 1);
+                for (let i = 0; i < n; i++) out[i] *= scale;
+                return out;
+            });
         },
     };
 }

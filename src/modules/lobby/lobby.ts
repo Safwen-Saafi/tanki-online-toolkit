@@ -6,8 +6,8 @@
 // the game's names once (start), found in the game's own code; nothing here spells a game name.
 // On the first frame of each lobby scene the game's own values are recorded before anything is written, and every restore uses
 // that record. The look always runs at its full settings, whatever the PC (owner, 2026-11-21: a player with a low frame rate changes
-// it himself): the light always applies, the floor sharpness raised to 16, the shadow numbers when the game's own shadows are on (forcing them on failed live, 2026-11-21); there
-// is no frame-rate guard. Nothing watches the page: the work happens only inside the game's own lobby frames, plus
+// it himself): the light always applies, the floor sharpness raised to 16, and the tank's shadow is the look's own, also for a player
+// with shadows off in the game; there is no frame-rate guard. The light version (53, point 7) is the player's own switch. Nothing watches the page: the work happens only inside the game's own lobby frames, plus
 // one passive mouse listener for the gentle mouse follow. With the drone flight's edit too (26c, kasp_lobbydrone), the drone flies
 // round the tank like an FPV drone and comes to say hello (see the flight section below), at two of its three hello spots with a
 // roast line in a comic bubble (26d step 11, kasp_droneroast). Nothing is printed: a game build that breaks a step just stops the look.
@@ -24,8 +24,8 @@ import { kaspHangarPictures } from './hangar_files';
 import { kaspLobbyDroneMaker } from './lobby_drone';
 import { kaspLobbyLooks, type KaspLobbyLookName } from './lobby_looks';
 import { kaspLobbyPass } from './lobby_pass';
-import { picturesMade } from './picture_steps';
-import { SQUARE_BAUBLES, SQUARE_DAY, SQUARE_FOG, SQUARE_GARLAND, SQUARE_GROUND, SQUARE_LAMPS, SQUARE_SNOW, SQUARE_MOON, SQUARE_SHOOT, SQUARE_SKY, SQUARE_STAR, SQUARE_STARS, SQUARE_WINDOWS, kaspLobbyPresets, kaspLobbyPrograms, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
+import { makePicture, picturesMade } from './picture_steps';
+import { SQUARE_SKY, SQUARE_SNOW, kaspLightPrograms, kaspLightShadow, kaspLobbyPresets, kaspLobbyPrograms, type LeafNumbers, type LobbyLook, type RoadNumbers, type ShootNumbers, type SquareFog, type SquareGround, type SquareLamp, type SquareLamps, type SquareShadow, type SquareShoot, type SquareSnow, type SquareTwinkle } from './lobby_presets';
 import { kaspSearch } from './lobby_search';
 import { kaspSquareModel } from './square_model';
 import type { KaspLobbyDroneApi } from './lobby_drone';
@@ -34,7 +34,7 @@ import type { KaspLobbyAsset, KaspLobbyBox, KaspLobbyBulbs, KaspLobbyFireplace, 
 startBox('lobby', (feature) => {
     'use strict';
 
-    // The eleven looks' presets (lobby_presets.ts, which runs before this file).
+    // Every look's preset (lobby_presets.ts, which runs before this file).
     const presets = kaspLobbyPresets;
 
     const DEG = Math.PI / 180;
@@ -246,6 +246,14 @@ startBox('lobby', (feature) => {
     let scene: Scene | null = null;
     let frames = 0;
     let broken = false;
+    // Every time the look stopped itself, where and with which error, for the owner's console checks (state.failures). One error can be
+    // a passing one, so the look gets one second try, in the next lobby after a battle (letLobbyGo); after that it stays off until the
+    // page is loaded again.
+    const failures: string[] = [];
+    function noteFailure(where: string, error: unknown): void {
+        failures.push(`${where}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    let triedAgain = false;
     let sweepTime = 0;
     let lastFrame = 0;
     // The player went from the lobby to another tab and has not seen the lobby since (start's listener sets it): its movements stand still.
@@ -301,39 +309,46 @@ startBox('lobby', (feature) => {
     // them off where the graphics card cannot. Without the switch's name the game's own setting is kept.
     function firstWrites(s: Scene, n: KaspLobbyNames): void {
         bag(bag(s.system, n.platform), n.rotation)[n.z] = Math.atan2(-s.want.faceX, s.want.faceY) + POSE.turn * DEG;
-        writeShadows(s, n);
+        // a 2027 look has its square's shadow (53), with the game's own sharpness; startPass writes the hangar's if the normal hangar
+        // comes instead
+        if (look.square == null) writeShadows(s, n);
+        else shadowsAt(s, n, look.square.shadow, s.rendererRecord.sharpness);
     }
 
     // The shadows and the sharpness at the look's numbers (once per scene).
     function writeShadows(s: Scene, n: KaspLobbyNames): void {
+        const L = look.light;
+        const [, , , , bias, , gap] = s.rendererRecord.shadow;
+        // Raised to the owner's 16 whatever the game's own (his call, 2026-11-21); the light version keeps the player's own.
+        shadowsAt(s, n, { size: L.shadowSize, reach: L.shadowReach, strength: L.shadowStrength, blur: L.shadowBlur, gap, bias }, light ? s.rendererRecord.sharpness : L.sharpness);
+    }
+
+    // The full look always has the tank's shadow. The light one (53, point 7) keeps the player's own setting, and has none where the look
+    // shows none (the foggy day's strength is 0: the game would draw the tank a second time for a shadow nobody sees).
+    const shadowsWanted = (r: RendererRecord): boolean =>
+        !light || (r.shadowsOn && (look.square == null ? look.light.shadowStrength : look.square.shadow.strength) > 0);
+
+    function shadowsAt(s: Scene, n: KaspLobbyNames, full: SquareShadow, sharpness: number): void {
+        const L = light ? kaspLightShadow(full) : full;
         const r = s.rendererRecord;
-        if (n.setShadows !== undefined && !r.shadowsOn) invoke(s.renderer, n.setShadows, [true]);
+        const want = shadowsWanted(r);
+        if (n.setShadows !== undefined && want !== r.shadowsOn) invoke(s.renderer, n.setShadows, [want]);
         const shadowsNow = bag(s.renderer, n.state)[n.shadowsOn] === true;
         if (shadowsNow) {
             const o = r.shadow;
-            s.renderer[n.shadow] = invoke(r.shadowObject, n.shadowCopy, [
-                look.light.shadowSize,
-                o[1] * look.light.shadowReach,
-                o[2] * look.light.shadowReach,
-                look.light.shadowStrength,
-                o[4],
-                o[5] * look.light.shadowBlur,
-                o[6],
-                o[7],
-                o[8],
-            ]);
+            s.renderer[n.shadow] = invoke(r.shadowObject, n.shadowCopy, [L.size, o[1] * L.reach, o[2] * L.reach, L.strength, L.bias, o[5] * L.blur, L.gap, o[7], o[8]]);
         }
-        // Raised to the owner's 16 whatever the game's own (his call, 2026-11-21).
-        setSharpness(s, n, look.light.sharpness);
-        state.shadows = shadowsNow ? look.light.shadowStrength : 'off (the graphics card cannot)';
+        setSharpness(s, n, sharpness);
+        state.shadows = shadowsNow ? L.strength : light ? 'off (the light version)' : 'off (the graphics card cannot)';
+        state.light = light;
         state.sharpness = num(bag(s.renderer, n.state), n.sharpness);
     }
 
-    // The game's own shadows and sharpness back (the New Year 2027 square, 46a step 2b), as restore puts them.
+    // The game's own shadows and sharpness back (a look of the normal hangar shown on the New Year 2027 square), as restore puts them.
     function gameShadows(s: Scene, n: KaspLobbyNames): void {
         const r = s.rendererRecord;
         s.renderer[n.shadow] = r.shadowObject;
-        if (n.setShadows !== undefined && !r.shadowsOn) invoke(s.renderer, n.setShadows, [false]);
+        if (n.setShadows !== undefined && shadowsWanted(r) !== r.shadowsOn) invoke(s.renderer, n.setShadows, [r.shadowsOn]);
         setSharpness(s, n, r.sharpness);
     }
 
@@ -369,8 +384,10 @@ startBox('lobby', (feature) => {
         bag(s.system, n.cameraComponent)[n.fov] = s.record.fov * (lerp(POSE.lens, SEARCH_POSE.lens, searchFx.cam) / 100);
         // With the picture pass's look the key and fill come from the hour table (26f1). Without it: the key light comes from keySide
         // degrees round from the camera's side and keyHeight degrees up, swinging slowly; the game copies the system's light direction
-        // into its key light every frame. On the New Year 2027 square the light is the game's own too (46a step 2b).
-        const ownLight = passScene !== null && passScene.square !== null;
+        // into its key light every frame. On the New Year 2027 square the light is the game's own too (46a step 2b), and while a 2027 look
+        // still waits for its square: the game puts it in after this, so the picture it first shows in is lit by what is written here (a
+        // blue light from the side until 2027-01-01, gone in the next picture).
+        const ownLight = passScene?.square != null || (look.square != null && passScene?.found !== true);
         if (ownLight) {
             const g = s.record;
             writeVector(bag(s.system, n.lightDir), n, g.lightDir);
@@ -729,7 +746,8 @@ startBox('lobby', (feature) => {
                 s.renderer[n.shadow] = s.rendererRecord.shadowObject;
             },
             () => {
-                if (n.setShadows !== undefined && !s.rendererRecord.shadowsOn) invoke(s.renderer, n.setShadows, [false]);
+                const own = s.rendererRecord.shadowsOn;
+                if (n.setShadows !== undefined && shadowsWanted(s.rendererRecord) !== own) invoke(s.renderer, n.setShadows, [own]);
             },
             () => setSharpness(s, n, s.rendererRecord.sharpness),
             () => droneApi?.restore(s, n),
@@ -761,10 +779,11 @@ startBox('lobby', (feature) => {
     function frame(system: unknown, step: unknown): void {
         frames++;
         const n = names;
-        if (n === null || broken || !isObject(system)) return;
         const now = performance.now();
+        // noted with the look stopped too: letLobbyGo asks whether the game's lobby still runs
         lobbyTickAt = now;
         lobbyTicked = true;
+        if (n === null || broken || !isObject(system)) return;
         // the first picture back is still the one the player left; the movements go on from it in the next
         const still = leftTab;
         if (!document.hidden) leftTab = false;
@@ -799,7 +818,8 @@ startBox('lobby', (feature) => {
             equipStep(scene, n);
             sizeStep(scene, n);
             droneApi?.fly(scene, n, now, dt);
-        } catch {
+        } catch (error: unknown) {
+            noteFailure('frame', error);
             broken = true;
             if (scene !== null) restore(scene, n);
         }
@@ -822,8 +842,11 @@ startBox('lobby', (feature) => {
         return (kaspLobbyLooks.find((l) => l.value === saved) ?? kaspLobbyLooks[0]).value;
     })();
     const look: LobbyLook = presets[lookName];
+    // The light version (53, point 7): the player's switch, off by default (read at start). The same look with its dearest parts made
+    // smaller; nothing turns it on by itself.
+    const light = window.__kaspPage?.isOn('kasp_lobbylight') ?? false;
     // The graphics programs the picked look draws, and when they are built.
-    const lookPrograms = kaspLobbyPrograms[lookName];
+    const lookPrograms = light ? kaspLightPrograms(kaspLobbyPrograms[lookName]) : kaspLobbyPrograms[lookName];
     // How dark it is at the look's hour (0 by day, 1 at night): the hangar's painted sunbeams left, turned round.
     const nightAmount = (): number => (look.night === null ? 0 : Math.max(0, Math.min(1, 1 - timeState(look.time.hour).beams)));
 
@@ -1000,14 +1023,13 @@ startBox('lobby', (feature) => {
 
     // The New Year 2027 hangar (46a step 2b) is an open town square, not a room: its houses and lamps (`wall`) and its sky (`gsky`),
     // no `room0`. ground = its floor's lowest height (where the snow ends), top = the highest a flake starts (the houses' top + 2500,
-    // as the snowy looks' box reaches 2500 over the room), lamps = the middles of the game's glow cards light1 to light4 as drawn now
-    // (2e: each stands by a street lamp's head, about 30 units from it; the model of 2026-12-18 has the heads at 656 high) with split
-    // = the lamp is in parts of its own (square_model.ts made kasp_lampN_top), so it can be shortened; one slot a lamp, null where
-    // the card is missing; tank = the tank's plate (tnk_base: its middle and its top), null without one.
+    // as the snowy looks' box reaches 2500 over the room), lamps = the middles of the game's glow cards light1 to light4 as drawn
+    // (2e: each stands by a street lamp's head, about 30 units from it, and comes lowered with its lamp, square_model.ts); one slot a
+    // lamp, null where the card is missing; tank = the tank's plate (tnk_base: its middle and its top), null without one.
     interface Square {
         readonly ground: number;
         readonly top: number;
-        readonly lamps: ReadonlyArray<{ readonly at: readonly [number, number, number]; readonly split: boolean } | null>;
+        readonly lamps: ReadonlyArray<readonly [number, number, number] | null>;
         readonly tank: readonly [number, number, number] | null;
     }
     function squareOf(parts: readonly Part[], n: KaspLobbyNames, p: KaspLobbyPassNames): Square | null {
@@ -1017,7 +1039,7 @@ startBox('lobby', (feature) => {
         const wall = boundsOf(parts, 'wall', n, p);
         const lamps = [1, 2, 3, 4].map((k): Square['lamps'][number] => {
             const b = boundsOf(parts, `light${k}`, n, p);
-            return b !== null ? { at: [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2], split: has(`kasp_lamp${k}_top`) } : null;
+            return b !== null ? [(b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, (b.minZ + b.maxZ) / 2] : null;
         });
         const plate = boundsOf(parts, 'tnk_base', n, p);
         const tank: readonly [number, number, number] | null = plate !== null ? [(plate.minX + plate.maxX) / 2, (plate.minY + plate.maxY) / 2, plate.maxZ] : null;
@@ -1082,7 +1104,28 @@ startBox('lobby', (feature) => {
     // The renderer object whose frame call is wrapped, the game's own call, and whether it was the object's own property.
     let wrapped: { readonly renderer: Bag; readonly name: string; readonly base: unknown; readonly own: boolean } | null = null;
     let standard: KaspLobbyStandard | null = null;
-    let standardState: 'none' | 'loading' | 'failed' = 'none';
+    // Everything the look draws with is asked for once, by name. What fails is asked for again after each of these waits (a connection
+    // that dropped for a moment left the look without that piece until the page was loaded again); after the last one it stays out.
+    // The waits are our choice: short at first, about two minutes in all.
+    const AGAIN_S = [2, 5, 15, 30, 60];
+    const asked = new Map<string, 'loading' | 'ready' | 'failed'>();
+    function ask<T>(what: string, load: () => Promise<T>, got: (made: T) => void): void {
+        if (asked.has(what)) return;
+        const attempt = (tries: number): void => {
+            asked.set(what, 'loading');
+            load().then(
+                (made) => {
+                    asked.set(what, 'ready');
+                    got(made);
+                },
+                () => {
+                    asked.set(what, 'failed');
+                    if (tries < AGAIN_S.length) feature.timeout(() => attempt(tries + 1), AGAIN_S[tries] * 1000);
+                },
+            );
+        };
+        attempt(0);
+    }
 
     // Once per scene: the parts, the street box, the hangar's place, the hidden parts, the wrap.
     function startPass(s: Scene, n: KaspLobbyNames): void {
@@ -1097,29 +1140,36 @@ startBox('lobby', (feature) => {
                 const at = readVector(bag(room.node, p.position), n);
                 offset = [at.x, at.y, at.z];
             }
-            // On the New Year 2027 square the light and shadows are the game's own (its night light is painted into its pictures) and
-            // no sunbeam rule runs: its light1 to light4 are the street lamps' halos and light5 a blue haze; they follow the look's own
+            // On the New Year 2027 square the light is the game's own (its night light is painted into its pictures), only its shadow is the
+            // look's (firstWrites), and no sunbeam rule runs: its light1 to light4 are the street lamps' halos and light5 a blue haze; they follow the look's own
             // sliders (squareCards).
             const square = squareOf(parts, n, p);
-            if (square !== null) gameShadows(s, n);
+            if (square !== null && look.square == null) gameShadows(s, n);
+            else if (room !== undefined && look.square != null) writeShadows(s, n);
             const beams: ReturnType<typeof sunbeams> = square !== null ? squareCards(parts, p) : sunbeams(parts, p);
             const hidden = square !== null ? [...beams.hide, ...lampsOff(parts)] : [...parts.filter((q) => hiddenNames().includes(q.name)), ...beams.hide];
             passScene = { parts, found: room !== undefined || square !== null, outsideOff: false, square, box: streetBox(parts, n, p), offset, hidden, faded: beams.faded };
             if (passScene.found) mark('hangar in the scene');
             for (const part of hidden) invoke(part.node, p.setShown, [false]);
-            if (square !== null) moveLamps(parts, n, p);
             for (const { part, want } of beams.faded) invoke(part.node, p.alpha?.set ?? '', [want ?? beams.want]);
             wrapFrame(s.renderer, p);
-        } catch {
-            stopPass();
+        } catch (error: unknown) {
+            stopPass('scene', error);
         }
     }
 
     // The 2027 square's street lamps (46a step 2e) in their parts (square_model.ts): a lamp switched off hidden (its base and top; its
-    // glow card by squareCards), a shown one shortened (its top and its glow card slid down by shorten into its post, like a
-    // telescope) and sunk (all of it down by sink), by their places' heights; the places before, kept in lampMoved, are put back by
-    // showHidden (before every start of the pass, and when it stops).
-    const lampMoved = new Map<Bag, KaspLobbyVector>();
+    // glow card by squareCards). A shown one is shortened (its top and its glow card down by shorten into its post, like a telescope)
+    // and sunk (all of it down by sink) in the model itself, before the game gets it. Until 2027-01-01 the parts were moved here, in
+    // the game's scene: too late for the picture the square first shows in, so the lamps stood at their full height in it and dropped.
+    const M0 = look.square?.lamps;
+    if (M0 != null)
+        kaspSquareModel.lower(
+            [0, 1, 2, 3].map((k) => {
+                const m = lampOf(M0, k);
+                return m.on ? { top: m.shorten + m.sink, base: m.sink } : { top: 0, base: 0 };
+            }),
+        );
     function lampsOff(parts: readonly Part[]): Part[] {
         const M = look.square?.lamps;
         if (M == null) return [];
@@ -1128,38 +1178,6 @@ startBox('lobby', (feature) => {
             return k !== null && !lampOf(M, Number(k[1]) - 1).on;
         });
     }
-    function moveLamps(parts: readonly Part[], n: KaspLobbyNames, p: KaspLobbyPassNames): void {
-        const M = look.square?.lamps;
-        if (M == null) return;
-        const down = (name: string, by: number): void => {
-            const part = parts.find((q) => q.name === name);
-            if (part === undefined || by === 0) return;
-            const at = bag(part.node, p.position);
-            const was = lampMoved.get(at) ?? readVector(at, n);
-            lampMoved.set(at, was);
-            writeVector(at, n, { x: was.x, y: was.y, z: was.z - by });
-        };
-        for (let k = 1; k <= 4; k++) {
-            const m = lampOf(M, k - 1);
-            if (!m.on || !parts.some((q) => q.name === `kasp_lamp${k}_top`)) continue;
-            down(`kasp_lamp${k}_top`, m.shorten + m.sink);
-            down(`light${k}`, m.shorten + m.sink);
-            down(`kasp_lamp${k}_base`, m.sink);
-        }
-    }
-    function putLampsBack(): void {
-        const n = names;
-        if (n !== null)
-            for (const [at, was] of lampMoved) {
-                try {
-                    writeVector(at, n, was);
-                } catch {
-                    // that part is gone
-                }
-            }
-        lampMoved.clear();
-    }
-
     // The parts the look hides.
     const hiddenNames = (): readonly string[] => look.hidden;
     // With a seasonal outside (Halloween, Christmas) the game's sky, town and transp2 go too, as the season's own sky and ground replace
@@ -1300,7 +1318,6 @@ startBox('lobby', (feature) => {
 
     function showHidden(): void {
         liftParts(false);
-        putLampsBack();
         const p = names?.pass;
         const ps = passScene;
         if (p === undefined || ps === null) return;
@@ -1319,8 +1336,9 @@ startBox('lobby', (feature) => {
             }
         }
     }
-    // The pass off for the rest of the page's life: the game's frame call and the hidden parts put back.
-    function stopPass(): void {
+    // The pass off: the game's frame call and the hidden parts put back.
+    function stopPass(where: string, error: unknown): void {
+        noteFailure(where, error);
         passBroken = true;
         unwrapFrame();
         showHidden();
@@ -1335,26 +1353,19 @@ startBox('lobby', (feature) => {
     }
 
     // The night factor pictures (26f2), made once in the page after the hangar model is read, only for a look that uses them.
-    let nightPics: ReadonlyMap<string, ImageBitmap> | null = null;
-    let nightState: 'none' | 'making' | 'failed' = 'none';
     let nightAsset: KaspLobbyAsset | null = null;
     let nightMs = 0;
     function nightAssetOf(std: KaspLobbyStandard): KaspLobbyAsset | null {
         if (nightAsset !== null) return nightAsset;
-        const api = kaspLobbyPass;
-        const wanted = look.cleanWall > 0 || (look.night !== null && nightAmount() > 0.01 && look.night.sunOff > 0);
-        if (!wanted || nightState !== 'none') return null;
-        nightState = 'making';
+        if (!(look.cleanWall > 0 || (look.night !== null && nightAmount() > 0.01 && look.night.sunOff > 0))) return null;
         const started = performance.now();
-        api.nightPictures(std.std).then(
+        ask(
+            'night pictures',
+            () => kaspLobbyPass.nightPictures(std.std, light),
             (made) => {
-                nightPics = made;
                 mark('night pictures');
                 nightMs = Math.round(performance.now() - started);
                 nightAsset = { ...std.std, nightPics: made };
-            },
-            () => {
-                nightState = 'failed';
             },
         );
         return null;
@@ -1363,41 +1374,33 @@ startBox('lobby', (feature) => {
     // The overcast's pictures (26g1), only for a look with the overcast: the ring lamp lenses' factor picture (made after the hangar
     // model, at each start) and the game's sky mesh with its picture greyed (made once and saved).
     let lensAsset: KaspLobbyAsset | null = null;
-    let lensState: 'none' | 'making' | 'failed' = 'none';
     function lensAssetOf(std: KaspLobbyStandard): KaspLobbyAsset | null {
         if (lensAsset !== null) return lensAsset;
         const O = look.overcast;
-        const api = kaspLobbyPass;
-        if (O === null || O.lamps >= 1 || lensState !== 'none') return null;
-        lensState = 'making';
-        api.lensPictures(std.std).then(
+        if (O === null || O.lamps >= 1) return null;
+        ask(
+            'lens pictures',
+            () => kaspLobbyPass.lensPictures(std.std),
             (made) => {
                 lensAsset = { ...std.std, lensPics: made };
-            },
-            () => {
-                lensState = 'failed';
             },
         );
         return null;
     }
     let skyAsset: KaspLobbyAsset | null = null;
-    let skyState: 'none' | 'making' | 'failed' = 'none';
     let skyMs = 0;
     function ensureSky(): void {
         const O = look.overcast;
-        if (O === null || O.sky <= 0 || skyAsset !== null || skyState !== 'none') return;
+        if (O === null || O.sky <= 0) return;
         const folder = document.documentElement.getAttribute('data-kasp-hangar-folder');
-        const api = kaspLobbyPass;
         if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder)) return;
-        skyState = 'making';
         const started = performance.now();
-        api.loadSky(folder, { amount: O.sky, contrast: O.contrast, tint: fromHex(O.tint) }).then(
+        ask(
+            'grey sky',
+            () => kaspLobbyPass.loadSky(folder, { amount: O.sky, contrast: O.contrast, tint: fromHex(O.tint) }),
             (got) => {
                 skyAsset = got;
                 skyMs = Math.round(performance.now() - started);
-            },
-            () => {
-                skyState = 'failed';
             },
         );
     }
@@ -1405,45 +1408,35 @@ startBox('lobby', (feature) => {
     // The game's own hangar model read once, as soon as hangar_files.ts has seen its folder (loadEarly), or at the first lobby frame.
     // The Halloween lamps (26f4c), read once from the extension's hangars/ folder after the hangar model (for the lamp spots).
     let fixtures: KaspLobbyAsset | null = null;
-    let fixturesState: 'none' | 'loading' | 'failed' = 'none';
     function ensureFixtures(std: KaspLobbyStandard): void {
-        if (fixtures !== null || fixturesState !== 'none' || look.night === null || look.night.fixtures <= 0) return;
+        if (look.night === null || look.night.fixtures <= 0) return;
         const base = document.documentElement.getAttribute('data-kasp-hangar-base');
-        const api = kaspLobbyPass;
         if (base === null) return;
-        fixturesState = 'loading';
-        api.loadFixtures(base, std.lamps).then(
+        ask(
+            'lamps',
+            () => kaspLobbyPass.loadFixtures(base, std.lamps),
             (got) => {
                 fixtures = got;
-                fixturesState = 'none';
-            },
-            () => {
-                fixturesState = 'failed';
             },
         );
     }
 
     function ensureStandard(): void {
-        if (standard !== null || standardState !== 'none') return;
         // the square's looks never use the normal hangar's model and pictures (46, loading: it was a download and unpacking of a whole
         // hangar for nothing); without it the combo equip show (canShow, its ring lamps are the normal hangar's) is not played there
         if (look.square != null) return;
         const folder = document.documentElement.getAttribute('data-kasp-hangar-folder');
-        const api = kaspLobbyPass;
         if (folder === null || !/^https:\/\/[^/]*tankionline\.com\//.test(folder)) return;
-        standardState = 'loading';
-        api.loadStandard(folder).then(
+        ask(
+            'hangar',
+            () => kaspLobbyPass.loadStandard(folder, look.wet !== null, light),
             (got) => {
                 standard = got;
-                standardState = 'none';
                 mark('hangar read');
                 // the night pictures at once (from the saved store after the first start), not at the next lobby frame
                 nightAssetOf(got);
                 lensAssetOf(got);
                 if (nightAmount() > 0.01) ensureFixtures(got);
-            },
-            () => {
-                standardState = 'failed';
             },
         );
     }
@@ -1455,73 +1448,55 @@ startBox('lobby', (feature) => {
     // A seasonal outside and the Halloween pumpkins (26k), read once from the extension's hangars/ folder (loadEarly, so the look is
     // whole from its first frame); a failure leaves that piece out.
     let season: KaspLobbySeason | null = null;
-    let seasonState: 'none' | 'loading' | 'failed' = 'none';
     let pumpkinSet: KaspLobbyPumpkins | null = null;
-    let pumpkinState: 'none' | 'loading' | 'failed' = 'none';
     // the Christmas trees (26l), the same way
     let treeSet: KaspLobbyTrees | null = null;
-    let treeState: 'none' | 'loading' | 'failed' = 'none';
     // the Christmas hangar's fireplace (26l), the same way
     let fireSet: KaspLobbyFireplace | null = null;
-    let fireState: 'none' | 'loading' | 'failed' = 'none';
     function ensureSeasonal(): void {
         const base = document.documentElement.getAttribute('data-kasp-hangar-base');
-        const api = kaspLobbyPass;
         if (base === null) return;
         const O = look.outside;
-        if (O !== null && season === null && seasonState === 'none') {
-            seasonState = 'loading';
-            api.loadSeason(base, O.season).then(
+        if (O !== null) {
+            ask(
+                'season',
+                () => kaspLobbyPass.loadSeason(base, O.season),
                 (got) => {
                     season = got;
                     mark('season read');
-                    seasonState = 'none';
-                },
-                () => {
-                    seasonState = 'failed';
                 },
             );
         }
-        if (look.pumpkins !== null && pumpkinSet === null && pumpkinState === 'none') {
-            pumpkinState = 'loading';
-            api.loadPumpkins(base).then(
+        if (look.pumpkins !== null) {
+            ask(
+                'pumpkins',
+                () => kaspLobbyPass.loadPumpkins(base),
                 (got) => {
                     pumpkinSet = got;
-                    pumpkinState = 'none';
-                },
-                () => {
-                    pumpkinState = 'failed';
                 },
             );
         }
-        if (look.tree !== null && treeSet === null && treeState === 'none') {
-            treeState = 'loading';
-            api.loadTrees(base).then(
+        if (look.tree !== null) {
+            ask(
+                'tree',
+                () => kaspLobbyPass.loadTrees(base),
                 (got) => {
                     treeSet = got;
-                    treeState = 'none';
-                },
-                () => {
-                    treeState = 'failed';
                 },
             );
         }
-        if (look.fireplace !== null && fireSet === null && fireState === 'none') {
-            fireState = 'loading';
-            api.loadFireplace(base).then(
+        if (look.fireplace !== null) {
+            ask(
+                'fireplace',
+                () => kaspLobbyPass.loadFireplace(base),
                 (got) => {
                     fireSet = got;
-                    fireState = 'none';
-                },
-                () => {
-                    fireState = 'failed';
                 },
             );
         }
     }
-    // the day sky picture (loadDayPic, below) and whether it is being read; here, before loadEarly can first run
+    // the day sky picture (loadDayPic, below); here, before loadEarly can first run
     let dayPic: ImageBitmap | null = null;
-    let dayPicState: 'none' | 'loading' | 'failed' = 'none';
     // Our graphics programs built on the game's own context (noted by the injector) as soon as the hangar is on its way, during the
     // loading screen (46, loading: built at the first drawn frame, they froze the lobby about 0.15 s); a context the game makes later
     // is taken when it comes. afterPicture never waits for them then (gpu.ready(false)).
@@ -1639,13 +1614,18 @@ startBox('lobby', (feature) => {
             }, GONE_AFTER_MS);
             return;
         }
+        // the lobby the look stopped in is gone: its second try, in the next one
+        if ((broken || passBroken) && !triedAgain) {
+            triedAgain = true;
+            broken = false;
+            passBroken = false;
+        }
         if (scene === null && gpu === null && warmed.size === 0) return;
         cameBack = true;
         unwrapFrame();
         scene = null;
         passScene = null;
         liftOff = [];
-        lampMoved.clear();
         sizeParts.clear();
         if (show !== null) dropShow(show);
         droneApi?.reset();
@@ -1809,6 +1789,8 @@ startBox('lobby', (feature) => {
         phase: number;
     }
     const LEAF_MAX = 64;
+    // the leaves' numbers for the graphics card, written over in every picture
+    const LEAF_DATA = { P: new Float32Array(LEAF_MAX * 4), A: new Float32Array(LEAF_MAX * 4), B: new Float32Array(LEAF_MAX * 4) };
     const LEAVES: { list: Leaf[]; last: number; key: string } = { list: [], last: 0, key: '' };
     const leafWind = (t: number, lat: number, out: number, K: LeafNumbers): { lat: number; out: number; up: number; gust: number } => {
         const base = 230 * K.wind;
@@ -1947,9 +1929,7 @@ startBox('lobby', (feature) => {
             if (L.lat > right + 100 || L.lat < left - 100) Object.assign(L, newLeaf(K, box, L.lat > right ? left - 80 : right + 80, r() < 0.3));
         }
         // to the GPU: place and size, the leaf's two axes (length, width) in the world with its kind, and its colour
-        const P = new Float32Array(LEAF_MAX * 4);
-        const A = new Float32Array(LEAF_MAX * 4);
-        const B = new Float32Array(LEAF_MAX * 4);
+        const { P, A, B } = LEAF_DATA;
         const o = box.o;
         const l = box.l;
         const toWorld = (vl: number, vo: number): number[] => [l[0] * vl + o[0] * vo, l[1] * vl + o[1] * vo];
@@ -2325,8 +2305,8 @@ startBox('lobby', (feature) => {
         // the thunder (26g4b): the next recording in turn, the nearer the sooner after the flash
         const K = look.storm;
         if (K === null) return;
-        STORM.seq = (STORM.seq + 1) % THUNDERS.length;
-        const idx = STORM.seq;
+        STORM.seq = (STORM.seq + 1) % THUNDER_TURNS.length;
+        const idx = THUNDER_TURNS[STORM.seq];
         const delay = Math.max(0.2, K.delay * THUNDERS[idx].delayK * (0.8 + 0.4 * Math.random()));
         thunderPending = true;
         feature.timeout(() => {
@@ -2431,8 +2411,6 @@ startBox('lobby', (feature) => {
             skip: 0,
             level: () => (look.nightSounds === null ? 0 : look.nightSounds.ambience / 100) * nightAmount(),
         },
-        // rain on the roof (26g3): a real recording of rain drumming on a roof heard from inside (credit in RAIN-ROOF-CREDITS.txt);
-        // its gain is set with the rain's sounds (rainGains), louder with the gusts
         // the snowy looks' wind and falling snow (26j; credits in SNOW-SOUNDS-CREDITS.txt), by day and at night; the wind louder in
         // a snow gust (set with snowGains, a few times a second)
         wind: {
@@ -2443,6 +2421,8 @@ startBox('lobby', (feature) => {
                 look.snowSounds === null ? 0 : (look.snowSounds.volume / 100) * (look.snowGusts !== null ? 1 + look.snowGusts.sound * SNOWG.level : 1),
         },
         snowfall: { file: 'snow-fall.ogg', target: 0.012, skip: 0, level: () => (look.snowSounds === null ? 0 : look.snowSounds.fall / 100) },
+        // rain on the roof (26g3): a real recording of rain drumming on a roof heard from inside (credit in RAIN-ROOF-CREDITS.txt);
+        // its gain is set with the rain's sounds (rainGains), louder with the gusts
         roof: { file: 'rain-roof.webm', target: 0.14, skip: 0, level: () => (look.rain === null ? 0 : look.roof / 100) },
         // the Christmas fireplace's crackling fire (26l, the probe's v1.88; credit in XMAS-SOUNDS-CREDITS.txt), from its side of the
         // picture (firePan)
@@ -2463,53 +2443,11 @@ startBox('lobby', (feature) => {
         next: number;
         barks: number;
     } = { ctx: null, state: 'none', loops: new Map(), dog: null, dogBus: null, rain: null, firePanner: null, next: 0, barks: 0 };
-    // The rain's hiss (the probe's rainSound, its numbers): 15 seconds of pink-ish noise per channel (its own seed, so the same every
-    // time) with about 180 short ticks a second like drops, its last 0.1 s faded into its start (a seamless loop), brought to one
-    // loudness, then a high-pass at 200 Hz and a low-pass at 4500 Hz, as if heard from inside the hangar. Its gain starts at 0.
-    // The probe's 4 s loop came round so often that, heard without the gusts and the thunder over it, the same drops were heard
-    // again and again (owner 2026-12-14); 15 s is about 5.8 MB of samples, made once when the rain starts.
-    function rainHiss(ctx: AudioContext): GainNode {
-        const rate = ctx.sampleRate;
-        const secs = 15;
-        const n = Math.round(rate * secs);
-        const lap = Math.round(rate * 0.1);
-        const buffer = ctx.createBuffer(2, n, rate);
-        for (let ch = 0; ch < 2; ch++) {
-            let seed = 0x2545f491 + ch * 7919;
-            const rnd = (): number => {
-                seed ^= seed << 13;
-                seed ^= seed >>> 17;
-                seed ^= seed << 5;
-                return (seed >>> 0) / 4294967296;
-            };
-            const raw = new Float32Array(n + lap);
-            let b0 = 0;
-            let b1 = 0;
-            let b2 = 0;
-            for (let i = 0; i < raw.length; i++) {
-                const w = rnd() * 2 - 1;
-                b0 = 0.99765 * b0 + w * 0.099046;
-                b1 = 0.963 * b1 + w * 0.2965164;
-                b2 = 0.57 * b2 + w * 1.0526913;
-                raw[i] = b0 + b1 + b2 + w * 0.1848;
-            }
-            for (let k = 0; k < secs * 180; k++) {
-                const at = Math.floor(rnd() * raw.length);
-                const amp = 0.6 + 3 * rnd() ** 3;
-                const len = Math.round(rate * (0.002 + 0.005 * rnd()));
-                for (let j = 0; j < len && at + j < raw.length; j++) raw[at + j] += (rnd() * 2 - 1) * amp * Math.exp(-j / (len / 4));
-            }
-            const out = buffer.getChannelData(ch);
-            for (let i = 0; i < n; i++) out[i] = raw[i];
-            for (let i = 0; i < lap; i++) {
-                const t = i / lap;
-                out[i] = raw[n + i] * Math.cos((t * Math.PI) / 2) + raw[i] * Math.sin((t * Math.PI) / 2);
-            }
-            let sum = 0;
-            for (let i = 0; i < n; i++) sum += out[i] * out[i];
-            const scale = 0.12 / Math.sqrt(sum / n || 1);
-            for (let i = 0; i < n; i++) out[i] *= scale;
-        }
+    // The rain's hiss (picture_steps.ts makes it, in a worker: on the page it held the first click up about 0.05 s), looped, then a
+    // high-pass at 200 Hz and a low-pass at 4500 Hz, as if heard from inside the hangar. Its gain starts at 0.
+    function rainHiss(ctx: AudioContext, ears: ReadonlyArray<Float32Array<ArrayBuffer>>): GainNode {
+        const buffer = ctx.createBuffer(ears.length, ears[0].length, ctx.sampleRate);
+        ears.forEach((samples, ear) => buffer.copyToChannel(samples, ear));
         const src = ctx.createBufferSource();
         src.buffer = buffer;
         src.loop = true;
@@ -2544,11 +2482,14 @@ startBox('lobby', (feature) => {
         );
     function loadSounds(ctx: AudioContext): void {
         if (look.rain !== null && look.rain.volume > 0) {
-            try {
-                sound.rain = rainHiss(ctx);
-            } catch {
-                sound.rain = null;
-            }
+            makePicture('hiss', ctx.sampleRate)
+                .then((ears) => {
+                    sound.rain = rainHiss(ctx, ears);
+                    applySounds();
+                })
+                .catch(() => {
+                    // the rain stays silent
+                });
         }
         const base = document.documentElement.getAttribute('data-kasp-hangar-base');
         if (base === null) {
@@ -2564,21 +2505,22 @@ startBox('lobby', (feature) => {
                 const len = buf.length - from;
                 const lap = Math.min(Math.round(rate * 1.5), Math.floor(len / 3));
                 const n = len - lap;
-                const out = ctx.createBuffer(buf.numberOfChannels, n, rate);
+                // the loop is made in the recording itself: its last 1.5 s faded into its start, then only that part is played (until
+                // 2027-01-01 in a second copy of it, as big again)
                 let sum = 0;
                 for (let ch = 0; ch < buf.numberOfChannels; ch++) {
-                    const src = buf.getChannelData(ch);
-                    const dst = out.getChannelData(ch);
-                    for (let i = 0; i < n; i++) dst[i] = src[from + i];
+                    const d = buf.getChannelData(ch);
                     for (let i = 0; i < lap; i++) {
                         const t = i / lap;
-                        dst[i] = src[from + n + i] * Math.cos((t * Math.PI) / 2) + src[from + i] * Math.sin((t * Math.PI) / 2);
+                        d[from + i] = d[from + n + i] * Math.cos((t * Math.PI) / 2) + d[from + i] * Math.sin((t * Math.PI) / 2);
                     }
-                    for (let i = 0; i < n; i++) sum += dst[i] * dst[i];
+                    for (let i = from; i < from + n; i++) sum += d[i] * d[i];
                 }
                 const node = ctx.createBufferSource();
-                node.buffer = out;
+                node.buffer = buf;
                 node.loop = true;
+                node.loopStart = from / rate;
+                node.loopEnd = (from + n) / rate;
                 const gain = ctx.createGain();
                 gain.gain.value = 0;
                 node.connect(gain);
@@ -2589,7 +2531,7 @@ startBox('lobby', (feature) => {
                     pan.connect(busOf(ctx));
                     sound.firePanner = pan;
                 } else gain.connect(busOf(ctx));
-                node.start();
+                node.start(0, from / rate);
                 sound.loops.set(key, { gain, norm: SOUND_LOOPS[key].target / Math.sqrt(sum / (n * buf.numberOfChannels) || 1) });
             }),
         );
@@ -2638,16 +2580,20 @@ startBox('lobby', (feature) => {
         );
     }
     // The thunder (26g4b, the probe's THUNDERS): three real recordings (credits in THUNDER-CREDITS.txt), played in turn, soft and far,
-    // medium, loud and near. start / dur = the part played (seconds), level = how loud against the others (and how near: the lamps'
+    // medium, loud and near; the near one once its rumble alone, the next time from its crack on, at 0.5 s in the file (owner 2027-01-01,
+    // after hearing both: "once 1 and then 2"; until then always the rumble). start / dur = the part played (seconds), level = how loud against the others (and how near: the lamps'
     // flicker), delayK = how long after the flash (x the look's delay), fade = the fade out at its end. Each is decoded once; its
     // loudness from its peak in that part. asIs (owner 2026-11-25, his own soft and medium files): the whole file, at 100%, nothing
-    // changed (no part, no fade, no loudness match). A file that cannot be loaded leaves only its own thunder silent (the lightning and the
+    // changed (no part, no fade, no loudness match). A file that cannot be loaded leaves only its own thunders silent (the lightning and the
     // flicker go on).
     const THUNDERS: ReadonlyArray<{ readonly file: string; readonly start: number; readonly dur: number; readonly level: number; readonly delayK: number; readonly fade: number; readonly asIs?: boolean }> = [
         { file: 'thunder-soft.ogg', start: 0, dur: 0, level: 0.5, delayK: 1.8, fade: 0, asIs: true },
         { file: 'thunder-medium.ogg', start: 0, dur: 0, level: 0.8, delayK: 1, fade: 0, asIs: true },
-        { file: 'thunder-loud.ogg', start: 3.2, dur: 14, level: 1, delayK: 0.55, fade: 3 },
+        { file: 'thunder-loud.ogg', start: 3.2, dur: 3.9, level: 1, delayK: 0.55, fade: 0.2 },
+        { file: 'thunder-loud.ogg', start: 0.4, dur: 6.7, level: 1, delayK: 0.55, fade: 0.2 },
     ];
+    // whose turn it is, by its place in THUNDERS
+    const THUNDER_TURNS = [0, 1, 2, 0, 1, 3];
     const thunder: { state: 'none' | 'loading' | 'ready' | 'failed'; bufs: Array<{ readonly buf: AudioBuffer; readonly norm: number } | null>; played: number } = {
         state: 'none',
         bufs: [],
@@ -2656,17 +2602,18 @@ startBox('lobby', (feature) => {
     // Each file on its own: one that cannot be read or decoded stays silent, the others still play.
     function loadThunder(ctx: AudioContext, base: string): void {
         thunder.state = 'loading';
+        const files = new Map([...new Set(THUNDERS.map((t) => t.file))].map((file) => [file, readSound(ctx, base + file)]));
         Promise.allSettled(
-            THUNDERS.map((t) =>
-                readSound(ctx, base + t.file).then((buf) => {
-                    const d = buf.getChannelData(0);
-                    const r0 = t.asIs === true ? 0 : Math.floor(t.start * buf.sampleRate);
-                    const r1 = t.asIs === true ? d.length : Math.min(d.length, Math.floor((t.start + t.dur) * buf.sampleRate));
-                    let pk = 0;
-                    for (let i = r0; i < r1; i++) pk = Math.max(pk, Math.abs(d[i]));
-                    return { buf, norm: 0.9 / (pk || 1) };
-                }),
-            ),
+            THUNDERS.map(async (t) => {
+                const buf = await files.get(t.file);
+                if (buf === undefined) return null;
+                const d = buf.getChannelData(0);
+                const r0 = t.asIs === true ? 0 : Math.floor(t.start * buf.sampleRate);
+                const r1 = t.asIs === true ? d.length : Math.min(d.length, Math.floor((t.start + t.dur) * buf.sampleRate));
+                let pk = 0;
+                for (let i = r0; i < r1; i++) pk = Math.max(pk, Math.abs(d[i]));
+                return { buf, norm: 0.9 / (pk || 1) };
+            }),
         ).then((results) => {
             thunder.bufs = results.map((r) => (r.status === 'fulfilled' ? r.value : null));
             thunder.state = thunder.bufs.some((b) => b !== null) ? 'ready' : 'failed';
@@ -2889,75 +2836,79 @@ startBox('lobby', (feature) => {
         } else SNOWG.last = 0;
     }
 
-    // Street lamp k's move (0 to 3) in a look's lamps group, each missing number at its starting one.
-    function lampOf(M: Partial<SquareLamps>, k: number): SquareLamp {
-        const key = (['lamp1', 'lamp2', 'lamp3', 'lamp4'] as const)[k] ?? 'lamp1';
-        return { ...SQUARE_LAMPS[key], ...M[key] };
+    // Street lamp k's move (0 to 3) in a look's lamps group.
+    function lampOf(M: SquareLamps, k: number): SquareLamp {
+        return M[(['lamp1', 'lamp2', 'lamp3', 'lamp4'] as const)[k] ?? 'lamp1'];
     }
-    // The street lamps' light points (2e) for the pass: each shown lamp's glow card middle (read with the lamp in its own place), down
-    // by its shorten and sink when its iron moves with it (split), then the look's light height on top.
+    // The street lamps' light points (2e) for the pass: each shown lamp's glow card middle, then the look's light height on top.
     function lampLights(sq: Square, M: SquareLamps): number[] {
         const out: number[] = [];
         sq.lamps.forEach((lamp, k) => {
-            const m = lampOf(M, k);
-            if (lamp === null || !m.on) return;
-            out.push(lamp.at[0], lamp.at[1], lamp.at[2] - (lamp.split ? m.shorten + m.sink : 0) + M.up);
+            if (lamp === null || !lampOf(M, k).on) return;
+            out.push(lamp[0], lamp[1], lamp[2] + M.up);
         });
         return out;
     }
 
-    // The lamps' glass globes (x, y, z, radius each) for the pass: each shown lamp's, moved down with its top by its shorten and sink;
+    // The lamps' glass globes (x, y, z, radius each) for the pass: each shown lamp's, where its top is drawn;
     // none while the look leaves the globes as the game draws them (globe 0) or before the model has come through hangar_files.ts.
     function lampGlobes(M: SquareLamps): number[] {
         const out: number[] = [];
         if (M.globe <= 0) return out;
         for (const l of kaspSquareModel.last()?.lamps ?? []) {
-            const m = lampOf(M, l.lamp);
             const g = l.globe;
-            if (!m.on || g === null) continue;
-            out.push(g[0] ?? 0, g[1] ?? 0, (g[2] ?? 0) - m.shorten - m.sink, g[3] ?? 0);
+            if (!lampOf(M, l.lamp).on || g === null) continue;
+            out.push(g[0] ?? 0, g[1] ?? 0, g[2] ?? 0, g[3] ?? 0);
         }
         return out;
     }
 
-    // The festive lights (2f) for the pass: each kind the look switches on (its missing numbers at their starting ones) with its lights
-    // as square_model.ts found them in the model (none until the model has come through hangar_files.ts).
+    // The festive lights (2f) for the pass: each kind the look switches on with its lights as square_model.ts found them in the model
+    // (none until the model has come through hangar_files.ts).
     function festiveLights(L: LobbyLook): KaspLobbySquareFrame['festive'] {
         const found = kaspSquareModel.festive();
         if (found === null || L.square == null) return [];
-        const kinds: ReadonlyArray<readonly [Partial<SquareTwinkle> | null | undefined, SquareTwinkle, Float32Array]> = [
-            [L.square.garland, SQUARE_GARLAND, found.garland],
-            [L.square.baubles, SQUARE_BAUBLES, found.baubles],
-            [L.square.star, SQUARE_STAR, found.star],
+        const kinds: ReadonlyArray<readonly [SquareTwinkle | null | undefined, Float32Array]> = [
+            [L.square.garland, found.garland],
+            [L.square.baubles, found.baubles],
+            [L.square.star, found.star],
         ];
-        return kinds.flatMap(([v, start, pts]) => (v != null && pts.length >= 4 ? [{ look: { ...start, ...v }, pts }] : []));
+        return kinds.flatMap(([look, pts]) => (look != null && pts.length >= 4 ? [{ look, pts }] : []));
     }
 
     // The lit windows (2g): which ones are lit (on) and how lit each is now (lit, fading to on over the look's fade), the next swap's
-    // time (0 = none booked), the last frame's time and the numbers for the pass (16 a window, KaspLobbySquareFrame's windows).
-    const WIN: { on: Uint8Array; lit: Float32Array; next: number; last: number; data: Float32Array } = {
+    // time (0 = none booked), the last frame's time, the numbers for the pass (16 a window, KaspLobbySquareFrame's windows) and the
+    // model's windows they were written from.
+    const WIN: { on: Uint8Array; lit: Float32Array; next: number; last: number; data: Float32Array; from: Float32Array | null } = {
         on: new Uint8Array(0),
         lit: new Float32Array(0),
         next: 0,
         last: 0,
         data: new Float32Array(0),
+        from: null,
     };
     // The lit windows for the pass: as many dark as the look asks (random ones), and about every `every` seconds a dark one lighting
     // up and a lit one going dark; each fading over `fade` seconds. None until the model has come through hangar_files.ts.
     function windowLights(L: LobbyLook, nowMs: number): KaspLobbySquareFrame['windows'] {
         const found = kaspSquareModel.festive();
-        const v = L.square?.windows;
+        const K = L.square?.windows;
         const n = found === null ? 0 : Math.floor(found.windows.length / 12);
-        if (found === null || v == null || n === 0) {
+        if (found === null || K == null || n === 0) {
             WIN.last = 0;
             return null;
         }
-        const K = { ...SQUARE_WINDOWS, ...v };
         if (WIN.on.length !== n) {
             WIN.on = new Uint8Array(n).fill(1);
             WIN.lit = new Float32Array(n).fill(1);
             WIN.data = new Float32Array(n * 16);
+            WIN.from = null;
             WIN.next = 0;
+        }
+        // each window's middle and sides, once; only how lit it is changes
+        const w = found.windows;
+        if (WIN.from !== w) {
+            WIN.from = w;
+            for (let i = 0; i < n * 4; i++) WIN.data.set(w.subarray(i * 3, i * 3 + 3), i * 4);
         }
         const dt = WIN.last === 0 ? 0 : Math.min(0.1, Math.max(0, (nowMs - WIN.last) / 1000));
         WIN.last = nowMs;
@@ -2971,7 +2922,7 @@ startBox('lobby', (feature) => {
         for (; dark > want; dark--) WIN.on[pick(0)] = 1;
         const gap = (): number => nowMs + K.every * 1000 * (0.5 + Math.random());
         if (K.every > 0 && want > 0 && want < n) {
-            if (WIN.next === 0 || WIN.next - nowMs > K.every * 1500) WIN.next = gap();
+            if (WIN.next === 0) WIN.next = gap();
             else if (nowMs >= WIN.next) {
                 const a = pick(0);
                 const b = pick(1);
@@ -2981,16 +2932,10 @@ startBox('lobby', (feature) => {
             }
         } else WIN.next = 0;
         const step = K.fade > 0 ? dt / K.fade : 1;
-        const w = found.windows;
         for (let i = 0; i < n; i++) {
             const lit = (WIN.lit[i] ?? 1) + Math.max(-step, Math.min(step, (WIN.on[i] ?? 1) - (WIN.lit[i] ?? 1)));
             WIN.lit[i] = lit;
-            const o = i * 16;
-            const at = i * 12;
-            WIN.data.set([w[at] ?? 0, w[at + 1] ?? 0, w[at + 2] ?? 0, lit], o);
-            WIN.data.set([w[at + 3] ?? 0, w[at + 4] ?? 0, w[at + 5] ?? 0, 0], o + 4);
-            WIN.data.set([w[at + 6] ?? 0, w[at + 7] ?? 0, w[at + 8] ?? 0, 0], o + 8);
-            WIN.data.set([w[at + 9] ?? 0, w[at + 10] ?? 0, w[at + 11] ?? 0, 0], o + 12);
+            WIN.data[i * 16 + 3] = lit;
         }
         return { look: K, n, data: WIN.data };
     }
@@ -3002,7 +2947,7 @@ startBox('lobby', (feature) => {
     const SQSHOOT: { next: number; t0: number; dur: number; a: number[] | null; b: number[] | null } = { next: 0, t0: 0, dur: 0, a: null, b: null };
     function squareShoot(nowMs: number, K: SquareShoot, az: number, half: number): NonNullable<KaspLobbySquareFrame['sky']>['meteor'] {
         const every = Math.max(1, K.every) * 1000;
-        if (SQSHOOT.next === 0 || SQSHOOT.next - nowMs > every * 1.5) SQSHOOT.next = nowMs + Math.min(3000, every);
+        if (SQSHOOT.next === 0) SQSHOOT.next = nowMs + Math.min(3000, every);
         if (nowMs >= SQSHOOT.t0 + SQSHOOT.dur && nowMs >= SQSHOOT.next) {
             const rad = Math.PI / 180;
             const side = Math.random() < 0.5 ? -1 : 1;
@@ -3026,21 +2971,22 @@ startBox('lobby', (feature) => {
             color: K.color,
         };
     }
-    // The night sky (2h) for the pass: each group the look switches on, its missing numbers at their starting ones; the moons as
-    // square_model.ts found them (none until the model has come through hangar_files.ts).
+    // The night sky (2h) for the pass: each group the look switches on; the moons as square_model.ts
+    // found them (none until the model has come through hangar_files.ts).
+    const NOTHING = new Float32Array(0);
     function squareSky(L: LobbyLook, nowMs: number, az: number, half: number): KaspLobbySquareFrame['sky'] {
         const Q = L.square;
         if (Q == null || (Q.stars == null && Q.moon == null && Q.shoot == null)) {
             SQSHOOT.next = 0;
             return null;
         }
-        const shoot = Q.shoot != null ? squareShoot(nowMs, { ...SQUARE_SHOOT, ...Q.shoot }, az, half) : null;
+        const shoot = Q.shoot != null ? squareShoot(nowMs, Q.shoot, az, half) : null;
         if (Q.shoot == null) SQSHOOT.next = 0;
         return {
-            skyAt: { ...SQUARE_SKY, ...Q.sky }.skyAt,
-            stars: Q.stars != null ? { ...SQUARE_STARS, ...Q.stars } : null,
-            moon: Q.moon != null ? { ...SQUARE_MOON, ...Q.moon } : null,
-            moons: kaspSquareModel.festive()?.moons ?? new Float32Array(0),
+            skyAt: (Q.sky ?? SQUARE_SKY).skyAt,
+            stars: Q.stars ?? null,
+            moon: Q.moon ?? null,
+            moons: kaspSquareModel.festive()?.moons ?? NOTHING,
             meteor: shoot,
         };
     }
@@ -3048,31 +2994,26 @@ startBox('lobby', (feature) => {
     // The day sky picture (2i, the owner's, in the extension's hangars/ folder), read once: from loadEarly when the look has a day
     // (so it is there from the lobby's first frame), or when a day look first shows.
     function loadDayPic(): void {
-        if (dayPic !== null || dayPicState !== 'none') return;
         const base = document.documentElement.getAttribute('data-kasp-hangar-base');
         if (base === null) return;
-        dayPicState = 'loading';
-        window
-            .fetch(base + 'newyear2027-day-sky.webp')
-            .then(async (r) => {
+        ask(
+            'day sky',
+            async () => {
+                const r = await window.fetch(base + 'newyear2027-day-sky.webp');
                 if (!r.ok) throw new Error('day sky ' + r.status);
                 return createImageBitmap(await r.blob(), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
-            })
-            .then(
-                (bmp) => {
-                    dayPic = bmp;
-                    dayPicState = 'none';
-                },
-                () => {
-                    dayPicState = 'failed';
-                },
-            );
+            },
+            (bmp) => {
+                dayPic = bmp;
+            },
+        );
     }
-    function squareDay(L: LobbyLook, skyAt: number): KaspLobbySquareFrame['day'] {
-        const v = L.square?.day;
-        if (v == null) return null;
+    function squareDay(L: LobbyLook, skyAt: number, sq: Square, s: Scene): KaspLobbySquareFrame['day'] {
+        const day = L.square?.day;
+        if (day == null) return null;
         loadDayPic();
-        return { look: { ...SQUARE_DAY, ...v }, pic: dayPic, tris: kaspSquareModel.festive()?.sky ?? new Float32Array(0), skyAt };
+        const tris = kaspSquareModel.festive()?.sky ?? NOTHING;
+        return { look: day, pic: dayPic, tris, skyAt, tank: sq.tank, drone: droneKeep(s) };
     }
 
     // The New Year 2027 square's frame (46a step 2b): only what its own stages draw. The snow fills the view of the camera's resting
@@ -3103,13 +3044,12 @@ startBox('lobby', (feature) => {
         }
         const snowH = SNOWVIEW.h;
         const snowV = SNOWVIEW.v;
-        // the square's own numbers: the look's (the New Year 2027 looks'), each missing one at its starting number (a look of the normal hangar
-        // shown on the square has none)
-        const shape: SquareSnow = { ...SQUARE_SNOW, ...L.square?.snow };
+        // the square's own numbers (a look of the normal hangar shown on the square has none: the starting ones for the snow's shape)
+        const shape: SquareSnow = L.square?.snow ?? SQUARE_SNOW;
         // the snow on the ground (2c): the loose snow at its calm share, rising with the gust of this moment (as the flakes' push)
-        const G: SquareGround | null = L.square?.ground != null ? { ...SQUARE_GROUND, ...L.square.ground } : null;
-        const F: SquareFog | null = L.square?.fog != null ? { ...SQUARE_FOG, ...L.square.fog } : null;
-        const M: SquareLamps | null = L.square?.lamps != null ? { ...SQUARE_LAMPS, ...L.square.lamps } : null;
+        const G: SquareGround | null = L.square?.ground ?? null;
+        const F: SquareFog | null = L.square?.fog ?? null;
+        const M: SquareLamps | null = L.square?.lamps ?? null;
         const gustNow = SG !== null ? Math.min(1.5, SNOWG.level * SG.strength) : 0;
         // the battle search's lift, as on the normal hangar; all in, the square's own stages are left out (only the tank, the drone
         // and the lift are seen then; the hangar's parts are off)
@@ -3124,11 +3064,12 @@ startBox('lobby', (feature) => {
             festive: festiveLights(L),
             windows: windowLights(L, nowMs),
             sky: squareSky(L, nowMs, Math.atan2(dy, dx), Math.atan(tanH)),
-            day: squareDay(L, { ...SQUARE_SKY, ...L.square?.sky }.skyAt),
+            day: squareDay(L, (L.square?.sky ?? SQUARE_SKY).skyAt, sq, s),
             ground:
                 G !== null
                     ? {
                           look: G,
+                          light,
                           loose: G.loose * Math.max(G.calm, gustNow),
                           drift: SNOWG.drift,
                           l: [w.rightX, w.rightY],
@@ -3167,9 +3108,35 @@ startBox('lobby', (feature) => {
         return x - Math.floor(x);
     }
 
+    // The lists of the Halloween and Christmas pieces that do not change while a hangar is in the scene (its box stays the same object
+    // for that long), made once for it; and the ones that do, written over in place. They were all made anew for every picture until
+    // 2027-01-01.
+    interface Still {
+        strings?: { readonly pts: Float32Array; readonly n: number };
+        tree?: { readonly asset: KaspLobbyAsset; readonly high: number; readonly wide: number; readonly bulbs: Float32Array; readonly n: number; readonly star: Float32Array; readonly pool: Float32Array };
+        gifts?: { readonly g: Float32Array; readonly s: Float32Array };
+        fire?: { readonly pieces: readonly KaspLobbyAsset[]; readonly P: Float32Array; readonly Q: Float32Array; readonly pools: readonly Float32Array[] };
+        candles?: { readonly lit: Float32Array; readonly glow: Float32Array };
+        webs?: Float32Array;
+    }
+    let still: Still = {};
+    let stillBox: KaspLobbyBox | null = null;
+    function stillOf(box: KaspLobbyBox): Still {
+        if (stillBox !== box) {
+            stillBox = box;
+            still = {};
+        }
+        return still;
+    }
+
     // Strings of small lights over the door and along the side wall (Halloween's and Christmas's). Each light's last number is its colour
     // (the whole part, `colours` by turns) and its own moment to blink (the rest, from `seed`).
     function stringLights(N: NonNullable<LobbyLook['stringLights']>, box: KaspLobbyBox, off: readonly number[], night: number, colours: number, seed: number): KaspLobbyBulbs {
+        const S = stillOf(box);
+        S.strings ??= stringPoints(N, box, off, colours, seed);
+        return { ...S.strings, bright: N.bright * night, blink: N.blink };
+    }
+    function stringPoints(N: NonNullable<LobbyLook['stringLights']>, box: KaspLobbyBox, off: readonly number[], colours: number, seed: number): { readonly pts: Float32Array; readonly n: number } {
         const { o, l, wall, room } = box;
         const at = (sOut: number, side: number, z: number): number[] => [o[0] * sOut + l[0] * side, o[1] * sOut + l[1] * side, z];
         const pts = new Float32Array(96 * 4);
@@ -3197,7 +3164,7 @@ startBox('lobby', (feature) => {
             const side = Math.min(...[room.minX, room.maxX].flatMap((x) => [room.minY, room.maxY].map((y) => x * l[0] + y * l[1]))) + 60;
             string(at(wall - 60, side, N.wallZ), at(wall - 2600, side, N.wallZ));
         }
-        return { pts, n, bright: N.bright * night, blink: N.blink };
+        return { pts, n };
     }
 
     // One frame of the pass (the probe's buildFrame, the groups of the day normal look).
@@ -3580,7 +3547,7 @@ startBox('lobby', (feature) => {
                           sky: (O !== null ? fromHex(O.tint) : [0.72, 0.8, 0.9]).map((x, i) => x * Math.max(0.15, outLight[i]) * 1.15),
                           flash,
                           // The real mirror: the game's town, room and sky (the grey one when the look has it), drawn flipped
-                          mirror: std !== null ? { town: std.town, room: std.std, sky: skyAsset ?? std.sky, streetZ: std.streetZ } : null,
+                          mirror: std !== null ? { town: std.town, room: std.std, sky: skyAsset ?? std.sky, streetZ: std.streetZ, small: light } : null,
                       }
                     : null,
             // the door drips (26g5): from the door's top edge, falling faster and faster, a ring where each lands; in the rain's colour
@@ -3621,7 +3588,8 @@ startBox('lobby', (feature) => {
             // the foggy day's extras (26h): floor fog, fog banks, the door's light beam (one pass after the fog); also on at night for
             // the searchlight and the lamps' cones, which it draws
             fogx:
-                L.floorFog !== null || L.banks !== null || L.beam !== null || (night > 0.01 && (L.search !== null || L.cones !== null))
+                // (an amount of 0 draws nothing, so nothing is built for it)
+                [L.floorFog, L.banks, L.beam].some((one) => one !== null && one.amount > 0) || (night > 0.01 && (L.search !== null || L.cones !== null))
                     ? (() => {
                           const Fl = L.floorFog;
                           const Bk = L.banks;
@@ -3638,6 +3606,7 @@ startBox('lobby', (feature) => {
                           ];
                           const day = 1 - night;
                           return {
+                              half: light,
                               floor: Fl !== null ? Fl.amount : 0,
                               floorH: Fl !== null ? Fl.height : 0,
                               floorDepth: Fl !== null ? Fl.depth : 0,
@@ -3681,48 +3650,49 @@ startBox('lobby', (feature) => {
                           };
                           // the tree: one of the Christmas hangar's two trees, moved to (x, y), turned and sized; its bulbs on a spiral round it
                           if (T !== null && TR !== null) {
-                              const k = T.kind > 0.5 ? 'pine' : 'pineBig';
-                              const bd = TR.bounds[k];
-                              const ang = (T.turn * Math.PI) / 180;
-                              const cs = Math.cos(ang);
-                              const sn = Math.sin(ang);
-                              const sz = T.size;
-                              const cx = (bd.lo[0] + bd.hi[0]) / 2;
-                              const cy = (bd.lo[1] + bd.hi[1]) / 2;
-                              out.tree = {
-                                  asset: {
+                              const S = stillOf(box);
+                              const Tr = (S.tree ??= (() => {
+                                  const k = T.kind > 0.5 ? 'pine' : 'pineBig';
+                                  const bd = TR.bounds[k];
+                                  const ang = (T.turn * Math.PI) / 180;
+                                  const cs = Math.cos(ang);
+                                  const sn = Math.sin(ang);
+                                  const sz = T.size;
+                                  const cx = (bd.lo[0] + bd.hi[0]) / 2;
+                                  const cy = (bd.lo[1] + bd.hi[1]) / 2;
+                                  const high = (bd.hi[2] - bd.lo[2]) * sz;
+                                  const wide = (Math.max(bd.hi[0] - bd.lo[0], bd.hi[1] - bd.lo[1]) / 2) * sz * 0.85;
+                                  const n = Math.min(96, Math.round(T.count));
+                                  const bulbs = new Float32Array(96 * 4);
+                                  for (let i = 0; i < n; i++) {
+                                      const h = 0.06 + 0.84 * (i / Math.max(1, n - 1));
+                                      const a2 = h * Math.PI * 2 * 6 + i * 0.7;
+                                      const r = wide * (1 - h) * 0.92;
+                                      bulbs.set([T.x + Math.cos(a2) * r + off[0], T.y + Math.sin(a2) * r + off[1], h * high + off[2], (i % 4) + hash(i) * 0.999], i * 4);
+                                  }
+                                  const star = new Float32Array(96 * 4);
+                                  star.set([T.x + off[0], T.y + off[1], high + 18 * sz + off[2], 0.3], 0);
+                                  const asset = {
                                       ...TR[k],
                                       xr: [cs, sn, -sn, cs],
                                       xs: sz,
                                       xt: [T.x - (cs * cx - sn * cy) * sz, T.y - (sn * cx + cs * cy) * sz, -bd.lo[2] * sz],
-                                  },
-                              };
-                              const Ht = (bd.hi[2] - bd.lo[2]) * sz;
-                              const R = (Math.max(bd.hi[0] - bd.lo[0], bd.hi[1] - bd.lo[1]) / 2) * sz * 0.85;
-                              const n = Math.min(96, Math.round(T.count));
-                              const pts = new Float32Array(96 * 4);
-                              for (let i = 0; i < n; i++) {
-                                  const h = 0.06 + 0.84 * (i / Math.max(1, n - 1));
-                                  const a2 = h * Math.PI * 2 * 6 + i * 0.7;
-                                  const r = R * (1 - h) * 0.92;
-                                  pts.set([T.x + Math.cos(a2) * r + off[0], T.y + Math.sin(a2) * r + off[1], h * Ht + off[2], (i % 4) + hash(i) * 0.999], i * 4);
-                              }
-                              out.treeBulbs = { pts, n, bright: T.lights * night, blink: T.blink };
-                              if (T.star > 0) {
-                                  const sp = new Float32Array(96 * 4);
-                                  sp.set([T.x + off[0], T.y + off[1], Ht + 18 * sz + off[2], 0.3], 0);
-                                  out.star = { pts: sp, n: 1, bright: T.star * night, blink: 0 };
-                              }
+                                  };
+                                  return { asset, high, wide, bulbs, n, star, pool: new Float32Array(128) };
+                              })());
+                              const Ht = Tr.high;
+                              const R = Tr.wide;
+                              out.tree = { asset: Tr.asset };
+                              out.treeBulbs = { pts: Tr.bulbs, n: Tr.n, bright: T.lights * night, blink: T.blink };
+                              if (T.star > 0) out.star = { pts: Tr.star, n: 1, bright: T.star * night, blink: 0 };
                               if (T.pool > 0) {
-                                  const pp = new Float32Array(128);
-                                  pp.set([T.x + off[0], T.y + off[1], Ht * 0.3 + off[2], 0.85 + 0.15 * Math.sin(nowMs / 130)], 0);
-                                  out.pool = { pts: pp, r: R * 1.6, amount: T.pool * night, dim: Math.max(0.06, (inn[0] + inn[1] + inn[2]) / 3) };
+                                  Tr.pool.set([T.x + off[0], T.y + off[1], Ht * 0.3 + off[2], 0.85 + 0.15 * Math.sin(nowMs / 130)], 0);
+                                  out.pool = { pts: Tr.pool, r: R * 1.6, amount: T.pool * night, dim: Math.max(0.06, (inn[0] + inn[1] + inn[2]) / 3) };
                               }
                               // the gifts round the tree's foot, on the side that faces the camera
                               const Gf = L.gifts;
                               if (Gf !== null && Gf.count > 0) {
-                                  const g = new Float32Array(12 * 4);
-                                  const gs = new Float32Array(12 * 4);
+                                  const { g, s: gs } = (S.gifts ??= { g: new Float32Array(12 * 4), s: new Float32Array(12 * 4) });
                                   const n2 = Math.min(12, Math.round(Gf.count));
                                   const toCam = Math.atan2(pos.y - T.y, pos.x - T.x);
                                   for (let i = 0; i < n2; i++) {
@@ -3756,20 +3726,24 @@ startBox('lobby', (feature) => {
                 const cs = Math.cos(ang);
                 const sn = Math.sin(ang);
                 const Wp = (u: number, v: number, z: number): number[] => [P.x + (cs * v - sn * u) * s + off[0], P.y + (sn * v + cs * u) * s + off[1], z * s + off[2]];
-                // world = turn(piece - pivot + shift) x size + spot (the pieces' own drawing adds the hangar's offset)
-                const place = (A: KaspLobbyAsset, shift: readonly number[]): KaspLobbyAsset => {
-                    const lx = (shift[0] - FS.pivot[0]) * s;
-                    const ly = (shift[1] - FS.pivot[1]) * s;
-                    return { ...A, xr: [cs, sn, -sn, cs], xs: s, xt: [P.x + cs * lx - sn * ly, P.y + sn * lx + cs * ly, 0] };
-                };
-                const pieces = [place(FS.fire, [0, 0])];
-                // the log pile stands at -313 along the wall in the New Year room (the door's side); 1 moves it to +313 (the camera's side)
-                if (P.logs > 0.5) pieces.push(place(FS.logs, [0, 626]));
-                else if (P.logs < -0.5) pieces.push(place(FS.logs, [0, 0]));
-                if (P.rug > 0.5) pieces.push(place(FS.rug, [0, 0]));
+                const S = stillOf(box);
+                const kept = (S.fire ??= (() => {
+                    // world = turn(piece - pivot + shift) x size + spot (the pieces' own drawing adds the hangar's offset)
+                    const place = (A: KaspLobbyAsset, shift: readonly number[]): KaspLobbyAsset => {
+                        const lx = (shift[0] - FS.pivot[0]) * s;
+                        const ly = (shift[1] - FS.pivot[1]) * s;
+                        return { ...A, xr: [cs, sn, -sn, cs], xs: s, xt: [P.x + cs * lx - sn * ly, P.y + sn * lx + cs * ly, 0] };
+                    };
+                    const pieces = [place(FS.fire, [0, 0])];
+                    // the log pile stands at -313 along the wall in the New Year room (the door's side); 1 moves it to +313 (the camera's side)
+                    if (P.logs > 0.5) pieces.push(place(FS.logs, [0, 626]));
+                    else if (P.logs < -0.5) pieces.push(place(FS.logs, [0, 0]));
+                    if (P.rug > 0.5) pieces.push(place(FS.rug, [0, 0]));
+                    return { pieces, P: new Float32Array(48 * 4), Q: new Float32Array(48 * 4), pools: [new Float32Array(128), new Float32Array(128)] };
+                })());
                 // the flames, the embers under the logs and the sparks: P = where (and a seed), Q = width, height, brightness, kind
-                const FPp = new Float32Array(48 * 4);
-                const FPq = new Float32Array(48 * 4);
+                const FPp = kept.P;
+                const FPq = kept.Q;
                 let m = 0;
                 const nF = Math.max(0, Math.min(7, Math.round(P.flames)));
                 for (let i = 0; i < nF; i++) {
@@ -3802,8 +3776,7 @@ startBox('lobby', (feature) => {
                 const flick = 0.82 + 0.1 * Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1) + 0.06 * Math.sin(t * 17.9) + 0.04 * Math.sin(t * 31.7 + 2);
                 const lc = Wp(0, 150, 70);
                 const dim = Math.max(0.06, (inn[0] + inn[1] + inn[2]) / 3);
-                const pool = (r: number, amount: number): { pts: Float32Array; r: number; amount: number; dim: number } => {
-                    const pts = new Float32Array(128);
+                const pool = (pts: Float32Array, r: number, amount: number): { pts: Float32Array; r: number; amount: number; dim: number } => {
                     pts.set([lc[0], lc[1], lc[2], flick], 0);
                     return { pts, r, amount, dim };
                 };
@@ -3817,11 +3790,11 @@ startBox('lobby', (feature) => {
                     firePan = Math.max(-0.8, Math.min(0.8, (((dx * fy) / fl - (dy * fx) / fl) / (Math.hypot(dx, dy) || 1)) * 1.3));
                 }
                 return {
-                    pieces,
+                    pieces: kept.pieces,
                     fire: { P: FPp, Q: FPq, n: m },
                     pull: 12 * s,
                     bright: P.bright,
-                    pools: nF > 0 ? [pool(170 * s, P.light), pool(Math.max(100, P.reach), P.light * 0.45)] : [],
+                    pools: nF > 0 ? [pool(kept.pools[0], 170 * s, P.light), pool(kept.pools[1], Math.max(100, P.reach), P.light * 0.45)] : [],
                 };
             })(),
             // the Halloween night's extras (26k): pumpkins, string lights, webs, wisps, bats
@@ -3838,20 +3811,24 @@ startBox('lobby', (feature) => {
                           let pumpkins: NonNullable<KaspLobbyPassFrame['hw']>['pumpkins'] = null;
                           if (Pk !== null && pk !== null) {
                               const n = Math.min(32, pk.candles.length);
-                              const candles = new Float32Array(32 * 4);
-                              const glowPts = new Float32Array(96 * 4);
+                              const S = stillOf(box);
+                              const kept = (S.candles ??= (() => {
+                                  const glow = new Float32Array(96 * 4);
+                                  for (let i = 0; i < n; i++) {
+                                      const c = pk.candles[i];
+                                      glow.set([c[0] + off[0], c[1] + off[1], c[2] + off[2], (i * 0.6180339) % 1], i * 4);
+                                  }
+                                  return { lit: glow.slice(0, 32 * 4), glow };
+                              })());
                               for (let i = 0; i < n; i++) {
-                                  const c = pk.candles[i];
                                   const ph = (i * 0.6180339) % 1;
-                                  const k = 1 - Pk.flicker * 0.35 * (0.5 - 0.5 * Math.sin(t * 11 + ph * 18.8) * Math.sin(t * 7.3 + ph * 6.28));
-                                  candles.set([c[0] + off[0], c[1] + off[1], c[2] + off[2], k], i * 4);
-                                  glowPts.set([c[0] + off[0], c[1] + off[1], c[2] + off[2], ph], i * 4);
+                                  kept.lit[i * 4 + 3] = 1 - Pk.flicker * 0.35 * (0.5 - 0.5 * Math.sin(t * 11 + ph * 18.8) * Math.sin(t * 7.3 + ph * 6.28));
                               }
                               pumpkins = {
                                   asset: pk.asset,
                                   n,
-                                  candles,
-                                  glowPts,
+                                  candles: kept.lit,
+                                  glowPts: kept.glow,
                                   glow: Pk.glow * night,
                                   faces: 1 - Pk.flicker * 0.3 * (0.5 - 0.5 * Math.sin(t * 9.1)),
                                   pool: Pk.pool * night,
@@ -3864,11 +3841,15 @@ startBox('lobby', (feature) => {
                           const lights = L.stringLights !== null && night > 0.01 ? stringLights(L.stringLights, box, off, night, 2, 0) : null;
                           let webs: NonNullable<KaspLobbyPassFrame['hw']>['webs'] = null;
                           if (Wb !== null && Wb.amount > 0) {
-                              const w = new Float32Array(8 * 4);
-                              const c1 = at(box.wall - 20, Wb.left, Wb.top);
-                              const c2 = at(box.wall - 20, Wb.right, Wb.top);
-                              w.set([c1[0] + off[0], c1[1] + off[1], c1[2] + off[2], 1], 0);
-                              w.set([c2[0] + off[0], c2[1] + off[1], c2[2] + off[2], -1], 4);
+                              const S = stillOf(box);
+                              const w = (S.webs ??= (() => {
+                                  const pts = new Float32Array(8 * 4);
+                                  const c1 = at(box.wall - 20, Wb.left, Wb.top);
+                                  const c2 = at(box.wall - 20, Wb.right, Wb.top);
+                                  pts.set([c1[0] + off[0], c1[1] + off[1], c1[2] + off[2], 1], 0);
+                                  pts.set([c2[0] + off[0], c2[1] + off[1], c2[2] + off[2], -1], 4);
+                                  return pts;
+                              })());
                               webs = { w, n: 2, size: Wb.size, amount: Wb.amount, col: [0.78, 0.8, 0.84].map((x, i) => x * Math.max(0.3, inn[i] * 1.2)) };
                           }
                           return {
@@ -4403,8 +4384,8 @@ startBox('lobby', (feature) => {
                 soonFor = pass;
                 feature.timeout(soonStep, SOON_AFTER_MS);
             }
-        } catch {
-            stopPass();
+        } catch (error: unknown) {
+            stopPass('picture', error);
         }
     }
 
@@ -4502,18 +4483,18 @@ startBox('lobby', (feature) => {
                 ...(droneApi?.debug() ?? { drone: 'no lobby_drone.js' }),
                 passFrames,
                 passBroken,
+                failures: [...failures],
                 passParts: passScene === null ? 0 : passScene.parts.length,
                 square: passScene === null ? null : passScene.square,
                 squareModel: kaspSquareModel.last(),
-                hangarModel: standard !== null ? 'ready' : standardState,
+                asked: Object.fromEntries(asked),
                 rings: standard === null ? null : standard.rings,
                 equipSizes: sizeInfo,
                 look: lookName,
                 loading: { ...loading },
                 pictures: [...picturesMade],
-                nightPictures: nightPics !== null ? `ready in ${nightMs} ms` : nightState,
-                lensPictures: lensAsset !== null ? 'ready' : lensState,
-                greySky: skyAsset !== null ? `ready in ${skyMs} ms` : skyState,
+                nightPicturesMs: nightMs,
+                greySkyMs: skyMs,
                 sounds: sound.state,
                 soundLevels: Object.fromEntries([...sound.loops].map(([k, v]) => [k, v.gain.gain.value])),
                 rainHiss: sound.rain === null ? null : sound.rain.gain.value,

@@ -2,7 +2,8 @@ Day sound used by the lobby test (spike branch): the very sunny day's background
 
 day-city.mp3 = "ambience city daytime birds traffic" (Pixabay file 61955, by freesound_community), Pixabay Content License
                (https://pixabay.com/service/license-summary/), no credit required; kept here anyway.
-               Changes: none to the file; the probe loops it with a 1.5 s crossfade, quietly, only by day.
+               Changes: saved as Opus (day-city.ogg), and only one minute of it kept (from 0:28 of its 3:23), cut without re-encoding;
+               played as a loop with a 1.5 s crossfade, quietly, only by day.
 
 day-cicada.mp3 = "cicada" (Pixabay file 72075, by freesound_community), Pixabay Content License
                  (https://pixabay.com/service/license-summary/), no credit required; kept here anyway.

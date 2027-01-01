@@ -65,13 +65,13 @@ class Canvas {
     }
     getContext() {
         return {
-            drawImage: (picture) => (this.px = new Uint8ClampedArray(picture.px)),
+            drawImage: (picture) => ((this.px = new Uint8ClampedArray(picture.px)), (this.from = picture)),
             getImageData: () => ({ data: new Uint8ClampedArray(this.px) }),
             putImageData: (image) => (this.px = new Uint8ClampedArray(image.data)),
         };
     }
     async convertToBlob(options) {
-        return { px: this.px, ...options };
+        return { px: this.px, size: [this.width, this.height], from: this.from, ...options };
     }
 }
 const fingerprint = (px) => createHash('sha256').update(px).digest('hex').slice(0, 16);
@@ -104,10 +104,24 @@ for (const [W, H] of [[512, 512], [389, 301]]) {
         assert.equal(fingerprint(wall.px), want.wall, 'the night wall');
         assert.equal(wall.type, 'image/png', 'saved without loss');
         assert.equal(fingerprint((await run('night', day(), NIGHT_FLOOR)).made.px), want.nightFloor, 'the night floor');
+        // the light version's: the same picture, made smaller only once it is finished
+        const small = (await run('night', day(), { ...WALL, smaller: 4 })).made;
+        assert.deepEqual([small.size, small.type], [[Math.round(W / 4), Math.round(H / 4)], 'image/png']);
+        assert.deepEqual([small.from.width, small.from.height, fingerprint(small.from.px)], [W, H, want.wall]);
         assert.equal(fingerprint((await run('sky', { width: W, height: H, px: skyPicture(W, H) }, GREY)).made.px), want.sky, 'the grey sky');
         assert.equal(fingerprint((await run('shadows', hangarPicture(W, H), W, H, shadowMask(W, H))).made), want.shadows, "the Christmas wall's cleaned shadows");
     });
 }
+
+// The rain's hiss was made on the page, in the first click's way, until 2027-01-01; the worker makes the same sound (its fingerprints
+// were taken from the code of a79b070).
+for (const [rate, ears] of Object.entries({ 48000: ['cf13d631df5af79f', 'ec39816f0ecaa9d6'], 44100: ['63dc4bc9794bf6f1', '81294158cfbce9b1'] }))
+    test(`the rain's hiss is the approved one (${rate} samples a second)`, async () => {
+        const run = await startWorker();
+        const { made } = await run('hiss', Number(rate));
+        assert.deepEqual(made.map((samples) => samples.length), [rate * 15, rate * 15]);
+        assert.deepEqual(made.map((samples) => fingerprint(new Uint8Array(samples.buffer))), ears);
+    });
 
 test('a step that fails in the worker answers with the error', async () => {
     const run = await startWorker();
