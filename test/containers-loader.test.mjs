@@ -50,8 +50,8 @@ const later = () => {
 const rest = (ms = 10) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // the page with the Containers screen just opened. ready: what the 3D waits for. look: the saved one, light: the switch for slow PCs,
-// hue: the game colour's (null: blue), kind: the one the game opens on.
-async function open(t, { ready = Promise.resolve(), look = null, light = false, hue = null, kind = 'common', on = true } = {}) {
+// hue: the game colour's (null: blue), kind: the one the game opens on, errors: a list that takes what a guarded call throws.
+async function open(t, { ready = Promise.resolve(), look = null, light = false, hue = null, kind = 'common', on = true, errors = null } = {}) {
     const marks = new Map([['data-kasp-lobby-ui', ''], ['data-kasp-containers-base', pathToFileURL(path.join(folder, 'containers/')).href]]);
     const calls = [];
     const planets = later();
@@ -90,7 +90,14 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
         },
         feature: {
             on: () => true,
-            guard: (work) => work,
+            guard: (work) => (errors === null ? work : (...args) => {
+                try {
+                    return work(...args);
+                } catch (e) {
+                    return void errors.push(e.message);
+                }
+            }),
+            hook: (work) => work,
             frame: (work) => frames.push(work),
             sleep: () => rest(1),
             timeout: (action, ms) => (timers.set(timers.size + 1, [ms, action]), timers.size),
@@ -116,7 +123,8 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     const made = [];
     const make = () => (made.push(element()), made.at(-1));
     class KeyboardEvent { constructor(type) { this.type = type; } }
-    const own = { stand, KeyboardEvent, Element: class {}, __kaspPage: { isOn: (key) => (key === 'kasp_containerslight' ? light : on), choice: () => look, language: () => 'EN' }, window: globalThis, document: { documentElement: root, createElement: make, querySelector: () => null, querySelectorAll: () => [tile] }, getComputedStyle: () => ({ backgroundImage: 'none' }) };
+    const popUps = []; // the game's, over the screen
+    const own = { stand, KeyboardEvent, Element: class {}, HTMLElement: class {}, __kaspPage: { isOn: (key) => (key === 'kasp_containerslight' ? light : on), choice: () => look, language: () => 'EN' }, window: globalThis, document: { documentElement: root, createElement: make, querySelector: () => null, querySelectorAll: () => [tile], getElementById: (id) => (id === 'modal-root' ? { hasChildNodes: () => popUps.length > 0 } : null) }, getComputedStyle: () => ({ backgroundImage: 'none' }) };
     for (const [name, value] of Object.entries(own)) {
         const was = Object.getOwnPropertyDescriptor(globalThis, name);
         Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
@@ -140,10 +148,11 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
         }
     };
     await rest();
-    // true: the page's own listeners kept this key from the game
-    const press = (code) => {
+    // true: the page's own listeners kept this key from the game. browser: and from the browser
+    const press = (code, { target = {}, ...held } = {}) => {
         let kept = false;
-        const event = Object.assign(new KeyboardEvent('keydown'), { code, repeat: false, target: { dispatchEvent: nothing }, preventDefault: nothing, stopImmediatePropagation: () => (kept = true) });
+        press.browser = true;
+        const event = Object.assign(new KeyboardEvent('keydown'), { code, repeat: false, target, ...held, preventDefault: () => (press.browser = false), stopImmediatePropagation: () => (kept = true) });
         for (const [type, action] of heard) if (type === 'keydown') action(event);
         return kept;
     };
@@ -151,7 +160,7 @@ async function open(t, { ready = Promise.resolve(), look = null, light = false, 
     const ring = (ms) => [...timers].filter(([, one]) => one?.[0] === ms).map(([id, [, action]]) => (timers.set(id, null), action())).length;
     // the mouse on the scene
     const mouse = (type) => touched.get(type)({ type, button: 0, clientX: 50, clientY: 50, pointerId: 1, currentTarget: null, preventDefault: nothing, stopPropagation: nothing });
-    return { atOnce, box, calls, heard, mouse, ring, link: stand.link, marks, press, stand, models, planets, run, shown, status: () => stand.status(), views };
+    return { atOnce, box, calls, heard, mouse, ring, link: stand.link, marks, popUps, press, stand, models, planets, run, shown, status: () => stand.status(), views };
 }
 
 test('the background is drawn before the containers and the planets, which then come together', async (t) => {
@@ -267,6 +276,84 @@ test('a frame the scene leaves out is not drawn, and the next one is asked for a
     due = true;
     run(1);
     assert.ok(calls.includes('draw'));
+});
+
+// Enter opened real containers the game's way: its OPEN is only hidden in 3D (owner 2027-01-01).
+test("the game's own OPEN rests whenever the 3D hides it, and only then; no key is kept from the game for it", async (t) => {
+    const rests = () => globalThis.__kaspContainerOpenRests();
+    t.after(() => delete globalThis.__kaspContainerOpenRests);
+    const { box, link, marks, models, planets, press, shown } = await open(t);
+    assert.equal(rests(), true, 'while the containers load');
+    models.resolve();
+    planets.resolve([]);
+    await shown;
+    for (const kind of ['common', 'rare', 'epic', 'legendary']) {
+        link.pick(kind);
+        assert.equal(rests(), true, kind);
+    }
+    assert.deepEqual(['Enter', 'NumpadEnter', 'KeyZ', 'Escape', 'Space'].map(press), [false, false, false, false, false]);
+    link.show(null);
+    link.leave();
+    assert.equal(rests(), true, 'from the first moment of the next visit');
+    link.show(box);
+    assert.equal(rests(), true);
+    marks.delete('data-kasp-lobby-ui');
+    assert.equal(rests(), false, 'without the glass look');
+
+    await open(t, { on: false });
+    assert.equal(rests(), false, 'with the 3D off');
+    const failed = await open(t, { ready: Promise.reject(new Error('no luck')) });
+    await assert.rejects(failed.shown, /no luck/);
+    assert.equal(rests(), false, 'with the 3D failed');
+});
+
+test("a kind whose own 3D failed keeps the game's OPEN, the others do not", async (t) => {
+    t.after(() => delete globalThis.__kaspContainerOpenRests);
+    const errors = [];
+    const ready = later();
+    const { link, planets, shown, stand } = await open(t, { ready: ready.promise, errors });
+    stand.scene.load = async (kind) => {
+        if (kind === 'rare') throw new Error('no model');
+    };
+    ready.resolve();
+    planets.resolve([]);
+    await shown;
+    assert.deepEqual(errors, ['no model']);
+    const rests = Object.fromEntries(['common', 'rare', 'epic', 'legendary'].map((kind) => (link.pick(kind), [kind, globalThis.__kaspContainerOpenRests()])));
+    assert.deepEqual(rests, { common: true, rare: false, epic: true, legendary: true });
+});
+
+// The keys of parts our look takes away, and the arrows, which move nothing one can see (owner 2027-01-01).
+test('G, B and the arrows do nothing on the screen, the 3D on or off and during an opening, and every other key is the game\'s', async (t) => {
+    t.after(() => delete globalThis.__kaspContainerOpenRests);
+    const GONE = ['KeyG', 'KeyB', 'ArrowLeft', 'ArrowRight'];
+    const KEPT = ['KeyZ', 'Escape', 'KeyQ', 'KeyE', 'KeyF', 'KeyT', 'F11'];
+    const all = (press, keys, more) => [...new Set(keys.map((key) => press(key, more)))];
+    for (const on of [true, false]) {
+        const { box, link, marks, models, planets, popUps, press, shown, stand } = await open(t, { on });
+        models.resolve();
+        planets.resolve([]);
+        await shown;
+        assert.deepEqual([all(press, GONE), all(press, KEPT)], [[true], [false]], `3D ${on}`);
+        press('ArrowLeft');
+        assert.equal(press.browser, false, 'the page does not scroll by it');
+        press('ArrowLeft', { altKey: true });
+        assert.equal(press.browser, true, "the browser's own way back");
+        const field = Object.assign(new HTMLElement(), { isContentEditable: false, tagName: 'INPUT' });
+        assert.deepEqual(all(press, GONE, { target: field }), [false], 'typed in a text box');
+        popUps.push('a window');
+        assert.deepEqual(all(press, GONE), [false], "the keys of the game's window");
+        popUps.length = 0;
+        if (on) {
+            stand.heard('common', 'in', 0.6);
+            assert.deepEqual(all(press, GONE), [true], 'during an opening');
+        }
+        link.show(null);
+        assert.deepEqual(all(press, GONE), [false], 'the possible rewards window, and every other screen');
+        link.show(box);
+        marks.delete('data-kasp-lobby-ui');
+        assert.deepEqual(all(press, GONE), [false], "the game's own look");
+    }
 });
 
 // An opened screen with everything loaded, and the game's side of an opening: answer() is what its store holds.

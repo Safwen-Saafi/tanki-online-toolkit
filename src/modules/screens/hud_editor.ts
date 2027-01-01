@@ -29,7 +29,7 @@
 //   hud_editor_texts.ts, what is saved and how in src/hud_choices.ts. The battle does not read the page: the saved text is read once, at
 //   loading, by the injector (src/hud_parts.ts) and for the parts that are page elements by hud_page_sheet.ts (src/hud_page.ts), so
 //   what is saved shows from the next time the game loads.
-import { element } from '../../dom';
+import { element, gamePopUp } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
 import { HUD_DRAWN, HUD_KEY, HUD_PARTS, HUD_PART_NAMES, HUD_SIDES, HUD_SIDE_NAMES, HUD_SWITCH, drawnOn, isOnPage, isPlaced, readHudChoices, rgbaOf, sideColour, staysOn, themeOf, writeHudChoices } from '../../hud_choices';
 import type { HudPageName, HudPartName } from '../../hud_choices';
@@ -458,14 +458,11 @@ startBox('hud-editor', (feature) => {
 
     // ---- the keys and the wheel, taken before the game ----
 
-    // the game's pop-ups are boxes of #modal-root, there only while they show
-    const popUp = (): boolean => document.getElementById('modal-root')?.hasChildNodes() ?? false;
-
     // the letter of a key; on a keyboard of another alphabet, the one in its place on an English one
     const letterOf = (event: KeyboardEvent): string => (/^[a-z]$/i.test(event.key) ? event.key : event.code.replace('Key', '')).toLowerCase();
 
     function onKey(event: KeyboardEvent): void {
-        if (page === null || popUp()) return;
+        if (page === null || gamePopUp()) return;
         const box = event.target instanceof HTMLInputElement ? event.target : null;
         // a number being typed, and a slider reached with the Tab key, use their keys themselves
         const theirs = event.key !== 'Escape' && (box?.type === 'number' || (box?.type === 'range' && !box.classList.contains(HELD) && ARROWS.has(event.key)));
@@ -492,7 +489,7 @@ startBox('hud-editor', (feature) => {
     }
 
     function onWheel(event: WheelEvent): void {
-        if (popUp()) return;
+        if (gamePopUp()) return;
         event.stopImmediatePropagation();
         // the card or the list, when the window is too low for all of it
         const long = event.target instanceof Element ? event.target.closest('.kasp-hud-scroll') : null;

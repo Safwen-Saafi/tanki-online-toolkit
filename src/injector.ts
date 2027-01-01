@@ -2643,6 +2643,30 @@ import { patchShopPage } from './shop_screen';
         return [{ at: reader.index, length: 0, text }];
     }
 
+    // The game's own OPEN rests while a 3D container stands in front (owner 2027-01-01): glass_containers.css only hides the button, and
+    // the game still ran its click at Enter and the numpad Enter, its two keys, so they opened real containers the game's own way. The
+    // question goes in where its click starts, so no key or click opens there, and every window, text box and other button keeps its
+    // Enter. Read in main.ee3e6f05.js:
+    //   n.text=t.uav(gin().r1nk()),n.color=NVt(),n.onClick=function(t){return function(){return function(t){Fin(t,b$(Hin(t))),...
+    // with the button found by its text: .r1nk=function(){var t=Lq;return this.k1nd_1.z2e(this,Bq("OPEN_CONTAINER",1,t,...
+    // window.__kaspContainerOpenRests() is containers_3d_loader.ts's; without it the button is the game's own.
+    function patchContainerOwnOpen(code: string): readonly Edit[] | null {
+        const N = '[\\w$]+';
+        const R = String.raw;
+        const skip = (what: string): null => {
+            warn(`${LOG} could not find the containers' own OPEN ${what} in this bundle, Enter opens containers the game's way`);
+            return null;
+        };
+        const label = exactlyOne(code, new RegExp(R`\.(${N})=function\(\)\{var t=${N};return this\.${N}\.${N}\(this,${N}\("OPEN_CONTAINER",`, 'g'));
+        if (label === null) return skip('text');
+        const click = exactlyOne(
+            code,
+            new RegExp(R`\.text=${N}\.${N}\(${N}\(\)\.${asPattern(label[1])}\(\)\),${N}\.color=${N}\(\),${N}\.onClick=function\(${N}\)\{return function\(\)\{`, 'g'),
+        );
+        if (click === null || click.index === undefined) return skip('button');
+        return [{ at: click.index + click[0].length, length: 0, text: 'if(window.__kaspContainerOpenRests&&window.__kaspContainerOpenRests())return;' }];
+    }
+
     // Friends over the lobby (26d, owner 2026-11-25, step 1, a TEST: friends to go in the lobby's dock with the news and the chat).
     // The game draws one screen at a time (read in its code, build of 2026-11-22): its root draws either the lobby (w2n: the main menu,
     // PLAY, the tiles, the bottom bar) or the screen switcher (R2n), which draws exactly one other screen from the store's current
@@ -4249,6 +4273,7 @@ import { patchShopPage } from './shop_screen';
         addGroup('shop-one-page', patchShopPage(code, (line) => warn(`${LOG} ${line}`)));
         addGroup('container-rewards', patchContainerRewards(code));
         addGroup('container-open', patchContainerOpen(code));
+        addGroup('container-own-open', patchContainerOwnOpen(code));
         addGroup('browser-tab-key', patchBrowserTabKey(code));
         addGroup('browser-fullscreen-key', patchBrowserFullscreenKey(code));
         if (isOn('kasp_shopquickbuy')) addGroup('shop-quick-buy', patchShopQuickBuy(code));

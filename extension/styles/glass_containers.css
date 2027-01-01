@@ -1,8 +1,8 @@
 /* The Containers screen in our glass (build-plan 35a, the owner's approved prototypes/containers-glass.html, 2026-12-10, with his
    live-check fixes of 2026-12-11): on the left one block, the kind's diamond and name in the kind's colour, the 3 possible rewards
-   as glass tiles and the game's own OPEN as wide as them, the same space between the three rows; the picked container alone and larger in the middle; on the right the kinds bar in the look
+   as glass tiles under a title of their own, and the game's own OPEN as wide as them; the picked container alone and larger in the middle; on the right the kinds bar in the look
    of the garage's tab column: Q and E at its ends, each kind as its key picture and its key count, the picked one lit green, a kind at
-   0 dimmed. No description, no "All possible rewards" line, no key blocks under the container, no chat button, no buy keys button.
+   0 dimmed. No description, no key blocks under the container, no chat button, no buy keys button.
    Every rule waits for the "Lobby buttons" switch's mark (data-kasp-lobby-ui), like the glass top bar of every screen. The screen's own
    class names (ContainersComponentStyle-*) are only on this screen; the game's shared parts in it (the tab menu's MenuComponentStyle-*,
    the scroll strip's ScrollBarStyle-*, the button's DeviceButtonComponentStyle-*) are reached only from inside the screen's parts.
@@ -27,9 +27,9 @@
    Fonts: the game's Rubik faces, BaseFontRegular and BaseFontBold, each at weight normal (a heavier weight is drawn as a fake bold). */
 html[data-kasp-lobby-ui] {
     --kasp-cn-left: 6em;
-    /* the left block (owner 2026-12-11: the same space between its three rows): the name row (1.8 em), the gap, the 3 reward tiles,
-       the gap, OPEN as wide as the 3 tiles; about 16 em, centred a little under the middle, in the room under the top bar */
-    --kasp-cn-top: calc(50vh - 6em);
+    /* the left block: the name row (1.8 em), 1.1 em, the tiles' title (1.5 em), 0.7 em, the 3 reward tiles, the gap, OPEN as wide as the
+       3 tiles. The tiles and OPEN are where the owner had them before the title came (2026-12-11); the title only moved the name up */
+    --kasp-cn-tiles: calc(50vh - 2.8em);
     --kasp-cn-gap: 1.4em;
     --kasp-cn-cell: 7.5em;
     --kasp-cn-cell-gap: 0.6em;
@@ -55,7 +55,7 @@ html[data-kasp-lobby-ui][data-kasp-container-kind="legendary"] { --kasp-cn-kind:
 html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel {
     position: fixed !important;
     left: var(--kasp-cn-left) !important;
-    top: var(--kasp-cn-top) !important;
+    top: calc(var(--kasp-cn-tiles) - 5.1em) !important;
     right: auto !important;
     bottom: auto !important;
     width: auto !important;
@@ -114,10 +114,11 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-infoPanel .ContainersComponen
    block's blur, fill and edge round them (the garage's blur problem); a click anywhere on them still opens the rewards window */
 html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock,
 html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock:hover {
-    width: auto !important;
+    position: relative !important;
+    width: var(--kasp-cn-row) !important;
     height: auto !important;
-    margin: var(--kasp-cn-gap) 0 0 !important;
-    padding: 0 !important;
+    margin: 1.1em 0 0 !important;
+    padding: 2.2em 0 0 !important;
     align-items: flex-start !important;
     background: none !important;
     box-shadow: none !important;
@@ -171,16 +172,75 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-rewards .RewardCardComponentS
     height: 100% !important;
 }
 
-/* no "F All possible rewards" line (owner) */
+/* the title over the tiles, so the player knows that F opens the whole list (owner 2027-01-01, idea 3 of
+   prototypes/containers-rewards-hint.html): on the left what the tiles are, on the right the F box and "See all". The right side is the
+   game's own line from under the tiles, moved up, with our words in place of its key and its text. It is inside the block, so a click on
+   the title opens the window too, and the mouse anywhere on the block lights the F box */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock::before {
+    content: "Possible rewards";
+    position: absolute;
+    left: 0;
+    top: 0;
+    font-family: BaseFontRegular;
+    font-size: 1.05em;
+    line-height: 1.43;
+    white-space: nowrap;
+    color: var(--kasp-lu-muted);
+}
+
+html:lang(ru)[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock::before {
+    content: "Возможные награды";
+}
+
 html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock > .DeviceButtonComponentStyle-blockAlterations {
+    display: flex !important;
+    align-items: center !important;
+    gap: 0.55em;
+    position: absolute !important;
+    inset: 0 0 auto auto !important;
+    width: auto !important;
+    height: 1.43em !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    font-size: 1.05em !important;
+    white-space: nowrap;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock > .DeviceButtonComponentStyle-blockAlterations > * {
     display: none !important;
+}
+
+/* the key box of Skip and Continue (.kasp-cns-key) */
+html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock > .DeviceButtonComponentStyle-blockAlterations::before {
+    content: "F";
+    padding: 0.15em 0.55em;
+    border-radius: 0.3em;
+    background: rgb(255 255 255 / 0.16);
+    font-family: BaseFontBold;
+    line-height: 1.25;
+    color: #fff;
+    transition: background 0.15s;
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock:hover > .DeviceButtonComponentStyle-blockAlterations::before {
+    background: rgb(255 255 255 / 0.34);
+}
+
+html[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock > .DeviceButtonComponentStyle-blockAlterations::after {
+    content: "See all";
+    font-family: BaseFontMedium;
+    color: #fff;
+}
+
+html:lang(ru)[data-kasp-lobby-ui] .ContainersComponentStyle-possibleRewardsBlock > .DeviceButtonComponentStyle-blockAlterations::after {
+    content: "Все";
 }
 
 /* ---------- under the rewards: the game's own OPEN (or its "no keys" text) ---------- */
 html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock {
     position: fixed !important;
     left: var(--kasp-cn-left) !important;
-    top: calc(var(--kasp-cn-top) + 1.8em + 2 * var(--kasp-cn-gap) + var(--kasp-cn-cell)) !important;
+    top: calc(var(--kasp-cn-tiles) + var(--kasp-cn-cell) + var(--kasp-cn-gap)) !important;
     right: auto !important;
     bottom: auto !important;
     width: var(--kasp-cn-row) !important;
@@ -197,7 +257,7 @@ html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock > .DeviceButtonCo
 }
 
 /* OPEN (or the "no keys" text) as wide as the 3 tiles, its text in the middle. Everything else is the game's own (owner 2026-12-22: the
-   vanilla look, its colours and its Z and X key letters, which it draws inside the button in the room its 4 em left pad leaves) */
+   vanilla look, its colours and its Enter key box, which it draws inside the button in the room its 4 em left pad leaves) */
 html[data-kasp-lobby-ui] .ContainersComponentStyle-bottomBlock > .DeviceButtonComponentStyle-blockAlterations > * {
     width: 100% !important;
     margin: 0 !important;
@@ -295,7 +355,7 @@ html[data-kasp-cn-mouse="go"] .ContainersComponentStyle-sideGradients * {
 
 /* ---------- the signs in OPEN's place (owner 2026-12-20) ----------
    In 3D (data-kasp-cn-space) the containers open only with the 3D key, so the game's OPEN is gone and the signs of src/container_view.ts
-   stand in its place, as one row as wide as the 3 tiles: the 360 sign (once the view is turned, the button that turns it back) and "Hold to
+   stand in its place (its Enter rests too: injector.ts, patchContainerOwnOpen), as one row as wide as the 3 tiles: the 360 sign (once the view is turned, the button that turns it back) and "Hold to
    open". They stay there and only dim while they cannot be used. A kind whose 3D failed (data-kasp-cn-pictures) has no key, so it keeps
    OPEN. The line about the wheel while zoomed stands under the container. The layer is over the game's click layer and takes no clicks
    itself. */
@@ -306,7 +366,7 @@ html[data-kasp-lobby-ui][data-kasp-cn-space]:not([data-kasp-cn-pictures~="common
 .kasp-cn-view {
     --kasp-cn-sign-h: 3.8em;
     --kasp-cn-sign-w: 5em;
-    --kasp-cn-sign-top: calc(var(--kasp-cn-top) + 1.8em + 2 * var(--kasp-cn-gap) + var(--kasp-cn-cell));
+    --kasp-cn-sign-top: calc(var(--kasp-cn-tiles) + var(--kasp-cn-cell) + var(--kasp-cn-gap));
     position: fixed;
     inset: 0;
     z-index: 3;

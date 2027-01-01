@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Containers: how to tell the player that F opens the rewards</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+/* A mockup, not the extension. The pictures are frames of the owner's own recording (purple game colour); the left block is drawn here with
+   the numbers of extension/styles/glass_containers.css, 1em being 16px on a 1080p screen. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root { --bar: 104px; }
+body {
+    --kind: #76ff33;
+    --row: 23.7em;
+    --edge: rgb(255 255 255 / 0.16);
+    --edge-hover: rgb(255 255 255 / 0.55);
+    --shade: hsl(275 60% 5% / 0.75);
+    --fill: hsl(275 70% 75% / 0.1);
+    --glass: linear-gradient(180deg, hsl(275 70% 80% / 0.16), var(--fill) 45%), var(--shade);
+    --glass-hover: linear-gradient(180deg, hsl(275 70% 80% / 0.26), var(--fill) 60%), var(--shade);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #07070b;
+    color: #fff;
+    font-family: Rubik, "Segoe UI", sans-serif;
+}
+body[data-kind="rare"] { --kind: #00d4ff; }
+body[data-kind="epic"] { --kind: #ff8a1f; }
+body[data-kind="legendary"] { --kind: #ffcc00; }
+button { font: inherit; color: inherit; cursor: pointer; }
+
+/* ---------- the screen ---------- */
+.room { flex: 1; min-height: 0; display: grid; place-items: center; }
+.stage {
+    position: relative;
+    width: min(100vw, (100vh - var(--bar)) * 16 / 9);
+    aspect-ratio: 16 / 9;
+    font-size: calc(min(100vw, (100vh - var(--bar)) * 16 / 9) / 120);
+    overflow: hidden;
+    background: #000 center / cover no-repeat;
+}
+
+.block { position: absolute; left: 6em; top: calc(50% - 6em); width: var(--row); }
+.name { display: flex; align-items: center; gap: 0.8em; height: 1.8em; white-space: nowrap; color: var(--kind); }
+.name::before {
+    content: ""; width: 1em; height: 1em; margin-left: 0.2em; border-radius: 0.13em; transform: rotate(45deg);
+    background: var(--kind); box-shadow: 0 0 0.6em var(--kind);
+}
+.name b { font-size: 1.5em; line-height: 1.2; letter-spacing: 0.1em; text-transform: uppercase; }
+
+.tiles { display: flex; gap: 0.6em; margin-top: 1.4em; height: 7.5em; cursor: pointer; }
+.tile { position: relative; flex: none; width: 7.5em; height: 7.5em; border-radius: 1em; overflow: hidden; }
+.tile img { display: block; width: 100%; height: 100%; }
+.tile::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; border: 0.125em solid transparent;
+    transition: border-color 0.2s, background 0.2s;
+}
+.tile:hover::after { border-color: var(--edge-hover); background: rgb(255 255 255 / 0.05); }
+
+.signs { display: flex; gap: 0.6em; margin-top: 1.4em; height: 3.8em; }
+.signs > * { display: flex; align-items: center; justify-content: center; border: 0.125em solid var(--edge); border-radius: 0.7em; background: var(--glass); }
+.turn { width: 5em; }
+.turn::before { content: ""; width: 3.7em; height: 2.62em; background: #dcbcff; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%2070%20480%20340%22%20fill%3D%22%23bfd5ff%22%3E%0D%0A%3C!--%20%22360%20degrees%22%20icon%20from%20SVG%20Repo%20(svgrepo.com)%2C%20recoloured%20to%20the%20garage%27s%20pale%20icon%20blue%20and%20cropped%20to%20its%20drawing%3A%20the%20sign%20that%20the%20Paints%20screen%27s%20tank%20can%20be%20turned.%20--%3E%0D%0A%3Cpath%20d%3D%22M391.502%2C210.725c-5.311-1.52-10.846%2C1.555-12.364%2C6.865c-1.519%2C5.31%2C1.555%2C10.846%2C6.864%2C12.364C431.646%2C243.008%2C460%2C261.942%2C460%2C279.367c0%2C12.752-15.51%2C26.749-42.552%2C38.402c-29.752%2C12.82-71.958%2C22.2-118.891%2C26.425l-40.963-0.555c-0.047%2C0-0.093-0.001-0.139-0.001c-5.46%2C0-9.922%2C4.389-9.996%2C9.865c-0.075%2C5.522%2C4.342%2C10.06%2C9.863%2C10.134l41.479%2C0.562c0.046%2C0%2C0.091%2C0.001%2C0.136%2C0.001c0.297%2C0%2C0.593-0.013%2C0.888-0.039c49.196-4.386%2C93.779-14.339%2C125.538-28.024C470.521%2C316.676%2C480%2C294.524%2C480%2C279.367C480%2C251.424%2C448.57%2C227.046%2C391.502%2C210.725z%22%2F%3E%0D%0A%3Cpath%20d%3D%22M96.879%2C199.333c-5.522%2C0-10%2C4.477-10%2C10c0%2C5.523%2C4.478%2C10%2C10%2C10H138v41.333H96.879c-5.522%2C0-10%2C4.477-10%2C10s4.478%2C10%2C10%2C10H148c5.523%2C0%2C10-4.477%2C10-10V148c0-5.523-4.477-10-10-10H96.879c-5.522%2C0-10%2C4.477-10%2C10s4.478%2C10%2C10%2C10H138v41.333H96.879z%22%2F%3E%0D%0A%3Cpath%20d%3D%22M188.879%2C280.667h61.334c5.522%2C0%2C10-4.477%2C10-10v-61.333c0-5.523-4.477-10-10-10h-51.334V158H240c5.523%2C0%2C10-4.477%2C10-10s-4.477-10-10-10h-51.121c-5.523%2C0-10%2C4.477-10%2C10v122.667C178.879%2C276.19%2C183.356%2C280.667%2C188.879%2C280.667z%20M198.879%2C219.333h41.334v41.333h-41.334V219.333z%22%2F%3E%0D%0A%3Cpath%20d%3D%22M291.121%2C280.667h61.334c5.522%2C0%2C10-4.477%2C10-10V148c0-5.523-4.478-10-10-10h-61.334c-5.522%2C0-10%2C4.477-10%2C10v122.667C281.121%2C276.19%2C285.599%2C280.667%2C291.121%2C280.667z%20M301.121%2C158h41.334v102.667h-41.334V158z%22%2F%3E%0D%0A%3Cpath%20d%3D%22M182.857%2C305.537c-3.567-4.216-9.877-4.743-14.093-1.176c-4.217%2C3.567-4.743%2C9.876-1.177%2C14.093l22.366%2C26.44c-47.196-3.599-89.941-12.249-121.37-24.65C37.708%2C308.06%2C20%2C293.162%2C20%2C279.367c0-16.018%2C23.736-33.28%2C63.493-46.176c5.254-1.704%2C8.131-7.344%2C6.427-12.598c-1.703-5.253-7.345-8.13-12.597-6.427c-23.129%2C7.502-41.47%2C16.427-54.515%2C26.526C7.674%2C252.412%2C0%2C265.423%2C0%2C279.367c0%2C23.104%2C21.178%2C43.671%2C61.242%2C59.48c32.564%2C12.849%2C76.227%2C21.869%2C124.226%2C25.758l-19.944%2C22.104c-3.7%2C4.1-3.376%2C10.424%2C0.725%2C14.123c1.912%2C1.726%2C4.308%2C2.576%2C6.696%2C2.576c2.731%2C0%2C5.453-1.113%2C7.427-3.301l36.387-40.325c1.658-1.837%2C2.576-4.224%2C2.576-6.699v-0.764c0-2.365-0.838-4.653-2.365-6.458L182.857%2C305.537z%22%2F%3E%0D%0A%3Cpath%20d%3D%22M381.414%2C137.486h40.879c5.522%2C0%2C10-4.477%2C10-10V86.592c0-5.523-4.478-10-10-10h-40.879c-5.522%2C0-10%2C4.477-10%2C10v40.894C371.414%2C133.009%2C375.892%2C137.486%2C381.414%2C137.486z%20M391.414%2C96.592h20.879v20.894h-20.879V96.592z%22%2F%3E%0D%0A%3C%2Fsvg%3E") center / contain no-repeat; }
+.hold { flex: 1; gap: 0.9em; }
+.hold i { position: relative; width: 1.8em; height: 2.65em; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 50' fill='none' stroke='white'%3E%3Crect x='2' y='2' width='30' height='46' rx='15' stroke-width='2.6'/%3E%3Cpath d='M17 2v6M2 24h30' stroke-opacity='.45' stroke-width='2'/%3E%3C/svg%3E") center / contain no-repeat; }
+.hold i::after { content: ""; position: absolute; left: 36.8%; top: 16%; width: 26.4%; height: 30%; border-radius: 0.26em; background: var(--kind); }
+.hold b { font-size: 1.35em; white-space: nowrap; }
+:lang(ru) .hold b { font-size: 1em; }
+
+/* ---------- the hints: each one is there only in its own idea ---------- */
+.hint { display: none; border: 0; background: none; text-align: center; white-space: nowrap; }
+/* the key box of Skip and Continue */
+.key {
+    display: inline-block; padding: 0.15em 0.55em; border-radius: 0.3em; background: rgb(255 255 255 / 0.16);
+    font-weight: 700; line-height: 1.25; transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+.pressed .key { background: var(--kind); color: #0b0b10; transform: scale(0.9); }
+
+/* 1: a 4th tile */
+[data-idea="1"] { --row: 29.7em; }
+[data-idea="1"] .h1 {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.75em;
+    flex: none; width: 5.4em; height: 7.5em; border: 0.125em solid var(--edge); border-radius: 1em; background: var(--glass);
+    transition: background 0.2s, border-color 0.2s;
+}
+.h1 .key { font-size: 1.5em; }
+.h1 span { font-size: 0.95em; font-weight: 500; line-height: 1.25; white-space: pre-line; }
+.h1:hover, .h2:hover { background: var(--glass-hover); border-color: var(--edge-hover); }
+
+/* 2: a button right under the tiles */
+[data-idea="2"] .h2 {
+    display: flex; align-items: center; justify-content: center; gap: 0.7em; width: 100%; height: 3em; margin-top: 0.6em;
+    border: 0.125em solid var(--edge); border-radius: 0.7em; background: var(--glass); transition: background 0.2s, border-color 0.2s;
+}
+.h2 span { font-size: 1.1em; font-weight: 500; }
+
+/* 3: a title over the tiles; the tiles stay where they are, the name goes up */
+[data-idea="3"] .block { top: calc(50% - 7.9em); }
+[data-idea="3"] .h3 { display: flex; align-items: center; justify-content: space-between; width: 100%; height: 1.5em; margin-top: 1.1em; }
+[data-idea="3"] .tiles { margin-top: 0.7em; }
+.h3 > span:first-child { font-size: 1.05em; color: rgb(225 212 245 / 0.78); }
+.h3 > span:last-child { display: flex; align-items: center; gap: 0.55em; font-size: 1.05em; font-weight: 500; }
+.h3:hover .key { background: rgb(255 255 255 / 0.34); }
+
+/* 4: a strip on the third tile */
+[data-idea="4"] .h4 {
+    display: flex; align-items: center; justify-content: center; gap: 0.5em; position: absolute; inset: auto 0 0; height: 2.1em;
+    background: rgb(10 5 16 / 0.72);
+}
+.h4 .key { font-size: 0.9em; background: rgb(255 255 255 / 0.24); }
+.h4 span { font-weight: 500; }
+
+/* 5: a line under the container, until the first use */
+[data-idea="5"] .h5 {
+    display: flex; align-items: center; gap: 0.7em; position: absolute; left: 52%; bottom: 4.6em; transform: translateX(-50%);
+    padding: 0.55em 1em; border: 1px solid var(--edge); border-radius: 0.7em; background: rgb(16 9 24 / 0.72); font-size: 1.4em;
+    transition: opacity 0.5s;
+}
+.h5 .key { font-size: 0.9em; }
+.used .h5 { opacity: 0; pointer-events: none; }
+
+/* the game's window, only said here */
+.window { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(4 3 8 / 0.82); opacity: 0; pointer-events: none; transition: opacity 0.2s; cursor: pointer; }
+.open .window { opacity: 1; pointer-events: auto; }
+.window p { font-size: 1.6em; line-height: 1.6; text-align: center; }
+.window small { font-size: 0.7em; color: #b9b3c8; }
+
+/* ---------- the bar of this page ---------- */
+.bar { height: var(--bar); padding: 12px 18px; background: #14131b; font-size: 14px; display: grid; align-content: center; gap: 10px; }
+.bar > div { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.bar button { height: 34px; padding: 0 13px; border: 1px solid #383545; border-radius: 8px; background: #201e2a; white-space: nowrap; }
+.bar button:hover { border-color: #77718d; }
+.bar button[aria-pressed="true"] { background: #efeaff; border-color: #efeaff; color: #14131b; font-weight: 500; }
+.bar hr { width: 1px; height: 22px; margin: 0 10px; border: 0; background: #383545; }
+.bar p { text-align: center; color: #c9c4d8; }
+.bar #again { display: none; margin-left: 10px; height: 26px; }
+.used .bar #again { display: inline-block; }
+</style>
+</head>
+<body data-idea="1" data-kind="common">
+<div class="room">
+    <div class="stage" id="stage">
+        <div class="block">
+            <div class="name"><b data-text="name"></b></div>
+            <button class="hint h3"><span data-text="possible"></span><span><span class="key">F</span><span data-text="see"></span></span></button>
+            <div class="tiles">
+                <div class="tile"><img alt=""></div>
+                <div class="tile"><img alt=""></div>
+                <div class="tile"><img alt=""><div class="hint h4"><span class="key">F</span><span data-text="all"></span></div></div>
+                <button class="hint h1"><span class="key">F</span><span data-text="tile"></span></button>
+            </div>
+            <button class="hint h2"><span class="key">F</span><span data-text="rewards"></span></button>
+            <div class="signs"><div class="turn"></div><div class="hold"><i></i><b data-text="hold"></b></div></div>
+        </div>
+        <button class="hint h5"><span class="key">F</span><span data-text="first"></span></button>
+        <div class="window"><p>Here the game opens its window with all the rewards.<br><small>It is not drawn in this mockup. Click or press F to go back.</small></p></div>
+    </div>
+</div>
+<div class="bar">
+    <div>
+        <button data-set="idea" data-value="0">Now</button>
+        <button data-set="idea" data-value="1">1. Fourth tile</button>
+        <button data-set="idea" data-value="2">2. Button</button>
+        <button data-set="idea" data-value="3">3. Title</button>
+        <button data-set="idea" data-value="4">4. On the last tile</button>
+        <button data-set="idea" data-value="5">5. Only the first time</button>
+        <hr>
+        <button data-set="kind" data-value="common">Common</button>
+        <button data-set="kind" data-value="rare">Rare</button>
+        <button data-set="kind" data-value="epic">Epic</button>
+        <button data-set="kind" data-value="legendary">Legendary</button>
+        <hr>
+        <button data-set="lang" data-value="en">EN</button>
+        <button data-set="lang" data-value="ru">RU</button>
+    </div>
+    <p><span id="about"></span><button id="again">Bring it back</button></p>
+</div>
+<script>
+const ABOUT = [
+    'Now: nothing says that F, or a click on the tiles, opens the list.',
+    'A small 4th tile after the three. "Hold to open" gets a little wider to match.',
+    'A button right under the tiles. "Hold to open" moves down a little.',
+    'A title over the tiles: what they are on the left, F on the right. Only the name moves up a little.',
+    'A small strip on the third tile. Nothing moves.',
+    'A line under the container. After the first F, or the first click on the tiles, it never comes back.',
+];
+const TEXT = {
+    en: {
+        common: 'Common container', rare: 'Rare container', epic: 'Epic container', legendary: 'Legendary container',
+        hold: 'Hold to open', rewards: 'All rewards', tile: 'All\nrewards', possible: 'Possible rewards', see: 'See all', all: 'All',
+        first: 'See everything this container can give',
+    },
+    ru: {
+        common: 'Обычный контейнер', rare: 'Редкий контейнер', epic: 'Эпический контейнер', legendary: 'Легендарный контейнер',
+        hold: 'Зажмите, чтобы открыть', rewards: 'Все награды', tile: 'Все\nнаграды', possible: 'Возможные награды', see: 'Все', all: 'Все',
+        first: 'Все награды из этого контейнера',
+    },
+};
+const body = document.body;
+const stage = document.getElementById('stage');
+const state = { idea: '1', kind: 'common', lang: 'en' };
+
+function draw() {
+    body.dataset.idea = state.idea;
+    body.dataset.kind = state.kind;
+    stage.lang = state.lang;
+    stage.style.backgroundImage = `url(containers-rewards-hint/${state.kind}.webp)`;
+    stage.querySelectorAll('.tile img').forEach((img, i) => { img.src = `containers-rewards-hint/${state.kind}-${i + 1}.webp`; });
+    const text = TEXT[state.lang];
+    stage.querySelectorAll('[data-text]').forEach((el) => { el.textContent = el.dataset.text === 'name' ? text[state.kind] : text[el.dataset.text]; });
+    document.querySelectorAll('[data-set]').forEach((el) => el.setAttribute('aria-pressed', String(state[el.dataset.set] === el.dataset.value)));
+    document.getElementById('about').textContent = ABOUT[state.idea];
+}
+
+function set(name, value) {
+    state[name] = value;
+    if (name === 'idea') body.classList.remove('used', 'open');
+    draw();
+}
+
+// F, or a click on the tiles or the hint
+function toggle() {
+    if (body.classList.contains('open')) return body.classList.remove('open');
+    body.classList.add('pressed');
+    setTimeout(() => {
+        body.classList.remove('pressed');
+        body.classList.add('open');
+        if (state.idea === '5') body.classList.add('used');
+    }, 160);
+}
+
+document.querySelector('.bar').addEventListener('click', (event) => {
+    const button = event.target.closest('button');
+    if (button === null) return;
+    button.blur();
+    if (button.id === 'again') body.classList.remove('used');
+    else set(button.dataset.set, button.dataset.value);
+});
+stage.addEventListener('click', (event) => {
+    if (event.target.closest('.tiles, .hint, .window') !== null) toggle();
+});
+addEventListener('keydown', (event) => {
+    if (event.repeat || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.code === 'KeyF') toggle();
+    else if (/^(Digit|Numpad)[0-5]$/.test(event.code)) set('idea', event.code.slice(-1));
+});
+draw();
+</script>
+</body>
+</html>

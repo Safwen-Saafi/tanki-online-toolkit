@@ -3,7 +3,7 @@
 // applies at once: off, nothing is painted, but every equip is still followed and learned.
 // It runs in a feature box (core/box.ts): switched off, the painted skins go, as with its switch off, since nothing follows new
 // equips any more and an old paint would show the wrong skin.
-import { isRecord } from '../../dom';
+import { isRecord, isTypingTarget } from '../../dom';
 import { GAME_CLASS, dot } from '../../game_classes';
 import { kaspGarage } from '../core/battle';
 import { startBox } from '../core/box';
@@ -516,10 +516,6 @@ startBox('garage-skins', (box) => {
     }
 
     let lastCardPress: { readonly title: string; readonly at: number } | null = null;
-
-    function isTypingTarget(target: EventTarget | null): boolean {
-        return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA'].includes(target.tagName));
-    }
 
     // The title of the skin card a press landed on, or null when it was not on a card. A card has no stable class, so it
     // is the closest parent that holds exactly one card title.

@@ -489,6 +489,9 @@ interface Window {
     // The loudness of the game's own opening show (injector.ts, patchContainerOpen): its UI volume times its master volume, 0 to 1, 0
     // when its sound is muted, -1 when the store cannot be read; missing when the game file has no such line.
     __kaspContainerVolume?: () => number;
+    // asked by the game's own OPEN at each press (injector.ts, patchContainerOwnOpen): true while it must do nothing, as only the 3D key
+    // opens (containers_3d_loader.ts)
+    __kaspContainerOpenRests?: () => boolean;
     // The clan screen opened again (clan_return.ts), called by the game's own code: the player left the screen; the server
     // gave the clan or took it away; may the game's loader believe its loaded mark (false while the server's answer is still to come).
     __kaspClanLeft?: () => void;

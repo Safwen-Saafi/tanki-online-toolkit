@@ -39,6 +39,7 @@ import { holdToOpen, viewHand, viewSigns } from '../../container_view';
 import type { ViewSigns, ViewState } from '../../container_view';
 import type { Containers3d } from '../../containers_3d';
 import type { RoomPick } from '../../containers_3d_room';
+import { gamePopUp, isTypingTarget } from '../../dom';
 import { GAME_CLASS, having } from '../../game_classes';
 import { startBox } from '../core/box';
 import { onScreen } from '../core/page_marks';
@@ -202,7 +203,7 @@ startBox('containers-3d', (feature) => {
 
     const showing = (): boolean => pictureBox !== null && onCanvas(picked);
     // Until every container and key is loaded, the containers cannot be switched (owner 2026-12-20): not by the wheel, a click, a tab,
-    // Q, E or the arrows.
+    // Q or E.
     const loadingAll = (): boolean => pictureBox !== null && (starting || (scene !== null && ready.size + pictures.size < CONTAINER_KINDS.length));
 
     function frame(time: number): void {
@@ -550,38 +551,47 @@ startBox('containers-3d', (feature) => {
     });
     // During an opening the game's own keys of this screen rest (open, the next kind, the rewards window: one of them opens real
     // containers), and those of its hidden top bar: Escape and Z leave the screen, T opens the friends list. The game's own opening has no top
-    // bar, so they do nothing there either (owner 2026-12-26). Z and X, the keys of the game's OPEN, rest whenever the 3D container stands
-    // there (owner 2026-12-20): only the 3D key opens, and the game's OPEN is hidden, not gone. A kind whose 3D failed keeps its OPEN and
-    // its keys.
-    const SCREEN_KEYS = new Set(['KeyZ', 'KeyX', 'KeyQ', 'KeyE', 'KeyF', 'KeyT', 'Escape', 'Enter', 'NumpadEnter', 'Space', 'ArrowLeft', 'ArrowRight']);
-    const OPEN_KEYS = new Set(['KeyZ', 'KeyX']);
-    const SWITCH_KEYS = new Set(['KeyQ', 'KeyE', 'ArrowLeft', 'ArrowRight']);
-    // Z is also the game's second key to go back, beside Escape (its close keys, read in main.3c2ed6ee.js): resting, it stopped leaving the
-    // screen (owner 2026-12-22). So out of an opening a resting Z hands the game an Escape, and it leaves as before; X only opens.
-    const BACK_KEYS = new Set(['KeyZ']);
+    // bar, so they do nothing there either (owner 2026-12-26).
+    const SCREEN_KEYS = new Set(['KeyZ', 'KeyQ', 'KeyE', 'KeyF', 'KeyT', 'Escape', 'Enter', 'NumpadEnter', 'Space']);
+    const SWITCH_KEYS = new Set(['KeyQ', 'KeyE']);
     // No switching while a key is in use (owner 2026-12-22): between the key going in and the show, the server has already opened the
     // containers, and another kind would throw their show away (the rewards are still given).
     const keyInUse = (): boolean => showing() && scene?.keyBusy() === true;
-    const resting = (code: string): boolean =>
-        (openingOn && SCREEN_KEYS.has(code)) || (OPEN_KEYS.has(code) && showing()) || (SWITCH_KEYS.has(code) && (loadingAll() || keyInUse()));
+    const resting = (code: string): boolean => (openingOn && SCREEN_KEYS.has(code)) || (SWITCH_KEYS.has(code) && (loadingAll() || keyInUse()));
+    // Keys that do nothing on this screen in our look, the 3D on or off, an opening too (owner 2027-01-01): G and B press the game's Read
+    // more and Buy keys, which glass_containers.css takes away, and the arrows scroll the kinds bar sideways, which shows nothing. A text
+    // box and a pop-up of the game over the screen keep them, and so does the possible rewards window, a screen of its own.
+    const OFF_KEYS = new Set(['KeyG', 'KeyB', 'ArrowLeft', 'ArrowRight']);
+    const off = (event: KeyboardEvent): boolean =>
+        OFF_KEYS.has(event.code) && pictureBox !== null && root.hasAttribute('data-kasp-lobby-ui') && !isTypingTarget(event.target) && !gamePopUp();
     for (const type of ['keydown', 'keyup'] as const) {
         feature.listen(
             window,
             type,
             (event) => {
-                if (!(event instanceof KeyboardEvent) || !resting(event.code)) return;
-                event.stopImmediatePropagation();
-                if (BACK_KEYS.has(event.code) && !openingOn && !event.repeat) {
-                    const escape = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true, composed: true };
-                    (event.target ?? window).dispatchEvent(new KeyboardEvent(type, escape));
+                if (!(event instanceof KeyboardEvent)) return;
+                if (off(event)) {
+                    event.stopImmediatePropagation();
+                    // nor does an arrow scroll a part of the page, which the game's own arrows stopped; Alt and an arrow stay the browser's
+                    if (!event.altKey && !event.ctrlKey && !event.metaKey) event.preventDefault();
                     return;
                 }
+                if (!resting(event.code)) return;
+                event.stopImmediatePropagation();
                 // the show's own keys, as the game's show has them
                 if (type === 'keydown' && !event.repeat && rewardShow.key(event.code)) event.preventDefault();
             },
             { capture: true },
         );
     }
+
+    // Only the 3D key opens (owner 2026-12-20). The game's OPEN is hidden, not gone, and Enter still presses it, so its click asks here
+    // (injector.ts, patchContainerOwnOpen). It rests whenever glass_containers.css hides it, the loading too: a kind whose 3D failed keeps
+    // its OPEN and its Enter.
+    window.__kaspContainerOpenRests = feature.hook(
+        () => root.hasAttribute('data-kasp-lobby-ui') && root.hasAttribute(SPACE_MARK) && !pictures.has(picked),
+        () => false,
+    );
 
     // the game's tabs of the four kinds rest while the containers load, and while a key is in use
     for (const type of ['pointerdown', 'mousedown', 'click'] as const) {
