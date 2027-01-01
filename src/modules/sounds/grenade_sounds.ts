@@ -2,11 +2,13 @@
 // 'kasp:grenade-throw' message for each throw of the player's own grenade (the moment the game starts its reload), and
 // this script plays extension/sounds/grenade-throw.mp3 from the start for it (not for a repeat of the same reload, see
 // isRepeatOfLastReload). The sound has its own audio element, so the kill sounds neither stop it nor are stopped by it.
-// The sound of a kill with a grenade is a kill sound and lives in kill_sounds.ts.
+// The sound of a kill with a grenade is a kill sound and lives in kill_sounds.ts. Leaving the battle fades it away.
 // It runs in a feature box (core/box.ts): switched off, it plays no more sounds.
+import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
+import { fadeAway } from './fade_away';
 
 startBox('grenade-sounds', (box) => {
     'use strict';
@@ -24,9 +26,13 @@ startBox('grenade-sounds', (box) => {
         switchedOn = on;
     }));
 
-    const audio = new Audio(chrome.runtime.getURL(SOUND_FILE));
-    audio.preload = 'auto';
-    audio.volume = SOUND_VOLUME;
+    function makeAudio(): HTMLAudioElement {
+        const made = new Audio(chrome.runtime.getURL(SOUND_FILE));
+        made.preload = 'auto';
+        made.volume = SOUND_VOLUME;
+        return made;
+    }
+    let audio = makeAudio();
     let warnedPlay = false;
 
     function warnPlay(error: unknown): void {
@@ -73,6 +79,13 @@ startBox('grenade-sounds', (box) => {
 
     kaspMessages.on('kasp:grenade-throw', box.guard((data) => {
         onThrow((data as Partial<Record<keyof KaspGrenadeThrowMessage, unknown>>).reloadMs);
+    }));
+
+    // Leaving the battle (src/modules/core/battle.ts). A faded element is not played again, so the next battle gets a new one.
+    kaspBattle.onChange(box.guard((on: boolean) => {
+        if (on || audio.paused || audio.ended) return;
+        void fadeAway(box, audio);
+        audio = makeAudio();
     }));
 
     console.log(LOG, 'ready');

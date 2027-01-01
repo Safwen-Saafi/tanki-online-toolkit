@@ -1,16 +1,17 @@
-// Isolated-world content script. Plays a music file once in the last 50 seconds of a battle and stops it when the battle
-// ends. The game sends the time left only once, when the player joins (src/injector.ts posts it as 'kasp:battle-time'),
-// so this script works out when the battle ends from that moment and counts down by itself. The one flag it keeps, that
+// Isolated-world content script. Plays a music file once in the last 50 seconds of a battle and fades it away when the battle
+// ends or the player leaves it. The game sends the time left only once, when the player joins (src/injector.ts posts it as
+// 'kasp:battle-time'), so this script works out when the battle ends from that moment and counts down by itself. The one flag it keeps, that
 // the music already started in this battle, is in sessionStorage so a page reload in the last 50 seconds does not start
 // it again. The music is one loop of 8 bars that ends where it begins (extension/sounds/battle-end.ogg, lossless so it has
 // no padding), decoded once and played from memory with loop = true, which repeats it sample for sample; an audio element
 // leaves a small gap at every restart, so it is only the fallback when the sound cannot be decoded. Its switch, set in the
-// extension's settings tab, applies at once: turned off, the music stops, and turned on again before the end, it starts.
+// extension's settings tab, applies at once: turned off, the music fades away, and turned on again before the end, it starts.
 // It runs in a feature box (core/box.ts): switched off, the music stops and nothing starts it again until a reload.
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
+import { FADE_MS, fadeAway } from './fade_away';
 
 startBox('battle-music', (box) => {
     'use strict';
@@ -129,6 +130,10 @@ startBox('battle-music', (box) => {
             volume.gain.value = MUSIC_VOLUME;
             node.connect(volume);
             volume.connect(context.destination);
+            box.onElement(node, 'ended', () => {
+                volume.disconnect();
+                if (!playing) pauseEngine();
+            });
             node.start();
             source = node;
             gain = volume;
@@ -151,22 +156,22 @@ startBox('battle-music', (box) => {
 
     function stopMusic(): void {
         playing = false;
-        try {
-            source?.stop();
-            source?.disconnect();
-            gain?.disconnect();
-        } catch {
-            // nothing to stop
+        if (source !== null && gain !== null && context !== null) {
+            if (box.on() && context.state === 'running') {
+                // The engine is paused once the fade is over (the node's 'ended'), not here: that would cut it.
+                const end = context.currentTime + FADE_MS / 1000;
+                gain.gain.setValueAtTime(MUSIC_VOLUME, context.currentTime);
+                gain.gain.linearRampToValueAtTime(0, end);
+                source.stop(end);
+            } else {
+                source.stop();
+                pauseEngine();
+            }
         }
         source = null;
         gain = null;
-        pauseEngine();
-        try {
-            fallback?.pause();
-            if (fallback !== null) fallback.currentTime = 0;
-        } catch {
-            // nothing to stop
-        }
+        if (fallback !== null) void fadeAway(box, fallback);
+        fallback = null;
     }
 
     // The battle is over (it ended, or the player left): no music, and the next battle starts from nothing.

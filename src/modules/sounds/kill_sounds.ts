@@ -4,12 +4,14 @@
 // its own that beats all the others. The player's id is learned once and kept; the counters live in sessionStorage,
 // so a page reload in the middle of a battle does not lose them, and are cleared when the battle ends. Three switches in
 // the extension's settings tab (the kill sounds, the death taunts, the grenade kill sound) each silence their own sounds at once.
+// A sound that must go before it ends, for a stronger one or because the player left the battle, fades away (fade_away.ts).
 // It runs in a feature box (core/box.ts): switched off, it plays no more sounds; one already playing finishes (it is short).
 import { GAME_CLASS, dot } from '../../game_classes';
 import { kaspBattle } from '../core/battle';
 import { startBox } from '../core/box';
 import { kaspMessages } from '../core/messages';
 import { kaspSwitches } from '../core/switches';
+import { fadeAway } from './fade_away';
 
 startBox('kill-sounds', (box) => {
     'use strict';
@@ -246,8 +248,8 @@ startBox('kill-sounds', (box) => {
     }
 
     const audioByFile = new Map<string, HTMLAudioElement>();
-    let playing: HTMLAudioElement | null = null;
-    let playingKind: SoundKind | null = null;
+    // The last sound started; it may have ended since (isPlaying).
+    let last: { readonly audio: HTMLAudioElement; readonly file: string; readonly kind: SoundKind } | null = null;
     let warnedPlay = false;
 
     // One audio element per file, made when the list is loaded so the file is ready when it is needed.
@@ -260,6 +262,21 @@ startBox('kill-sounds', (box) => {
             audioByFile.set(file, audio);
         }
         return audio;
+    }
+
+    function isPlaying(): boolean {
+        return last !== null && !last.audio.paused && !last.audio.ended;
+    }
+
+    // The sound that plays now, if one does, fades away. Its element goes with it and the file gets a new one at once, so the
+    // same sound can start again over its own fade.
+    function fadePlaying(): void {
+        if (last !== null && isPlaying()) {
+            void fadeAway(box, last.audio);
+            audioByFile.delete(last.file);
+            audioFor(last.file);
+        }
+        last = null;
     }
 
     function warnPlay(file: string, error: unknown): void {
@@ -290,22 +307,21 @@ startBox('kill-sounds', (box) => {
         return file;
     }
 
-    // One sound at a time: a new sound stops the one still playing, except that nothing stops a grenade kill sound
-    // before it ends. An entry with a chance below 1 plays only that often. A kind whose switch is off does not play, but
-    // the counters go on, so turning it back on continues the right streak.
+    // One sound at a time: the one still playing fades away under a new one, except that nothing but another grenade kill takes
+    // the place of a grenade kill sound before it ends. An entry with a chance below 1 plays only that often. A kind whose switch
+    // is off does not play, but the counters go on, so turning it back on continues the right streak.
     function playSound(sound: SoundKey): void {
         if (switchedOn.get(SWITCH_OF_KIND[sound.kind]) === false) return;
         const entry = sounds[sound.kind].get(sound.count);
         if (entry === undefined) return;
-        if (sound.kind !== 'grenade' && playingKind === 'grenade' && playing !== null && !playing.paused && !playing.ended) return;
+        if (sound.kind !== 'grenade' && last?.kind === 'grenade' && isPlaying()) return;
         if (entry.chance < 1 && Math.random() >= entry.chance) return;
         const file = pickFile(`${sound.kind}:${sound.count}`, entry.files);
         try {
-            playing?.pause();
+            fadePlaying();
             const audio = audioFor(file);
             audio.currentTime = 0;
-            playing = audio;
-            playingKind = sound.kind;
+            last = { audio, file, kind: sound.kind };
             audio.play().catch((error: unknown) => warnPlay(file, error));
         } catch (error: unknown) {
             warnPlay(file, error);
@@ -447,9 +463,11 @@ startBox('kill-sounds', (box) => {
         if (nameChecked) box.clear(nameTimer);
     }, NAME_CHECK_MS);
 
-    // Leaving the battle (the battle service, src/modules/core/battle.ts, sees its canvas go away) ends the battle's counters.
+    // Leaving the battle (the battle service, src/modules/core/battle.ts, sees its canvas go away) ends the battle's counters,
+    // and its sounds do not follow the player out of it.
     kaspBattle.onChange(box.guard((on: boolean) => {
         if (on) return;
+        fadePlaying();
         state = FRESH_STATE;
         resetMultiWindow();
         clearState();

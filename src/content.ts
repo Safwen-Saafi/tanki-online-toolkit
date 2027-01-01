@@ -20,6 +20,7 @@ import './modules/garage/garage_skins';
 import './modules/garage/reward_turrets';
 import './modules/battle/augment_box';
 import './modules/garage/augments';
+import './modules/sounds/fade_away';
 import './modules/sounds/kill_sounds';
 import './modules/sounds/battle_music';
 import './modules/sounds/grenade_sounds';
